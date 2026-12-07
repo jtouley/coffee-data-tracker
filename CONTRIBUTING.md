@@ -57,6 +57,9 @@ make fmt       # ruff fix and format over src, app and tests
 - One browser test (`tests/test_app_browser.py`) drives owner setup, sign-in and Log shot → Saved → Undo at phone
   width and runs axe on each screen; it needs Node with Playwright and axe-core (`npm ci` in `tests/browser`) and is
   skipped without them, except in CI.
+- `tests/test_app_types.py` type-checks `app/static/app.js` with the TypeScript in `tests/browser` (`npm ci` there):
+  plain JavaScript with JSDoc types, checked by `app/tsconfig.json`, with no build step. Skipped without it, except
+  in CI.
 - `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/`, `eval/sealed/` and
   `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
   with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
