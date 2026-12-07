@@ -30,7 +30,7 @@ function rememberBag(id, at = Date.now()) {
 // Choosing a bag is remembered on this phone only once the server has accepted it: a failed /use (offline, a bag
 // finished elsewhere) leaves the old value, and the server's selection is what Log shot uses either way.
 document.addEventListener("click", async (event) => {
-  const link = /** @type {HTMLAnchorElement | null} */ (/** @type {Element} */ (event.target).closest("[data-select-bag]"));
+  const link = /** @type {HTMLAnchorElement | null} */ (/** @type {Element | null} */ (event.target).closest("[data-select-bag]"));
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   let r = null;
@@ -332,7 +332,7 @@ function pressed(group) {
 function logShot(form) {
   const p = JSON.parse(document.getElementById("prefill").textContent);
   /** @param {string} id the form's number fields and its notes */
-  const $ = (id) => /** @type {HTMLInputElement | HTMLTextAreaElement} */ (document.getElementById(id));
+  const $ = (id) => /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (document.getElementById(id));
   const num = (el) => (el.value.trim() === "" ? null : parseFloat(el.value.replace(",", ".")));
   const sized = CSS.supports("field-sizing", "content");
   const fit = (el) => { if (!sized) el.style.width = `${Math.max(el.value.length, 2)}ch`; };
@@ -518,7 +518,7 @@ function logShot(form) {
 
   // Saved with no connection: what was saved, described from the form alone (no server logic copied here).
   function offlineSaved(b) {
-    const view = /** @type {HTMLElement} */ (document.querySelector("[data-offline-saved]"));
+    const view = /** @type {HTMLElement | null} */ (document.querySelector("[data-offline-saved]"));
     const o = (k) => view.querySelector(`[data-o="${k}"]`);
     const now = new Date();
     o("title").textContent = `Saved ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} · ${view.dataset.name}`;
@@ -543,7 +543,7 @@ function logShot(form) {
       o("summary").replaceChildren(link);
     }, { once: true });
     // A correction has no Undo, offline as online: undoing it once it synced would retract the shot (#20-4).
-    const strip = /** @type {HTMLElement} */ (view.querySelector("[data-unqueue]"));
+    const strip = /** @type {HTMLElement | null} */ (view.querySelector("[data-unqueue]"));
     if (p.correct) strip.hidden = true;
     else unqueue(strip, b.shot_id);
   }
@@ -773,7 +773,7 @@ function bagEdit(form) {
 
 // New bag: a photo of the label, read by the server (Claude reads, Python matches), or the coffee typed.
 function newBag(root) {
-  const form = /** @type {HTMLFormElement} */ (document.getElementById("bag"));
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById("bag"));
   const input = /** @type {HTMLInputElement | null} */ (document.getElementById("photo"));
   const steps = root.querySelectorAll("[data-step]");
   const retakeTop = /** @type {HTMLElement | null} */ (document.querySelector("[data-retake]"));
@@ -1502,12 +1502,12 @@ function noteCounter(input) {
 }
 
 function invites() {
-  const box = /** @type {HTMLElement} */ (document.querySelector("[data-codebox]"));
-  const primary = /** @type {HTMLElement} */ (document.querySelector("[data-new-invite]"));
-  const another = /** @type {HTMLElement} */ (document.querySelector("[data-another]"));
+  const box = /** @type {HTMLElement | null} */ (document.querySelector("[data-codebox]"));
+  const primary = /** @type {HTMLElement | null} */ (document.querySelector("[data-new-invite]"));
+  const another = /** @type {HTMLElement | null} */ (document.querySelector("[data-another]"));
   const intro = document.querySelector("[data-code-intro]");
   const status = document.querySelector("main [data-status]");
-  const note = /** @type {HTMLElement} */ (document.querySelector("[data-new-note]"));
+  const note = /** @type {HTMLElement | null} */ (document.querySelector("[data-new-note]"));
   const main = document.querySelector("main");
   const tooLong = () => RULES.rules["i.label"].message;
   const show = (r, name) => {
@@ -1517,7 +1517,7 @@ function invites() {
     const [a, b] = box.querySelectorAll("[data-code] span");
     a.textContent = `${groups[0]}-${groups[1]}`; // two groups per line, never broken inside one
     b.textContent = `${groups[2]}-${groups[3]}`;
-    const label = /** @type {HTMLElement} */ (box.querySelector("[data-code-label]"));
+    const label = /** @type {HTMLElement | null} */ (box.querySelector("[data-code-label]"));
     label.textContent = join ? (r.for_label ? `Invite for ${r.for_label}` : "Invite code") : `Reset link for ${name}`;
     box.querySelector("[data-code-note]").textContent = join
       ? `${location.host}/join · until ${r.expires}. Shown only once: send it before you leave this screen.`
@@ -1605,8 +1605,8 @@ function invites() {
   }
   for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-renew]"))) {
     b.onclick = () => act(b, "Making a new link…", `/api/invites/${b.dataset.renew}/renew`, {}, (r) => {
-      /** @type {HTMLElement} */ (b.previousElementSibling).hidden = true;
-      /** @type {HTMLElement} */ (b.nextElementSibling).hidden = true;
+      /** @type {HTMLElement | null} */ (b.previousElementSibling).hidden = true;
+      /** @type {HTMLElement | null} */ (b.nextElementSibling).hidden = true;
       b.hidden = true;
       show(r);
     });
@@ -1625,10 +1625,10 @@ function invites() {
   }
   // Edit note, in place: Save (empty clears it) or Cancel.
   for (const row of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-invite]"))) {
-    const edit = /** @type {HTMLElement} */ (row.querySelector("[data-note-edit]"));
-    const open = /** @type {HTMLElement} */ (row.querySelector("[data-edit-note]"));
+    const edit = /** @type {HTMLElement | null} */ (row.querySelector("[data-note-edit]"));
+    const open = /** @type {HTMLElement | null} */ (row.querySelector("[data-edit-note]"));
     const field = edit.querySelector("input");
-    const shown = /** @type {HTMLElement} */ (row.querySelector("[data-label]"));
+    const shown = /** @type {HTMLElement | null} */ (row.querySelector("[data-label]"));
     field.name = "for_label";
     noteCounter(field);
     const close = () => {
@@ -1644,12 +1644,12 @@ function invites() {
       open.setAttribute("aria-expanded", "true");
       field.focus();
     };
-    /** @type {HTMLElement} */ (edit.querySelector("[data-cancel-note]")).onclick = () => {
+    /** @type {HTMLElement | null} */ (edit.querySelector("[data-cancel-note]")).onclick = () => {
       field.value = shown.dataset.saved ?? (shown.textContent === "Invite" ? "" : shown.textContent);
       field.dispatchEvent(new Event("input"));
       close();
     };
-    const save = /** @type {HTMLElement} */ (edit.querySelector("[data-save-note]"));
+    const save = /** @type {HTMLElement | null} */ (edit.querySelector("[data-save-note]"));
     save.onclick = () => {
       setError(edit, "for_label");
       const label = noteText(field);
@@ -1673,8 +1673,8 @@ function invites() {
 // Retract: no confirmation; the shot goes at once and an undo strip stays for 5 s (DESIGN, "Undo").
 function retractShot(b) {
   const id = b.dataset.retract;
-  const actions = /** @type {HTMLElement} */ (document.querySelector("[data-actions]"));
-  const strip = /** @type {HTMLElement} */ (document.querySelector("[data-restore]"));
+  const actions = /** @type {HTMLElement | null} */ (document.querySelector("[data-actions]"));
+  const strip = /** @type {HTMLElement | null} */ (document.querySelector("[data-restore]"));
   let timer = null;
   let gone = "Shot retracted";
   const leave = () => { timer = setTimeout(() => go(b.dataset.back, gone), 5000); };
@@ -1768,7 +1768,7 @@ async function post(url, body, { timeout = 130000 } = {}) {
 }
 
 function showPassword(button) {
-  const input = /** @type {HTMLInputElement} */ (document.getElementById(button.getAttribute("aria-controls")));
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById(button.getAttribute("aria-controls")));
   button.addEventListener("click", () => {
     const show = input.type === "password";
     input.type = show ? "text" : "password";
@@ -1834,7 +1834,7 @@ function forgotForm(form) {
     busyCup(submit, false);
     submit.textContent = idle;
     // Its own line above the form (not the screen's top notice): shown empty, then filled, so it's read out.
-    const sent = /** @type {HTMLElement} */ (document.querySelector("[data-sent]"));
+    const sent = /** @type {HTMLElement | null} */ (document.querySelector("[data-sent]"));
     sent.textContent = "";
     sent.hidden = false;
     setTimeout(() => { sent.textContent = SENT; }, 100);
@@ -1845,7 +1845,7 @@ function forgotForm(form) {
 async function verifyPage(box) {
   const title = box.querySelector("[data-verify-title]");
   const status = box.querySelector("[data-verify-status]");
-  const next = /** @type {HTMLElement} */ (document.querySelector("[data-verify-next]"));
+  const next = /** @type {HTMLElement | null} */ (document.querySelector("[data-verify-next]"));
   let token = "";
   try { token = decodeURIComponent(location.hash.slice(1)); } catch { /* a mangled link: treated as expired */ }
   history.replaceState(null, "", location.pathname);
@@ -1886,7 +1886,7 @@ function emailSettings() {
   const edit = form.closest("details");
   if (location.hash === "#email" && !document.querySelector("[data-email-remove-box]")) {
     edit.open = true; // "Add email" from Today
-    /** @type {HTMLElement} */ (form.querySelector('[name="email"]')).focus();
+    /** @type {HTMLElement | null} */ (form.querySelector('[name="email"]')).focus();
   }
   accountForm(form, (reply) => go("/setup", reply.verified ? "Email saved." : `Check your inbox for a link to confirm ${reply.email}.`));
   const resend = document.querySelector("[data-email-resend]");
@@ -1994,8 +1994,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const name = sessionStorage.getItem("signin-username");
       sessionStorage.removeItem("signin-username");
       if (name) {
-        /** @type {HTMLInputElement} */ (signin.querySelector("#username")).value = name;
-        /** @type {HTMLElement} */ (signin.querySelector("#password")).focus();
+        /** @type {HTMLInputElement | null} */ (signin.querySelector("#username")).value = name;
+        /** @type {HTMLElement | null} */ (signin.querySelector("#password")).focus();
       }
     } catch { /* storage is optional */ }
   }
@@ -2017,7 +2017,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (reset) {
     codeFromLink(reset, "reset-code");
     // An emailed token is case-sensitive, so it isn't shown in capitals; owner codes are (the server reads either).
-    const field = /** @type {HTMLInputElement} */ (reset.querySelector("#code"));
+    const field = /** @type {HTMLInputElement | null} */ (reset.querySelector("#code"));
     const mark = () => { field.toggleAttribute("data-token", field.value.trim().startsWith("E-")); };
     field.addEventListener("input", mark);
     mark();

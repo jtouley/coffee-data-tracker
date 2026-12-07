@@ -18,5 +18,7 @@ TSC = ROOT / "tests" / "browser" / "node_modules" / ".bin" / "tsc"
 )
 def test_app_js_type_checks() -> None:
     assert TSC.exists(), "TypeScript isn't installed: run npm ci in tests/browser"
-    r = subprocess.run([str(TSC), "-p", str(ROOT / "app" / "tsconfig.json")], capture_output=True, text=True)
+    r = subprocess.run(
+        [str(TSC), "-p", str(ROOT / "app" / "tsconfig.json")], capture_output=True, text=True, timeout=120
+    )
     assert r.returncode == 0, r.stdout + r.stderr
