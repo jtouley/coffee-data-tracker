@@ -85,7 +85,13 @@ def test_a_429_pauses_the_whole_platform_for_retry_after_and_slows_it():
     with lim.slot():  # any store's next request waits out the cooldown
         assert clock.t == pytest.approx(1007.0)
         lim.record(resp(200))
-    assert lim.stats == {"requests": 2, "rate_limited": 1, "cooldowns": 1}
+    assert lim.stats == {
+        "requests": 2,
+        "rate_limited": 1,
+        "cooldowns": 1,
+        "challenges": 0,
+        "challenge_pauses": 0,
+    }
     for _ in range(200):  # successes bring the rate back, never above the configured one
         with lim.slot():
             lim.record(resp(200))
@@ -147,7 +153,13 @@ def test_simultaneous_429s_are_one_block_and_halve_the_rate_once():
     for _ in range(8):  # every request in flight answered 429 together
         lim.record(resp(429, "5"))
     assert lim.interval == 0.5
-    assert lim.stats == {"requests": 0, "rate_limited": 8, "cooldowns": 1}
+    assert lim.stats == {
+        "requests": 0,
+        "rate_limited": 8,
+        "cooldowns": 1,
+        "challenges": 0,
+        "challenge_pauses": 0,
+    }
     with lim.slot():
         assert clock.t == pytest.approx(1005.0)
         lim.record(resp(429, "5"))  # the next block, after the cooldown, halves it again
@@ -174,7 +186,13 @@ def test_430_and_503_block_like_429_and_other_errors_are_neutral():
     clock.t = 1020.0
     lim.record(resp(503, "4"))
     assert lim.cooldown_until == pytest.approx(1024.0)
-    assert lim.stats == {"requests": 0, "rate_limited": 2, "cooldowns": 2}
+    assert lim.stats == {
+        "requests": 0,
+        "rate_limited": 2,
+        "cooldowns": 2,
+        "challenges": 0,
+        "challenge_pauses": 0,
+    }
     lim.record(resp(404))  # a missing page is a real answer: the platform let it through
     assert lim._blocked_since is None and lim.interval < 1.0
 

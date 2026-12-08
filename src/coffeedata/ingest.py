@@ -49,7 +49,14 @@ from .http import (
 )
 from .lake import Lake, new_batch_id, retry_transient
 from .models import CatalogItem, Roaster
-from .ratelimit import SHOPIFY_CONCURRENCY, SHOPIFY_RPS, HostRateLimited, PlatformLimiter, RateLimited
+from .ratelimit import (
+    CHALLENGE_PAUSES,
+    SHOPIFY_CONCURRENCY,
+    SHOPIFY_RPS,
+    HostRateLimited,
+    PlatformLimiter,
+    RateLimited,
+)
 
 log = logging.getLogger(__name__)
 
@@ -599,6 +606,7 @@ def run(
     suspects: set[str] | frozenset[str] = frozenset(),
     quarantine: dict[str, str] | None = None,
     refetch: set[str] | frozenset[str] = frozenset(),
+    challenge_pauses: dict[str, float] | None = None,
 ) -> dict:
     """Fetch the `todo` roasters for the run. Each one's status (when given as a RoasterState) and `mode` (full, sample,
     only or retry_failed, as select_states returns it) go in the run manifest, which is written, and published to
@@ -609,6 +617,8 @@ def run(
     request is sent: a catalog still being read stops there and is stored as partial (fetches.partial), never as the
     whole catalog.
     refetch: the fetch-health check's re-fetches, fetched without a known product count (a whole catalog).
+    challenge_pauses: platform -> how long its limiter stops every request on an edge's challenge (0: never), by
+    default ratelimit.CHALLENGE_PAUSES (Shopify's only); connectors pass their own (Connector.challenge_pause).
 
     The poison-pill guard (crashguard, from connectors.crawl): guard records each roaster in flight; suspects are
     fetched one at a time, beside the other workers; quarantine (roaster -> error) gets a `crashed` fetches row,
@@ -697,7 +707,15 @@ def run(
     copies = robots_copies(lake, run_date)
     rates = {"shopify": shopify_rps} | {k: v for k, v in (platform_rps or {}).items() if k != "shopify"}
     limiters = {
-        name: PlatformLimiter(name, rate=rps, max_concurrent=SHOPIFY_CONCURRENCY, per_host=per_host)
+        name: PlatformLimiter(
+            name,
+            rate=rps,
+            max_concurrent=SHOPIFY_CONCURRENCY,
+            per_host=per_host,
+            challenge_pause=(CHALLENGE_PAUSES if challenge_pauses is None else challenge_pauses).get(
+                name, 0.0
+            ),
+        )
         for name, rps in rates.items()
     }
     shopify = limiters["shopify"]

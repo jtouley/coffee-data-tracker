@@ -509,8 +509,8 @@ def test_merge_keeps_the_deadline_with_the_store_wait_cap(clock):
         # the limiter's pause passes the deadline (the fake clock jumps while the slot is taken)
         orig = lim._wait_for_slot
 
-        def late() -> None:
-            orig()
+        def late(until: float | None = None) -> None:
+            orig(until)
             clock.t += 120
 
         lim._wait_for_slot = late  # type: ignore[method-assign]
