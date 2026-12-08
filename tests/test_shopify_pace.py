@@ -312,6 +312,39 @@ def test_the_limiter_raises_deadline_reached_before_sleeping_past_it():
     assert clock.t == 1000 + CHALLENGE_PAUSE
 
 
+def test_time_queued_for_a_slot_never_moves_the_deadline_later():
+    """Final review: deadline at t=1900, 800 s queued for a slot, a challenge at t=1800 (its pause ends at t=2640).
+    The worker stops when the slot comes (t=1800), not at the pause's end."""
+    clock = FakeClock()
+    lim = _limiter(clock)
+
+    class QueuedSem:  # the other workers hold the slots for 800 s, and one of them is challenged meanwhile
+        def acquire(self) -> None:
+            clock.t += 800
+            lim.record(_challenge("a.com"))
+
+        def release(self) -> None:
+            pass
+
+    lim._sem = QueuedSem()  # type: ignore[assignment]
+    with pytest.raises(http.DeadlineReached), lim.slot("b.com", within=900):
+        pass
+    assert clock.t == 1800 and clock.sleeps == []
+
+
+def test_time_waiting_out_a_stores_pause_never_moves_the_deadline_later():
+    """The same through the store's own pause: deadline at t=1120, the store paused until t=1100, the platform's
+    challenge pause until t=1150. The worker stops at t=1100, not at t=1150."""
+    clock = FakeClock()
+    lim = _limiter(clock, challenge_pause=150)
+    lim.defer = False  # a deferred round: the store's pause is waited out in the worker
+    lim.record(_challenge("a.com"))
+    lim.host_until["b.com"] = 1100.0
+    with pytest.raises(http.DeadlineReached), lim.slot("b.com", within=120):
+        pass
+    assert clock.t == 1100 and clock.sleeps == [100.0]
+
+
 def test_a_run_challenged_near_its_deadline_ends_at_the_deadline_not_after_the_pause(lake, monkeypatch):
     clock = paced_time(monkeypatch)
     with respx.mock(assert_all_called=False) as m:

@@ -185,12 +185,11 @@ class PlatformLimiter:
         self._probe_at = now + self.probe_every
         return True
 
-    def _wait_for_slot(self, within: float | None = None) -> None:
-        """Sleep until this caller may start a request: past any cooldown and one interval after the last. within:
-        seconds left before the run's deadline (PoliteClient.deadline); a start past it isn't waited for:
-        DeadlineReached at once, as a Crawl-delay past it (PoliteClient._wait_turn), so a pause (a challenge's
-        840 s) never holds a worker past the deadline."""
-        until = None if within is None else self._clock() + within
+    def _wait_for_slot(self, until: float | None = None) -> None:
+        """Sleep until this caller may start a request: past any cooldown and one interval after the last. until:
+        the run's deadline on this limiter's clock (slot); a start past it isn't waited for: DeadlineReached at
+        once, as a Crawl-delay past it (PoliteClient._wait_turn), so a pause (a challenge's 840 s) never holds a
+        worker past the deadline."""
         probe = False
         while True:
             with self._lock:
@@ -242,13 +241,16 @@ class PlatformLimiter:
     def slot(
         self, host: str | None = None, patient: bool = False, within: float | None = None
     ) -> Iterator[None]:
-        """Hold one of the platform's request slots for the duration of one request. patient: _wait_for_host."""
+        """Hold one of the platform's request slots for the duration of one request. patient: _wait_for_host.
+        within: seconds left before the run's deadline (PoliteClient.deadline), made absolute here, before any
+        wait: time spent on a store's pause or queued for a slot never moves the deadline later."""
+        until = None if within is None else self._clock() + within
         self._wait_for_host(host, patient)  # before taking a slot: a paused store never holds one
         # The slot first, then the time: callers queued for a slot can't bank rate-spacing time and then all
         # start at once when slots free up together.
         self._sem.acquire()
         try:
-            self._wait_for_slot(within)
+            self._wait_for_slot(until)
         except BaseException:
             self._sem.release()
             raise
