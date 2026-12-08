@@ -10,7 +10,7 @@ import httpx
 import pytest
 import respx
 
-from coffeedata import connectors, http, ingest, ratelimit
+from coffeedata import connectors, http, ingest, ratelimit, registry, screen
 from coffeedata.adapters import fetch_catalog
 from coffeedata.http import PoliteClient
 from coffeedata.models import Roaster
@@ -25,7 +25,9 @@ def _r(host: str) -> Roaster:
 
 
 def _challenge(host: str, path: str = "/robots.txt", status: int = 429) -> httpx.Response:
-    return httpx.Response(status, headers=CF, text="<html>", request=httpx.Request("GET", f"https://{host}{path}"))
+    return httpx.Response(
+        status, headers=CF, text="<html>", request=httpx.Request("GET", f"https://{host}{path}")
+    )
 
 
 def _ok(host: str) -> httpx.Response:
@@ -33,6 +35,7 @@ def _ok(host: str) -> httpx.Response:
 
 
 def _limiter(clock: FakeClock, rate: float = ratelimit.SHOPIFY_RPS, **kw) -> PlatformLimiter:
+    kw = {"challenge_pause": CHALLENGE_PAUSE} | kw  # Shopify's (connectors.Connector.challenge_pause)
     return PlatformLimiter(
         "shopify", rate=rate, max_concurrent=8, clock=clock, sleep=clock.sleep, per_host=True, **kw
     )
@@ -43,7 +46,9 @@ def paced_time(monkeypatch) -> FakeTime:
     clock = FakeTime()
     monkeypatch.setattr(ingest, "time", clock)
     monkeypatch.setattr(
-        ingest, "PlatformLimiter", functools.partial(PlatformLimiter, clock=clock.monotonic, sleep=clock.sleep)
+        ingest,
+        "PlatformLimiter",
+        functools.partial(PlatformLimiter, clock=clock.monotonic, sleep=clock.sleep),
     )
     return clock
 
@@ -185,28 +190,52 @@ def test_a_robots_txt_challenge_pauses_the_next_store_and_is_never_asked_again()
     assert lim.stats["challenge_pauses"] == 1
 
 
-@pytest.mark.parametrize("page", [1, 2])
-def test_a_challenged_catalog_page_is_a_refusal_never_backed_off_or_deferred(lake, monkeypatch, page):
-    """Run 2026-12-07: 10 stores' products.json pages were challenged and backed off as page blocks, then asked again
-    13 minutes later. A challenge is a refusal: one request, no backoff, no deferred round, nothing parked."""
+def _challenged_catalog(lake, monkeypatch, page: int):
     paced_time(monkeypatch)
     with respx.mock(assert_all_called=False) as m:
         m.get("https://cf.example/robots.txt").mock(return_value=httpx.Response(404))
         first = m.get("https://cf.example/products.json", params={"page": "1"})
-        first.mock(return_value=_page(range(250)) if page == 2 else _challenge("cf.example", "/products.json"))
+        first.mock(
+            return_value=_page(range(250)) if page == 2 else _challenge("cf.example", "/products.json")
+        )
         second = m.get("https://cf.example/products.json", params={"page": "2"})
         second.mock(return_value=_challenge("cf.example", "/products.json"))
         out = ingest.run(
-            lake, [_r("cf.example")], "2026-12-07", workers=1, shopify_rps=1000, client_kw=FAST | {"retries": 3}
+            lake,
+            [_r("cf.example")],
+            "2026-12-07",
+            workers=1,
+            shopify_rps=1000,
+            client_kw=FAST | {"retries": 3},
         )
-    assert (first.call_count, second.call_count) == ((1, 0) if page == 1 else (1, 1))
+    rows = lake.connect().execute(f"select status, error, products from {lake.scan('fetches')}").fetchall()
+    return out, (first.call_count, second.call_count), rows
+
+
+def test_a_challenged_first_catalog_page_is_a_refusal_never_backed_off_or_deferred(lake, monkeypatch):
+    """Run 2026-12-07: 10 stores' products.json pages were challenged and backed off as page blocks, then asked again
+    13 minutes later (on main this test asks the page 4 times). A challenge is a refusal: one request, no backoff,
+    no deferred round, nothing parked."""
+    out, calls, rows = _challenged_catalog(lake, monkeypatch, page=1)
+    assert calls == (1, 0)
     assert out["deferred"] == {}  # no page backoff, no deferred round
     assert not ingest.parked_path(lake, "2026-12-07", "cf.example").exists()
     assert len(out["failures"]) == 1 and "PageBlocked" not in out["failures"][0]
-    assert out["first_contact"]["refused"] == (1 if page == 1 else 0)  # page 2: it had served a page
+    assert out["first_contact"]["refused"] == 1
     assert out["shopify_limiter"]["challenge_pauses"] == 1
-    rows = lake.connect().execute(f"select status, error from {lake.scan('fetches')}").fetchall()
     assert len(rows) == 1 and rows[0][0] == "error" and rows[0][1].startswith("[challenge_429] ")
+
+
+def test_a_challenge_on_a_later_page_keeps_the_pages_read_as_a_partial_and_never_asks_again(
+    lake, monkeypatch
+):
+    out, calls, rows = _challenged_catalog(lake, monkeypatch, page=2)
+    assert calls == (1, 1)  # the challenged page is asked once
+    assert out["deferred"] == {} and out["failures"] == []
+    assert not ingest.parked_path(lake, "2026-12-07", "cf.example").exists()  # nothing to resume from
+    assert out["products"] == 250 and out["partial"] == 1
+    assert out["first_contact"]["refused"] == 0  # it served a page
+    assert len(rows) == 1 and rows[0][0] == "ok" and "challenged on page 2" in rows[0][1]
 
 
 def test_a_challenge_mid_run_holds_the_other_stores_back_instead_of_refusing_them(lake, monkeypatch):
@@ -220,7 +249,9 @@ def test_a_challenge_mid_run_holds_the_other_stores_back_instead_of_refusing_the
             m.get(f"https://{h}/robots.txt").mock(return_value=httpx.Response(404))
             m.get(f"https://{h}/products.json", params={"page": "1"}).mock(return_value=_page(range(2)))
             m.get(f"https://{h}/products.json", params={"page": "2"}).mock(return_value=_page([]))
-        out = ingest.run(lake, [_r(h) for h in hosts], "2026-12-07", workers=1, shopify_rps=1000, client_kw=FAST)
+        out = ingest.run(
+            lake, [_r(h) for h in hosts], "2026-12-07", workers=1, shopify_rps=1000, client_kw=FAST
+        )
     assert out["first_contact"] == out["first_contact"] | {"stores": 4, "refused": 1}
     assert out["products"] == 6
     assert out["shopify_limiter"]["challenge_pauses"] == 1
@@ -246,3 +277,131 @@ def test_the_challenge_pause_is_never_a_reason_to_fail_the_waiting_stores(lake, 
         )
     assert not any(RateLimited.__name__ in f for f in out["failures"])
     assert [f.split(":")[0] for f in out["failures"]] == ["s0.example"]
+
+
+# --- the deadline and the give-up clock (review findings 2 and 3) --------------------------------------------------
+
+
+def test_a_pause_that_ends_past_the_deadline_is_not_waited_out():
+    """Challenged at t=1000, deadline 60 s later: the next request stops at once (DeadlineReached), instead of
+    sleeping to t=1840 and only then finding the deadline gone."""
+    clock = FakeClock()
+    lim = _limiter(clock, rate=1000)
+    lim.record(_challenge("a.com"))
+    with respx.mock(assert_all_called=False) as m:
+        robots = m.get("https://b.com/robots.txt").mock(return_value=httpx.Response(404))
+        with (
+            PoliteClient(min_interval=0, limiters={"shopify": lim}, deadline_s=60) as c,
+            pytest.raises(Exception) as e,
+        ):
+            fetch_catalog(c, _r("b.com"))
+    assert ingest.stopped_by_deadline(e.value)
+    assert clock.t == 1000 and clock.sleeps == []  # never slept into the pause
+    assert robots.call_count == 0
+
+
+def test_the_limiter_raises_deadline_reached_before_sleeping_past_it():
+    clock = FakeClock()
+    lim = _limiter(clock)
+    lim.record(_challenge("a.com"))
+    with pytest.raises(http.DeadlineReached), lim.slot("b.com", within=60):
+        pass
+    assert clock.t == 1000
+    with lim.slot("b.com", within=CHALLENGE_PAUSE + 1):  # a deadline after the pause: waited out as before
+        pass
+    assert clock.t == 1000 + CHALLENGE_PAUSE
+
+
+def test_a_run_challenged_near_its_deadline_ends_at_the_deadline_not_after_the_pause(lake, monkeypatch):
+    clock = paced_time(monkeypatch)
+    with respx.mock(assert_all_called=False) as m:
+        m.get("https://s0.example/robots.txt").mock(return_value=_challenge("s0.example"))
+        m.get("https://s1.example/robots.txt").mock(return_value=httpx.Response(404))
+        m.get("https://s1.example/products.json").mock(return_value=_page([]))
+        ingest.run(
+            lake,
+            [_r("s0.example"), _r("s1.example")],
+            "2026-12-07",
+            workers=1,
+            shopify_rps=1000,
+            client_kw=FAST,
+            deadline_s=120,
+        )
+    assert clock.t < 1000 + CHALLENGE_PAUSE
+
+
+def test_a_block_before_the_challenge_never_makes_the_pause_give_up():
+    """A 430 at t=1000 (the give-up clock starts), then a challenge from a request in flight at t=1070: the waiting
+    stores are asked after the pause (t=1910), not failed with RateLimited for having been blocked 910 s."""
+    clock = FakeClock()
+    lim = _limiter(clock)
+    lim.record(
+        httpx.Response(430, headers={"retry-after": "30"}, request=httpx.Request("GET", "https://a.com/x"))
+    )
+    clock.t = 1070
+    lim.record(_challenge("b.com"))
+    with lim.slot("c.com"):  # no RateLimited
+        pass
+    assert clock.t == pytest.approx(1070 + CHALLENGE_PAUSE)
+    lim.record(_ok("c.com"))
+    assert lim._blocked_since is None
+
+
+# --- Shopify only (review finding 4) -------------------------------------------------------------------------------
+
+
+def test_only_shopify_pauses_on_a_challenge():
+    assert connectors.CONNECTORS["shopify"].challenge_pause == CHALLENGE_PAUSE
+    assert all(c.challenge_pause == 0 for n, c in connectors.CONNECTORS.items() if n != "shopify")
+    assert ratelimit.CHALLENGE_PAUSES == {"shopify": CHALLENGE_PAUSE}
+    assert PlatformLimiter("x", rate=1.0, max_concurrent=1).challenge_pause == 0  # off unless asked for
+    assert screen.client().limiters["shopify"].challenge_pause == 0  # the screen keeps its behaviour
+
+
+def test_squarespaces_limiter_treats_a_challenge_as_before(lake, monkeypatch):
+    """No pause, no halving: a 429 challenge is one store's block, a 202 or 403 one is neutral."""
+    seen: dict = {}
+    real = ingest.PlatformLimiter
+
+    def spy(name, **kw):
+        seen[name] = real(name, **kw)
+        return seen[name]
+
+    monkeypatch.setattr(ingest, "PlatformLimiter", spy)
+    ingest.run(lake, [], "2026-12-07", workers=1, platform_rps={"squarespace": 2.0},
+               challenge_pauses={"squarespace": connectors.CONNECTORS["squarespace"].challenge_pause})  # fmt: skip
+    sq = seen["squarespace"]
+    assert sq.challenge_pause == 0 and seen["shopify"].challenge_pause == 0
+    sq.record(_challenge("sq.example"))
+    sq.record(_challenge("sq2.example", status=403))
+    assert sq.cooldown_until == 0 and sq.stats["challenge_pauses"] == 0
+    assert sq.stats["host_pauses"] == 1 and sq.stats["rate_limited"] == 1  # the 429 as a block, as on main
+
+
+@pytest.mark.parametrize("connector", ["shopify", "squarespace"])
+def test_every_pass_builds_the_limiter_with_its_connectors_pause(lake, monkeypatch, connector):
+    """The crawl (and its resume slot, the same job) and crawl-retry: Shopify's limiter pauses, Squarespace's not."""
+    made: dict[str, list[PlatformLimiter]] = {}
+    real = ingest.PlatformLimiter
+
+    def spy(name, **kw):
+        made.setdefault(name, []).append(real(name, **kw))
+        return made[name][-1]
+
+    monkeypatch.setattr(ingest, "PlatformLimiter", spy)
+    monkeypatch.setattr(lake, "publish", lambda *a, **k: None)
+    store = Roaster(roaster_id="one.example", name="R", host="one.example", platform=connector)
+    monkeypatch.setattr(
+        registry, "current", lambda lake, *a, **k: [registry.RoasterState(store, "active", None)]
+    )
+    ingest.save_parked(connectors.PartitionLake(lake, connector, "2026-12-07"), "2026-12-07", "one.example",
+                       {"page": 2, "items": []})  # fmt: skip
+    with respx.mock(assert_all_called=False) as m:
+        m.get(url__regex=r"https://one\.example/.*").mock(return_value=httpx.Response(404))
+        connectors.crawl(lake, connector, "2026-12-07")
+        connectors.crawl_retry(lake, connector, "2026-12-07")
+    pause = CHALLENGE_PAUSE if connector == "shopify" else 0.0
+    # crawl-retry builds no Squarespace limiter (it passes no platform_rps): only Shopify's twice
+    assert len(made[connector]) == (2 if connector == "shopify" else 1)
+    assert all(lim.challenge_pause == pause for lim in made[connector])
+    assert all(lim.challenge_pause == 0 for name, lims in made.items() if name != "shopify" for lim in lims)

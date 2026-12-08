@@ -212,10 +212,17 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 - **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
   3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
-  ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores).
-  A challenge from any store now pauses every request on that platform's limiter for `CHALLENGE_PAUSE` (840 s)
-  and halves its pace for the rest of the run, down to the limiter's floor. A challenged Shopify catalog page is a
-  refusal, as a challenged robots.txt already was: no longer backed off and asked again.
+  ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores),
+  a precaution rather than a measured threshold (Shopify staff tie challenges to shared-IP reputation). A
+  challenge from any Shopify store now stops every Shopify request for `CHALLENGE_PAUSE` (840 s) and halves the
+  pace for the rest of the run, down to the limiter's floor, in every Shopify pass: the crawl, its resume slot and
+  crawl-retry. A pause that would end past the run's deadline isn't waited out, and it restarts the limiter's
+  give-up clock. Shopify only (`Connector.challenge_pause`): Squarespace's and the screen's limiters are unchanged.
+  A challenged Shopify catalog page is a refusal, as a challenged robots.txt already was: no longer backed off and
+  asked again; the pages read before it are kept as a partial fetch.
+- **The Shopify limiter's `cooldowns` stat no longer counts challenges.** A challenge's pause adds to the new
+  `challenge_pauses` (and `challenges` counts the challenged responses), in `job_manifests.detail`'s
+  `shopify_limiter` and `limiters`. A week-over-week `cooldowns` comparison drops across this change.
 - **Origin countries are ISO 3166-1.** `origin_country` in dim_coffee and the public tables is the ISO English short
   name, with `origin_country_code` (alpha-2) beside it; the captured spelling stays in the lake and in
   `dim_coffee.origin_country_raw`. A versioned seed (`dbt/seeds/origin_country_iso.csv`, source and version in its

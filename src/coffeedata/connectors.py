@@ -42,7 +42,7 @@ import pyarrow.parquet as pq
 
 from . import control, crashguard, ingest
 from .lake import SCHEMAS, Lake, new_batch_id, retry_transient
-from .ratelimit import SHOPIFY_RPS, SQUARESPACE_RPS
+from .ratelimit import CHALLENGE_PAUSE, SHOPIFY_RPS, SQUARESPACE_RPS
 
 log = logging.getLogger(__name__)
 
@@ -68,13 +68,18 @@ class Connector:
     # Pacing, with rps above and deadline_min (the crawl window: how long one job may run, up to its time limit):
     # stores in a shuffled order, seeded by the week, so the same stores aren't always the last ones asked.
     shuffle: bool = True
+    # How long its platform limiter stops every request on an edge's challenge, and halves its pace after
+    # (ratelimit.CHALLENGE_PAUSE): Shopify's only, whose stores all sit behind one edge; 0 elsewhere until data
+    # shows a shared challenging edge. Every pass of the connector: the crawl, its resume slot and crawl-retry.
+    challenge_pause: float = 0.0
 
 
 EGRESS_MODES = ("default", "dedicated")
 CONNECTORS: dict[str, Connector] = {
     c.name: c
     for c in (
-        Connector("shopify", 0, 9, rps=SHOPIFY_RPS, egress="dedicated"),  # the confirmation run compares
+        # the confirmation run compares
+        Connector("shopify", 0, 9, rps=SHOPIFY_RPS, egress="dedicated", challenge_pause=CHALLENGE_PAUSE),
         Connector("squarespace", 0, 9, rps=SQUARESPACE_RPS),  # one shared budget, as Shopify's
         Connector("woocommerce", 0, 9, egress="dedicated"),  # SiteGround challenges default egress
         Connector("square_online", 0, 9),
@@ -341,6 +346,7 @@ def crawl(
                 suspects=set(health.suspects) - set(quarantine),
                 quarantine=quarantine,
                 refetch={s.roaster.roaster_id for s in repulls},
+                challenge_pauses={connector: c.challenge_pause},
             )
             if states
             else {"roasters": 0, "by_adapter": {}, "skipped_deadline": 0, "deferred": {}}
@@ -450,7 +456,8 @@ def crawl_retry(
     try:
         out = ingest.run(plake, states, week, workers=workers, mode="retry_failed", resume=resume, guard=guard,
                          suspects=set(health.suspects) - set(quarantine), quarantine=quarantine,
-                         refetch={s.roaster.roaster_id for s in repulls}, deadline_s=60 * window)  # fmt: skip
+                         refetch={s.roaster.roaster_id for s in repulls}, deadline_s=60 * window,
+                         challenge_pauses={connector: CONNECTORS[connector].challenge_pause})  # fmt: skip
         compact(plake.part)
     except Exception as e:
         control.finish(lake, job, "failed", detail=started | {"error": f"{type(e).__name__}: {e}"[:500]})

@@ -293,12 +293,21 @@ Every design got the same fixes, and they are in this PR:
     a 60 s, then 120 s, backoff (`ingest.DEFERRED_BACKOFFS`), and never later than 5 minutes (below). Only then does
     it end failed, for the next pass;
   - Shopify's catalog pages keep the page backoffs above, then parking. A 430 is backed off like a 429; only a 401
-    or 403 is a refusal (`StoreBlocked`);
+    or 403, or an edge's challenge, is a refusal (`StoreBlocked`, or the challenge itself). A challenge on a later
+    page keeps the pages already read as a partial fetch, with no page to resume from (PR #275);
   - Shopify and Squarespace have shared limiters (`Connector.rps`), set up alike: burst counting, the run's earlier
     blocks, and page-backoff stores kept out of bursts. A store's own pause lasts its Retry-After, up to 5 minutes.
     In the deferred rounds a worker waits out pauses up to `max_cooldown` (120 s); a longer one defers the store
     again. The shared limiter applies through `connectors.crawl` only: `cmd_ingest` (the weekly fallback) and
     `crawl-retry` pass no `platform_rps`, so Squarespace has no shared budget there (as on `main`);
+  - Shopify's limiter runs at 1.5 requests/s (`SHOPIFY_RPS`, 3 before PR #275), and an edge's challenge from any
+    Shopify store stops every Shopify request for `CHALLENGE_PAUSE` (840 s) and halves the pace for the rest of the
+    run (run 2026-12-07: Cloudflare challenged our IP for ~10 minutes while the limiter kept starting ~10 stores a
+    minute, 114 refused). It applies in every Shopify pass: the crawl, its resume slot and crawl-retry. A pause that
+    would end past the run's deadline isn't waited out (`DeadlineReached`), and it restarts the give-up clock at its
+    end. Shopify only (`Connector.challenge_pause`): Squarespace's limiter and the screen's treat a challenge as
+    before. The 1.5 is a precaution, not a measured threshold: Shopify staff tie challenges to shared-IP
+    reputation, not request rate ("Deferred: daily shards (C)" above);
   - a robots.txt block is remembered for its Retry-After (else 60 s, at most 5 minutes), not for
     `ROBOTS_RETRY_AFTER`. A robots.txt answering 204, or any 2xx that isn't a challenge, is the file (RFC 9309
     2.3.1.1: a 204 has no rules, so everything is allowed); a challenge stays "unavailable";
@@ -617,7 +626,8 @@ or `cf-mitigated: challenge`, on any status), robots.txt and redirects included,
 - A challenge counts as a block and a first-contact refusal, and is never retried or deferred: it answers every
   retry the same way. On robots.txt it is no answer about the rules, whatever its status (a 401 or 403 with a
   challenge header included): nothing is fetched from the host for `ROBOTS_RETRY_AFTER`. A shared limiter never
-  counts one as a success.
+  counts one as a success. Shopify's limiter pauses every Shopify request for 840 s on one and halves its pace for
+  the rest of the run (PR #275); the others treat a block-status challenge as a block and any other as neutral.
 - does it cluster by IP or by hour?
 
 It also gives Shopify Support what it asks for: the UTC time, `x-request-id`, `cf-ray` and the source IP. Tested in

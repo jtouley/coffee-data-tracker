@@ -993,7 +993,9 @@ class PoliteClient:
                 return self._read(
                     self._client.send(self._client.build_request("GET", url, params=params), stream=True)
                 )
-        with self._limiter.slot(urlparse(url).hostname, patient=self.is_last_try):
+        # the time left before the deadline: a platform pause that would end past it isn't waited out (DeadlineReached)
+        within = None if self.deadline is None else self.deadline - time.monotonic()
+        with self._limiter.slot(urlparse(url).hostname, patient=self.is_last_try, within=within):
             # a platform's cooldown or a store's pause (at most MAX_STORE_WAIT) may have passed the deadline
             if self.deadline is not None and time.monotonic() >= self.deadline:
                 raise DeadlineReached(f"the run's deadline passed before {url}")

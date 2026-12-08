@@ -195,8 +195,13 @@ def fetch(
             if (status := _hard_block(e)) is not None:
                 raise StoreBlocked(f"blocked: HTTP {status} on page {page} of {roaster.host}") from e
             # An edge's challenge (Cloudflare's 429 + `cf-mitigated: challenge`) is a refusal, never a page block to
-            # back off and ask again (run 2026-12-07: 10 challenged pages were asked again 13 minutes later).
+            # back off and ask again (run 2026-12-07: 10 challenged pages were asked again 13 minutes later). The pages
+            # already read are kept as a partial catalog, with no page to resume from: nothing asks this page again.
             if challenged(e):
+                if items:
+                    raise PartialCatalog(
+                        f"challenged on page {page} of {roaster.host}: {e}", list(items.values())
+                    ) from e
                 raise
             if (wait := _block_wait(e)) is None:
                 raise
