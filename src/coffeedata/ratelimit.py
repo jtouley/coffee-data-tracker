@@ -27,12 +27,13 @@ from .http import retry_after_seconds as retry_after_seconds  # re-exported (tes
 
 log = logging.getLogger(__name__)
 
-# 3 requests/s: the 2026-10-26 run started up to ~90 Shopify stores a minute (robots.txt + one page each,
-# about 3 requests/s) with 99% ok; the 2026-10-28 run, with one more page per store and 32 workers, went past
-# 4/s plus retries and was blocked. ~1,100 stores x ~3.3 requests (robots.txt, ~2.3 pages) is ~3,600
-# requests: about 20 minutes at 3/s, alongside the other platforms.
-# Every redirect hop uses the same platform budget, alongside per-host spacing.
-SHOPIFY_RPS = 3.0
+# 1.5 requests/s. 3/s (the 2026-10-26 run's pace, ~80 stores a minute) ran clean from 11-09 to 11-30, but on
+# 2026-12-07, at the same 3/s, the same ~80 robots.txt a minute and about as many stores (1,113), Cloudflare in front
+# of Shopify began answering 429 + `cf-mitigated: challenge` 10 minutes in (~1,800 requests) and kept challenging
+# our IP for ~10 minutes: 114 stores refused on robots.txt. Half the pace sends ~900 requests in any 10 minutes.
+# ~1,200 stores x ~2.2 requests (robots.txt, ~1.2 pages) is ~2,600 requests: about 29 minutes, far inside the
+# 225-minute window. Every redirect hop uses the same platform budget, alongside per-host spacing.
+SHOPIFY_RPS = 1.5
 SHOPIFY_CONCURRENCY = 8
 # Squarespace publishes no limit for public pages or ?format=json, but answers a burst from one IP with 429s (HTML,
 # no Retry-After) across all its sites: run 2026-11-02, its own 32-worker job sent ~1,040 requests in the first
@@ -42,6 +43,13 @@ SHOPIFY_CONCURRENCY = 8
 # ~340 stores x ~4.6 requests is ~1,600 requests: about 13 minutes, far inside the 225-minute window. The same
 # limiter as Shopify's (8 requests at once, paused and slowed by 429s).
 SQUARESPACE_RPS = 2.0
+# An edge's challenge (http.is_challenge) from any of a platform's stores is its edge refusing our IP, not one
+# store's limit (run 2026-12-07: Cloudflare challenged every Shopify store we asked for ~10 minutes, 09:33:25 to
+# 09:43:13, while the limiter kept starting ~10 new stores a minute into it, each one refused). So the first one
+# stops every request to the platform for CHALLENGE_PAUSE and halves its pace for the rest of the run. The
+# challenged store itself is still a refusal, never asked again. Kept under PlatformLimiter's give_up_after (900 s),
+# so the pause alone never makes the limiter give up and fail the waiting stores.
+CHALLENGE_PAUSE = 840.0
 
 
 class RateLimited(FetchError):
@@ -89,6 +97,7 @@ class PlatformLimiter:
         burst_share: float = 0.5,
         burst_window: float = 30.0,
         defer_after: float = 10.0,
+        challenge_pause: float = CHALLENGE_PAUSE,
     ):
         if rate <= 0 or max_concurrent < 1:
             raise ValueError("rate must be > 0 and max_concurrent >= 1")
@@ -134,7 +143,16 @@ class PlatformLimiter:
         self.quiet_hosts: set[str] = set()
         self.host_until: dict[str, float] = {}
         self._blocked: dict[str, float] = {}  # host -> when it last blocked, for burst detection
-        self.stats = {"requests": 0, "rate_limited": 0, "cooldowns": 0}
+        self.challenge_pause = challenge_pause
+        self._challenge_until = 0.0  # the current challenge pause's end
+        # challenges: responses that were an edge's challenge; challenge_pauses: the pauses they started
+        self.stats = {
+            "requests": 0,
+            "rate_limited": 0,
+            "cooldowns": 0,
+            "challenges": 0,
+            "challenge_pauses": 0,
+        }
         if per_host:
             self.stats |= {"host_pauses": 0, "deferred": 0}
 
@@ -217,11 +235,13 @@ class PlatformLimiter:
 
     def record(self, response: httpx.Response) -> None:
         """Learn from a response: a block pauses the whole platform and slows it; a 2xx or 404 speeds it up;
-        any other status (a 403, a 500) says nothing about the platform's limit. Nor does an edge's challenge on
-        any other status (http.is_challenge: SiteGround's 202, or a 2xx with a challenge header): it is no answer
-        from the store, so neither a success nor an answer towards a burst's share."""
+        any other status (a 403, a 500) says nothing about the platform's limit. An edge's challenge, on any status
+        (http.is_challenge: Cloudflare's 429 or 403 with `cf-mitigated: challenge`, SiteGround's 202), is no answer
+        from the store, so neither a success nor an answer towards a burst's share: it pauses the whole platform
+        (_challenged)."""
         status = response.status_code
-        if status not in BLOCK_STATUSES and is_challenge(response):
+        if is_challenge(response):
+            self._challenged(response)
             return
         with self._lock:
             now = self._clock()
@@ -287,3 +307,33 @@ class PlatformLimiter:
                 self.cooldown_until = now + wait
                 self._next = self.cooldown_until  # reservations made before the cooldown are void
                 self._cooldowns_set += 1
+
+    def _challenged(self, response: httpx.Response) -> None:
+        """An edge's challenge (CHALLENGE_PAUSE): every store waits challenge_pause and the platform's pace halves
+        for the rest of the run (at most down to rate / max_slowdown). Challenges that come while that pause is on
+        (the requests in flight with the first) are the same one. The pause doesn't start the give-up clock: it is
+        our own silence, not time spent being blocked."""
+        with self._lock:
+            now = self._clock()
+            self.stats["challenges"] += 1
+            if response.status_code in BLOCK_STATUSES:
+                self.stats["rate_limited"] += 1
+            if self.challenge_pause <= 0 or now < self._challenge_until:
+                return
+            self.stats["challenge_pauses"] += 1
+            self._challenge_until = now + self.challenge_pause
+            self.base_interval = min(self.max_interval, self.base_interval * 2)
+            self.interval = max(self.interval, self.base_interval)
+            if self._challenge_until > self.cooldown_until:
+                self.cooldown_until = self._challenge_until
+                self._next = self.cooldown_until  # reservations made before the pause are void
+                self._cooldowns_set += 1
+            log.warning(
+                "%s: %d challenge from %s; pausing all %s requests %.0fs, then at most %.2f requests/s",
+                self.name,
+                response.status_code,
+                _host(response),
+                self.name,
+                self.challenge_pause,
+                1 / self.base_interval,
+            )

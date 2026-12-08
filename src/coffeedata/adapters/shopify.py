@@ -17,6 +17,7 @@ from ..http import (
     PoliteClient,
     asked_wait,
     causes,
+    challenged,
     store_wait,
 )
 from ..models import CatalogItem, Roaster, Variant, currency_code, parse_grams, payload_hash
@@ -193,6 +194,10 @@ def fetch(
         except FetchError as e:
             if (status := _hard_block(e)) is not None:
                 raise StoreBlocked(f"blocked: HTTP {status} on page {page} of {roaster.host}") from e
+            # An edge's challenge (Cloudflare's 429 + `cf-mitigated: challenge`) is a refusal, never a page block to
+            # back off and ask again (run 2026-12-07: 10 challenged pages were asked again 13 minutes later).
+            if challenged(e):
+                raise
             if (wait := _block_wait(e)) is None:
                 raise
             msg = f"{roaster.host} blocked on page {page}: {e}"

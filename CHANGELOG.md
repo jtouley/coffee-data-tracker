@@ -210,6 +210,12 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Changed
 
+- **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
+  3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
+  ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores).
+  A challenge from any store now pauses every request on that platform's limiter for `CHALLENGE_PAUSE` (840 s)
+  and halves its pace for the rest of the run, down to the limiter's floor. A challenged Shopify catalog page is a
+  refusal, as a challenged robots.txt already was: no longer backed off and asked again.
 - **Origin countries are ISO 3166-1.** `origin_country` in dim_coffee and the public tables is the ISO English short
   name, with `origin_country_code` (alpha-2) beside it; the captured spelling stays in the lake and in
   `dim_coffee.origin_country_raw`. A versioned seed (`dbt/seeds/origin_country_iso.csv`, source and version in its

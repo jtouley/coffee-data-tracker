@@ -102,7 +102,7 @@ class ScreenClient(PoliteClient):
 
 def client(deadline_s: float | None = None, **kw) -> ScreenClient:
     """The screen's client: the probe's pacing (1 s per host, 12 s timeout, the client's own two tries), and
-    Shopify's shared budget for every Shopify request (ratelimit: 3 a second, 8 at once)."""
+    Shopify's shared budget for every Shopify request (ratelimit: SHOPIFY_RPS, 8 at once)."""
     limiters = {"shopify": PlatformLimiter("shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY)}
     return ScreenClient(**({"min_interval": 1.0, "timeout": 12, "retries": 2, "deadline_s": deadline_s,
                             "limiters": limiters} | kw))  # fmt: skip
