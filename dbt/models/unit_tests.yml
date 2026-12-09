@@ -223,6 +223,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: closed.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, unavailable: true}
@@ -249,6 +255,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: pill.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}

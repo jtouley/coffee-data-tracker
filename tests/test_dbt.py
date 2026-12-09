@@ -1672,8 +1672,8 @@ def _manifest_nodes(lake, tmp_path, name: str, **extra_vars) -> dict:
 
 def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
     """A gate test that reads its model only when a build var is set still declares it (-- depends_on), so dbt's
-    graph (lineage, --select model+, the build order) is the same with and without the build's vars. Only
-    run_manifest_mode_values has no model: it reads raw."""
+    graph (lineage, --select model+, the build order) is the same with and without the build's vars. Every gate
+    test has a model: run_manifest_mode_values, which reads raw, reads it through base_run_manifests."""
 
     def parents(name, **extra_vars) -> dict[str, list[str]]:
         nodes = _manifest_nodes(lake, tmp_path, name, **extra_vars)
@@ -1684,9 +1684,11 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
         }
 
     plain = parents("plain")
-    assert [t for t, p in plain.items() if not p] == ["run_manifest_mode_values"]
+    assert [t for t, p in plain.items() if not p] == []
+    assert plain["run_manifest_mode_values"] == ["model.coffeedata.base_run_manifests"]
     assert plain["run_ok_rate"] == ["model.coffeedata.run_completeness"]
     assert plain["build_metrics_in_band"] == [
+        "model.coffeedata.base_builds",
         "model.coffeedata.mart_build_profile",
         "model.coffeedata.stg_builds",
     ]
