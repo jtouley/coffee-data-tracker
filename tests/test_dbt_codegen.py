@@ -3,6 +3,7 @@ the generator writes (the drift guard CI runs), every raw table dbt reads has a 
 types and tests the generator derives are the contract's."""
 
 import re
+import subprocess
 from pathlib import Path
 
 import duckdb
@@ -61,8 +62,10 @@ def test_a_contract_change_changes_the_generated_files(monkeypatch):
 
 def test_every_raw_table_dbt_reads_has_a_contract_and_a_base_model():
     read = set()
-    for p in (ROOT / "dbt").rglob("*"):
-        if p.suffix in (".sql", ".py", ".yml") and p.name != "lake.sql":
+    tracked = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "dbt"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()  # fmt: skip
+    for p in map(ROOT.joinpath, tracked):  # dbt sources only: not dbt/target or dbt_packages
+        if p.suffix in (".sql", ".py", ".yml") and p.name != "lake.sql" and p.is_file():
             read |= set(_LAKE.findall(p.read_text()))
     assert read <= set(dbt_codegen.TABLES), sorted(read - set(dbt_codegen.TABLES))
     for t in dbt_codegen.TABLES:
