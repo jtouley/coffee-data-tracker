@@ -76,8 +76,10 @@ break the site or a release.
      terraform.
 
    A PR that mixes them takes the highest level that applies. When one of those skills isn't installed in the
-   session, a reviewer agent briefed on that area does its part, so no area goes unreviewed. It posts one full
-   review as a PR comment, each finding tagged with its severity and source.
+   session, install it first (search the available skills and plugins). If it can't be installed, the review still
+   covers that area: read the repo's own rules for it (the docs, contracts and tests the change touches) and review
+   against them, and say in the review which skill was missing. It posts one full review as a PR comment, each
+   finding tagged with its severity and source.
 2. **One round of fixes.**
 3. **One final review** (`/code-review` at low or medium): the fixes landed and nothing critical remains. If so,
    wait for CI and merge. The smoke test (`make smoke`, CI's `smoke` check) passes on every PR.
