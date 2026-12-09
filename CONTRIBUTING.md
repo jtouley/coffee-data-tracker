@@ -61,8 +61,9 @@ make fmt       # ruff fix and format over src, app and tests
   `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
   with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
   downloads the hook repos, so it needs network once.
-- CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test`
-  with `REQUIRE_BROWSER=1` on every pull request and push to `main`.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
+  the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
+  the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures.
 
 ## Requirements for a change
 

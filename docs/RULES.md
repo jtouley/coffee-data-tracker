@@ -14,7 +14,7 @@ bag-weight rule #136 added afterwards.
 - **Floor:** F = a labeled eval with an asserting floor (table below); M = measured with no floor, and why; – = no
   labeled eval exists for the rule.
 - **Runs in CI** (`.github/workflows/ci.yml`):
-  - Y: the test job (`make test`).
+  - Y: the test job (`make test-only`: `make test`'s pytest, with lint in its own job).
   - Y(dbt): the test job, building with dbt. The job sets `REQUIRE_DBT=1`, and the dbt-backed tests honour it
     (`tests/lakehelp.py::needs_dbt`), so a missing dbt fails them rather than skipping them.
   - Y(evals): the eval-floors workflow (`.github/workflows/eval-floors.yml`; every push to main, weekly, by hand),

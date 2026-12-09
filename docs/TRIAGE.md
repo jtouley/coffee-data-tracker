@@ -463,8 +463,9 @@ in-memory GitHub.
 - The alert jobs use `GITHUB_TOKEN` with `issues: write` and `contents: read` only, install nothing, and run main's
   `coffeedata/triage.py`, which uses only the standard library. eval-alerts' job also has `actions: read`, to
   download that one ci run's report. importers-alerts' alert job reads only the artifact its own check job made.
-- eval-alerts skips a ci run that isn't on main's tip. If the tip's own ci fails before its tests (lint), the
-  floors' alert waits for the next commit that reaches them, so it is delayed, never lost. This is left as is.
+- eval-alerts skips a ci run that isn't on main's tip. If the tip's own ci fails before its tests (setup, not lint,
+  which is its own job), the floors' alert waits for the next commit that reaches them, so it is delayed, never
+  lost. This is left as is.
 - They never run on a pull request, so no PR code runs with the token. eval-alerts runs on `workflow_run`, which
   always uses main's workflow and code. It acts only for ci's push runs on main in this repository, downloads only
   that run's artifact (by its id), and alerts only when that run is on main's current tip.
