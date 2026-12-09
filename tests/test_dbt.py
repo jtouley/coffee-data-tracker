@@ -1698,9 +1698,13 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
 def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
     """docs/dbt/CONVENTION.md, sections 5 and 7, held for the next model too: every model of the public project has
     a description and a grain test, either `grain` on the model or `unique` and `not_null` on one of its columns,
-    and no uniqueness test builds its key with || (a null part passes it)."""
+    and no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
+    coffeedata.dbt_codegen) are the exception: they mirror append-only raw, one row per raw record, so they claim
+    no key, and staging, which reads them, carries each table's grain test."""
     nodes = _manifest_nodes(lake, tmp_path, "parse")
-    models = {uid: n["name"] for uid, n in nodes.items() if n["resource_type"] == "model"}
+    base = {uid for uid, n in nodes.items() if n["resource_type"] == "model" and n["fqn"][1:2] == ["base"]}
+    assert len(base) >= 18 and all(nodes[uid]["name"].startswith("base_") for uid in base)
+    models = {uid: n["name"] for uid, n in nodes.items() if n["resource_type"] == "model" and uid not in base}
     grain, single, joined = set(), {}, []
     for n in nodes.values():
         test = (n.get("test_metadata") or {}).get("name")

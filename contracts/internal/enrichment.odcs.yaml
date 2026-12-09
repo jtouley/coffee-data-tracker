@@ -118,6 +118,17 @@ schema:
     required: false
     description: Decaffeinated.
   quality:
+  - id: dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_enrichments (enforced contract)
   - id: writer_columns
     description: rows have exactly the contract's columns.
     type: custom
@@ -174,4 +185,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 476da22198cd35e9
 - property: docsFingerprint
-  value: bc65edc2bef31d0e
+  value: 568d3a18bd795a18
