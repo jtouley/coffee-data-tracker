@@ -5,14 +5,34 @@ on:
     branches: [main]
 permissions:
   contents: read
-# A newer push to a PR cancels that PR's older run (the 10-minute test job included); pushes to main, grouped by
-# commit, all finish.
+# A newer push to a PR cancels that PR's older run (the test job included); pushes to main, grouped by commit, all
+# finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
+  # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
+  # deploy.yml waits on.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {python-version: "3.12"}
+      - run: uv sync --locked  # ruff and mypy run from the project environment
+      # The hook repos pre-commit downloads, keyed by the config that pins them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: make lint
+
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -27,7 +47,7 @@ jobs:
           cache-dependency-path: tests/browser/package-lock.json
       - run: npm ci && npx playwright install --with-deps chromium
         working-directory: tests/browser
-      - run: make test           # pre-commit hooks on every file, then every test but the smoke job's
+      - run: make test-only      # every test but the smoke job's; the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
