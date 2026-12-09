@@ -62,7 +62,9 @@ change to the site, the app, their templates, CSS or JS is driven end to end wit
 - a slow server and the error cases;
 - an axe check.
 
-The design-skills review reads those screenshots.
+The design-skills review reads those screenshots. Why: unit tests neither render a page nor run dbt's gates, and
+those gate tests are what hold a bad release back (`docs/TRIAGE.md`), so a change that passes `make test` can still
+break the site or a release.
 
 ## Reviews: one, fixes, one
 
@@ -109,6 +111,18 @@ every change is an audited, reversible row.
   with its guards, one audit row per change, a way to reverse it, and the API route on top. It's reviewed at high.
 - Until the admin is live, record what should change (ids, evidence, the reason to send) for the owner to apply;
   don't work around the missing API.
+
+## When the environment is broken
+
+A missing or rejected credential, a lake, Hub or API that can't be reached, a file or table that isn't where the
+docs say, or a command that exits 0 but did nothing. It matters most in runs nobody is watching (scheduled or
+background sessions), where a quiet workaround reads as a clean result.
+- Don't work around it in a way that changes the result: no sample or made-up data in place of the lake, no skipped
+  gate or loosened guard. Carry on with the parts that don't depend on it.
+- Report it where a person reads it: on the PR or issue the work belongs to, else in one new issue (search first;
+  one issue per problem). Say what is broken, the command, its exit code and the error's first lines, and what it
+  blocks. Never paste a secret's value or lake data.
+- End the run's summary with the same list, so an unfinished run is never read as a finished one.
 
 ## Keep the repo clean
 
