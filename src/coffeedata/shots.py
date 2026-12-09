@@ -389,7 +389,7 @@ def load_shots(lake: Lake | None = None) -> list[Shot]:
     cur = lake.connect().execute(f"""
         select * exclude (logged_at, deleted) from {lake.scan("shots")}
         where shot_id is not null
-        qualify row_number() over (partition by shot_id order by logged_at desc) = 1 and not deleted""")
+        qualify row_number() over (partition by shot_id order by logged_at desc) = 1 and not coalesce(deleted, false)""")
     cols = [d[0] for d in cur.description]
     return [Shot(**{k: v for k, v in zip(cols, r, strict=True) if v is not None}) for r in cur.fetchall()]
 

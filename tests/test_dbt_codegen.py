@@ -19,6 +19,18 @@ ROOT = Path(__file__).parent.parent
 _LAKE = re.compile(r"""\blake\(\s*['"](\w+)['"]\s*\)""")
 
 
+def _dbt_sources() -> list[Path]:
+    """The dbt project's committed SQL, Python and YAML files (not dbt's own target/ or logs/ output)."""
+    out = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "dbt"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [ROOT / f for f in out.split() if f.endswith((".sql", ".py", ".yml")) and (ROOT / f).is_file()]
+
+
 def test_the_committed_files_are_what_the_generator_writes():
     """The drift guard: a hand edit, or a contract change without `make contracts`, fails here."""
     assert dbt_codegen.stale() == [], "run make contracts"
@@ -26,6 +38,7 @@ def test_the_committed_files_are_what_the_generator_writes():
 
 def test_a_stale_or_stray_file_is_named(tmp_path, monkeypatch):
     monkeypatch.setattr(dbt_codegen, "BASE", tmp_path / "base")
+    monkeypatch.setattr(dbt_codegen, "STAGING", tmp_path / "staging")  # never the repo's own files
     dbt_codegen.write()
     assert dbt_codegen.stale() == []
     edited = tmp_path / "base" / "base_fetches.sql"
@@ -62,10 +75,8 @@ def test_a_contract_change_changes_the_generated_files(monkeypatch):
 
 def test_every_raw_table_dbt_reads_has_a_contract_and_a_base_model():
     read = set()
-    tracked = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "dbt"],
-                             cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()  # fmt: skip
-    for p in map(ROOT.joinpath, tracked):  # dbt sources only: not dbt/target or dbt_packages
-        if p.suffix in (".sql", ".py", ".yml") and p.name != "lake.sql" and p.is_file():
+    for p in _dbt_sources():
+        if p.name != "lake.sql":
             read |= set(_LAKE.findall(p.read_text()))
     assert read <= set(dbt_codegen.TABLES), sorted(read - set(dbt_codegen.TABLES))
     for t in dbt_codegen.TABLES:
@@ -129,9 +140,8 @@ def test_nothing_but_a_base_model_reads_the_lake():
     """Every raw read goes through a contract-derived base model: no other model, test or macro calls lake()."""
     readers = sorted(
         str(p.relative_to(ROOT))
-        for p in (ROOT / "dbt").rglob("*")
-        if p.suffix in (".sql", ".py", ".yml") and _LAKE.search(p.read_text())
-        and p.parent != ROOT / "dbt/models/base"
+        for p in _dbt_sources()
+        if _LAKE.search(p.read_text()) and p.parent != ROOT / "dbt/models/base"
     )  # fmt: skip
     assert readers == [], readers
 
@@ -250,6 +260,26 @@ def test_the_patterns_tests_come_with_them():
             },
             "default",
         ),  # fmt: skip
+        (
+            {
+                "columns": _BAG_COLUMNS,
+                "drop": ["logged_at", "deleted"],
+                "latest": {"key": ["bag_id"], "order": ["logged_at desc"], "retracted": "deleted"},
+            },
+            r"latest takes exactly",
+        ),  # fmt: skip
+        (
+            {
+                "columns": _BAG_COLUMNS,
+                "drop": ["logged_at", "deleted"],
+                "latest": {"key": ["bag_id"], "order": []},
+            },
+            "latest needs a key and an order",
+        ),  # fmt: skip
+        (
+            {"columns": _BAG_COLUMNS, "drop": ["logged_at", "deleted"], "materialized": "table"},
+            "materialized_why",
+        ),  # fmt: skip
     ],
     ids=[
         "unaccounted",
@@ -259,6 +289,9 @@ def test_the_patterns_tests_come_with_them():
         "expression_order",
         "retract_alone",
         "bad_default",
+        "nested_retracted",
+        "no_order",
+        "unexplained_table",
     ],
 )
 def test_the_config_refuses_what_the_patterns_cant_express(spec, error):

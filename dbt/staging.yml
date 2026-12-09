@@ -127,6 +127,9 @@ models:
       screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here.
       A screen answered twice under the same model and version keeps its first answer, the same one on every build.
       Private, as stg_screens.
+    # Keyed by the screen, not by its evidence_hash (the design's 4.3 says once per hash): a screen's stored evidence
+    # never changes, but a new name or tag in candidates changes the text Claude was shown without changing the
+    # screen, and the stored hash records which text the answer is about.
     columns:
       - screen_id
       - roaster_id
