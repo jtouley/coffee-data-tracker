@@ -3,6 +3,7 @@
 600 products drawn from the live lake on 2026-10-27 (300 the rules kept, 300 they dropped), none of them in the
 train or validation sets in `tests/fixtures/classifier_labels.jsonl`. Each was labeled twice, independently, by Claude subagents
 against `GUIDE.md`, without seeing any prediction; a third labeler settled the 14 disagreements (`settled.json`).
+A spot-check of the labels by a person is still to come.
 
 **Floor (since 2026-11-11).** The set was scored once (RESULTS.md) and is now a regression fixture: `tests/test_sealed_accuracy.py` holds `products.decide` over Claude's frozen verdicts to a stratum-weighted accuracy of 0.982, and the rules alone to 0.940.
 
