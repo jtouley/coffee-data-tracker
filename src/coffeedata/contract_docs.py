@@ -576,8 +576,8 @@ COLUMNS |= {
 REQUIRED: dict[str, list[str]] = {"fetches": ["run_date", "batch_id", "roaster_id"]}
 
 _SCHEMA_YML = "models/schema.yml"
-_STAGING_YML = "models/staging/_staging__models.yml"
 _BASE_YML = "models/base/_base__models.yml"
+_GENERATED_STAGING_YML = "models/staging/generated/_generated__models.yml"
 
 
 def _base_rule(tables: list[str]) -> dict:
@@ -604,12 +604,12 @@ QUALITY: dict[str, list[dict]] = {
          "engine": "pytest", "implementation": "tests/test_screen.py::test_a_second_run_adds_files_and_rewrites_none"},
         {"id": "screen_keys", "tables": ["screens"], "dimension": "completeness", "severity": "error",
          "rule": "screens.screen_id is unique and not null, and roaster_id is not null",
-         "engine": "dbt", "implementation": {"file": _STAGING_YML, "model": "stg_screens",
+         "engine": "dbt", "implementation": {"file": _GENERATED_STAGING_YML, "model": "stg_screens",
                                               "columns": ["screen_id"], "test": "unique"},
          "enforced_by": "dbt stg_screens unique, not_null"},
         {"id": "screen_values", "tables": ["screens"], "dimension": "conformity", "severity": "error",
          "rule": "screens.refusal and screens.edge are null or one of the contract's values",
-         "engine": "dbt", "implementation": {"file": _STAGING_YML, "model": "stg_screens",
+         "engine": "dbt", "implementation": {"file": _GENERATED_STAGING_YML, "model": "stg_screens",
                                               "columns": ["refusal", "edge"], "test": "accepted_values"},
          "enforced_by": "dbt stg_screens accepted_values"},
         {"id": "request_cap", "tables": ["screens"], "dimension": "conformity", "severity": "error",

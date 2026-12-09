@@ -5,17 +5,21 @@ written by code, not by hand.
     dbt/models/base/_base__models.yml      their properties: an enforced dbt contract (each column's type, from
                                            the ODCS contract), the contract's descriptions, and tests derived
                                            from it: required -> not_null, unique -> unique, enum -> accepted_values
+    dbt/models/staging/generated/          the staging models whose logic is only the recurring patterns
+                                           (projection and renames, null-key filters, coalesce defaults, a var
+                                           match, the latest row per key), configured in dbt/staging.yml over the
+                                           base models, with tests from the patterns and the contracts
 
-Each base model is checked against its contract on every build (a column missing or of another type fails the
-build), and the contract's rules run as tests. Staging reads the lake directly for now; moving every raw read onto
-the base models is the next change. Business logic stays hand-written.
+Nothing else in the dbt project reads the lake: every raw read goes through a base model, so every one is checked
+against its contract on every build (a column missing or of another type fails the build), and the contract's
+rules run as tests. Business logic stays hand-written, over the base models.
 
     make contracts                              # python -m coffeedata.raw_contracts --all, then this --write
-    python -m coffeedata.dbt_codegen --write    # regenerate every file from the committed contracts
+    python -m coffeedata.dbt_codegen --write    # regenerate every file from the contracts and dbt/staging.yml
     python -m coffeedata.dbt_codegen --check    # exit 1, naming each file, when one differs from what it writes
 
-tests/test_dbt_codegen.py runs the check, so a generated file that drifts from its contract (hand-edited, or the
-contract changed and `make contracts` wasn't run) fails CI.
+tests/test_dbt_codegen.py runs the check, so a generated file that drifts from its contract or its configuration
+(hand-edited, or the contract changed and `make contracts` wasn't run) fails CI.
 """
 
 from __future__ import annotations
@@ -32,6 +36,8 @@ from . import raw_contracts
 ROOT = Path(__file__).resolve().parents[2]
 DBT = ROOT / "dbt"
 BASE = DBT / "models" / "base"
+STAGING = DBT / "models" / "staging" / "generated"
+STAGING_CONFIG = DBT / "staging.yml"
 
 # The raw lake tables dbt reads, each through its base model. Each must be in an internal contract.
 TABLES = (
@@ -155,15 +161,173 @@ def base_yml() -> str:
     )
 
 
+# --- Staging from configuration (dbt/staging.yml) -------------------------------------------------------------------
+# Each pattern below is written once, here, and tested once (tests/test_dbt_codegen.py runs it in DuckDB).
+
+_MODEL_KEYS = {"table", "description", "columns", "drop", "not_null", "match_vars", "latest", "retracted",
+               "materialized", "materialized_why", "data_tests"}  # fmt: skip
+_COLUMN_KEYS = {"name", "from", "default", "description", "data_tests"}
+_ORDER = re.compile(r"(?P<col>[a-z_][a-z0-9_]*)(?: (?P<dir>asc|desc))?(?: nulls (?P<nulls>first|last))?")
+
+
+class ConfigError(ValueError):
+    """dbt/staging.yml asks for something the patterns can't express, or names a column the contract lacks."""
+
+
+def staging_config() -> dict[str, dict]:
+    return yaml.safe_load(STAGING_CONFIG.read_text())["models"]
+
+
+def _literal(value: Any) -> str:
+    if isinstance(value, dict) and set(value) == {"var"}:
+        return f"'{{{{ var(\"{value['var']}\") }}}}'"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return repr(value)
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
+    raise ConfigError(f"default {value!r}: a number, true/false, a string or {{var: <name>}}")
+
+
+def _columns(model: str, spec: dict, props: dict[str, dict]) -> list[dict]:
+    """The output columns: name, source column, default (SQL literal or None), description, extra tests."""
+    out = []
+    for c in spec["columns"]:
+        c = {"name": c} if isinstance(c, str) else dict(c)
+        if unknown := set(c) - _COLUMN_KEYS:
+            raise ConfigError(f"{model}.{c.get('name')}: unknown keys {sorted(unknown)}")
+        src = c.get("from", c["name"])
+        if src not in props:
+            raise ConfigError(f"{model}.{c['name']}: {spec['table']} has no column {src} in its contract")
+        out.append({"name": c["name"], "source": src,
+                    "default": _literal(c["default"]) if "default" in c else None,
+                    "description": c.get("description") or props[src]["description"],
+                    "tests": list(c.get("data_tests") or [])})  # fmt: skip
+    names = [c["name"] for c in out]
+    if len(set(names)) != len(names):
+        raise ConfigError(f"{model}: an output column is listed twice")
+    used = {c["source"] for c in out} | set(spec.get("drop") or [])
+    if missing := [p for p in props if p not in used]:
+        raise ConfigError(f"{model}: contract columns neither output nor dropped: {missing}")
+    if stray := set(spec.get("drop") or []) - set(props):
+        raise ConfigError(f"{model}: drop names columns the contract lacks: {sorted(stray)}")
+    return out
+
+
+def _check_columns(model: str, what: str, cols: list[str], props: dict[str, dict]) -> None:
+    if bad := [c for c in cols if c not in props]:
+        raise ConfigError(f"{model}: {what} names columns the contract lacks: {bad}")
+
+
+def _order(model: str, order: list[str], props: dict[str, dict]) -> str:
+    parts = []
+    for o in order:
+        m = _ORDER.fullmatch(o)
+        if not m:
+            raise ConfigError(f"{model}: order {o!r} is not '<column> [asc|desc] [nulls first|last]'")
+        _check_columns(model, "order", [m["col"]], props)
+        parts.append(o)
+    return ", ".join(parts)
+
+
+def staging_model(model: str, spec: dict) -> tuple[str, dict]:
+    """One configured staging model: its SQL and its properties entry."""
+    if unknown := set(spec) - _MODEL_KEYS:
+        raise ConfigError(f"{model}: unknown keys {sorted(unknown)}")
+    name, doc, obj = contract_of(spec["table"])
+    props = {p["name"]: p for p in obj["properties"]}
+    cols = _columns(model, spec, props)
+    not_null = list(spec.get("not_null") or [])
+    match_vars = dict(spec.get("match_vars") or {})
+    latest = spec.get("latest")
+    _check_columns(model, "not_null", not_null, props)
+    _check_columns(model, "match_vars", list(match_vars), props)
+    if spec.get("retracted") and not latest:
+        raise ConfigError(f"{model}: retracted needs latest (the latest record decides)")
+    if spec.get("retracted"):
+        _check_columns(model, "retracted", [spec["retracted"]], props)
+
+    sql = _header(f"dbt/staging.yml ({model}) and {_contract_label(name, doc)}")
+    if spec.get("materialized"):
+        sql += f"-- A {spec['materialized']}: {spec['materialized_why']}.\n"
+        sql += f"{{{{ config(materialized='{spec['materialized']}') }}}}\n"
+    lines = []
+    for c in cols:
+        expr = _ident(c["source"])
+        if c["default"] is not None:
+            expr = f"coalesce({expr}, {c['default']})"
+        lines.append(expr if expr == _ident(c["name"]) else f"{expr} as {_ident(c['name'])}")
+    sql += (
+        "select\n" + ",\n".join(f"    {x}" for x in lines) + f"\nfrom {{{{ ref('base_{spec['table']}') }}}}\n"
+    )
+    where = [f"{_ident(c)} is not null" for c in not_null]
+    where += [f"{_ident(c)} = '{{{{ var(\"{v}\") }}}}'" for c, v in match_vars.items()]
+    if where:
+        sql += "where " + "\n  and ".join(where) + "\n"
+    if latest:
+        _check_columns(model, "latest.key", latest["key"], props)
+        over = f"partition by {', '.join(map(_ident, latest['key']))} order by {_order(model, latest['order'], props)}"
+        sql += f"qualify row_number() over ({over}) = 1"
+        if spec.get("retracted"):
+            sql += f" and not coalesce({_ident(spec['retracted'])}, false)"
+        sql += "\n"
+
+    # Tests from the patterns, then the configured ones.
+    out_of = {c["source"]: c["name"] for c in cols}
+    key = [out_of.get(k) for k in (latest or {}).get("key", [])]
+    if latest and None in key:
+        raise ConfigError(f"{model}: a latest key column must be output")
+    model_tests: list[Any] = []
+    if len(key) > 1:
+        model_tests.append({"grain": {"arguments": {"columns": key}}})
+    model_tests += list(spec.get("data_tests") or [])
+    columns = []
+    for c in cols:
+        tests: list[Any] = []
+        if c["name"] in key[:1] and len(key) == 1:
+            tests.append("unique")
+        if c["source"] in not_null or c["default"] is not None:
+            tests.append("not_null")
+        tests += [t for t in _column_tests(props[c["source"]], required=False) if t != "unique"]
+        tests += [t for t in c["tests"] if t not in tests]
+        if len(key) == 1 and c["name"] == key[0] and "not_null" not in tests:
+            tests.append("not_null")
+        col: dict[str, Any] = {"name": c["name"], "description": c["description"]}
+        if tests:
+            col["data_tests"] = tests
+        columns.append(col)
+    entry: dict[str, Any] = {"name": model, "description": spec["description"].strip()}
+    if model_tests:
+        entry["data_tests"] = model_tests
+    entry["columns"] = columns
+    return sql, entry
+
+
+def staging_files() -> dict[Path, str]:
+    config = staging_config()
+    out, entries = {}, []
+    for model, spec in config.items():
+        sql, entry = staging_model(model, spec)
+        out[STAGING / f"{model}.sql"] = sql
+        entries.append(entry)
+    out[STAGING / "_generated__models.yml"] = (
+        _header("dbt/staging.yml and the internal contracts (contracts/internal/*.odcs.yaml)", "#")
+        + "# The reasons for configured tests (a warn's plan, say) are beside them in dbt/staging.yml.\n"
+        + _yaml({"version": 2, "models": entries})
+    )
+    return out
+
+
 def files() -> dict[Path, str]:
     """Every generated file and its content."""
     out = {BASE / f"base_{t}.sql": base_sql(t) for t in TABLES}
     out[BASE / "_base__models.yml"] = base_yml()
-    return out
+    return out | staging_files()
 
 
 def generated_dirs() -> tuple[Path, ...]:
-    return (BASE,)
+    return (BASE, STAGING)
 
 
 def stale() -> list[str]:

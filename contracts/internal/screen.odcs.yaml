@@ -196,7 +196,7 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/staging/_staging__models.yml
+      file: models/staging/generated/_generated__models.yml
       model: stg_screens
       columns:
       - screen_id
@@ -211,7 +211,7 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/staging/_staging__models.yml
+      file: models/staging/generated/_generated__models.yml
       model: stg_screens
       columns:
       - refusal
@@ -595,4 +595,4 @@ customProperties:
 - property: interfaceFingerprint
   value: ef80105954edf0f8
 - property: docsFingerprint
-  value: e8ec4d467e032993
+  value: a7e05b78e5254017

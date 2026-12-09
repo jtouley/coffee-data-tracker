@@ -1,0 +1,237 @@
+# The staging models generated from configuration (coffeedata.dbt_codegen writes dbt/models/staging/generated/ from
+# this file and the internal contracts in contracts/internal/; `make contracts` regenerates them). Only the recurring
+# patterns are expressed here, each implemented once in the generator and tested once (tests/test_dbt_codegen.py):
+#
+#   table       the raw lake table; the model reads its generated base model (base_<table>), never the lake
+#   columns     the output columns, in order: a contract column by name, or {name, from: <contract column>} for a
+#               rename, or {name, default: <literal> | {var: <dbt var>}} for coalesce(<column>, <default>). Each
+#               may carry a description (else the contract's words) and data_tests.
+#   drop        contract columns the model leaves out. Every contract column is either output or dropped, so a new
+#               column in a contract fails generation until this file decides about it.
+#   not_null    rows with a null in any of these columns are left out (a null-key filter)
+#   match_vars  {column: <dbt var>}: only rows whose column equals the build's var
+#   latest      one row per key: {key: [columns], order: ["<column> [asc|desc] [nulls first|last]", ...]}, the first
+#               row by that order. The order must end with columns that can't tie (docs/dbt/CONVENTION.md section 2).
+#   retracted   with latest: a column that, true on the latest record, drops the key (null reads as not retracted)
+#   materialized, materialized_why   table instead of view, and the reason (CONVENTION.md section 9)
+#
+# Tests come from the patterns: a single-column latest key gets unique and not_null, a compound one the grain test;
+# not_null columns and columns with a default get not_null; a contract enum gets accepted_values. data_tests adds
+# others. A model whose logic is more than these patterns (an expression in its order, a derived column, a join, an
+# aggregate) stays hand-written SQL over the base models: SQL in YAML would have no lint, lineage or tests.
+models:
+  stg_probes:
+    table: probes
+    description: >-
+      One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the
+      platform found there. int_roaster_state reads the history for a roaster's host and status. A row without a
+      roaster_id (the lake's zero-row schema file reads as none) is left out.
+    columns: [run_date, probed_at, roaster_id, status, http_status, final_host, platform]
+    drop: [batch_id, robots]
+    not_null: [roaster_id]
+    data_tests:
+      # Warn, not error: this key is the closest the model's columns allow, and it can repeat. Two probes of one
+      # roaster in the same second are a case the build supports (int_roaster_state breaks the tie by value, and
+      # tests/test_reproducible.py's lake holds one on purpose), so the test warns there. The raw key is
+      # (roaster_id, batch_id). The plan: carry batch_id through this model, a change to its output and so a
+      # change of its own, then test that key at error.
+      - grain:
+          arguments: {columns: [roaster_id, probed_at]}
+          config: {severity: warn}
+
+  stg_run_manifests:
+    table: run_manifests
+    description: >-
+      One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch
+      (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode
+      (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started.
+    columns: [run_date, manifest_id, started_at, roaster_id, status, platform, adapter, mode]
+    drop: [code_version]
+    not_null: [roaster_id]
+    data_tests:
+      # A warning for good, as every test of the crawl success SLO it feeds: the SLO is a benchmark, never a gate,
+      # so it adds nothing that can fail the build (models/crawl_slo.yml).
+      - grain:
+          arguments: {columns: [manifest_id, roaster_id]}
+          config: {severity: warn}
+
+  stg_run_overrides:
+    table: run_overrides
+    description: >-
+      One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the
+      append-only raw run_overrides. stg_run_walk applies it when it decides which weeks count.
+    materialized: table
+    materialized_why: stg_run_walk reads it twice; a table reads the lake once per build
+    columns: [roaster_id, run_date, action, batch_id, reason, added_at]
+    not_null: [roaster_id]
+    latest:
+      key: [roaster_id, run_date]
+      # add_override keeps added_at increasing per roaster-week; the rest only makes the pick deterministic.
+      order: [added_at desc, action, batch_id nulls last, reason]
+
+  stg_screens:
+    table: screens
+    description: >-
+      One row per screen of a discovery candidate's site (raw screens; docs/design/roaster-screen.md, section 2.4):
+      what the site answered to robots.txt, the home page and one product page on the day it was screened, as the job
+      recorded it. A re-screen is another row. Nothing is judged here: the tier is derived downstream. A screen
+      written twice (a flush retried after a partial write, under a new batch) keeps its first copy: raw is never
+      rewritten, so a duplicate can't be allowed to fail the build. Private: these places aren't in the registry, and
+      nothing here is released.
+    columns:
+      - {name: run_date, data_tests: [not_null]}
+      - batch_id
+      - screen_id
+      - {name: screened_at, data_tests: [not_null]}
+      - roaster_id
+      - state
+      - {name: status, data_tests: [not_null]}
+      - refusal
+      - http_status
+      - final_host
+      - platform
+      - page_size
+      - {name: products_read, default: 0, description: 'Products on the one page read (0 when none was).'}
+      - {name: page_full, default: false, description: 'The page was full, so the catalog may hold more (false when unrecorded).'}
+      - {name: page_timeout, default: false, description: 'The product page timed out at every size tried (false when unrecorded).'}
+      - edge
+      - home_title
+      - home_text
+      - requests
+      - bytes
+      - crawl_delay_s
+      - duration_s
+      - code_version
+    not_null: [screen_id, roaster_id]
+    latest:
+      key: [screen_id]
+      order: [batch_id, run_date]
+
+  stg_screen_products:
+    table: screen_products
+    description: >-
+      One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. A
+      screen lists a product once; a page that repeats an id keeps one row, the same one on every build. Private, as
+      stg_screens.
+    columns: [screen_id, roaster_id, product_id, handle, title, vendor, product_type, tags, variants, body_hash, body_text]
+    not_null: [screen_id, product_id]
+    latest:
+      key: [screen_id, product_id]
+      order: [handle, title, vendor, product_type, body_hash, body_text]
+
+  stg_screen_verdicts:
+    table: screen_verdicts
+    description: >-
+      One row per screen the roaster screen's rules left undecided that Claude has decided (raw screen_verdicts;
+      screen_verdict.py), for the model and prompt version the build is configured with (vars screen_verdict_model,
+      screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here.
+      A screen answered twice under the same model and version keeps its first answer, the same one on every build.
+      Private, as stg_screens.
+    columns:
+      - screen_id
+      - roaster_id
+      - evidence_hash
+      - model
+      - definition
+      - {name: label, data_tests: [not_null]}
+      - reason
+      - decided_at
+    not_null: [screen_id]
+    match_vars: {model: screen_verdict_model, definition: screen_verdict_definition}
+    latest:
+      key: [screen_id]
+      order: [decided_at, label, reason]
+
+  stg_shots:
+    table: shots
+    description: >-
+      One row per current shot: the latest record of each shot_id (a correction logs the same id again), without
+      retracted shots. logged_at stays, so the app can start from the fct_shot export and read only the shot files
+      written after it. Personal data: private marts only, never public.
+    columns:
+      - shot_id
+      - logged_at
+      - brewed_at
+      - coffee_id
+      - coffee_freetext
+      - roast_date
+      - grinder_setting
+      - dose_g
+      - yield_g
+      - time_s
+      - water_temp_c
+      - brew_method
+      - rating
+      - taste
+      - is_milk_drink
+      - notes
+      - name: user_id
+        default: {var: owner_user_id}
+        description: Who logged it; a shot from before accounts existed is the owner's (var owner_user_id).
+      - grinder_id
+      - machine_id
+      - basket_id
+      - bag_id
+      - source
+    drop: [deleted]
+    not_null: [shot_id]
+    latest:
+      key: [shot_id]
+      order: [logged_at desc]
+    retracted: deleted
+
+  stg_equipment:
+    table: equipment
+    description: >-
+      One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. Retired
+      equipment stays, so old shots still resolve their grinder.
+    columns:
+      - equipment_id
+      - name: user_id
+        default: {var: owner_user_id}
+        description: Whose it is; equipment from before accounts existed is the owner's (var owner_user_id).
+      - kind
+      - name
+      - model
+      - scale_min
+      - scale_max
+      - scale_step
+      - finer_is_lower
+      - basket_dose_g
+      - is_default
+      - retired
+      - notes
+      - {name: updated_at, from: logged_at, description: 'When the latest record was written (raw logged_at, UTC).'}
+    not_null: [equipment_id]
+    latest:
+      key: [equipment_id]
+      order: [logged_at desc]
+
+  stg_bags:
+    table: bags
+    description: >-
+      One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record),
+      without deleted bags. Personal data: private marts only, never public.
+    materialized: table
+    materialized_why: mart_bag and fct_shot both read it; a table reads the lake once per build
+    columns:
+      - bag_id
+      - name: user_id
+        default: {var: owner_user_id}
+        description: Whose it is; a bag from before accounts existed is the owner's (var owner_user_id).
+      - coffee_id
+      - coffee_freetext
+      - roast_date
+      - opened_on
+      - finished_on
+      - weight_g
+      - photo_id
+      - read_json
+      - match_score
+      - {name: updated_at, from: logged_at, description: 'When the latest record was written (raw logged_at, UTC).'}
+    drop: [deleted]
+    not_null: [bag_id]
+    latest:
+      key: [bag_id]
+      order: [logged_at desc]
+    retracted: deleted

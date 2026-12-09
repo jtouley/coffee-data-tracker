@@ -120,3 +120,159 @@ def test_a_struct_field_named_like_a_keyword_is_quoted():
     prop = {"name": "x", "logicalType": "object", "properties": [
         {"name": "at", "logicalType": "string", "physicalType": "string"}]}  # fmt: skip
     assert dbt_codegen.duckdb_type(prop) == 'struct("at" varchar)'
+
+
+# --- Staging from configuration (dbt/staging.yml) ------------------------------------------------------------------
+
+
+def test_nothing_but_a_base_model_reads_the_lake():
+    """Every raw read goes through a contract-derived base model: no other model, test or macro calls lake()."""
+    readers = sorted(
+        str(p.relative_to(ROOT))
+        for p in (ROOT / "dbt").rglob("*")
+        if p.suffix in (".sql", ".py", ".yml") and _LAKE.search(p.read_text())
+        and p.parent != ROOT / "dbt/models/base"
+    )  # fmt: skip
+    assert readers == [], readers
+
+
+def _render(sql: str, vars_: dict) -> str:
+    import jinja2
+
+    return jinja2.Template(sql).render(
+        ref=lambda name: name, var=lambda name: vars_[name], config=lambda **kw: ""
+    )
+
+
+def _staging(spec: dict, rows: list[dict], vars_: dict | None = None, table: str = "bags") -> list[dict]:
+    """Generate a staging model from this spec, run it in DuckDB over these raw rows, and return its rows."""
+    sql, _ = dbt_codegen.staging_model("stg_x", {"table": table, "description": "x"} | spec)
+    con = duckdb.connect()
+    con.register("rows", pa.Table.from_pylist(rows, schema=SCHEMAS[table]))
+    con.execute(f"create view base_{table} as select * from rows")
+    rel = con.execute(_render(sql, vars_ or {}))
+    names = [d[0] for d in rel.description]
+    return sorted((dict(zip(names, r, strict=True)) for r in rel.fetchall()), key=lambda r: str(r))
+
+
+_BAG_COLUMNS = ["bag_id", "user_id", "coffee_id", "coffee_freetext", "roast_date", "opened_on", "finished_on",
+                "weight_g", "photo_id", "read_json", "match_score"]  # fmt: skip
+
+
+def _bag(bag_id, logged_at, **kw):
+    from datetime import UTC, datetime
+
+    return {"bag_id": bag_id, "logged_at": datetime(2026, 11, logged_at, tzinfo=UTC)} | kw
+
+
+def test_the_patterns_select_rename_filter_default_pick_the_latest_and_drop_the_retracted():
+    """Each pattern once, in DuckDB: a rename keeps its place, a null key is left out, a default fills a null, the
+    latest record per key wins by the configured order, and a retraction drops the key (null reads as kept)."""
+    spec = {
+        "columns": [*_BAG_COLUMNS[:1], {"name": "user_id", "default": {"var": "owner_user_id"}}, *_BAG_COLUMNS[2:],
+                    {"name": "updated_at", "from": "logged_at"}],
+        "drop": ["deleted"], "not_null": ["bag_id"], "retracted": "deleted",
+        "latest": {"key": ["bag_id"], "order": ["logged_at desc", "weight_g desc nulls last"]},
+    }  # fmt: skip
+    rows = [
+        _bag("a", 1, weight_g=100),
+        _bag("a", 2, weight_g=250, user_id="u1"),  # the later record wins
+        _bag("b", 1, weight_g=340),
+        _bag("b", 3, deleted=True),  # the latest record retracts b
+        _bag("c", 2, weight_g=1, deleted=False),
+        _bag("c", 2, weight_g=2, deleted=None),  # a tie: the next column
+        _bag(None, 5, weight_g=9),  # no key: left out
+    ]
+    out = _staging(spec, rows, {"owner_user_id": "owner"})
+    assert [(r["bag_id"], r["user_id"], r["weight_g"]) for r in out] == [("a", "u1", 250), ("c", "owner", 2)]
+    assert list(out[0]) == [*_BAG_COLUMNS, "updated_at"]
+    assert out[0]["updated_at"].day == 2
+
+
+def test_match_vars_keeps_only_the_builds_model_and_version():
+    from datetime import UTC, datetime
+
+    at = datetime(2026, 11, 2, tzinfo=UTC)
+    rows = [{"decided_at": at, "input_hash": h, "model": m, "definition": d, "label": "coffee"}
+            for h, m, d in (("P", "m", "d"), ("Q", "other", "d"), ("R", "m", "old"))]  # fmt: skip
+    spec = {"columns": ["input_hash", "label"], "drop": ["decided_at", "model", "definition"],
+            "match_vars": {"model": "verdict_model", "definition": "verdict_definition"}}  # fmt: skip
+    assert _staging(spec, rows, {"verdict_model": "m", "verdict_definition": "d"}, "verdicts") == [
+        {"input_hash": "P", "label": "coffee"}
+    ]
+
+
+def test_the_patterns_tests_come_with_them():
+    """A single-column key gets unique and not_null, a compound one the grain test; a not_null filter or a default
+    gets not_null; a contract enum gets accepted_values; configured tests are added, never replaced."""
+    _, single = dbt_codegen.staging_model("stg_x", {
+        "table": "run_overrides", "description": "x", "columns": ["roaster_id", "run_date", "action", "batch_id",
+        "reason", {"name": "added_at", "default": "x", "data_tests": ["unique"]}], "not_null": ["roaster_id"],
+        "latest": {"key": ["roaster_id", "run_date"], "order": ["added_at desc"]}})  # fmt: skip
+    tests = {c["name"]: c.get("data_tests", []) for c in single["columns"]}
+    assert single["data_tests"] == [{"grain": {"arguments": {"columns": ["roaster_id", "run_date"]}}}]
+    assert tests["roaster_id"] == ["not_null"] and tests["added_at"] == ["not_null", "unique"]
+    assert tests["action"] == [
+        {"accepted_values": {"arguments": {"values": ["accept", "reject", "use_batch"]}}}
+    ]
+    _, one = dbt_codegen.staging_model("stg_x", {
+        "table": "verdicts", "description": "x", "columns": ["input_hash", "label"],
+        "drop": ["decided_at", "model", "definition"], "latest": {"key": ["input_hash"], "order": ["label"]}})  # fmt: skip
+    assert one["columns"][0]["data_tests"] == ["unique", "not_null"] and "data_tests" not in one
+
+
+@pytest.mark.parametrize(
+    "spec, error",
+    [
+        ({"columns": _BAG_COLUMNS}, r"neither output nor dropped: \['logged_at', 'deleted'\]"),
+        ({"columns": [*_BAG_COLUMNS, "logged_at", "nope"], "drop": ["deleted"]}, "has no column nope"),
+        ({"columns": _BAG_COLUMNS, "drop": ["logged_at", "deleted", "gone"]}, "drop names columns"),
+        (
+            {"columns": _BAG_COLUMNS, "drop": ["logged_at", "deleted"], "where": "x > 1"},
+            r"unknown keys \['where'\]",
+        ),
+        (
+            {
+                "columns": _BAG_COLUMNS,
+                "drop": ["logged_at", "deleted"],
+                "latest": {"key": ["bag_id"], "order": ["md5(to_json(b))"]},
+            },
+            "is not '<column>",
+        ),  # fmt: skip
+        (
+            {"columns": _BAG_COLUMNS, "drop": ["logged_at", "deleted"], "retracted": "deleted"},
+            "retracted needs latest",
+        ),
+        (
+            {
+                "columns": [*_BAG_COLUMNS[:-1], {"name": "match_score", "default": [1]}],
+                "drop": ["logged_at", "deleted"],
+            },
+            "default",
+        ),  # fmt: skip
+    ],
+    ids=[
+        "unaccounted",
+        "unknown_column",
+        "stray_drop",
+        "sql_in_yaml",
+        "expression_order",
+        "retract_alone",
+        "bad_default",
+    ],
+)
+def test_the_config_refuses_what_the_patterns_cant_express(spec, error):
+    """No SQL in the YAML: an expression, an unknown key or a column the contract lacks fails generation, so a model
+    that needs more than the patterns stays hand-written."""
+    with pytest.raises(dbt_codegen.ConfigError, match=error):
+        dbt_codegen.staging_model("stg_x", {"table": "bags", "description": "x"} | spec)
+
+
+def test_every_configured_model_reads_its_base_model_and_keeps_its_name():
+    config = dbt_codegen.staging_config()
+    for model, spec in config.items():
+        sql = (ROOT / "dbt/models/staging/generated" / f"{model}.sql").read_text()
+        assert f"from {{{{ ref('base_{spec['table']}') }}}}" in sql
+        assert not (ROOT / "dbt/models/staging" / f"{model}.sql").exists(), (
+            f"{model} is both generated and hand-written"
+        )
