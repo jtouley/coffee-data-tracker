@@ -673,6 +673,21 @@ def test_only_old_shot_files_still_build(lake, tmp_path):
     ]
 
 
+def test_load_shots_and_stg_shots_keep_the_same_shots(lake, tmp_path):
+    """The app's reader (shots.load_shots) and dbt (stg_shots) agree on which shots stand: a null deleted retracts
+    nothing in either, a true one retracts in both."""
+    from coffeedata.shots import load_shots
+
+    from .lakehelp import old_shot
+
+    old_shot(lake, "plain", "2026-10-20", coffee_freetext="x")
+    old_shot(lake, "null_deleted", "2026-10-20", coffee_freetext="x", deleted=None)
+    old_shot(lake, "retracted", "2026-10-20", coffee_freetext="x", deleted=True)
+    con = build(lake, tmp_path)
+    in_dbt = sorted(r[0] for r in con.execute("select shot_id from stg_shots").fetchall())
+    assert in_dbt == sorted(s.shot_id for s in load_shots(lake)) == ["null_deleted", "plain"]
+
+
 def test_site_has_no_shots(lake, tmp_path):
     from coffeedata import site
 

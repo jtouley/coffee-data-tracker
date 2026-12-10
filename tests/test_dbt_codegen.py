@@ -216,7 +216,8 @@ def test_match_vars_keeps_only_the_builds_model_and_version():
 
 def test_the_patterns_tests_come_with_them():
     """A single-column key gets unique and not_null, a compound one the grain test; a not_null filter or a default
-    gets not_null; a contract enum gets accepted_values; configured tests are added, never replaced."""
+    gets not_null; a defaulted column with a contract enum gets accepted_values (the default could add a value; a
+    passed-through enum is the base model's test, not repeated); configured tests are added, never replaced."""
     _, single = dbt_codegen.staging_model("stg_x", {
         "table": "run_overrides", "description": "x", "columns": ["roaster_id", "run_date", "action", "batch_id",
         "reason", {"name": "added_at", "default": "x", "data_tests": ["unique"]}], "not_null": ["roaster_id"],
@@ -224,8 +225,13 @@ def test_the_patterns_tests_come_with_them():
     tests = {c["name"]: c.get("data_tests", []) for c in single["columns"]}
     assert single["data_tests"] == [{"grain": {"arguments": {"columns": ["roaster_id", "run_date"]}}}]
     assert tests["roaster_id"] == ["not_null"] and tests["added_at"] == ["not_null", "unique"]
-    assert tests["action"] == [
-        {"accepted_values": {"arguments": {"values": ["accept", "reject", "use_batch"]}}}
+    assert tests["action"] == []  # passed through: base_run_overrides tests it
+    _, defaulted = dbt_codegen.staging_model("stg_x", {
+        "table": "run_overrides", "description": "x", "columns": ["roaster_id", "run_date", "batch_id", "reason",
+        "added_at", {"name": "action", "default": "accept"}]})  # fmt: skip
+    assert defaulted["columns"][-1]["data_tests"] == [
+        "not_null",
+        {"accepted_values": {"arguments": {"values": ["accept", "reject", "use_batch"]}}},
     ]
     _, one = dbt_codegen.staging_model("stg_x", {
         "table": "verdicts", "description": "x", "columns": ["input_hash", "label"],

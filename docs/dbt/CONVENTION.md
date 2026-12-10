@@ -115,7 +115,8 @@ the recurring patterns, written to `dbt/models/staging/generated/` with its prop
 implemented once in the generator and tested once (`tests/test_dbt_codegen.py`, in DuckDB): column selection and
 renames, null-key filters, coalesce defaults, a match on a build var, and the latest row per key by an ordered list
 of columns, optionally dropping a key whose latest record is retracted. Tests come from the patterns (a key's
-`unique` and `not_null` or `grain`, `not_null` on a filtered or defaulted column, the contract's enums), and the
+`unique` and `not_null` or `grain`, `not_null` on a filtered or defaulted column, the contract's enum on a defaulted
+column; a passed-through enum is the base model's test), and the
 config adds others with their reasons beside them. Every contract column is output or dropped by name, so a new
 contract column fails generation until the config decides about it.
 

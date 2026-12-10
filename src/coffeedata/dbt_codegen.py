@@ -297,7 +297,10 @@ def staging_model(model: str, spec: dict) -> tuple[str, dict]:
             tests.append("unique")
         if c["source"] in not_null or c["default"] is not None:
             tests.append("not_null")
-        tests += [t for t in _column_tests(props[c["source"]], required=False) if t != "unique"]
+        if (
+            c["default"] is not None
+        ):  # a passed-through enum is the base model's test; a default can add a value
+            tests += [t for t in _column_tests(props[c["source"]], required=False) if t != "unique"]
         tests += [t for t in c["tests"] if t not in tests]
         if len(key) == 1 and c["name"] == key[0] and "not_null" not in tests:
             tests.append("not_null")

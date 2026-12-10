@@ -211,8 +211,8 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/staging/generated/_generated__models.yml
-      model: stg_screens
+      file: models/base/_base__models.yml
+      model: base_screens
       columns:
       - refusal
       - edge
@@ -221,7 +221,7 @@ schema:
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt stg_screens accepted_values
+      value: dbt base_screens accepted_values
   - id: request_cap
     description: a screen sends at most 6 requests, robots.txt and redirects included.
     type: custom
@@ -595,4 +595,4 @@ customProperties:
 - property: interfaceFingerprint
   value: ef80105954edf0f8
 - property: docsFingerprint
-  value: a7e05b78e5254017
+  value: 6aef7156d5273c89

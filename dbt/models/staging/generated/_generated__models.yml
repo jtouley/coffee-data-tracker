@@ -82,13 +82,6 @@ models:
     description: The weekly run the decision is about (its Monday).
   - name: action
     description: accept (the week counts), reject (it never counts) or use_batch (batch_id counts for the week).
-    data_tests:
-    - accepted_values:
-        arguments:
-          values:
-          - accept
-          - reject
-          - use_batch
   - name: batch_id
     description: The batch a use_batch override pins; null otherwise.
   - name: reason
@@ -132,15 +125,6 @@ models:
   - name: refusal
     description: 'How the site, or its edge, refused us, if it did: robots_disallow, robots_401_403, challenge, http_429
       or http_430. Nothing more was fetched from the host after it.'
-    data_tests:
-    - accepted_values:
-        arguments:
-          values:
-          - robots_disallow
-          - robots_401_403
-          - challenge
-          - http_429
-          - http_430
   - name: http_status
     description: The home page's HTTP status, or a challenge's; null when nothing answered.
   - name: final_host
@@ -164,13 +148,6 @@ models:
     - not_null
   - name: edge
     description: 'The edge that challenged us, from the challenge''s headers: siteground, cloudflare or other.'
-    data_tests:
-    - accepted_values:
-        arguments:
-          values:
-          - siteground
-          - cloudflare
-          - other
   - name: home_title
     description: The home page's title.
   - name: home_text
@@ -243,12 +220,6 @@ models:
   - name: label
     description: roaster_online, not_roaster or unsure.
     data_tests:
-    - accepted_values:
-        arguments:
-          values:
-          - roaster_online
-          - not_roaster
-          - unsure
     - not_null
   - name: reason
     description: Claude's one sentence of reason, at most 300 characters.
@@ -275,17 +246,17 @@ models:
   - name: roast_date
     description: The bag's roast date.
   - name: grinder_setting
-    description: The grinder setting.
+    description: The position on the grinder's own dial, as the person entered it.
   - name: dose_g
-    description: Dose (g).
+    description: Ground coffee in the basket, grams, as the person entered it.
   - name: yield_g
-    description: Yield (g).
+    description: Liquid espresso in the cup, grams, as the person entered it.
   - name: time_s
     description: Shot time (s).
   - name: water_temp_c
     description: Water temperature (C).
   - name: brew_method
-    description: The brew method.
+    description: How it was brewed; espresso unless the person said otherwise.
   - name: rating
     description: The rating, 1 to 5.
   - name: taste
@@ -305,7 +276,7 @@ models:
   - name: basket_id
     description: The basket (equipment.equipment_id).
   - name: bag_id
-    description: The bag (bags.bag_id).
+    description: The bag the coffee came from (bags.bag_id), when the person picked one.
   - name: source
     description: What logged it (app, mcp, issue).
 - name: stg_equipment
@@ -313,7 +284,7 @@ models:
     equipment stays, so old shots still resolve their grinder.'
   columns:
   - name: equipment_id
-    description: The equipment's id.
+    description: Identifies the grinder, machine or basket; every record of it carries the same id.
     data_tests:
     - unique
     - not_null
@@ -324,7 +295,7 @@ models:
   - name: kind
     description: grinder, machine or basket.
   - name: name
-    description: Its name.
+    description: What the person calls it in the app (up to 80 characters).
   - name: model
     description: Its make and model.
   - name: scale_min
@@ -350,7 +321,7 @@ models:
     without deleted bags. Personal data: private marts only, never public.'
   columns:
   - name: bag_id
-    description: The bag's id.
+    description: Identifies the bag; every record of it carries the same id.
     data_tests:
     - unique
     - not_null
@@ -363,7 +334,7 @@ models:
   - name: coffee_freetext
     description: The coffee as typed or read from the bag.
   - name: roast_date
-    description: The roast date.
+    description: The roast date printed on the bag, as entered or read from its photo.
   - name: opened_on
     description: When the bag was opened.
   - name: finished_on
