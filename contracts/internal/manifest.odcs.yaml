@@ -74,6 +74,17 @@ schema:
     required: false
     description: The code that wrote it.
   quality:
+  - id: dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_run_manifests (enforced contract)
   - id: run_manifest_mode_values
     description: run_manifests.mode is full, sample, only, retry_failed or null.
     type: custom
@@ -283,4 +294,4 @@ customProperties:
 - property: interfaceFingerprint
   value: d775e9935559e256
 - property: docsFingerprint
-  value: c7a12d027e4782c8
+  value: 8c3dbd09ab2ff7ae

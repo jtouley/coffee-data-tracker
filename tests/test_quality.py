@@ -91,11 +91,15 @@ def test_overrides_accept_reject_and_pin_a_batch(lake, tmp_path):
 
 def _baseline(lake, listed: float, build: str = "b1", day: int = 20):
     """A passing build that listed `listed` coffees, built on 2026-10-<day>."""
-    now = datetime(2026, 10, day, tzinfo=UTC)
+    base = {
+        "build_id": build,
+        "run_date": date(2026, 10, 19),
+        "built_at": datetime(2026, 10, day, tzinfo=UTC),
+    }
     lake.write("builds", f"builds/run_date=2026-10-19/build={build}.parquet", [
-        {"build_id": build, "built_at": now, "kind": "build", "unique_id": "build", "status": "pass"},
-        {"build_id": build, "built_at": now, "kind": "node", "unique_id": "test.x", "status": "pass"},
-        {"build_id": build, "built_at": now, "kind": "metric", "unique_id": "listed_coffees", "value": listed},
+        base | {"kind": "build", "unique_id": "build", "status": "pass"},
+        base | {"kind": "node", "unique_id": "test.x", "status": "pass"},
+        base | {"kind": "metric", "unique_id": "listed_coffees", "value": listed},
     ])  # fmt: skip
 
 
@@ -110,11 +114,11 @@ def test_volume_check_fails_a_collapsed_build_unless_accepted(lake, tmp_path):
 def test_volume_check_ignores_failed_builds_as_baselines(lake, tmp_path):
     run(lake, "2026-10-26", RID, FULL)
     _baseline(lake, 40.0)
-    later = datetime(2026, 10, 27, tzinfo=UTC)
+    base = {"build_id": "b2", "run_date": date(2026, 10, 26), "built_at": datetime(2026, 10, 27, tzinfo=UTC)}
     lake.write("builds", "builds/run_date=2026-10-26/build=b2.parquet", [
-        {"build_id": "b2", "built_at": later, "kind": "build", "unique_id": "build", "status": "fail"},
-        {"build_id": "b2", "built_at": later, "kind": "node", "unique_id": "test.y", "status": "fail"},
-        {"build_id": "b2", "built_at": later, "kind": "metric", "unique_id": "listed_coffees", "value": 5.0},
+        base | {"kind": "build", "unique_id": "build", "status": "fail"},
+        base | {"kind": "node", "unique_id": "test.y", "status": "fail"},
+        base | {"kind": "metric", "unique_id": "listed_coffees", "value": 5.0},
     ])  # fmt: skip
     build(lake, tmp_path)  # compared with b1 (40), not the failed b2 (5)
 
@@ -709,7 +713,7 @@ def test_a_build_with_no_pass_verdict_is_never_a_baseline(lake, tmp_path):
     # verdict row, so one whose record is incomplete never becomes the baseline.
     run(lake, "2026-10-26", RID, FULL)
     lake.write("builds", "builds/run_date=2026-10-19/build=b0.parquet", [
-        {"build_id": "b0", "built_at": datetime(2026, 10, 20, tzinfo=UTC), "kind": "metric",
+        {"build_id": "b0", "run_date": date(2026, 10, 19), "built_at": datetime(2026, 10, 20, tzinfo=UTC), "kind": "metric",
          "unique_id": "listed_coffees", "value": 400.0}])  # fmt: skip
     build(lake, tmp_path)  # 40 vs 400 would fail; b0 has no verdict, so there is no baseline
     assert [ok for _, _, ok in quality.builds(lake)] == [False]

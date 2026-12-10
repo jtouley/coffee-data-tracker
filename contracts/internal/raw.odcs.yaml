@@ -150,6 +150,17 @@ schema:
     required: false
     description: 'Hash of the store''s raw product payload: tells a real change from a repeated fetch.'
   quality:
+  - id: snapshots_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: snapshots_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -184,6 +195,17 @@ schema:
     required: false
     description: The run that first stored it.
   quality:
+  - id: bodies_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: bodies_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -473,6 +495,17 @@ schema:
       the fetch that fetched it, a 2xx''s body up to 500 KiB) or cached (a stored live copy at most 30 days old, used because
       the live file was unreachable: its time, status and age in seconds); null before raw 1.7.0.'
   quality:
+  - id: fetches_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: fetch_status_values
     description: fetches.status is one of the contract's values.
     type: custom
@@ -637,4 +670,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 3437ab2505ea2ba8
 - property: docsFingerprint
-  value: 630969b56ada1b47
+  value: 581ea08c195d3593
