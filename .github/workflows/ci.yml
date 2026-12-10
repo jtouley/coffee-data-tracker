@@ -91,17 +91,44 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
+      # The browser is cached per Playwright version (from the lockfile) and runner OS; its OS packages come from apt
+      # on every run. The install is retried once: a runner whose apt-get update reached no Ubuntu archive failed
+      # here with "Unable to locate package" before any test ran.
       - if: matrix.part == 'web'
-        run: npm ci && npx playwright install --with-deps chromium
+        id: pw
         working-directory: tests/browser
+        run: |
+          npm ci
+          {
+            echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")"
+            echo "os=$(. /etc/os-release && echo "$ID-$VERSION_ID")"
+          } >> "$GITHUB_OUTPUT"
+      - if: matrix.part == 'web'
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - if: matrix.part == 'web'
+        working-directory: tests/browser
+        env:
+          HIT: ${{ steps.pw-cache.outputs.cache-hit }}
+        run: |
+          browser() {
+            if [ "$HIT" = true ]; then npx playwright install-deps chromium
+            else npx playwright install --with-deps chromium; fi
+          }
+          browser || { echo "::warning::Playwright install failed; retrying once in 20s"; sleep 20; browser; }
       - run: make smoke PART=${{ matrix.part }}
         env:  # a missing dbt or browser fails the part instead of skipping it
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
 
+  # Runs unless the run itself was cancelled (a newer push, or by hand): then it reports cancelled, not failure.
+  # Any part that failed, was skipped or timed out (a timeout reports cancelled, but doesn't cancel the run) fails it.
   smoke:
     needs: smoke-part
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
