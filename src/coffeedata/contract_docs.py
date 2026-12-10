@@ -331,7 +331,8 @@ COLUMNS: dict[str, dict[str, str]] = {
         "payload": "JSON or text: the hash method, an artifact's content, a snapshot.",
         "ci_run_id": "The CI run, if built in CI.",
         "ci_run_url": "The CI run's address, if built in CI.",
-        "dbt_version": "The dbt-core version that ran the build, from run_results' metadata.",
+        "dbt_version": "The dbt-core version that ran the build, from run_results' metadata; when no run_results "
+        "file has one, the dbt-core installed where the build was recorded (null if none is).",
         "package_versions": "The key packages' versions (a JSON object).",
         "duration_s": "Seconds dbt took.",
         "verdict_model": "The verdict model dbt was given (null in older files).",
@@ -365,7 +366,10 @@ COLUMNS: dict[str, dict[str, str]] = {
         "yield_g": "Liquid espresso in the cup, grams, as the person entered it.",
         "time_s": "Shot time (s).",
         "water_temp_c": "Water temperature (C).",
-        "brew_method": "How it was brewed; espresso unless the person said otherwise.",
+        "brew_method": "How it was brewed. The app repeats the previous shot's method: the last shot of the picked "
+        "open bag (else the newest open bag), else of that coffee; with no open bag, the person's last shot. "
+        "With no such shot, or when a shot logged elsewhere gives none, it is espresso. A correction keeps the "
+        "corrected shot's own method.",
         "rating": "The rating, 1 to 5.",
         "taste": "How it tasted (sour, balanced, bitter).",
         "is_milk_drink": "Drunk with milk.",

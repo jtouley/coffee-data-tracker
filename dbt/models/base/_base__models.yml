@@ -732,7 +732,8 @@ models:
     description: The CI run's address, if built in CI.
   - name: dbt_version
     data_type: varchar
-    description: The dbt-core version that ran the build, from run_results' metadata.
+    description: The dbt-core version that ran the build, from run_results' metadata; when no run_results file has one,
+      the dbt-core installed where the build was recorded (null if none is).
   - name: package_versions
     data_type: varchar
     description: The key packages' versions (a JSON object).
@@ -906,7 +907,9 @@ models:
     description: Water temperature (C).
   - name: brew_method
     data_type: varchar
-    description: How it was brewed; espresso unless the person said otherwise.
+    description: 'How it was brewed. The app repeats the previous shot''s method: the last shot of the picked open bag (else
+      the newest open bag), else of that coffee; with no open bag, the person''s last shot. With no such shot, or when a
+      shot logged elsewhere gives none, it is espresso. A correction keeps the corrected shot''s own method.'
   - name: rating
     data_type: integer
     description: The rating, 1 to 5.

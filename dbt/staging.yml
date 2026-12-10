@@ -16,9 +16,11 @@
 #   materialized, materialized_why   table instead of view, and the reason (CONVENTION.md section 9)
 #
 # Tests come from the patterns: a single-column latest key gets unique and not_null, a compound one the grain test;
-# not_null columns and columns with a default get not_null; a contract enum gets accepted_values. data_tests adds
-# others. A model whose logic is more than these patterns (an expression in its order, a derived column, a join, an
-# aggregate) stays hand-written SQL over the base models: SQL in YAML would have no lint, lineage or tests.
+# not_null columns and columns with a default get not_null; a contract enum gets accepted_values only on a column
+# with a default, since a default can add a value (an enum passed through, renamed or not, is its base model's
+# test). data_tests adds others. A model whose logic is more than these patterns (an expression in its order, a
+# derived column, a join, an aggregate) stays hand-written SQL over the base models: SQL in YAML would have no
+# lint, lineage or tests.
 models:
   stg_probes:
     table: probes

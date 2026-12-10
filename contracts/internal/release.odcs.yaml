@@ -118,7 +118,8 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: The dbt-core version that ran the build, from run_results' metadata.
+    description: The dbt-core version that ran the build, from run_results' metadata; when no run_results file has one,
+      the dbt-core installed where the build was recorded (null if none is).
   - name: package_versions
     logicalType: string
     physicalType: string
@@ -419,4 +420,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 966778364860c2f1
 - property: docsFingerprint
-  value: 1853eefc67782697
+  value: 294e7dc6a4e71662
