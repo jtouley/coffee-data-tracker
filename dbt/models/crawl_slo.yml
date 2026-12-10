@@ -4,38 +4,11 @@
 # A benchmark, never a gate. int_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile are tagged
 # report_only, so `coffeedata build` builds and tests them after the gate, in the step whose outcome never decides
 # the build (cli.dbt_build), and nothing in the gate reads them. Their data tests are warnings too, for good: there
-# is no plan for the measurement to block. stg_run_manifests's grain test is a warning as well, so the SLO adds
+# is no plan for the measurement to block. stg_run_manifests's grain test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds
 # nothing that can fail the gate.
 version: 2
 
 models:
-  - name: stg_run_manifests
-    description: >-
-      One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch
-      (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode
-      (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started.
-    data_tests:
-      - grain:
-          arguments: {columns: [manifest_id, roaster_id]}
-          config: {severity: warn}
-    columns:
-      - name: run_date
-        description: The run the manifest belongs to.
-      - name: manifest_id
-        description: The ingest that wrote it.
-      - name: started_at
-        description: When that ingest started.
-      - name: roaster_id
-        description: A roaster the ingest set out to fetch.
-      - name: status
-        description: The roaster's status when the ingest started (registry.RoasterState).
-      - name: platform
-        description: The roaster's platform when the ingest started.
-      - name: adapter
-        description: The connector that fetches it (models.Roaster.adapter).
-      - name: mode
-        description: full, sample, only or retry_failed; null in a file from before the column.
-
   - name: int_crawl_slo_roasters
     description: >-
       One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run

@@ -223,6 +223,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: closed.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, unavailable: true}
@@ -249,6 +255,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: pill.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}
@@ -286,22 +298,25 @@ unit_tests:
       A bare '&' and an unknown name stay as they are, and null and empty lists stay so. input_hash stays over the
       raw tags, so stored verdicts and enrichments still join (the hashes are md5 over the raw values).
     model: stg_snapshots
-    overrides:
-      macros:
-        # The lake's snapshots: the model reads them with lake('snapshots'), the only lake table it reads.
-        lake: >-
-          (select * from (values
+    given:
+      # The lake's snapshots, through their base model (models/base/, generated from the raw contract): every
+      # column of it, as format sql needs. stg_snapshots reads it twice (the rows, and the tags to decode).
+      - input: ref('base_snapshots')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as run_date, 'b1' as batch_id, timestamptz '2026-10-19 12:00:00+00' as fetched_at,
+                 'r.com' as roaster_id, product_id, 'kenya-aa' as handle, null::varchar as url, 'Kenya AA' as title,
+                 null::varchar as platform, null::varchar as vendor, '' as product_type, tags, null::varchar as image,
+                 'b' as body_hash,
+                 [{'variant_id': 'v', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340::integer, 'available': true,
+                   'currency': 'USD'}] as variants,
+                 true as is_coffee, null::timestamptz as published_at, 'p' as payload_hash
+          from (values
               ('P', ['Parts &amp; Equipment', 'Coffee &gt; Single Origin']),
               ('Q', ['Education &amp;amp; Display', 'Light &#8211; Medium', 'R&D', null]),
               ('R', null),
               ('S', []::varchar[])
           ) t(product_id, tags)
-          cross join (select 'r.com' as roaster_id, '2026-10-19' as run_date, 'b1' as batch_id,
-              timestamptz '2026-10-19 12:00:00+00' as fetched_at, true as is_coffee, 'p' as payload_hash,
-              'Kenya AA' as title, '' as product_type, 'b' as body_hash, 'kenya-aa' as handle,
-              [{'variant_id': 'v', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true,
-                'currency': 'USD'}] as variants))
-    given:
       - input: ref('stg_decisions')
         format: sql
         rows: |
@@ -350,10 +365,12 @@ unit_tests:
       vars:
         verdict_model: m
         verdict_definition: d
-      macros:
-        # The lake's verdicts: the model reads them with lake('verdicts'), the only lake table it reads.
-        lake: >-
-          (select * from (values
+    given:
+      # The lake's verdicts, through their base model (models/base/, generated from the verdict contract).
+      - input: ref('base_verdicts')
+        format: sql
+        rows: |
+          select decided_at, input_hash, model, definition, label from (values
               ('P', 'coffee', 'm', 'd', timestamptz '2026-11-01 12:00:00+00'),
               ('P', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
               ('Q', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
@@ -366,8 +383,7 @@ unit_tests:
               ('T', 'coffee', 'm', 'old', timestamptz '2026-11-02 12:00:00+00'),
               ('U', 'unsure', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
               ('U', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00')
-          ) t(input_hash, label, model, definition, decided_at))
-    given: []
+          ) t(input_hash, label, model, definition, decided_at)
     expect:
       rows:
         - {input_hash: P, label: not_coffee, model: m}

@@ -10,16 +10,16 @@ select
     roaster_id, source, added_at, name, city, state, locations, opted_out,
     {{ is_open_record_source('source') }} as is_open_source
 from (
-    select roaster_id, source, added_at, name, city, state, locations, opted_out from {{ lake('registry') }}
+    select roaster_id, source, added_at, name, city, state, locations, opted_out from {{ ref('base_registry') }}
     {%- set flagged = var('source_roasters', []) %}
     {%- if flagged %}
     union all
     select c.roaster_id, c.source, c.added_at, c.name, c.city, c.state, c.locations, false as opted_out
-    from {{ lake('candidates') }} c
+    from {{ ref('base_candidates') }} c
     where c.roaster_id in ({{ sql_strings(flagged) }})
       -- only the same record (roaster and source) the registry already holds is left out, so it isn't repeated; a
       -- record of the same roaster from another source (OpenStreetMap) doesn't hide the place's open one
-      and not exists (select 1 from {{ lake('registry') }} r
+      and not exists (select 1 from {{ ref('base_registry') }} r
                       where r.roaster_id = c.roaster_id and r.source is not distinct from c.source)
     {%- endif %}
 )

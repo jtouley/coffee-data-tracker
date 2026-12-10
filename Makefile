@@ -58,7 +58,7 @@ fmt:
 	uv run ruff check --fix src app admin tests
 	uv run ruff format src app admin tests
 
-contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt models generated from the contracts (dbt/models/base/)
+contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt models generated from the contracts and dbt/staging.yml (dbt/models/base/, dbt/models/staging/generated/)
 	uv run python -m coffeedata.raw_contracts --all
 	uv run python -m app.usage_events --write
 	uv run python -m coffeedata.dbt_codegen --write

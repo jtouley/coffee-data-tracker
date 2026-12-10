@@ -975,13 +975,6 @@ models:
       - name: kind
         data_tests:
           - accepted_values: {arguments: {values: [grinder, machine, basket]}}
-  - name: stg_bags
-    description: >-
-      One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record),
-      without deleted bags. Personal data: private marts only, never public.
-    columns:
-      - name: bag_id
-        data_tests: [unique, not_null]
   - name: fct_price_event
     description: >-
       One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap
