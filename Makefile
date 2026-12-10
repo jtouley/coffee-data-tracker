@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only smoke clean
 
 install:
 	uv sync
@@ -66,8 +66,13 @@ contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from
 lint:  ## the same checks as the pre-commit hooks, on every file
 	uv run pre-commit run --all-files
 
+UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
+
 test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest-xdist worker per CPU; `make smoke` runs the rest
-	uv run pytest -q -n auto -m "not smoke"
+	$(UNIT_TESTS)
+
+test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
+	$(UNIT_TESTS)
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network
 	uv run pytest -q -m smoke $(if $(PART),tests/test_smoke_$(PART).py)

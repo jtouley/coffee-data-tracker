@@ -56,8 +56,10 @@ still to check). New evaluations follow the steps above.
 
 ## Changes are run, not eyeballed
 
-Before review and before pushing, a dbt change runs a full build (`coffeedata build`, every gate test), and a
-change to the site, the app, their templates, CSS or JS is driven end to end with Playwright:
+Before every push, run `make lint` (the pre-commit hooks on every file, about 10 seconds) and fix what it reports;
+a new clone or agent session runs `make hooks` first. CI is for real test failures, not lint. Before review, a dbt
+change also runs a full build (`coffeedata build`, every gate test), and a change to the site, the app, their
+templates, CSS or JS is driven end to end with Playwright:
 - every state the change touches, at phone (390 px) and desktop widths, in light and dark;
 - a slow server and the error cases;
 - an axe check.
@@ -76,9 +78,10 @@ break the site or a release.
      terraform.
 
    A PR that mixes them takes the highest level that applies. When one of those skills isn't installed in the
-   session, install it first (search the available skills and plugins). If it can't be installed, the review still
-   covers that area: read the repo's own rules for it (the docs, contracts and tests the change touches) and review
-   against them, and say in the review which skill was missing. It posts one full review as a PR comment, each
+   session, get it first: the skills and their repositories are listed in `docs/REVIEW_SKILLS.md`, cloned read-only
+   and used as review criteria. If one can't be fetched, the review still covers that area: read the repo's own
+   rules for it (the docs, contracts and tests the change touches) and review against them, and say in the review
+   which skill was missing. It posts one full review as a PR comment, each
    finding tagged with its severity and source.
 2. **One round of fixes.**
 3. **One final review** (`/code-review` at low or medium): the fixes landed and nothing critical remains. If so,
