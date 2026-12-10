@@ -201,12 +201,20 @@ def old_file(root, table: str, rel: str, missing: list[str], *rows: dict) -> Non
     pq.write_table(table_, path)
 
 
+# The environment a fixture build ran in: fixed, so fixture rows are the same on every machine and CI run.
+FIXTURE_ENV = {"git_sha": "fixture", "ci_run_id": None, "ci_run_url": None, "dbt_version": "fixture",
+               "package_versions": "{}"}  # fmt: skip
+
+
 def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
     """`builds` rows as quality.record_build writes them: each row (its kind, unique_id and own fields) on the build's
-    base columns (quality.build_base: run_date, built_at, git_sha, versions...); `base` replaces any of those."""
+    base columns (quality.build_base), in FIXTURE_ENV; `base` replaces any of those. built_at defaults to the run
+    date's midnight (UTC), never later than a real build of that week, so a row added to an existing build (a
+    snapshot) never makes it the newest."""
     from coffeedata import quality
 
-    common = quality.build_base(build_id, run_date) | base
+    midnight = datetime.fromisoformat(run_date).replace(tzinfo=UTC)
+    common = quality.build_base(build_id, run_date, midnight, FIXTURE_ENV) | base
     return [common | r for r in rows]
 
 

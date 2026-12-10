@@ -124,6 +124,7 @@ class Pipeline:
                 {"kind": "draft", "unique_id": draft},
                 {"kind": "snapshot", "unique_id": sid, "checksum": decisions.digest(doc),
                  "payload": json.dumps(doc, sort_keys=True)},
+                built_at=datetime.now(UTC),  # a draft build runs now, after the build it starts from
             ))  # fmt: skip
             changes = [{"build_id": build, "table_name": "public_coffee", "item": d["subject"],
                         "change": "removed" if d["action"] == "exclude" else "added",

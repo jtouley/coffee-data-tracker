@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 import pytest
 
 from coffeedata import shots
@@ -236,11 +234,7 @@ def test_shot_id_cannot_escape_the_lake(lake, bad):
 
 def test_lake_refuses_paths_outside_root(lake):
     with pytest.raises(ValueError):
-        lake.write(
-            "shots",
-            "shots/../../outside.parquet",
-            [{"shot_id": "x", "logged_at": datetime(2026, 10, 27, tzinfo=UTC)}],
-        )
+        lake.write("shots", "shots/../../outside.parquet", [{"shot_id": "x"}])
 
 
 def test_numbers_and_flags_from_loose_input():
