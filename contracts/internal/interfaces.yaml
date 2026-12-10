@@ -26,10 +26,10 @@ screen:
   1.0.0: 2488fdad247d8cd6
   1.1.0: ef80105954edf0f8
 discovery:
-  1.0.0: 0254ad1834f8c3b2
+  1.0.0: a3893e25bbcf27dd
 verdict:
-  1.0.0: eef7f36740a73d6c
+  1.0.0: e0539190ae38ecdf
 release:
-  1.0.0: e3b882f9fd398b7c
+  1.0.0: 966778364860c2f1
 app:
-  1.0.0: 120fc1831f908b40
+  1.0.0: 65e1ff462d2729fd

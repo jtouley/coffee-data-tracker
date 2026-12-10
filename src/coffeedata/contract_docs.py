@@ -240,15 +240,15 @@ COLUMNS: dict[str, dict[str, str]] = {
         "method": "llm (Claude), or rules in older lakes.",
         "needs_llm": "The rules left the coffee incompletely described.",
         "origin_country": "Origin country as Claude wrote it (any spelling, or a list); dim_coffee maps it to ISO 3166-1.",
-        "origin_region": "Origin region.",
+        "origin_region": "The region within the origin country, as Claude wrote it (free text, not mapped).",
         "producer": "Farm, washing station or producer.",
         "process": "washed, natural, honey, anaerobic or other.",
-        "varietals": "Varietals.",
+        "varietals": "The coffee plant varieties the roaster names (Gesha, SL28, ...), as Claude wrote them.",
         "elevation_masl_min": "Lowest growing elevation (m).",
         "elevation_masl_max": "Highest growing elevation (m).",
         "roast_level": "light, medium or dark.",
         "tasting_notes": "The roaster's tasting notes.",
-        "is_blend": "A blend.",
+        "is_blend": "The coffee mixes beans from more than one origin or lot, as the enrichment read the description.",
         "is_decaf": "Decaffeinated.",
     },
     "probes": {
@@ -281,7 +281,7 @@ COLUMNS: dict[str, dict[str, str]] = {
         "source": "The discovery source (overture-<release>, osm).",
         "roaster_id": "The place's normalized website domain.",
         "name": "The place's name.",
-        "city": "Its city.",
+        "city": "The place's city, as the source's address gives it.",
         "state": "Its US state.",
         "website": "The website the source lists.",
         "locations": "The places the source lists with this website.",
@@ -331,7 +331,7 @@ COLUMNS: dict[str, dict[str, str]] = {
         "payload": "JSON or text: the hash method, an artifact's content, a snapshot.",
         "ci_run_id": "The CI run, if built in CI.",
         "ci_run_url": "The CI run's address, if built in CI.",
-        "dbt_version": "dbt's version.",
+        "dbt_version": "The dbt-core version that ran the build, from run_results' metadata.",
         "package_versions": "The key packages' versions (a JSON object).",
         "duration_s": "Seconds dbt took.",
         "verdict_model": "The verdict model dbt was given (null in older files).",
@@ -360,12 +360,12 @@ COLUMNS: dict[str, dict[str, str]] = {
         "coffee_id": "The coffee, when matched to the catalog (dim_coffee.coffee_id).",
         "coffee_freetext": "The coffee as typed.",
         "roast_date": "The bag's roast date.",
-        "grinder_setting": "The grinder setting.",
-        "dose_g": "Dose (g).",
-        "yield_g": "Yield (g).",
+        "grinder_setting": "The position on the grinder's own dial, as the person entered it.",
+        "dose_g": "Ground coffee in the basket, grams, as the person entered it.",
+        "yield_g": "Liquid espresso in the cup, grams, as the person entered it.",
         "time_s": "Shot time (s).",
         "water_temp_c": "Water temperature (C).",
-        "brew_method": "The brew method.",
+        "brew_method": "How it was brewed; espresso unless the person said otherwise.",
         "rating": "The rating, 1 to 5.",
         "taste": "How it tasted (sour, balanced, bitter).",
         "is_milk_drink": "Drunk with milk.",
@@ -374,15 +374,15 @@ COLUMNS: dict[str, dict[str, str]] = {
         "grinder_id": "The grinder (equipment.equipment_id).",
         "machine_id": "The machine (equipment.equipment_id).",
         "basket_id": "The basket (equipment.equipment_id).",
-        "bag_id": "The bag (bags.bag_id).",
+        "bag_id": "The bag the coffee came from (bags.bag_id), when the person picked one.",
         "source": "What logged it (app, mcp, issue).",
     },
     "equipment": {
-        "equipment_id": "The equipment's id.",
+        "equipment_id": "Identifies the grinder, machine or basket; every record of it carries the same id.",
         "user_id": "Whose it is; null on equipment from before accounts existed, which is the owner's.",
         "logged_at": "When this record was written (UTC).",
         "kind": "grinder, machine or basket.",
-        "name": "Its name.",
+        "name": "What the person calls it in the app (up to 80 characters).",
         "model": "Its make and model.",
         "scale_min": "A grinder's lowest setting.",
         "scale_max": "A grinder's highest setting.",
@@ -394,12 +394,12 @@ COLUMNS: dict[str, dict[str, str]] = {
         "notes": "Free-text notes.",
     },
     "bags": {
-        "bag_id": "The bag's id.",
+        "bag_id": "Identifies the bag; every record of it carries the same id.",
         "user_id": "Whose it is; null on bags from before accounts existed, which are the owner's.",
         "logged_at": "When this record was written (UTC).",
         "coffee_id": "The coffee, when matched to the catalog (dim_coffee.coffee_id).",
         "coffee_freetext": "The coffee as typed or read from the bag.",
-        "roast_date": "The roast date.",
+        "roast_date": "The roast date printed on the bag, as entered or read from its photo.",
         "opened_on": "When the bag was opened.",
         "finished_on": "When the bag was finished.",
         "weight_g": "The bag's weight (g).",
@@ -572,8 +572,25 @@ COLUMNS |= {
 }
 
 # Columns the contract requires to be non-null although the Arrow schema allows null (every lake column is
-# nullable, so older files read back): each is held by a quality rule below.
-REQUIRED: dict[str, list[str]] = {"fetches": ["run_date", "batch_id", "roaster_id"]}
+# nullable, so older files read back): each is held by a quality rule below, and by a not_null test on its
+# generated base model (dbt_reads_the_contract). Each is a column every writer of the table always sets: fetches
+# (the fetch job), registry (cli discover/add, discover.py), probes (discover.probe), verdicts
+# (verdict.collect), builds (quality.record_build), serving_log (quality.serve), run_overrides
+# (quality.add_override), shots, equipment and bags (app/store.py, shots.record). Not deleted or user_id, which
+# files from before those columns read back as null, and not serving_log.actor, which lineage.actor can't always
+# name.
+REQUIRED: dict[str, list[str]] = {
+    "fetches": ["run_date", "batch_id", "roaster_id"],
+    "registry": ["roaster_id", "added_at", "source"],
+    "probes": ["run_date", "probed_at", "roaster_id"],
+    "verdicts": ["decided_at", "input_hash", "model", "definition", "label"],
+    "builds": ["build_id", "built_at", "run_date", "kind", "unique_id"],
+    "serving_log": ["served_at", "action", "build_id", "run_date", "reason"],
+    "run_overrides": ["added_at", "roaster_id", "run_date", "action", "reason"],
+    "shots": ["shot_id", "logged_at"],
+    "equipment": ["equipment_id", "logged_at"],
+    "bags": ["bag_id", "logged_at"],
+}
 
 _SCHEMA_YML = "models/schema.yml"
 _STAGING_YML = "models/staging/_staging__models.yml"
@@ -587,6 +604,16 @@ def _base_rule(tables: list[str]) -> dict:
             "rule": "dbt reads the table only through its base model, generated from this contract: a column "
             "missing or of another type fails the build", "engine": "dbt", "implementation": _BASE_YML,
             "enforced_by": "dbt " + ", ".join(f"base_{t}" for t in tables) + " (enforced contract)"}  # fmt: skip
+
+
+def _required_rule(table: str) -> dict:
+    """REQUIRED on a table dbt reads only through its generated base model: the base model's not_null tests."""
+    cols = REQUIRED[table]
+    return {"id": f"{table}_required_not_null", "tables": [table], "dimension": "completeness", "severity": "error",
+            "rule": f"{table}." + ", ".join(cols) + " are not null: every writer sets them",
+            "engine": "dbt", "implementation": {"file": _BASE_YML, "model": f"base_{table}", "columns": cols,
+                                                 "test": "not_null"},
+            "enforced_by": f"dbt base_{table} not_null"}  # fmt: skip
 
 
 # Quality rules on each contract's tables, and what enforces each one. engine dbt names a file under dbt/ (a
@@ -741,12 +768,15 @@ QUALITY: dict[str, list[dict]] = {
     ],
     "discovery": [
         _base_rule(["registry", "candidates", "probes"]),
+        _required_rule("registry"),
+        _required_rule("probes"),
         {"id": "append_only", "tables": ["registry", "candidates", "probes"], "dimension": "consistency",
          "severity": "error", "rule": "a run only adds files: a re-probe or a later discovery record is a new row",
          "enforced_by": "the writers (Lake.write, Lake.write_partition write new files only)"},
     ],
     "verdict": [
         _base_rule(["verdicts"]),
+        _required_rule("verdicts"),
         {"id": "label_values", "tables": ["verdicts"], "dimension": "conformity", "severity": "error",
          "rule": "verdicts.label is one of the contract's values",
          "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_verdicts", "columns": ["label"],
@@ -758,6 +788,9 @@ QUALITY: dict[str, list[dict]] = {
     ],
     "release": [
         _base_rule(["builds", "serving_log", "run_overrides"]),
+        _required_rule("builds"),
+        _required_rule("serving_log"),
+        _required_rule("run_overrides"),
         {"id": "override_action_values", "tables": ["run_overrides"], "dimension": "conformity",
          "severity": "error", "rule": "run_overrides.action is one of the contract's values",
          "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_run_overrides",
@@ -771,6 +804,9 @@ QUALITY: dict[str, list[dict]] = {
     ],
     "app": [
         _base_rule(["shots", "equipment", "bags"]),
+        _required_rule("shots"),
+        _required_rule("equipment"),
+        _required_rule("bags"),
         {"id": "personal_marts_are_erased", "tables": ["shots", "equipment", "bags"], "dimension": "conformity",
          "severity": "error", "rule": "every exported mart built from these tables is rewritten by delete-user",
          "engine": "pytest",

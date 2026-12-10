@@ -28,7 +28,7 @@ schema:
   - name: shot_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The shot's id, as the app, the MCP server or an issue form assigned it.
   - name: logged_at
     logicalType: timestamp
@@ -36,7 +36,7 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When this record was written (UTC).
   - name: deleted
     logicalType: boolean
@@ -70,17 +70,17 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: The grinder setting.
+    description: The position on the grinder's own dial, as the person entered it.
   - name: dose_g
     logicalType: number
     physicalType: double
     required: false
-    description: Dose (g).
+    description: Ground coffee in the basket, grams, as the person entered it.
   - name: yield_g
     logicalType: number
     physicalType: double
     required: false
-    description: Yield (g).
+    description: Liquid espresso in the cup, grams, as the person entered it.
   - name: time_s
     logicalType: number
     physicalType: double
@@ -95,7 +95,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: The brew method.
+    description: How it was brewed; espresso unless the person said otherwise.
   - name: rating
     logicalType: integer
     physicalType: int32
@@ -140,7 +140,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: The bag (bags.bag_id).
+    description: The bag the coffee came from (bags.bag_id), when the person picked one.
   - name: source
     logicalType: string
     physicalType: string
@@ -158,6 +158,22 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_shots, base_equipment, base_bags (enforced contract)
+  - id: shots_required_not_null
+    description: 'shots.shot_id, logged_at are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_shots
+      columns:
+      - shot_id
+      - logged_at
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_shots not_null
   - id: shots_personal_marts_are_erased
     description: every exported mart built from these tables is rewritten by delete-user.
     type: custom
@@ -180,8 +196,8 @@ schema:
   - name: equipment_id
     logicalType: string
     physicalType: string
-    required: false
-    description: The equipment's id.
+    required: true
+    description: Identifies the grinder, machine or basket; every record of it carries the same id.
   - name: user_id
     logicalType: string
     physicalType: string
@@ -193,7 +209,7 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When this record was written (UTC).
   - name: kind
     logicalType: string
@@ -204,7 +220,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: Its name.
+    description: What the person calls it in the app (up to 80 characters).
   - name: model
     logicalType: string
     physicalType: string
@@ -262,6 +278,22 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_shots, base_equipment, base_bags (enforced contract)
+  - id: equipment_required_not_null
+    description: 'equipment.equipment_id, logged_at are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_equipment
+      columns:
+      - equipment_id
+      - logged_at
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_equipment not_null
   - id: equipment_personal_marts_are_erased
     description: every exported mart built from these tables is rewritten by delete-user.
     type: custom
@@ -284,8 +316,8 @@ schema:
   - name: bag_id
     logicalType: string
     physicalType: string
-    required: false
-    description: The bag's id.
+    required: true
+    description: Identifies the bag; every record of it carries the same id.
   - name: user_id
     logicalType: string
     physicalType: string
@@ -297,7 +329,7 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When this record was written (UTC).
   - name: coffee_id
     logicalType: string
@@ -313,7 +345,7 @@ schema:
     logicalType: date
     physicalType: date32[day]
     required: false
-    description: The roast date.
+    description: The roast date printed on the bag, as entered or read from its photo.
   - name: opened_on
     logicalType: date
     physicalType: date32[day]
@@ -361,6 +393,22 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_shots, base_equipment, base_bags (enforced contract)
+  - id: bags_required_not_null
+    description: 'bags.bag_id, logged_at are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_bags
+      columns:
+      - bag_id
+      - logged_at
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_bags not_null
   - id: bags_personal_marts_are_erased
     description: every exported mart built from these tables is rewritten by delete-user.
     type: custom
@@ -406,6 +454,6 @@ customProperties:
   - dbt (stg_shots, stg_equipment, stg_bags, fct_shot, mart_bag, dim_equipment)
   - the app
 - property: interfaceFingerprint
-  value: 120fc1831f908b40
+  value: 65e1ff462d2729fd
 - property: docsFingerprint
-  value: b182e1d8407c8c99
+  value: 3bea4c1844b103ba

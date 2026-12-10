@@ -264,7 +264,7 @@ models:
     description: Origin country as Claude wrote it (any spelling, or a list); dim_coffee maps it to ISO 3166-1.
   - name: origin_region
     data_type: varchar
-    description: Origin region.
+    description: The region within the origin country, as Claude wrote it (free text, not mapped).
   - name: producer
     data_type: varchar
     description: Farm, washing station or producer.
@@ -273,7 +273,7 @@ models:
     description: washed, natural, honey, anaerobic or other.
   - name: varietals
     data_type: varchar[]
-    description: Varietals.
+    description: The coffee plant varieties the roaster names (Gesha, SL28, ...), as Claude wrote them.
   - name: elevation_masl_min
     data_type: integer
     description: Lowest growing elevation (m).
@@ -288,7 +288,7 @@ models:
     description: The roaster's tasting notes.
   - name: is_blend
     data_type: boolean
-    description: A blend.
+    description: The coffee mixes beans from more than one origin or lot, as the enrichment read the description.
   - name: is_decaf
     data_type: boolean
     description: Decaffeinated.
@@ -491,12 +491,18 @@ models:
   - name: added_at
     data_type: timestamp with time zone
     description: When the record was written (UTC).
+    data_tests:
+    - not_null
   - name: source
     data_type: varchar
     description: Where the record came from (overture-<release>, osm, manual).
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster's normalized domain.
+    data_tests:
+    - not_null
   - name: name
     data_type: varchar
     description: The roaster's name, as the source gives it.
@@ -546,7 +552,7 @@ models:
     description: The place's name.
   - name: city
     data_type: varchar
-    description: Its city.
+    description: The place's city, as the source's address gives it.
   - name: state
     data_type: varchar
     description: Its US state.
@@ -578,15 +584,21 @@ models:
   - name: run_date
     data_type: date
     description: The day the probe was recorded under.
+    data_tests:
+    - not_null
   - name: batch_id
     data_type: varchar
     description: The write batch the probe was recorded in.
   - name: probed_at
     data_type: timestamp with time zone
     description: When the probe ran (UTC).
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster's normalized domain.
+    data_tests:
+    - not_null
   - name: status
     data_type: varchar
     description: ok when the site answered; anything else (blocked, unreachable, robots_unavailable, http_<code>) is a failed
@@ -618,19 +630,28 @@ models:
   - name: decided_at
     data_type: timestamp with time zone
     description: When the verdict was stored (UTC).
+    data_tests:
+    - not_null
   - name: input_hash
     data_type: varchar
     description: The product version judged (macro product_input_hash, over the raw tags).
+    data_tests:
+    - not_null
   - name: model
     data_type: varchar
     description: The Claude model that gave the verdict.
+    data_tests:
+    - not_null
   - name: definition
     data_type: varchar
     description: The definition's version the verdict is under (verdict.DEFINITION_VERSION).
+    data_tests:
+    - not_null
   - name: label
     data_type: varchar
     description: coffee, not_coffee or unsure.
     data_tests:
+    - not_null
     - accepted_values:
         arguments:
           values:
@@ -651,12 +672,18 @@ models:
   - name: build_id
     data_type: varchar
     description: The build (its time and the code's short sha).
+    data_tests:
+    - not_null
   - name: built_at
     data_type: timestamp with time zone
     description: When the build ran (UTC).
+    data_tests:
+    - not_null
   - name: run_date
     data_type: date
     description: The run the build judged (as_of_run).
+    data_tests:
+    - not_null
   - name: git_sha
     data_type: varchar
     description: The code that ran.
@@ -666,9 +693,13 @@ models:
   - name: kind
     data_type: varchar
     description: 'What the row records: build, node, metric, table_hash, ops_table, release_change, artifact, draft or snapshot.'
+    data_tests:
+    - not_null
   - name: unique_id
     data_type: varchar
     description: The dbt node, metric, table, change key or artifact the row is about.
+    data_tests:
+    - not_null
   - name: resource_type
     data_type: varchar
     description: The dbt node's resource type (node rows).
@@ -701,7 +732,7 @@ models:
     description: The CI run's address, if built in CI.
   - name: dbt_version
     data_type: varchar
-    description: dbt's version.
+    description: The dbt-core version that ran the build, from run_results' metadata.
   - name: package_versions
     data_type: varchar
     description: The key packages' versions (a JSON object).
@@ -736,10 +767,13 @@ models:
   - name: served_at
     data_type: timestamp with time zone
     description: When the release was served (UTC).
+    data_tests:
+    - not_null
   - name: action
     data_type: varchar
     description: serve, publish, rollback or reexport (the served release again).
     data_tests:
+    - not_null
     - accepted_values:
         arguments:
           values:
@@ -750,12 +784,18 @@ models:
   - name: build_id
     data_type: varchar
     description: The build served (builds.build_id).
+    data_tests:
+    - not_null
   - name: run_date
     data_type: date
     description: The run it judged.
+    data_tests:
+    - not_null
   - name: reason
     data_type: varchar
     description: Why, as given.
+    data_tests:
+    - not_null
   - name: actor
     data_type: varchar
     description: Who or what served it.
@@ -782,16 +822,23 @@ models:
   - name: added_at
     data_type: timestamp with time zone
     description: When the override was recorded (UTC); the latest per roaster-week wins.
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster's normalized domain.
+    data_tests:
+    - not_null
   - name: run_date
     data_type: date
     description: The weekly run the decision is about (its Monday).
+    data_tests:
+    - not_null
   - name: action
     data_type: varchar
     description: accept (the week counts), reject (it never counts) or use_batch (batch_id counts for the week).
     data_tests:
+    - not_null
     - accepted_values:
         arguments:
           values:
@@ -804,6 +851,8 @@ models:
   - name: reason
     data_type: varchar
     description: The free-text reason the person gave.
+    data_tests:
+    - not_null
 - name: base_shots
   description: 'One row per raw record of the lake''s shots, as read: every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml),
     with its type enforced and its rules tested. One record of an espresso shot, as the app, the MCP server or an issue
@@ -818,9 +867,13 @@ models:
   - name: shot_id
     data_type: varchar
     description: The shot's id, as the app, the MCP server or an issue form assigned it.
+    data_tests:
+    - not_null
   - name: logged_at
     data_type: timestamp with time zone
     description: When this record was written (UTC).
+    data_tests:
+    - not_null
   - name: deleted
     data_type: boolean
     description: True on a record that retracts the shot.
@@ -838,13 +891,13 @@ models:
     description: The bag's roast date.
   - name: grinder_setting
     data_type: double
-    description: The grinder setting.
+    description: The position on the grinder's own dial, as the person entered it.
   - name: dose_g
     data_type: double
-    description: Dose (g).
+    description: Ground coffee in the basket, grams, as the person entered it.
   - name: yield_g
     data_type: double
-    description: Yield (g).
+    description: Liquid espresso in the cup, grams, as the person entered it.
   - name: time_s
     data_type: double
     description: Shot time (s).
@@ -853,7 +906,7 @@ models:
     description: Water temperature (C).
   - name: brew_method
     data_type: varchar
-    description: The brew method.
+    description: How it was brewed; espresso unless the person said otherwise.
   - name: rating
     data_type: integer
     description: The rating, 1 to 5.
@@ -880,7 +933,7 @@ models:
     description: The basket (equipment.equipment_id).
   - name: bag_id
     data_type: varchar
-    description: The bag (bags.bag_id).
+    description: The bag the coffee came from (bags.bag_id), when the person picked one.
   - name: source
     data_type: varchar
     description: What logged it (app, mcp, issue).
@@ -896,19 +949,23 @@ models:
   columns:
   - name: equipment_id
     data_type: varchar
-    description: The equipment's id.
+    description: Identifies the grinder, machine or basket; every record of it carries the same id.
+    data_tests:
+    - not_null
   - name: user_id
     data_type: varchar
     description: Whose it is; null on equipment from before accounts existed, which is the owner's.
   - name: logged_at
     data_type: timestamp with time zone
     description: When this record was written (UTC).
+    data_tests:
+    - not_null
   - name: kind
     data_type: varchar
     description: grinder, machine or basket.
   - name: name
     data_type: varchar
-    description: Its name.
+    description: What the person calls it in the app (up to 80 characters).
   - name: model
     data_type: varchar
     description: Its make and model.
@@ -948,13 +1005,17 @@ models:
   columns:
   - name: bag_id
     data_type: varchar
-    description: The bag's id.
+    description: Identifies the bag; every record of it carries the same id.
+    data_tests:
+    - not_null
   - name: user_id
     data_type: varchar
     description: Whose it is; null on bags from before accounts existed, which are the owner's.
   - name: logged_at
     data_type: timestamp with time zone
     description: When this record was written (UTC).
+    data_tests:
+    - not_null
   - name: coffee_id
     data_type: varchar
     description: The coffee, when matched to the catalog (dim_coffee.coffee_id).
@@ -963,7 +1024,7 @@ models:
     description: The coffee as typed or read from the bag.
   - name: roast_date
     data_type: date
-    description: The roast date.
+    description: The roast date printed on the bag, as entered or read from its photo.
   - name: opened_on
     data_type: date
     description: When the bag was opened.
