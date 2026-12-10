@@ -31,27 +31,27 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the verdict was stored (UTC).
   - name: input_hash
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The product version judged (macro product_input_hash, over the raw tags).
   - name: model
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The Claude model that gave the verdict.
   - name: definition
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The definition's version the verdict is under (verdict.DEFINITION_VERSION).
   - name: label
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: coffee, not_coffee or unsure.
     enum:
     - value: coffee
@@ -69,6 +69,25 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_verdicts (enforced contract)
+  - id: verdicts_required_not_null
+    description: 'verdicts.decided_at, input_hash, model, definition, label are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_verdicts
+      columns:
+      - decided_at
+      - input_hash
+      - model
+      - definition
+      - label
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_verdicts not_null
   - id: label_values
     description: verdicts.label is one of the contract's values.
     type: custom
@@ -172,6 +191,6 @@ customProperties:
   - dbt (stg_verdicts)
   - the classify job's pending set (verdict.pending)
 - property: interfaceFingerprint
-  value: eef7f36740a73d6c
+  value: e0539190ae38ecdf
 - property: docsFingerprint
-  value: 2a9b5622d637ab6c
+  value: 62c4afb5fe64cc0b

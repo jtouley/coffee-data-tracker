@@ -345,7 +345,7 @@ def stale() -> list[str]:
     want = files()
     out = [str(p.relative_to(ROOT)) for p, text in want.items() if not p.is_file() or p.read_text() != text]
     for d in generated_dirs():
-        out += [str(p.relative_to(ROOT)) for p in sorted(d.glob("*")) if p.is_file() and p not in want]
+        out += [str(p.relative_to(ROOT)) for p in sorted(d.rglob("*")) if p.is_file() and p not in want]
     return out
 
 
@@ -353,7 +353,7 @@ def write() -> list[Path]:
     want = files()
     for d in generated_dirs():
         d.mkdir(parents=True, exist_ok=True)
-        for p in d.glob("*"):
+        for p in d.rglob("*"):
             if p.is_file() and p not in want:
                 p.unlink()
     for p, text in want.items():

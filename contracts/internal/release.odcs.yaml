@@ -29,7 +29,7 @@ schema:
   - name: build_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The build (its time and the code's short sha).
   - name: built_at
     logicalType: timestamp
@@ -37,12 +37,12 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the build ran (UTC).
   - name: run_date
     logicalType: date
     physicalType: date32[day]
-    required: false
+    required: true
     description: The run the build judged (as_of_run).
   - name: git_sha
     logicalType: string
@@ -57,12 +57,12 @@ schema:
   - name: kind
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: 'What the row records: build, node, metric, table_hash, ops_table, release_change, artifact, draft or snapshot.'
   - name: unique_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The dbt node, metric, table, change key or artifact the row is about.
   - name: resource_type
     logicalType: string
@@ -118,7 +118,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: dbt's version.
+    description: The dbt-core version that ran the build, from run_results' metadata.
   - name: package_versions
     logicalType: string
     physicalType: string
@@ -166,6 +166,25 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+  - id: builds_required_not_null
+    description: 'builds.build_id, built_at, run_date, kind, unique_id are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_builds
+      columns:
+      - build_id
+      - built_at
+      - run_date
+      - kind
+      - unique_id
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_builds not_null
   customProperties:
   - property: lakeGlob
     value: builds/*/*.parquet
@@ -181,12 +200,12 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the release was served (UTC).
   - name: action
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: serve, publish, rollback or reexport (the served release again).
     enum:
     - value: serve
@@ -196,17 +215,17 @@ schema:
   - name: build_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The build served (builds.build_id).
   - name: run_date
     logicalType: date
     physicalType: date32[day]
-    required: false
+    required: true
     description: The run it judged.
   - name: reason
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: Why, as given.
   - name: actor
     logicalType: string
@@ -240,6 +259,25 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+  - id: serving_log_required_not_null
+    description: 'serving_log.served_at, action, build_id, run_date, reason are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_serving_log
+      columns:
+      - served_at
+      - action
+      - build_id
+      - run_date
+      - reason
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_serving_log not_null
   - id: serving_action_values
     description: serving_log.action is one of the contract's values.
     type: custom
@@ -270,22 +308,22 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the override was recorded (UTC); the latest per roaster-week wins.
   - name: roaster_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The roaster's normalized domain.
   - name: run_date
     logicalType: date
     physicalType: date32[day]
-    required: false
+    required: true
     description: The weekly run the decision is about (its Monday).
   - name: action
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: accept (the week counts), reject (it never counts) or use_batch (batch_id counts for the week).
     enum:
     - value: accept
@@ -299,7 +337,7 @@ schema:
   - name: reason
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The free-text reason the person gave.
   quality:
   - id: run_overrides_dbt_reads_the_contract
@@ -313,6 +351,25 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+  - id: run_overrides_required_not_null
+    description: 'run_overrides.added_at, roaster_id, run_date, action, reason are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_run_overrides
+      columns:
+      - added_at
+      - roaster_id
+      - run_date
+      - action
+      - reason
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_run_overrides not_null
   - id: override_action_values
     description: run_overrides.action is one of the contract's values.
     type: custom
@@ -360,6 +417,6 @@ customProperties:
   - dbt (stg_builds, stg_run_overrides, mart_build_profile, the volume check and the anomaly bands)
   - the build's served release and baseline (quality.served, quality.builds)
 - property: interfaceFingerprint
-  value: e3b882f9fd398b7c
+  value: 966778364860c2f1
 - property: docsFingerprint
-  value: b7b385ad7a1bd286
+  value: 1853eefc67782697

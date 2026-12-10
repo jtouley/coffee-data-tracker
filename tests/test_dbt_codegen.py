@@ -44,8 +44,10 @@ def test_a_stale_or_stray_file_is_named(tmp_path, monkeypatch):
     edited = tmp_path / "base" / "base_fetches.sql"
     edited.write_text(edited.read_text().replace("    status,\n", ""))  # a hand edit
     (tmp_path / "base" / "base_old.sql").write_text("select 1\n")  # a file no contract makes
+    (tmp_path / "base" / "sub").mkdir()
+    (tmp_path / "base" / "sub" / "hand_written.sql").write_text("select 1\n")  # also in a subfolder
     monkeypatch.setattr(dbt_codegen, "ROOT", tmp_path)
-    assert dbt_codegen.stale() == ["base/base_fetches.sql", "base/base_old.sql"]
+    assert dbt_codegen.stale() == ["base/base_fetches.sql", "base/base_old.sql", "base/sub/hand_written.sql"]
     with pytest.raises(SystemExit, match="stale generated dbt files"):
         dbt_codegen.main(["--check"])
     dbt_codegen.write()  # writing removes the stray file and restores the edited one

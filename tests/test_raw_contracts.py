@@ -137,7 +137,8 @@ def test_quality_rule_ids_are_unique_in_each_contract(name):
 
 def test_required_columns_are_the_ones_a_not_null_rule_holds():
     for table, required in contract_docs.REQUIRED.items():
-        held = [c for q in contract_docs.QUALITY["raw"] if table in q["tables"] and q.get("engine") == "dbt"
+        held = [c for rules in contract_docs.QUALITY.values() for q in rules
+                if table in q["tables"] and q.get("engine") == "dbt"
                 and isinstance(q["implementation"], dict) and q["implementation"]["test"] == "not_null"
                 for c in q["implementation"]["columns"]]  # fmt: skip
         assert sorted(held) == sorted(required), table

@@ -32,17 +32,17 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the record was written (UTC).
   - name: source
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: Where the record came from (overture-<release>, osm, manual).
   - name: roaster_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The roaster's normalized domain.
   - name: name
     logicalType: string
@@ -96,6 +96,23 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_registry, base_candidates, base_probes (enforced contract)
+  - id: registry_required_not_null
+    description: 'registry.roaster_id, added_at, source are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_registry
+      columns:
+      - roaster_id
+      - added_at
+      - source
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_registry not_null
   - id: registry_append_only
     description: 'a run only adds files: a re-probe or a later discovery record is a new row.'
     type: text
@@ -141,7 +158,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: Its city.
+    description: The place's city, as the source's address gives it.
   - name: state
     logicalType: string
     physicalType: string
@@ -207,7 +224,7 @@ schema:
   - name: run_date
     logicalType: date
     physicalType: date32[day]
-    required: false
+    required: true
     description: The day the probe was recorded under.
   - name: batch_id
     logicalType: string
@@ -220,12 +237,12 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
-    required: false
+    required: true
     description: When the probe ran (UTC).
   - name: roaster_id
     logicalType: string
     physicalType: string
-    required: false
+    required: true
     description: The roaster's normalized domain.
   - name: status
     logicalType: string
@@ -292,6 +309,23 @@ schema:
     customProperties:
     - property: enforcedBy
       value: dbt base_registry, base_candidates, base_probes (enforced contract)
+  - id: probes_required_not_null
+    description: 'probes.run_date, probed_at, roaster_id are not null: every writer sets them.'
+    type: custom
+    engine: dbt
+    implementation:
+      file: models/base/_base__models.yml
+      model: base_probes
+      columns:
+      - run_date
+      - probed_at
+      - roaster_id
+      test: not_null
+    dimension: completeness
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_probes not_null
   - id: probes_append_only
     description: 'a run only adds files: a re-probe or a later discovery record is a new row.'
     type: text
@@ -336,6 +370,6 @@ customProperties:
   - registry (registry.current)
   - the screen job's selection (screen.select)
 - property: interfaceFingerprint
-  value: 0254ad1834f8c3b2
+  value: a3893e25bbcf27dd
 - property: docsFingerprint
-  value: 1fb7e5bae3e75451
+  value: 2ba9b1c04bcec3f5
