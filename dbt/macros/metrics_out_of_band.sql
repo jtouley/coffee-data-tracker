@@ -8,8 +8,9 @@
     tests/build_metrics_in_band.sql. -#}
 {% macro metrics_out_of_band(banded, min_share_halfwidth=none) -%}
 -- depends_on: {{ ref('stg_builds') }}
+-- depends_on: {{ ref('base_builds') }}
 -- depends_on: {{ ref('mart_build_profile') }}
-{# The refs below sit inside the var check (as_of_run); the two lines above declare them whatever the vars, so a
+{# The refs below sit inside the var check (as_of_run); the three lines above declare them whatever the vars, so a
     test that calls this macro depends on its models in dbt's graph (docs/dbt/CONVENTION.md, section 5). #}
 {%- set share_halfwidth = min_share_halfwidth if min_share_halfwidth is not none else var('band_min_share_halfwidth') %}
 {%- set volume = ['listed_coffees', 'in_stock_coffees', 'roasters_with_coffee'] %}
@@ -22,7 +23,7 @@ passing as (
 ),
 recorded as (
     select build_id, unique_id as metric, value
-    from {{ lake('builds') }}
+    from {{ ref('base_builds') }}
     where kind = 'metric' and build_id in (select build_id from passing)
 ),
 marks as (

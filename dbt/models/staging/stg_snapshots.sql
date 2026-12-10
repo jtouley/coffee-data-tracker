@@ -27,10 +27,10 @@ select s.roaster_id || ':' || s.product_id as coffee_id,
        {{ product_input_hash('s') }} as input_hash,
        -- Everything the bag-weight rules read (coffeedata.bag_weight). stg_variant_grams runs them once per value.
        {{ variant_grams_key('s') }} as grams_key
-from {{ lake('snapshots') }} s
+from {{ ref('base_snapshots') }} s
 join {{ ref('stg_runs') }} r using (roaster_id, run_date, batch_id)
 left join {{ ref('stg_registry') }} g using (roaster_id)
-cross join {{ html_tag_decodings(lake('snapshots')) }} html
+cross join {{ html_tag_decodings(ref('base_snapshots')) }} html
 )
 select b.*, coalesce(c.action, h.action) as decision
 from base b

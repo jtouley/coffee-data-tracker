@@ -5,6 +5,6 @@ select roaster_id,
     arg_max(name, (added_at, name)) as name,
     arg_max(tags, (added_at, tags)) as tags,
     max(locations) as locations
-from {{ lake('candidates') }}
+from {{ ref('base_candidates') }}
 where roaster_id is not null
 group by roaster_id

@@ -338,3 +338,13 @@ def test_grinder_by_name(lake):
 def test_issue_form_grinder_field():
     body = ISSUE.replace("### Dose (g)", "### Grinder\n\nDF64 V2\n\n### Dose (g)")
     assert shots.parse_issue_body(body)["grinder_name"] == "DF64 V2"
+
+
+def test_a_shot_whose_deleted_is_null_is_kept(lake):
+    """A record whose deleted is null retracts nothing (only a true deleted does, as in the app's store): load_shots
+    keeps the shot, as stg_shots does (`not coalesce(deleted, false)`)."""
+    from .lakehelp import old_shot
+
+    old_shot(lake, "kept", "2026-10-20", coffee_freetext="x", deleted=None)
+    old_shot(lake, "gone", "2026-10-20", coffee_freetext="x", deleted=True)
+    assert [s.shot_id for s in shots.load_shots(lake)] == ["kept"]

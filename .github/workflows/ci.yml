@@ -92,7 +92,7 @@ jobs:
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
         name: the contracts and the dbt files generated from them are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/
+        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
