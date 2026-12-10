@@ -256,9 +256,9 @@ models:
   - name: water_temp_c
     description: Water temperature (C).
   - name: brew_method
-    description: 'How it was brewed. The app repeats the previous shot''s method: that bag''s last shot, else that coffee''s,
-      or with no bag picked the person''s last shot. With no such shot, or when a shot logged elsewhere gives none, it is
-      espresso.'
+    description: 'How it was brewed. The app repeats the previous shot''s method: the last shot of the picked open bag (else
+      the newest open bag), else of that coffee; with no open bag, the person''s last shot. With no such shot, or when a
+      shot logged elsewhere gives none, it is espresso. A correction keeps the corrected shot''s own method.'
   - name: rating
     description: The rating, 1 to 5.
   - name: taste
