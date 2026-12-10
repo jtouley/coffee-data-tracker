@@ -251,12 +251,12 @@ def test_older_files_without_the_new_columns_still_read(tmp_path, monkeypatch):
         (root / SCHEMA_FILES[table]).parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(old.empty_table(), root / SCHEMA_FILES[table])
     old_file(root, "fetches", "fetches/run_date=2026-10-19/batch=old.parquet", new["fetches"],
-             {"run_date": date(2026, 10, 19), "roaster_id": "a.com", "status": "ok", "products": 1})  # fmt: skip
+             {"run_date": date(2026, 10, 19), "batch_id": "old", "roaster_id": "a.com", "status": "ok", "products": 1})  # fmt: skip
     lake = Lake()  # refreshes the stale schema files in place
     for table in new:
         assert pq.read_schema(root / SCHEMA_FILES[table]).names == SCHEMAS[table].names
     lake.write_partition("fetches", "2026-10-26", "new", [
-        {"run_date": date(2026, 10, 26), "roaster_id": "a.com", "status": "ok", "requests": 3,
+        {"run_date": date(2026, 10, 26), "batch_id": "new", "roaster_id": "a.com", "status": "ok", "requests": 3,
          "http_statuses": [{"status": 200, "responses": 3}]}])  # fmt: skip
     got = sorted((r["run_date"], r["requests"], r["http_statuses"]) for r in _rows(lake, "fetches"))
     assert got == [

@@ -19,6 +19,7 @@ from coffeedata import control, decisions
 from coffeedata.lake import Lake
 
 from .admin_fakes import FakeJobs
+from .lakehelp import build_rows
 from .test_admin import B1, B2, ORIGIN, SECRET, TOKEN, W1, W2, W3, WRITE, build_lake, tree
 
 THURSDAY = datetime(2026, 11, 5, 12, 0, tzinfo=UTC)  # W3's week, outside both windows
@@ -61,8 +62,8 @@ def chains_published(lake_root, week: str = W1, build: str = B1) -> None:
         ]
     doc = decisions.snapshot("s0", "2026-10-19T00:00:00Z", [], chains=chains)
     Lake(str(lake_root)).write("builds", f"builds/run_date={week}/build={build}-snapshot.parquet",
-                               [{"build_id": build, "kind": "snapshot", "unique_id": doc["snapshot_id"],
-                                 "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}])  # fmt: skip
+                               build_rows(build, week, {"kind": "snapshot", "unique_id": doc["snapshot_id"],
+                                          "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}))  # fmt: skip
 
 
 def audit(app):
@@ -382,14 +383,14 @@ def _draft_build(lake_root, draft_id, snapshot_doc, passed=True, built=None):
     release_changes. Written here with a writable lake, as the job would."""
     lake = Lake(str(lake_root))
     b3 = "20261105T120000-cccccc"
-    base = {"build_id": b3, "built_at": built or datetime(2026, 11, 5, 12, 30, tzinfo=UTC),
-            "run_date": date.fromisoformat(W3)}  # fmt: skip
-    lake.write("builds", f"builds/run_date={W3}/build={b3}.parquet", [
-        base | {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"},
-        base | {"kind": "draft", "unique_id": draft_id},
-        base | {"kind": "snapshot", "unique_id": snapshot_doc["snapshot_id"], "checksum": decisions.digest(snapshot_doc),
-                "payload": json.dumps(snapshot_doc, sort_keys=True)},
-    ])  # fmt: skip
+    lake.write("builds", f"builds/run_date={W3}/build={b3}.parquet", build_rows(
+        b3, W3,
+        {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"},
+        {"kind": "draft", "unique_id": draft_id},
+        {"kind": "snapshot", "unique_id": snapshot_doc["snapshot_id"], "checksum": decisions.digest(snapshot_doc),
+         "payload": json.dumps(snapshot_doc, sort_keys=True)},
+        built_at=built or datetime(2026, 11, 5, 12, 30, tzinfo=UTC),
+    ))  # fmt: skip
     import pyarrow as pa
 
     from coffeedata.lake import SCHEMAS
@@ -732,10 +733,9 @@ def test_the_live_check_covers_only_what_the_draft_removes_and_step_9_counts(
 
     served = decisions.snapshot("s-served", "t", [dict(_item("c1"), subject_kind="coffee_id", subject="c1",
                                                        action="exclude", decision_id="d0")])  # fmt: skip
-    Lake(str(lake.root)).write("builds", f"builds/run_date={W1}/build={B1}-snap.parquet", [{
-        "build_id": B1, "built_at": datetime(2026, 10, 19, 20, tzinfo=UTC), "run_date": date.fromisoformat(W1),
-        "kind": "snapshot", "unique_id": "s-served", "checksum": decisions.digest(served),
-        "payload": json.dumps(served, sort_keys=True)}])  # fmt: skip
+    Lake(str(lake.root)).write("builds", f"builds/run_date={W1}/build={B1}-snap.parquet", build_rows(
+        B1, W1, {"kind": "snapshot", "unique_id": "s-served", "checksum": decisions.digest(served),
+                 "payload": json.dumps(served, sort_keys=True)}, built_at=datetime(2026, 10, 19, 20, tzinfo=UTC)))  # fmt: skip
     app, c, fake = make(tmp_path, lake.root, pg_url)
     post(c, "/api/decisions", {"key": "k1", "action": "exclude", "kind": "coffee_id", "reason": "a drink mix",
                                "items": [_item("c1")], "seen": {}})  # fmt: skip

@@ -32,10 +32,13 @@ BROWSER = Path(__file__).parent / "browser"
 TOKEN = "enroll-token-for-the-browser-test-0123456789"
 SECRET = "session-secret-for-the-browser-test-0123456789"
 
-pytestmark = pytest.mark.skipif(
-    not (_playwright() and shutil.which("dbt")) and not os.environ.get("REQUIRE_BROWSER"),
-    reason="Node with Playwright, or dbt, not installed",
-)
+pytestmark = [
+    pytest.mark.dbt,  # the lake is built through `coffeedata build`
+    pytest.mark.skipif(
+        not (_playwright() and shutil.which("dbt")) and not os.environ.get("REQUIRE_BROWSER"),
+        reason="Node with Playwright, or dbt, not installed",
+    ),
+]
 
 
 def _port() -> int:

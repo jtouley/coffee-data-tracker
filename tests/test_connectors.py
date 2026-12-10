@@ -10,7 +10,7 @@ from coffeedata import connectors, control, registry
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
 
-from .lakehelp import product, run
+from .lakehelp import needs_dbt, product, run
 from .test_dbt import build
 
 WEEK = "2026-11-02"
@@ -52,6 +52,7 @@ def _marts(con) -> dict:
     }
 
 
+@needs_dbt
 def test_merged_partitions_build_the_same_marts_as_one_ingest(tmp_path, monkeypatch):
     monkeypatch.setattr(
         connectors, "CONNECTORS", {k: connectors.CONNECTORS[k] for k in ("shopify", "woocommerce")}
@@ -241,6 +242,7 @@ def test_enrich_week_never_submits_without_the_flag_even_with_keys_set(tmp_path,
     assert '"submitted": 0' in capsys.readouterr().out
 
 
+@needs_dbt
 def test_a_first_ever_run_on_an_empty_lake_crawls_merges_and_builds(tmp_path, monkeypatch):
     """The postmortem's gap: the weekly path with no history at all (no known product counts, no earlier run, no
     served release), through the CLI: crawl, merge, build. It must land, pass the gate and serve."""

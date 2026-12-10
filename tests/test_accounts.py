@@ -624,7 +624,11 @@ def test_each_dataset_publishes_only_its_own_files(tmp_path):
     main = Lake("hf://datasets/x/main", staging=shared)
     users = Lake("hf://datasets/x/users", staging=shared, tables=USER_TABLES)
     users.write("users", "users/u1__20261027T000000.parquet", [{"user_id": "u1", "username": "a"}])
-    main.write("shots", "shots/s1__20261027T000000.parquet", [{"shot_id": "s1"}])
+    main.write(
+        "shots",
+        "shots/s1__20261027T000000.parquet",
+        [{"shot_id": "s1", "logged_at": datetime(2026, 10, 27, tzinfo=UTC)}],
+    )
     top = lambda lake: {p.relative_to(shared).parts[0] for p in lake.staged_files()}  # noqa: E731
     assert "users" not in top(main) and "shots" in top(main)
     assert top(users) <= {"users", "invites", "consents", "contacts", "recs_erasures"}

@@ -13,6 +13,7 @@ from admin import writes as w
 from coffeedata import classify, decisions
 from coffeedata.lake import SCHEMAS, Lake
 
+from .lakehelp import build_rows
 from .test_admin import B1, W1, W3, _ops, build_lake, tree
 from .test_admin_actions import _draft_build, audit, chains_published, make, post
 
@@ -223,14 +224,13 @@ def test_undo_goes_through_the_preview_the_version_and_the_cap(tmp_path, lake, p
 
 def _serve(lake_root, filters=(("apron", "title"),)):
     """The served build B1's snapshot carries these keyword filters, as a published draft's would."""
-    from datetime import UTC, date, datetime
+    from datetime import UTC, datetime
 
     doc = decisions.snapshot("served-kf", "2026-10-19T00:00:00Z", [],
                              keyword_filters=[{"phrase": ph, "field": fl} for ph, fl in filters])  # fmt: skip
-    Lake(str(lake_root)).write("builds", f"builds/run_date={W1}/build={B1}-snapshot.parquet", [
-        {"build_id": B1, "built_at": datetime(2026, 10, 20, 3, tzinfo=UTC), "run_date": date.fromisoformat(W1),
-         "kind": "snapshot", "unique_id": "served-kf", "checksum": decisions.digest(doc),
-         "payload": json.dumps(doc, sort_keys=True)}])  # fmt: skip
+    Lake(str(lake_root)).write("builds", f"builds/run_date={W1}/build={B1}-snapshot.parquet", build_rows(
+        B1, W1, {"kind": "snapshot", "unique_id": "served-kf", "checksum": decisions.digest(doc),
+                 "payload": json.dumps(doc, sort_keys=True)}, built_at=datetime(2026, 10, 20, 3, tzinfo=UTC)))  # fmt: skip
 
 
 def test_removing_an_unpublished_filter_puts_nothing_back(tmp_path, lake, pg_url):

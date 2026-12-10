@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -73,6 +73,19 @@ test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest
 
 test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
 	$(UNIT_TESTS)
+
+CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
+	tests/test_dbt_codegen.py
+
+check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS (about 2 min): fixture rows, contracts, the smoke dbt build, dbt's unit tests
+	@export REQUIRE_DBT=1; s=0; \
+	uv run pytest -q -n 2 -m "not dbt and not smoke" $(CHECK_DBT_TESTS) & rows=$$!; \
+	uv run pytest -q -m smoke tests/test_smoke_dbt.py & smoke=$$!; \
+	uv run pytest -q tests/test_dbt.py::test_dbt_unit_tests & unit=$$!; \
+	wait $$rows || s=1; wait $$smoke || s=1; wait $$unit || s=1; exit $$s
+
+test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): as long as CI's test job, which runs them
+	REQUIRE_DBT=1 uv run pytest -q -n auto -m "dbt and not smoke"
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network
 	uv run pytest -q -m smoke $(if $(PART),tests/test_smoke_$(PART).py)

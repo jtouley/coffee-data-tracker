@@ -57,9 +57,10 @@ still to check). New evaluations follow the steps above.
 ## Changes are run, not eyeballed
 
 Before every push, run `make lint` (the pre-commit hooks on every file, about 10 seconds) and fix what it reports;
-a new clone or agent session runs `make hooks` first. CI is for real test failures, not lint. Before review, a dbt
-change also runs a full build (`coffeedata build`, every gate test), and a change to the site, the app, their
-templates, CSS or JS is driven end to end with Playwright:
+a new clone or agent session runs `make hooks` first. A change under `dbt/`, to a contract or to `lake.SCHEMAS` also
+runs `make check-dbt` (about 2 minutes); CI runs every dbt test. CI is for real test failures, not lint. Before
+review, a dbt change also runs a full build (`coffeedata build`, every gate test), and a change to the site, the app,
+their templates, CSS or JS is driven end to end with Playwright:
 - every state the change touches, at phone (390 px) and desktop widths, in light and dark;
 - a slow server and the error cases;
 - an axe check.

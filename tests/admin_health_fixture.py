@@ -24,6 +24,8 @@ import pyarrow.parquet as pq
 from coffeedata import control
 from coffeedata.lake import Lake
 
+from .lakehelp import build_rows
+
 W0, W1, W2, W3 = "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"
 NOW = datetime(2026, 11, 23, 23, 30, tzinfo=UTC)
 BUILD1, BUILD2 = "20261110T061830-a1b2c3", "20261117T061840-d4e5f6"
@@ -199,11 +201,10 @@ def _fetches(lake: Lake, week: str) -> None:
 
 def _builds(lake: Lake) -> None:
     for build, week in ((BUILD1, W1), (BUILD2, W2)):
-        base = {"build_id": build, "built_at": _at(week, 1, 6, 40), "run_date": date.fromisoformat(week),
-                "git_sha": "abc1234", "ci_run_url": None}  # fmt: skip
-        lake.write("builds", f"builds/run_date={week}/build={build}.parquet",
-                   [base | {"kind": "build", "unique_id": "build", "status": "pass"},
-                    base | {"kind": "node", "unique_id": "test.run_ok_rate", "resource_type": "test", "status": "pass"}])  # fmt: skip
+        lake.write("builds", f"builds/run_date={week}/build={build}.parquet", build_rows(
+            build, week, {"kind": "build", "unique_id": "build", "status": "pass"},
+            {"kind": "node", "unique_id": "test.run_ok_rate", "resource_type": "test", "status": "pass"},
+            built_at=_at(week, 1, 6, 40), git_sha="abc1234", ci_run_url=None))  # fmt: skip
         lake.write("serving_log", f"serving_log/serve_id={build}.parquet",
                    [{"served_at": _at(week, 1, 6, 44), "action": "serve", "build_id": build,
                      "run_date": date.fromisoformat(week), "reason": "weekly", "actor": "the build job"}])  # fmt: skip

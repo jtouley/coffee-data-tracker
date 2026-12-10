@@ -92,6 +92,8 @@ class Pipeline:
         from coffeedata import control, decisions
         from coffeedata.lake import SCHEMAS, Lake
 
+        from .lakehelp import build_rows
+
         lake = Lake(str(self.lake_root))
         a = args or []
         script = a[0] if len(a) == 1 else ""
@@ -114,16 +116,16 @@ class Pipeline:
             shutil.copytree(src, dst)
             (dst / "ops" / "release_changes.parquet").unlink(missing_ok=True)
             passed = True  # a failed draft build: finish its execution as failed (nothing recorded here)
-            now = datetime.now(UTC)
-            row = {"build_id": build, "built_at": now, "run_date": datetime.fromisoformat(self.week).date()}
-            lake.write("builds", f"builds/run_date={self.week}/build={build}.parquet", [
-                row | {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"},
-                row | {"kind": "node", "unique_id": "test.decisions_applied", "resource_type": "test",
-                       "status": "pass" if passed else "fail", "failures": 0 if passed else 1},
-                row | {"kind": "draft", "unique_id": draft},
-                row | {"kind": "snapshot", "unique_id": sid, "checksum": decisions.digest(doc),
-                       "payload": json.dumps(doc, sort_keys=True)},
-            ])  # fmt: skip
+            lake.write("builds", f"builds/run_date={self.week}/build={build}.parquet", build_rows(
+                build, self.week,
+                {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"},
+                {"kind": "node", "unique_id": "test.decisions_applied", "resource_type": "test",
+                 "status": "pass" if passed else "fail", "failures": 0 if passed else 1},
+                {"kind": "draft", "unique_id": draft},
+                {"kind": "snapshot", "unique_id": sid, "checksum": decisions.digest(doc),
+                 "payload": json.dumps(doc, sort_keys=True)},
+                built_at=datetime.now(UTC),  # a draft build runs now, after the build it starts from
+            ))  # fmt: skip
             changes = [{"build_id": build, "table_name": "public_coffee", "item": d["subject"],
                         "change": "removed" if d["action"] == "exclude" else "added",
                         "reason": f"decision:{d['action']}"} for d in doc["decisions"]]  # fmt: skip

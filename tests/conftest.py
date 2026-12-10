@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,36 @@ def roasters() -> dict[str, Roaster]:
     return load_roasters()
 
 
+_UNCHECKED_WRITE = Lake.write
+
+
+def _checked_write(self: Lake, table: str, rel: str, rows: list[dict]):
+    """Lake.write, which also refuses a row without a column its table's contract requires (lakehelp.check_required).
+    Only a write that would otherwise go ahead is checked, so a refused one raises Lake.write's own error."""
+    from .lakehelp import check_required
+
+    path = self.root / rel
+    if (
+        rows
+        and not self.read_only
+        and path.resolve().is_relative_to(self.root.resolve())
+        and not path.exists()
+    ):
+        check_required(table, rows)
+    return _UNCHECKED_WRITE(self, table, rel, rows)
+
+
+def pytest_configure(config):
+    """Every row written to a lake during the tests (Lake.write, which write_partition and the writers go through)
+    has the columns its contract requires, so a fixture row no writer would write fails at the write, not only in a
+    dbt build's not_null test. Installed once, before any fixture of any scope runs."""
+    Lake.write = _checked_write  # type: ignore[method-assign]
+
+
+def pytest_unconfigure(config):
+    Lake.write = _UNCHECKED_WRITE  # type: ignore[method-assign]
+
+
 @pytest.fixture
 def lake(tmp_path, monkeypatch) -> Lake:
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
@@ -99,6 +130,31 @@ def recorded_items(roasters: dict[str, Roaster]) -> dict:
 @pytest.fixture
 def fixture_items(roasters):
     return recorded_items(roasters)
+
+
+def pytest_collection_modifyitems(items):
+    """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
+    `make test-dbt` selects."""
+    for item in items:
+        if "dbt_installed" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.dbt)
+
+
+@pytest.fixture(autouse=True)
+def _dbt_runs_are_marked(request, monkeypatch):
+    """A test that starts dbt carries the `dbt` marker (lakehelp.needs_dbt), so `make test-dbt` runs it; the smoke
+    suite's are run by `make smoke`. It sees dbt started with an argument list from the test itself; not a shell
+    string, `uv run dbt`, dbt in-process, or a module-scoped fixture's build (mark those by hand)."""
+    if request.node.get_closest_marker("dbt") or request.node.get_closest_marker("smoke"):
+        return
+    init = subprocess.Popen.__init__
+
+    def checked(self, args, *a, **kw):
+        if isinstance(args, list | tuple) and args and Path(str(args[0])).name == "dbt":
+            pytest.fail(f"{request.node.nodeid} runs dbt: mark it with lakehelp.needs_dbt", pytrace=False)
+        init(self, args, *a, **kw)
+
+    monkeypatch.setattr(subprocess.Popen, "__init__", checked)
 
 
 @pytest.fixture
