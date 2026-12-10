@@ -65,7 +65,7 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: Origin region.
+    description: The region within the origin country, as Claude wrote it (free text, not mapped).
   - name: producer
     logicalType: string
     physicalType: string
@@ -83,7 +83,7 @@ schema:
       logicalType: string
       physicalType: string
     required: false
-    description: Varietals.
+    description: The coffee plant varieties the roaster names (Gesha, SL28, ...), as Claude wrote them.
   - name: elevation_masl_min
     logicalType: integer
     physicalType: int32
@@ -111,13 +111,24 @@ schema:
     logicalType: boolean
     physicalType: bool
     required: false
-    description: A blend.
+    description: The coffee mixes beans from more than one origin or lot, as the enrichment read the description.
   - name: is_decaf
     logicalType: boolean
     physicalType: bool
     required: false
     description: Decaffeinated.
   quality:
+  - id: dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_enrichments (enforced contract)
   - id: writer_columns
     description: rows have exactly the contract's columns.
     type: custom
@@ -174,4 +185,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 476da22198cd35e9
 - property: docsFingerprint
-  value: bc65edc2bef31d0e
+  value: 5e3e8bc503fa95a5

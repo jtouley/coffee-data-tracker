@@ -45,7 +45,15 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
-      - run: npm ci && npx playwright install --with-deps chromium
+      # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
+      - id: pw
+        working-directory: tests/browser
+        run: bash ../../scripts/playwright_browser.sh prepare
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - run: bash ../../scripts/playwright_browser.sh install
         working-directory: tests/browser
       - run: make test-only      # every test but the smoke job's; the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
@@ -83,25 +91,37 @@ jobs:
       - if: matrix.part != 'ingest'
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
-        name: the contracts are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/
+        name: the contracts and the dbt files generated from them are what make contracts writes
+        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
+      # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
       - if: matrix.part == 'web'
-        run: npm ci && npx playwright install --with-deps chromium
+        id: pw
         working-directory: tests/browser
+        run: bash ../../scripts/playwright_browser.sh prepare
+      - if: matrix.part == 'web'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+      - if: matrix.part == 'web'
+        working-directory: tests/browser
+        run: bash ../../scripts/playwright_browser.sh install
       - run: make smoke PART=${{ matrix.part }}
         env:  # a missing dbt or browser fails the part instead of skipping it
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
 
+  # A run cancelled by a newer push or by hand leaves this job cancelled, not failed. A part that failed, was skipped or
+  # timed out fails it, or at worst leaves it cancelled: either way `smoke` never passes.
   smoke:
     needs: smoke-part
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

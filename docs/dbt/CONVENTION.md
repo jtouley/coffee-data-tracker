@@ -72,6 +72,7 @@ purpose. A new pick gets a tie in that fixture.
 | Layer (folder) | Prefix | Holds | Reads | Materialization |
 |---|---|---|---|---|
 | raw (the lake, outside dbt) | none | Append-only files from jobs | n/a | n/a |
+| base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()` | View |
 | staging (`staging/`) | `stg_<table>` | One model per raw table or config file: select, rename, cast, decode, null-key handling, dedupe to the table's natural grain (the latest record per id) | The only layer that reads raw | View; a table when two or more models read it or the read is remote, with the reason as a comment in `dbt_project.yml` |
 | intermediate (`intermediate/`) | `int_<entity>_<what>` | Business rules: the classifier, extraction, the run walk, suspect runs, state, joins across entities | Staging, intermediate, seeds | Table |
 | marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | Dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Intermediate, staging, other marts | Table |
@@ -90,8 +91,32 @@ purpose. A new pick gets a tie in that fixture.
 
 ## 4. Reading raw
 
-Raw is read through the `lake()` and `importer_raw()` macros, and only in staging. They union the local and the
-Hub roots and skip a remote folder that doesn't exist yet, which a plain dbt source can't do.
+Raw is read through the `lake()` and `importer_raw()` macros. They union the local and the Hub roots and skip a
+remote folder that doesn't exist yet, which a plain dbt source can't do.
+
+### Generated from the contracts, or written by hand
+
+**Generated** (`src/coffeedata/dbt_codegen.py`, from the internal ODCS contracts in `contracts/internal/`): the
+base layer, `dbt/models/base/`. One `base_<table>` model per raw lake table dbt reads, selecting every column the
+table's contract lists, and its entry in `_base__models.yml`:
+
+- an enforced dbt contract, each column's `data_type` derived from the contract's type, nested types included,
+  so a lake file whose columns or types differ from the contract fails the build;
+- the contract's descriptions, word for word;
+- tests derived from the contract: `required` -> `not_null`, `unique` -> `unique`, `enum` -> `accepted_values`.
+
+Every raw table dbt reads has an internal contract (`raw_contracts.CONTRACTS`), so every one has a base model.
+Each generated file starts with a `GENERATED` header. Never edit one: change the contract (`lake.SCHEMAS`,
+`contract_docs.py`) and run `make contracts`, which rewrites the contracts and then the generated models.
+
+**Hand-written:** everything with a rule in it: dedupe picks with a reason behind their order, derived columns,
+aggregation, merging, the run walk, the Python models. Business logic is reviewed as code, never generated.
+
+**Drift fails CI.** `tests/test_dbt_codegen.py` regenerates every file and fails when one differs from what is
+committed, or when a file in a generated folder is one the generator doesn't write (`python -m
+coffeedata.dbt_codegen --check` is the same check). It also checks the derived types against what DuckDB reads
+from a Parquet file written with `lake.SCHEMAS`, so the contract, the lake writers and dbt agree.
+`tests/test_raw_contracts.py` holds the contracts to `lake.SCHEMAS` the same way.
 
 Every raw table is also declared in a `sources:` block (description, columns from `lake.SCHEMAS` or the raw ODCS
 contract, `loaded_at_field` for freshness), so lineage and docs reach raw. Whether dbt-duckdb's
@@ -210,7 +235,7 @@ Not yet met, each for a change of its own:
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | The run walk, the suspect-run rule, the classifier and the bag-weight rules sit in staging; `int_current_catalog` reads `dim_coffee`; `release_changes`, `run_completeness` and `mart_build_profile` are ops tables under mart names |
-| 4 Reading raw | Neither project declares `sources:`. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (the `builds` and `run_manifests` tables); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
+| 4 Reading raw | Staging and the models below still read `lake()` directly; the generated base models (`base/`) are built and enforce the contracts, and moving every read onto them is the next change. Neither project declares `sources:`. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (the `builds` and `run_manifests` tables); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `grain` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
 | 6 Contracts | The served marts (`dim_coffee`, `dim_roaster`, `fct_price_event`, `mart_market`, `mart_new_arrivals`, `fct_shot`, `mart_bag`) have no enforced contract; no model sets `access: public` |

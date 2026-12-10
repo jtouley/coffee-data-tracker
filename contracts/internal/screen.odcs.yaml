@@ -160,6 +160,17 @@ schema:
     required: false
     description: The code that ran.
   quality:
+  - id: screens_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_screens, base_screen_products, base_screen_verdicts (enforced contract)
   - id: screens_writer_columns
     description: the screen job writes exactly the contract's columns.
     type: custom
@@ -328,6 +339,17 @@ schema:
     required: false
     description: The description's text, its first 1,500 characters.
   quality:
+  - id: screen_products_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_screens, base_screen_products, base_screen_verdicts (enforced contract)
   - id: screen_products_writer_columns
     description: the screen job writes exactly the contract's columns.
     type: custom
@@ -493,6 +515,17 @@ schema:
     required: false
     description: Claude's one sentence of reason, at most 300 characters.
   quality:
+  - id: screen_verdicts_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_screens, base_screen_products, base_screen_verdicts (enforced contract)
   - id: screen_verdicts_private
     description: the tables are never part of a release or an export.
     type: custom
@@ -562,4 +595,4 @@ customProperties:
 - property: interfaceFingerprint
   value: ef80105954edf0f8
 - property: docsFingerprint
-  value: e9f20cfed6be524b
+  value: e8ec4d467e032993
