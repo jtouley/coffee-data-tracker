@@ -13,6 +13,7 @@ import pytest
 from coffeedata import decisions
 from coffeedata.lake import Lake
 
+from .lakehelp import build_rows
 from .test_admin import B1, W1, build_lake, tree
 from .test_admin_actions import audit, make, post
 from .test_sources import place
@@ -123,8 +124,8 @@ def test_a_published_place_stays_in_the_next_draft(tmp_path, lake, pg_url):
     not a change, and the next draft still carries it (it would otherwise leave the registry again)."""
     doc = decisions.snapshot("s1", "2026-10-19T00:00:00Z", [], sources=["beans.example"])
     Lake(str(lake.root)).write("builds", f"builds/run_date={W1}/build={B1}-snapshot.parquet",
-                               [{"build_id": B1, "kind": "snapshot", "unique_id": doc["snapshot_id"],
-                                 "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}])  # fmt: skip
+                               build_rows(B1, W1, {"kind": "snapshot", "unique_id": doc["snapshot_id"],
+                                          "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}))  # fmt: skip
     rel = lake.root / "releases" / f"run_date={W1}" / f"build={B1}" / "dim_roaster.parquet"
     rows = pq.read_table(rel).to_pylist() + [{"roaster_id": "beans.example", "roaster_name": "Beans & Roast",
                                               "city": "Portland", "state": "OR", "sources": "overture-2026-10"}]  # fmt: skip

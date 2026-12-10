@@ -187,17 +187,53 @@ def old_shot(lake: Lake, shot_id: str, brewed: str, **fields) -> None:
 
 def old_file(root, table: str, rel: str, missing: list[str], *rows: dict) -> None:
     """Write a file under the lake `root` as older code did: without the columns in `missing`, which it didn't
-    know about yet."""
+    know about yet. Its rows still have every other column the contract requires (check_required)."""
     import pyarrow as pa
     import pyarrow.parquet as pq
 
     from coffeedata.lake import SCHEMAS
 
+    check_required(table, [dict.fromkeys(missing, "not yet a column") | r for r in rows])
     schema = pa.schema([f for f in SCHEMAS[table] if f.name not in missing])
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     table_ = pa.Table.from_pylist([{f.name: r.get(f.name) for f in schema} for r in rows], schema=schema)
     pq.write_table(table_, path)
+
+
+def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
+    """`builds` rows as quality.record_build writes them: each row (its kind, unique_id and own fields) on the build's
+    base columns (quality.build_base: run_date, built_at, git_sha, versions...); `base` replaces any of those."""
+    from coffeedata import quality
+
+    common = quality.build_base(build_id, run_date) | base
+    return [common | r for r in rows]
+
+
+def required_columns(table: str) -> frozenset[str]:
+    """The columns a lake table's contract marks required: not nullable in lake.SCHEMAS, or listed in
+    contract_docs.REQUIRED: what the generated contracts mark `required` (raw_contracts._table)."""
+    from coffeedata import contract_docs
+    from coffeedata.lake import SCHEMAS
+
+    return frozenset(f.name for f in SCHEMAS[table] if not f.nullable) | frozenset(
+        contract_docs.REQUIRED.get(table, ())
+    )
+
+
+class MissingRequired(AssertionError):
+    """A lake row without a column its table's contract requires: a row no writer would write."""
+
+
+def check_required(table: str, rows: list[dict]) -> None:
+    """Raise MissingRequired for the first row that leaves a required column unset (missing or None)."""
+    required = required_columns(table)
+    for i, r in enumerate(rows):
+        if missing := sorted(c for c in required if r.get(c) is None):
+            raise MissingRequired(
+                f"{table} row {i} has no {', '.join(missing)}, which its contract requires: build the row the "
+                f"writer's way (for builds, lakehelp.build_rows)"
+            )
 
 
 def manifest(lake: Lake, run_date: str, roasters: list[str], mode: str = "full") -> None:

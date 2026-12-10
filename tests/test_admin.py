@@ -28,6 +28,8 @@ from admin.store import FileStore, GcsStore, StoreError
 from coffeedata import control, quality
 from coffeedata.lake import SCHEMAS, Lake, ReadOnlyLake
 
+from .lakehelp import build_rows
+
 W1, W2, W3 = "2026-10-19", "2026-10-26", "2026-11-02"
 B1, B2 = "20261020T030000-aaaaaa", "20261027T030000-bbbbbb"
 ORIGIN = "http://localhost:8001"
@@ -92,16 +94,18 @@ def build_lake(root) -> Lake:
                          "started_at": ts(W2, 10), "status": "done", "detail": {"arm": "b"}})  # fmt: skip
     builds = []
     for build, week, passed, built in ((B1, W1, True, ts(W1, 20)), (B2, W2, False, ts(W2, 20))):
-        base = {"build_id": build, "built_at": built, "run_date": date.fromisoformat(week), "git_sha": "abc123",
-                "ci_run_url": "https://github.com/x/y/actions/runs/1"}  # fmt: skip
-        builds += [base | {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"}]
-        builds += [base | {"kind": "node", "unique_id": "test.a", "resource_type": "test", "status": "pass"},
-                   base | {"kind": "node", "unique_id": "test.z_fails", "resource_type": "test",
-                           "status": "pass" if passed else "fail", "failures": 0 if passed else 3},
-                   base | {"kind": "node", "unique_id": "test.warns", "resource_type": "test", "status": "warn"},
-                   base | {"kind": "node", "unique_id": "model.x", "resource_type": "model", "status": "success"},
-                   base | {"kind": "metric", "unique_id": "listed_coffees", "value": 10.0 if passed else 12.0},
-                   base | {"kind": "metric", "unique_id": "only_" + build[-1], "value": 1.0}]  # fmt: skip
+        builds += build_rows(
+            build, week,
+            {"kind": "build", "unique_id": "build", "status": "pass" if passed else "fail"},
+            {"kind": "node", "unique_id": "test.a", "resource_type": "test", "status": "pass"},
+            {"kind": "node", "unique_id": "test.z_fails", "resource_type": "test",
+             "status": "pass" if passed else "fail", "failures": 0 if passed else 3},
+            {"kind": "node", "unique_id": "test.warns", "resource_type": "test", "status": "warn"},
+            {"kind": "node", "unique_id": "model.x", "resource_type": "model", "status": "success"},
+            {"kind": "metric", "unique_id": "listed_coffees", "value": 10.0 if passed else 12.0},
+            {"kind": "metric", "unique_id": "only_" + build[-1], "value": 1.0},
+            built_at=built, git_sha="abc123", ci_run_url="https://github.com/x/y/actions/runs/1",
+        )  # fmt: skip
         lake.write("builds", f"builds/run_date={week}/build={build}.parquet", builds[-7:])
     lake.write("serving_log", "serving_log/serve_id=1.parquet", [{"served_at": ts(W1, 21), "action": "serve",
                "build_id": B1, "run_date": date.fromisoformat(W1), "reason": "weekly", "actor": "ci",

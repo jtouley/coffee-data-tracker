@@ -12,7 +12,7 @@ from coffeedata import cli, connectors, control, fetchhealth, ingest, registry
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
 
-from .lakehelp import product, run
+from .lakehelp import needs_dbt, product, run
 
 WEEK = "2026-11-02"
 HISTORY = ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"]
@@ -59,6 +59,7 @@ def _files(lk: Lake, folder: str) -> list[str]:
     )
 
 
+@needs_dbt
 def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_again(tmp_path, monkeypatch):
     lk = _week(tmp_path, monkeypatch)
     before = {
@@ -113,6 +114,7 @@ def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_
     ).fetchall() == [(redone, False, True)]
 
 
+@needs_dbt
 def test_a_platform_below_the_gates_floor_is_systemic_and_held_off_the_repull_list(
     tmp_path, monkeypatch, capsys
 ):
@@ -725,6 +727,7 @@ def test_with_refetch_off_crawl_and_crawl_retry_ignore_the_repull_list(tmp_path,
     assert read and seen and "a.com" in seen[-1][0] and seen[-1][1] == {"a.com"}
 
 
+@needs_dbt
 def test_mains_fetch_states_are_each_mapped_on_purpose(tmp_path, monkeypatch):
     """Over a real dbt build: a partial fetch is not a failure (listed apart, never re-fetched or held), with 0
     products too; a quarantined store is left out of the ok rates and listed apart; a challenged store is an ordinary
@@ -777,6 +780,7 @@ def test_mains_fetch_states_are_each_mapped_on_purpose(tmp_path, monkeypatch):
     assert partial0 == {"s34.com"} and listed | partial0 == not_ok and not listed & partial0
 
 
+@needs_dbt
 def test_last_weeks_suspect_is_never_listed_for_a_week_with_no_ok_fetch_yet(tmp_path, monkeypatch):
     """suspect_runs_need_review judges the checked week (as_of_run), not the latest week with an ok fetch: early in
     an outage, last week's unreviewed suspect would otherwise be listed as this week's."""
@@ -811,6 +815,7 @@ def _poll(lk: Lake, connector: str = "shopify") -> bool:
     return False
 
 
+@needs_dbt
 def test_one_challenged_store_alerts_nothing(tmp_path, monkeypatch, capsys):
     lk = _week(tmp_path, monkeypatch)
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
@@ -832,6 +837,7 @@ def test_one_challenged_store_alerts_nothing(tmp_path, monkeypatch, capsys):
             "challenge": "siteground"} in detail["repull"]  # fmt: skip
 
 
+@needs_dbt
 def test_many_challenged_stores_are_still_ordinary_failed_fetches(tmp_path, monkeypatch):
     """The owner's decision (2026-11-04): a challenge has no systemic scope. 5 SiteGround stores of 35 reached are 5
     `failed` entries naming their edge, never held back; only the gate's own floors decide what is systemic."""
@@ -856,6 +862,7 @@ def test_many_challenged_stores_are_still_ordinary_failed_fetches(tmp_path, monk
     assert out["held_back"] == 0
 
 
+@needs_dbt
 def test_the_2026_11_02_shape_bare_202s_and_a_few_cloudflare_stores_alert_nothing(
     tmp_path, monkeypatch, capsys
 ):

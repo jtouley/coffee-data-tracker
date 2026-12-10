@@ -13,7 +13,7 @@ import yaml
 from coffeedata import cli, decisions, ingest, quality, rules
 from coffeedata.lake import Lake
 
-from .lakehelp import batch, product, run
+from .lakehelp import batch, build_rows, needs_dbt, product, run
 
 ROOT = Path(__file__).resolve().parent.parent
 RID = "onyxcoffeelab.com"
@@ -145,8 +145,8 @@ def test_the_snapshot_carries_settings_and_crawl_flags():
 
 def _serve_snapshot(lake: Lake, build: str, doc: dict) -> None:
     lake.write("builds", f"builds/run_date=2026-10-19/build={build}.parquet",
-               [{"build_id": build, "kind": "snapshot", "unique_id": doc["snapshot_id"],
-                 "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}])  # fmt: skip
+               build_rows(build, "2026-10-19", {"kind": "snapshot", "unique_id": doc["snapshot_id"],
+                          "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}))  # fmt: skip
     (lake.root / "marts").mkdir(exist_ok=True)
     duckdb.connect().execute(
         f"copy (select '{build}' as build_id, date '2026-10-19' as run_date) to '{lake.root}/marts/release.parquet'"
@@ -192,7 +192,7 @@ def _bodies(lake: Lake, run_date: str, texts: dict[str, str]) -> None:
     ])  # fmt: skip
 
 
-@pytest.mark.skipif(__import__("shutil").which("dbt") is None, reason="dbt not installed")
+@needs_dbt
 def test_flags_are_raised_in_the_build_and_change_nothing_public(lake, monkeypatch, tmp_path):
     """Week 1 is served with 30 coffees; three share a pasted paragraph (shared_body doubts them). In week 2 two
     coffees stop reading as coffee: 0 (doubted) and 5 (not). Both leave the catalog, as the classifier says; the

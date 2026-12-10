@@ -89,6 +89,44 @@ def _read_json(path: Path) -> dict:
         return {}
 
 
+def build_base(
+    build_id: str,
+    run_date: str,
+    results: list[dict] | tuple = (),
+    duration_s: float | None = None,
+    verdicts: dict | None = None,
+) -> dict:
+    """The columns every `builds` row of one build carries (record_build adds kind, unique_id and the row's own
+    fields): which build and week it is, when it ran, and its environment (the CI run, dbt's and the key packages'
+    versions, and what decided its verdicts). Tests build their builds rows from it too (tests/lakehelp.build_rows),
+    so a fixture row has every column the writer sets."""
+    verdicts = verdicts or {}
+    ci_run_id, ci_run_url = lineage.ci_run()
+    dbt_version = next(
+        (v for r in results if (v := (r.get("metadata") or {}).get("dbt_version"))), None
+    ) or lineage.package_version("dbt-core")
+    return {
+        "build_id": build_id,
+        "built_at": datetime.now(UTC).replace(microsecond=0),
+        "run_date": date.fromisoformat(run_date),
+        "git_sha": lineage.git_sha()
+        or lineage.UNKNOWN,  # the image's commit (COFFEEDATA_GIT_SHA) on Cloud Run
+        "invocation_id": ",".join(
+            i for r in results if (i := (r.get("metadata") or {}).get("invocation_id"))
+        ),
+        "ci_run_id": ci_run_id,
+        "ci_run_url": ci_run_url,
+        "dbt_version": dbt_version,
+        "package_versions": lineage.package_versions(),
+        "duration_s": None if duration_s is None else round(duration_s, 3),
+        "verdict_model": verdicts.get("verdict_model") or None,
+        "verdict_definition": verdicts.get("verdict_definition"),
+        "configured_image": verdicts.get("configured_image"),
+        "rules_only_override": verdicts.get("rules_only_override"),
+        "verdicts_in_flight": verdicts.get("verdicts_in_flight"),
+    }
+
+
 def record_build(
     lake: Lake,
     db: Path,
@@ -127,30 +165,7 @@ def record_build(
         passed = False
     manifest = _read_json(manifest_path)
     nodes = manifest.get("nodes") or {}
-    ci_run_id, ci_run_url = lineage.ci_run()
-    dbt_version = next(
-        (v for r in results if (v := (r.get("metadata") or {}).get("dbt_version"))), None
-    ) or lineage.package_version("dbt-core")
-    base = {
-        "build_id": build_id,
-        "built_at": datetime.now(UTC).replace(microsecond=0),
-        "run_date": date.fromisoformat(run_date),
-        "git_sha": lineage.git_sha()
-        or lineage.UNKNOWN,  # the image's commit (COFFEEDATA_GIT_SHA) on Cloud Run
-        "invocation_id": ",".join(
-            i for r in results if (i := (r.get("metadata") or {}).get("invocation_id"))
-        ),
-        "ci_run_id": ci_run_id,
-        "ci_run_url": ci_run_url,
-        "dbt_version": dbt_version,
-        "package_versions": lineage.package_versions(),
-        "duration_s": None if duration_s is None else round(duration_s, 3),
-        "verdict_model": verdicts.get("verdict_model") or None,
-        "verdict_definition": verdicts.get("verdict_definition"),
-        "configured_image": verdicts.get("configured_image"),
-        "rules_only_override": override,
-        "verdicts_in_flight": verdicts.get("verdicts_in_flight"),
-    }
+    base = build_base(build_id, run_date, results, duration_s, verdicts | {"rules_only_override": override})
     con = duckdb.connect(str(db), read_only=True) if db.exists() else None
     written = set()
     for t in RELEASE_TABLES if con else ():

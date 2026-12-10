@@ -48,6 +48,7 @@ The owner labels issues and pull requests at triage. An item can carry several.
 make install   # uv sync
 make hooks     # once: install the pre-commit hooks
 make test      # make lint, then pytest
+make test-dbt  # only the tests that build dbt over fixture lakes (the `dbt` marker)
 make smoke     # the fast smoke suite CI requires on every PR
 make fmt       # ruff fix and format over src, app and tests
 ```
@@ -63,7 +64,11 @@ make fmt       # ruff fix and format over src, app and tests
   downloads the hook repos, so it needs network once.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
   the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
-  the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures.
+  the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures;
+  a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make test-dbt`.
+- A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
+  one that runs dbt without it fails. Every row a test writes to a lake must have the columns its contract requires
+  (`tests/conftest.py`); build `builds` rows with `lakehelp.build_rows`, as `quality.record_build` does.
 
 ## Requirements for a change
 

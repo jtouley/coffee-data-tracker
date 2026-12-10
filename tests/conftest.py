@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,23 @@ def roasters() -> dict[str, Roaster]:
     return load_roasters()
 
 
+@pytest.fixture(autouse=True)
+def _rows_have_required_columns(monkeypatch):
+    """Every row a test writes to a lake (Lake.write, which write_partition and the writers go through) has the
+    columns its contract requires (lakehelp.check_required), so a fixture row no writer would write fails here, in
+    the test that writes it, not only in a dbt build's not_null test."""
+    from .lakehelp import check_required
+
+    write = Lake.write
+
+    def checked(self, table: str, rel: str, rows: list[dict]):
+        self._writable()  # a read-only lake refuses first, as Lake.write does
+        check_required(table, rows)
+        return write(self, table, rel, rows)
+
+    monkeypatch.setattr(Lake, "write", checked)
+
+
 @pytest.fixture
 def lake(tmp_path, monkeypatch) -> Lake:
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
@@ -99,6 +117,30 @@ def recorded_items(roasters: dict[str, Roaster]) -> dict:
 @pytest.fixture
 def fixture_items(roasters):
     return recorded_items(roasters)
+
+
+def pytest_collection_modifyitems(items):
+    """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
+    `make test-dbt` selects."""
+    for item in items:
+        if "dbt_installed" in getattr(item, "fixturenames", ()):
+            item.add_marker(pytest.mark.dbt)
+
+
+@pytest.fixture(autouse=True)
+def _dbt_runs_are_marked(request, monkeypatch):
+    """A test that starts dbt carries the `dbt` marker (lakehelp.needs_dbt), so `make test-dbt` runs it; the smoke
+    suite's are run by `make smoke`."""
+    if request.node.get_closest_marker("dbt") or request.node.get_closest_marker("smoke"):
+        return
+    init = subprocess.Popen.__init__
+
+    def checked(self, args, *a, **kw):
+        if isinstance(args, list | tuple) and args and Path(str(args[0])).name == "dbt":
+            pytest.fail(f"{request.node.nodeid} runs dbt: mark it with lakehelp.needs_dbt", pytrace=False)
+        init(self, args, *a, **kw)
+
+    monkeypatch.setattr(subprocess.Popen, "__init__", checked)
 
 
 @pytest.fixture

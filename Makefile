@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only test-dbt smoke clean
 
 install:
 	uv sync
@@ -72,6 +72,9 @@ test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest
 
 test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
 	$(UNIT_TESTS)
+
+test-dbt:  ## only the tests that build dbt over fixture lakes (the `dbt` marker): run before pushing a change to dbt/, a contract or lake.SCHEMAS
+	uv run pytest -q -n auto -m "dbt and not smoke"
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network
 	uv run pytest -q -m smoke $(if $(PART),tests/test_smoke_$(PART).py)

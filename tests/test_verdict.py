@@ -9,7 +9,7 @@ import pytest
 from coffeedata import verdict
 from coffeedata.lake import new_batch_id
 
-from .lakehelp import probe, product, run
+from .lakehelp import build_rows, needs_dbt, probe, product, run
 from .test_dbt import build
 
 RID = "onyxcoffeelab.com"
@@ -109,6 +109,7 @@ def test_submit_then_collect_stores_verdicts_once(lake, monkeypatch):
     assert con.execute(f"select count(*) from {lake.scan('verdicts')}").fetchone() == (2,)
 
 
+@needs_dbt
 def test_the_build_takes_claudes_verdict_over_the_rules(lake, tmp_path):
     _week(lake)
     todo = {r["title"]: r["input_hash"] for r in verdict.pending(lake, "m", 100)}
@@ -363,6 +364,7 @@ def _two_coffees(lake):
          "label": "coffee"} for t in titles])  # fmt: skip
 
 
+@needs_dbt
 def test_the_verdict_gate_fails_a_build_without_a_model_or_with_too_few_verdicts(lake, tmp_path):
     decide = _two_coffees(lake)
     gate = {"require_verdicts": True, "verdict_definition": verdict.DEFINITION_VERSION}
@@ -391,6 +393,7 @@ def test_the_verdict_gate_fails_a_build_without_a_model_or_with_too_few_verdicts
     ]
 
 
+@needs_dbt
 def test_dim_coffee_says_what_classified_each_coffee(lake, tmp_path):
     from coffeedata import quality
 
@@ -431,18 +434,21 @@ def _record(lake, build_id: str, model: str, require, gate: str | None, **column
     """A passing build record as `coffeedata build` writes it: its verdict row, the dbt vars in run_results, and the
     verdict gate's node (absent when `gate` is None, as in the image without it)."""
     now = datetime(2026, 11, 10, 6, 21, tzinfo=UTC)
-    base = {"build_id": build_id, "built_at": now} | columns
     dbt_vars = {"verdict_model": model, "verdict_definition": verdict.DEFINITION_VERSION}
     if require is not None:
         dbt_vars["require_verdicts"] = require
     results = json.dumps({"args": {"vars": dbt_vars}, "results": []})
     rows = [
-        base | {"kind": "build", "unique_id": "build", "status": "pass"},
-        base | {"kind": "artifact", "unique_id": "run_results.build.json", "payload": results},
+        {"kind": "build", "unique_id": "build", "status": "pass"},
+        {"kind": "artifact", "unique_id": "run_results.build.json", "payload": results},
     ]
     if gate is not None:
-        rows.append(base | {"kind": "node", "unique_id": GATE, "status": gate})
-    lake.write("builds", f"builds/run_date=2026-11-09/build={build_id}.parquet", rows)
+        rows.append({"kind": "node", "unique_id": GATE, "status": gate})
+    lake.write(
+        "builds",
+        f"builds/run_date=2026-11-09/build={build_id}.parquet",
+        build_rows(build_id, "2026-11-09", *rows, built_at=now, **columns),
+    )
 
 
 def test_a_release_without_checked_verdicts_is_never_served(lake, monkeypatch):

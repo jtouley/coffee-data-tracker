@@ -13,7 +13,7 @@ import pytest
 from coffeedata import cli, decisions, quality
 from coffeedata.lake import Lake
 
-from .lakehelp import product, run
+from .lakehelp import needs_dbt, product, run
 
 RID = "onyxcoffeelab.com"
 FULL = [product(str(i)) for i in range(30)] + [product("mug", coffee=False)]
@@ -80,7 +80,7 @@ def test_corrections_are_train_labels_and_never_held_out_ones(tmp_path):
     assert len(decisions.held_out(__import__("pathlib").Path("."))) > 500
 
 
-@pytest.mark.skipif(shutil.which("dbt") is None, reason="dbt not installed")
+@needs_dbt
 def test_a_draft_applies_its_snapshot_is_never_served_and_publish_serves_it(lake, monkeypatch, tmp_path):
     real = cli.dbt_build
     monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
@@ -187,7 +187,7 @@ def test_a_draft_applies_its_snapshot_is_never_served_and_publish_serves_it(lake
     assert quality.served(lake)["build_id"] == base
 
 
-@pytest.mark.skipif(shutil.which("dbt") is None, reason="dbt not installed")
+@needs_dbt
 def test_a_version_include_never_breaks_a_build_over_an_aliass_copy(lake, monkeypatch, tmp_path):
     """A version decision (input_hash) applies to every coffee with that hash, and the hash has no roaster in it, so
     an alias's copy of the store's product is decided include too, while dim_coffee leaves aliases out (#137). Neither

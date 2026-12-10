@@ -12,7 +12,7 @@ import pytest
 from coffeedata import cli, decisions, discover, ingest, quality, registry
 from coffeedata.lake import Lake
 
-from .lakehelp import product, run
+from .lakehelp import needs_dbt, product, run
 from .test_flags import _serve_snapshot
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
@@ -173,7 +173,7 @@ def test_the_snapshot_carries_the_flagged_places():
         decisions.check(doc | {"sources": [1]})
 
 
-@pytest.mark.skipif(__import__("shutil").which("dbt") is None, reason="dbt not installed")
+@needs_dbt
 def test_the_build_registers_a_flagged_place_like_the_crawl(lake, monkeypatch, tmp_path):
     """A draft whose snapshot flags a place: stg_registry (and so dim_roaster) has it, the same rule as
     registry.current; one that isn't flagged stays out, and a roaster flagged not a roaster leaves the build."""
