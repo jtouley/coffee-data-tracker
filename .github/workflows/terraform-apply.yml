@@ -11,7 +11,7 @@
 #   downloaded plan has the SHA-256 shown before the approval; the state hasn't changed since; the guard passes again;
 #   a fresh plan shows the same change set (no drift); and no weekly job is due or running. It applies that saved plan,
 #   never a fresh one, checks the jobs' image and deletes the plan.
-# - The apply account's Workload Identity condition (src/terraform/bootstrap/main.tf) accepts only this file, on main,
+# - The apply account's Workload Identity condition (src/terraform/genesis/main.tf) accepts only this file, on main,
 #   in a job of the `terraform-apply` environment.
 #
 # These checks are code on main: an administrator of this repository can change them, or the environment, by
@@ -28,7 +28,8 @@ on:
     branches: [main]
     paths:
       - "src/terraform/**"
-      - "!src/terraform/bootstrap/**"  # applied by the owner only, from Cloud Shell
+      - "!src/terraform/bootstrap/**"  # applied by bootstrap-apply.yml
+      - "!src/terraform/genesis/**"  # applied once, by bootstrap-genesis.yml
       - "scripts/tf_plan_guard.py"
       - "scripts/tf_error_reasons.py"
       - ".github/workflows/terraform-apply.yml"
@@ -37,7 +38,7 @@ permissions: {}
 # One at a time, never cancelled while running: a run waiting for its approval holds the group. GitHub keeps one
 # pending run behind it, the newest: a newer push replaces an older pending run (which never planned, so nothing is
 # lost; the newest commit's plan covers it). A run you won't approve: Reject it and the pending one goes ahead.
-# GitHub ends an unanswered one after 30 days. Terraform's state lock also covers the owner's shell.
+# GitHub ends an unanswered one after 30 days.
 concurrency:
   group: terraform-apply
   cancel-in-progress: false
@@ -92,7 +93,7 @@ jobs:
           missing=""
           for v in PLAN_PROVIDER PLAN_SA APPLY_PROVIDER APPLY_SA TF_PLANS_BUCKET; do [ -n "${!v}" ] || missing="$missing $v"; done
           if [ -n "$missing" ]; then
-            echo "::notice::No apply: the pipeline isn't set up yet (missing:$missing). The owner's last shell run sets it up (docs/ingestion/final-shell-run.sh)."
+            echo "::notice::No apply: the pipeline isn't set up yet (missing:$missing). Genesis sets it up (docs/app/RUNNING.md, \"Genesis\")."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -286,7 +287,7 @@ jobs:
             fi
             newer=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<<"$cmp" \
               | grep -E '^(src/terraform/|scripts/tf_plan_guard\.py$|\.github/workflows/terraform-apply\.yml$)' \
-              | grep -v '^src/terraform/bootstrap/' || true)
+              | grep -vE '^src/terraform/(bootstrap|genesis)/' || true)
             if [ -n "$newer" ]; then
               echo "::error::main has moved to ${tip::12}, which changes the Terraform again; that commit's run owns the apply. Nothing was applied."
               exit 1

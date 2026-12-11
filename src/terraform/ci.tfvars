@@ -1,10 +1,9 @@
 # Checked-in settings for every plan of this root, and their one source: GitHub's plan and apply
-# (terraform-plan.yml, terraform-apply.yml) and the owner's scripts (scripts/tf_break_glass.sh,
-# docs/ingestion/final-shell-run.sh) and the hand commands in RUNNING.md and RUNBOOK.md all pass it with
-# `-var-file=ci.tfvars`, after terraform.tfvars, so a value set here wins over the same one there. Any other plan by
-# hand must pass it too, or it proposes undoing these (the usage collector would be destroyed, and the admin's
+# (terraform-plan.yml, terraform-apply.yml) and the historical hand commands in RUNNING.md and RUNBOOK.md all pass it
+# with `-var-file=ci.tfvars`, after terraform.tfvars, so a value set here wins over the same one there. A local plan
+# for reading must pass it too, or it proposes undoing these (the usage collector would be destroyed, and the admin's
 # service once admin_enabled is on). Not an *.auto.tfvars: every route loads it explicitly
-# (tests/test_usage_collector.py checks the scripts and the runbooks' commands). Only real, public values go here,
+# (tests/test_usage_collector.py checks the runbooks' commands). Only real, public values go here,
 # never a placeholder.
 #
 # Where the other values come from in CI (docs/ingestion/RUNBOOK.md section 9):

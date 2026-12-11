@@ -266,10 +266,3 @@ def test_a_plan_material_cant_read_fails_the_step_with_its_message(tmp_path):
     assert "::error::Couldn't tell whether the plan changes anything" in r.stdout
     assert "changed" not in out and "nothing to approve" not in summary
     assert not (tmp_path / "rt" / "tfplan").exists() and not (tmp_path / "rt" / "plan.json").exists()
-
-
-def test_the_pr_comment_asks_for_the_note_and_break_glass_does_not():
-    assert "render --material-note" in (ROOT / ".github/workflows/terraform-plan.yml").read_text()
-    glass = ROOT / "scripts" / "tf_break_glass.sh"
-    if glass.exists():
-        assert "--material-note" not in glass.read_text()
