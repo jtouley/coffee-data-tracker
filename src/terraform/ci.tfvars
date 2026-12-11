@@ -9,11 +9,21 @@
 #
 # Where the other values come from in CI (docs/ingestion/RUNBOOK.md section 9):
 # - repository secrets TF_VAR_BILLING_ACCOUNT and TF_VAR_OWNER_EMAIL: billing_account and owner_email;
-# - repository variables TF_VAR_INGEST_IMAGE and TF_VAR_INGEST_SCHEDULE_ENABLED (required), and
+# - repository variables TF_VAR_INGEST_IMAGE (required; ingest_image below wins over it) and
+#   TF_VAR_INGEST_SCHEDULE_ENABLED (required), and
 #   TF_VAR_EMAIL, TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default): the values the
 #   owner's terraform.tfvars holds today.
 # Once those values have moved here and a shell plan with only the two private values in terraform.tfvars says
 # "No changes", this file can become ci.auto.tfvars, with the docs that say "terraform.tfvars" updated with it.
+
+# The ingest jobs' image (ingestion.tf), by digest: every job runs it. Set here, it wins over the TF_VAR_INGEST_IMAGE
+# repository variable (still required by the workflow, and used to scrub logs) and over terraform.tfvars; a hand
+# plan's `-var ingest_image=...` after `-var-file=ci.tfvars` still wins over it (RUNBOOK §4). Bumping it here, in a PR,
+# deploys a new image through terraform-apply.yml. The image must also be tagged `pinned-<commit>` (RUNBOOK §4) before
+# the registry's cleanup reaches it (30 days, artifact_registry.tf).
+# Pinned: deploy.yml run 48482479033 on main at 92a0b76 (with #275's Shopify pace), "ingest-image" job; that job
+# signed this digest (attestation 79074042).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:a1e27dc68591f336df29dfb1d358c30775f5581818b082971c912751b9ff8032"
 
 # Claude's coffee-or-not verdicts for the build job; the same value as the VERDICT_MODEL repository variable.
 verdict_model = "claude-haiku-5-5"

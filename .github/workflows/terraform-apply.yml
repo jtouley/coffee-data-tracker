@@ -377,11 +377,15 @@ jobs:
             || echo "::warning::Couldn't delete the applied plan; the bucket's lifecycle removes it within a day."
       - name: Every job runs the pinned image
         run: |
+          # The image the plan used: ci.tfvars' ingest_image when it sets one (a -var-file wins over TF_VAR_*), else
+          # the repository variable.
+          pinned=$(sed -n 's/^ingest_image *= *"\(.*\)"$/\1/p' "$TF_ROOT/ci.tfvars")
+          pinned=${pinned:-$S_INGEST_IMAGE}
           bad=0
           jobs=$(gcloud run jobs list --region "$REGION" --format='value(name)')
           [ -n "$jobs" ] || { echo "::error::No jobs listed."; exit 1; }
           for j in $jobs; do
             img=$(gcloud run jobs describe "$j" --region "$REGION" --format='value(spec.template.spec.template.spec.containers[0].image)')
-            if [ "$img" = "$S_INGEST_IMAGE" ]; then echo "ok  $j"; else echo "::error::$j doesn't run the pinned image"; bad=1; fi
+            if [ "$img" = "$pinned" ]; then echo "ok  $j"; else echo "::error::$j doesn't run the pinned image"; bad=1; fi
           done
           exit "$bad"

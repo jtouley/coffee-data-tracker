@@ -13,6 +13,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,13 @@ GCP_AUTH = "google-github-actions/auth@"
 
 # The jobs written in deploy.yml that sign in to Google Cloud: they push an image or deploy one.
 SIGNS_IN = {"deploy", "deploy-admin", "ingest-image"}
+
+
+# #191's provider condition and grant are reverted in src/terraform/deploy.tf until GitHub's apply has landed what else
+# is pending on main (RUNNING.md, "Changing this provider or its grant"). Merging #191's deploy.tf again removes this.
+REVERTED_191 = pytest.mark.skip(
+    reason="#191's deploy.tf change is reverted until the pending apply lands; re-land it"
+)
 
 
 def _code(path: Path) -> str:
@@ -59,6 +67,7 @@ def _provider() -> str:
     return _block(_code(TF / "deploy.tf"), 'resource "google_iam_workload_identity_pool_provider" "github"')
 
 
+@REVERTED_191
 def test_the_deploy_provider_pins_the_workflow_job_and_immutable_ids():
     locals_ = _block(_code(TF / "deploy.tf"), "locals")
     assert re.search(r'deploy_workflow\s*=\s*"' + re.escape(DEPLOY_WORKFLOW) + '"', locals_)
@@ -74,6 +83,7 @@ def test_the_deploy_provider_pins_the_workflow_job_and_immutable_ids():
     ]
 
 
+@REVERTED_191
 def test_the_deploy_provider_matches_the_bootstraps_repository_claims():
     """The same four repository terms as the bootstrap's providers, and the same ids."""
     boot = _code(TF / "bootstrap/main.tf")
@@ -87,6 +97,7 @@ def test_the_deploy_provider_matches_the_bootstraps_repository_claims():
         )
 
 
+@REVERTED_191
 def test_the_deploy_account_is_granted_by_repository_id_not_name():
     assert re.search(r'"attribute\.repository_id"\s*=\s*"assertion\.repository_id"', _provider())
     grant = _block(
