@@ -85,13 +85,20 @@ back, below) ends with a warning on the run, and leaves the admin where it is.
 **The admin's first apply** takes two applies, like the app's secrets (Owner's steps, 5): its service reads three
 secrets at version `latest`, and Cloud Run refuses a service whose secret has no version. `admin_enabled` in
 `src/terraform/ci.tfvars` (off by default) holds back the service, its public invoker, its domain mapping and its
-alerts. In order (the commands are in docs/admin/README.md, "The first apply, in order"):
+alerts. A second switch, `admin_control_plane` (`src/terraform/variables.tf`, off), holds back the control plane: the
+Cloud SQL instance, its database and IAM user, the state and snapshot buckets and their object grants
+(`src/terraform/modules/admin_control`). It is off because the plan and apply accounts can't read or manage those
+objects until the bootstrap grants them (#292, applied by you); while it is off, `admin_control.tf`'s `removed`
+blocks keep them out of the state without deleting them, and `admin_enabled = true` fails the service's precondition.
+In order (the commands are in docs/admin/README.md, "The first apply, in order"):
 
-1. the first apply, with `admin_enabled = false`: the account, the three empty secrets and their grants, the state
-   bucket, and the control plane (the Cloud SQL instance, its database and IAM user, the snapshot bucket, the job
-   grants);
+1. the first apply, with `admin_enabled = false`: the account, the three empty secrets and their grants. With
+   `admin_control_plane` off it makes no control plane;
 2. you add the three secret values (`ADMIN_SESSION_SECRET`, `ADMIN_ENROLL_TOKEN`, `ADMIN_HF_TOKEN`);
-3. a small PR sets `admin_enabled = true` in `ci.tfvars`;
+3. once you have applied the bootstrap with #292's grants, a PR turns the control plane on: it sets
+   `admin_control_plane = true` in `ci.tfvars` and adds the `import` blocks `admin_control.tf` lists (the instance,
+   both buckets and their five object grants still exist, unmanaged; the database and IAM user are created). Then a
+   small PR sets `admin_enabled = true` in `ci.tfvars` (or the same PR, once its plan shows the imports);
 4. its apply makes the service (on Google's sample image), the invoker, the domain mapping and the alerts;
 5. by hand, the deploy account's two grants: Cloud Run Developer on the admin service only, and Service Account User
    on `registry-coffee-admin-run` only;
@@ -101,8 +108,9 @@ Once the deploy job has pushed the app's image, the same run does two more thing
 anything, and both whether or not the rollout then succeeded:
 - `attest` signs build provenance for the app's image (which workflow run and commit made that digest);
 - `ingest-image` builds the ingestion jobs' image from the same commit, checks it starts, pushes it beside the
-  app's (`.../ingest:<commit>`) and signs its provenance. The jobs run it only once Terraform pins its digest
-  (`docs/ingestion/RUNBOOK.md` §1 and §4). The start check is small: the CLI's help, the packages the jobs
+  app's (`.../ingest:<commit>`) and signs its provenance. The jobs run it only once a PR pins its digest in
+  `src/terraform/ci.tfvars` (`ingest_image`) and Terraform applies it (`docs/ingestion/RUNBOOK.md` §1). The deploy
+  job tags the pinned digest `pinned-ingest-<12 hex>` so the registry keeps it. The start check is small: the CLI's help, the packages the jobs
   import, DuckDB's httpfs. It doesn't prove a crawl or a build works.
 
 Check an image's provenance (it needs `gh` signed in, and read access to the registry, which is private:

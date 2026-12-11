@@ -61,12 +61,21 @@ def _create(address: str, rtype: str, after: dict, unknown: dict | None = None) 
     }
 
 
-# What `terraform plan` shows for admin_control.tf with admin_enabled off: everything but the alert on every write,
-# which names the service. Invented values; what Terraform learns only at apply is unknown, as in a real plan.
+M = "module.admin_control[0]."
+# What `terraform plan` shows for admin_control.tf's own resources with admin_enabled off: the Cloud SQL API and the
+# job grants; the alert on every write names the service and waits for the switch. Invented values; what Terraform
+# learns only at apply is unknown, as in a real plan.
 CONTROL_PLAN_OFF = [
     _create("google_project_service.admin_sqladmin", "google_project_service",
             {"service": "sqladmin.googleapis.com", "disable_on_destroy": False}),
-    _create("google_sql_database_instance.admin", "google_sql_database_instance",
+    *[_create(f'google_cloud_run_v2_job_iam_member.admin["{job}-{k}"]', "google_cloud_run_v2_job_iam_member",
+              {"location": "us-central1", "role": role}, {"member": True, "name": True})
+      for job in sorted(jobs.JOB_NAMES)
+      for k, role in (("executor", "roles/run.jobsExecutorWithOverrides"), ("viewer", "roles/run.viewer"))],
+]  # fmt: skip
+# The control plane (modules/admin_control), as a plan with admin_control_plane on would create it.
+MODULE_PLAN = [
+    _create(M + "google_sql_database_instance.admin", "google_sql_database_instance",
             {"name": "registry-coffee-admin", "database_version": "POSTGRES_16", "deletion_protection": True,
              "clone": [], "restore_backup_context": [],
              "settings": [{"edition": "ENTERPRISE", "tier": "db-f1-micro",
@@ -74,25 +83,26 @@ CONTROL_PLAN_OFF = [
                            "ip_configuration": [{"ipv4_enabled": True, "authorized_networks": [],
                                                  "ssl_mode": "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"}]}]},
             {"master_instance_name": True, "instance_type": True, "connection_name": True}),
-    _create("google_sql_database.admin", "google_sql_database",
+    _create(M + "google_sql_database.admin", "google_sql_database",
             {"name": "admin", "instance": "registry-coffee-admin"}),
-    _create("google_sql_user.admin", "google_sql_user",
+    _create(M + "google_sql_user.admin", "google_sql_user",
             {"type": "CLOUD_IAM_SERVICE_ACCOUNT", "instance": "registry-coffee-admin", "password": None,
              "password_policy": []}, {"name": True}),
-    _create("google_storage_bucket.admin_snapshots", "google_storage_bucket",
-            {"name": "coffee-data-tracker-admin-snapshots", "location": "US-CENTRAL1", "force_destroy": False,
-             "uniform_bucket_level_access": True, "public_access_prevention": "enforced"}),
-    *[_create(f'google_storage_bucket_iam_member.admin_snapshots["{k}"]', "google_storage_bucket_iam_member",
-              {"bucket": "coffee-data-tracker-admin-snapshots", "role": role}, {"member": True})
+    *[_create(M + f"google_storage_bucket.admin_{b}", "google_storage_bucket",
+              {"name": f"coffee-data-tracker-admin-{b}", "location": "US-CENTRAL1", "force_destroy": False,
+               "uniform_bucket_level_access": True, "public_access_prevention": "enforced"})
+      for b in ("state", "snapshots")],
+    *[_create(M + f'google_storage_bucket_iam_member.admin_{b}["{k}"]', "google_storage_bucket_iam_member",
+              {"bucket": f"coffee-data-tracker-admin-{b}", "role": role}, {"member": True})
+      for b in ("state", "snapshots")
       for k, role in (("creator", "roles/storage.objectCreator"), ("viewer", "roles/storage.objectViewer"))],
-    _create("google_storage_bucket_iam_member.ingest_snapshots", "google_storage_bucket_iam_member",
+    _create(M + "google_storage_bucket_iam_member.ingest_snapshots", "google_storage_bucket_iam_member",
             {"bucket": "coffee-data-tracker-admin-snapshots", "role": "roles/storage.objectViewer"},
             {"member": True}),
-    *[_create(f'google_cloud_run_v2_job_iam_member.admin["{job}-{k}"]', "google_cloud_run_v2_job_iam_member",
-              {"location": "us-central1", "role": role}, {"member": True, "name": True})
-      for job in sorted(jobs.JOB_NAMES)
-      for k, role in (("executor", "roles/run.jobsExecutorWithOverrides"), ("viewer", "roles/run.viewer"))],
 ]  # fmt: skip
+for _rc in MODULE_PLAN:
+    _rc["module_address"] = "module.admin_control[0]"
+    _rc["name"] = _rc["address"].removeprefix(M).split(".")[1].split("[")[0]
 # The one more that the PR turning admin_enabled on adds from this file.
 CONTROL_PLAN_SWITCH = [
     _create("google_monitoring_alert_policy.admin_writes[0]", "google_monitoring_alert_policy",
@@ -106,13 +116,19 @@ CONTROL_PLAN_SWITCH = [
 # The instance's configuration block, as the plan JSON carries it (a later guard reads it for a replica's source).
 CONTROL_CONFIGURATION = {
     "root_module": {
-        "resources": [
-            {
-                "address": "google_sql_database_instance.admin",
-                "type": "google_sql_database_instance",
-                "expressions": {"name": {}, "database_version": {}, "settings": [{}]},
+        "module_calls": {
+            "admin_control": {
+                "module": {
+                    "resources": [
+                        {
+                            "address": "google_sql_database_instance.admin",
+                            "type": "google_sql_database_instance",
+                            "expressions": {"name": {}, "database_version": {}, "settings": [{}]},
+                        }
+                    ]
+                }
             }
-        ]
+        }
     }
 }
 
@@ -122,9 +138,9 @@ def _code(name: str) -> str:
 
 
 def test_only_the_write_alert_waits_for_admin_enabled_in_the_control_plane():
-    """The alert on every write names the service, so it is made with it. The Cloud SQL instance, its database and
-    user, the snapshot bucket and the job grants need no secret value: the first apply, with the switch off, makes
-    them. Nothing in admin_control.tf reads the service itself."""
+    """The alert on every write names the service, so it is made with it. The Cloud SQL API and the job grants need
+    no secret value: the first apply, with the switch off, makes them. Nothing in admin_control.tf reads the service
+    itself."""
     code = _code("admin_control.tf")
     declared = set(re.findall(r'^resource "(\w+)" "(\w+)"', code, re.M))
     gated = set(re.findall(r'^resource "(\w+)" "(\w+)" \{\n  count = local\.admin_count\n', code, re.M))
@@ -140,13 +156,174 @@ def test_only_the_write_alert_waits_for_admin_enabled_in_the_control_plane():
         assert not ref.startswith("google_monitoring_alert_policy"), ref
 
 
-@pytest.mark.parametrize("state", ["off", "switched-on", "on-from-the-start"])
+@pytest.mark.parametrize("state", ["off", "forget", "switched-on", "on-from-the-start"])
 def test_the_plan_guard_passes_the_whole_admin_plan_with_the_switch_off_and_on(state):
     """scripts/tf_plan_guard.py over admin.tf's and admin_control.tf's plans together, added to the guard's own good
-    plan, in each state: the first apply (off), the PR that turns the switch on, and both at once."""
+    plan, in each state: the first apply (both switches off), the plan that forgets the control plane's old root
+    addresses, the PR that turns admin_control_plane and admin_enabled on (the module's resources with them), and
+    all of it at once."""
     from tests.test_admin import ADMIN_PLAN_OFF, ADMIN_PLAN_SWITCH, plan_guard_results
+    from tests.test_tf_plan_guard import ALLOWED_FORGETS
 
-    off, switch = ADMIN_PLAN_OFF + CONTROL_PLAN_OFF, ADMIN_PLAN_SWITCH + CONTROL_PLAN_SWITCH
-    changes = {"off": off, "switched-on": switch, "on-from-the-start": off + switch}[state]
+    off, switch = ADMIN_PLAN_OFF + CONTROL_PLAN_OFF, ADMIN_PLAN_SWITCH + CONTROL_PLAN_SWITCH + MODULE_PLAN
+    changes = {
+        "off": off,
+        "forget": off + ALLOWED_FORGETS,
+        "switched-on": switch,
+        "on-from-the-start": off + switch,
+    }[state]
     results = plan_guard_results(changes, CONTROL_CONFIGURATION)
     assert results and all(bad == [] for bad in results.values()), results
+
+
+# --- admin_control_plane: the control plane, off and forgotten (admin_control.tf, modules/admin_control) ----------
+
+MODULE = TF / "modules" / "admin_control"
+
+
+def _module_code() -> str:
+    return "\n".join(
+        line.split("#", 1)[0] for tf in sorted(MODULE.glob("*.tf")) for line in tf.read_text().splitlines()
+    )
+
+
+def _removed(code: str) -> dict[str, str]:
+    """Each removed block's `from`, with its body."""
+    return {
+        m.group(1): m.group(0)
+        for m in re.finditer(r"^removed \{\n  from = ([\w.]+)\n(.*?)^\}", code, re.M | re.S)
+    }
+
+
+def test_the_control_plane_is_a_module_behind_a_switch_that_is_off():
+    """The instance, database, user, both buckets and their grants are the module's, made only with
+    admin_control_plane on; it is off by default and ci.tfvars doesn't turn it on."""
+    module = _module_code()
+    assert set(re.findall(r'^resource "(\w+)" "(\w+)"', module, re.M)) == {
+        ("google_sql_database_instance", "admin"),
+        ("google_sql_database", "admin"),
+        ("google_sql_user", "admin"),
+        ("google_storage_bucket", "admin_state"),
+        ("google_storage_bucket_iam_member", "admin_state"),
+        ("google_storage_bucket", "admin_snapshots"),
+        ("google_storage_bucket_iam_member", "admin_snapshots"),
+        ("google_storage_bucket_iam_member", "ingest_snapshots"),
+    }
+    assert {(rc["type"], rc["name"]) for rc in MODULE_PLAN} == set(
+        re.findall(r'^resource "(\w+)" "(\w+)"', module, re.M)
+    )
+    root = "\n".join(_code(f.name) for f in sorted(TF.glob("*.tf")))
+    for kind in ("google_sql_database_instance", "google_sql_database", "google_sql_user"):
+        assert f'resource "{kind}"' not in root, kind
+    assert not re.search(
+        r'resource "google_storage_bucket(_iam_member)?" "(admin_\w+|ingest_snapshots)"', root
+    )
+    call = re.search(r'^module "admin_control" \{\n(.*?)^\}', _code("admin_control.tf"), re.M | re.S).group(1)
+    assert 'source = "./modules/admin_control"' in call
+    assert "count  = var.admin_control_plane ? 1 : 0" in call
+    variables = _code("variables.tf")
+    assert re.search(
+        r'variable "admin_control_plane" \{[^}]*type\s*=\s*bool[^}]*default\s*=\s*false', variables, re.S
+    )
+    assert not re.search(r"^\s*admin_control_plane\s*=\s*\"?true", (TF / "ci.tfvars").read_text(), re.M)
+
+
+def test_the_old_root_addresses_are_forgotten_never_destroyed_and_the_guard_allows_exactly_those():
+    """One removed block per old root address, each with destroy = false; the guard's FORGET_ALLOWED is the same
+    eight; each names a resource the module declares (the same type and name)."""
+    from tests.test_tf_plan_guard import guard
+
+    removed = _removed(_code("admin_control.tf"))
+    assert set(removed) == guard.FORGET_ALLOWED
+    for address, block in removed.items():
+        assert re.search(r"lifecycle \{\s*destroy = false\s*\}", block), address
+    declared = {f"{t}.{n}" for t, n in re.findall(r'^resource "(\w+)" "(\w+)"', _module_code(), re.M)}
+    assert set(removed) == declared
+    # Nowhere else in the root.
+    others = "\n".join(_code(f.name) for f in sorted(TF.glob("*.tf")) if f.name != "admin_control.tf")
+    assert not _removed(others)
+
+
+def test_admin_enabled_needs_the_control_plane():
+    """The service reads its database, user and buckets from the module: with admin_enabled on and the control plane
+    off its plan fails on the precondition, never a service with empty settings."""
+    service = (
+        _code("admin.tf")
+        .split('resource "google_cloud_run_v2_service" "admin"', 1)[1]
+        .split("\nresource ", 1)[0]
+    )
+    assert re.search(r"precondition \{\s*condition\s*=\s*var\.admin_control_plane\s", service)
+    for env in ("db_instance", "db_user", "db_name", "state_bucket", "snapshots_bucket"):
+        assert f"one(module.admin_control[*].{env})" in service, env
+    assert "module.admin_control" in service.split("depends_on", 1)[1]
+
+
+def test_the_build_job_mounts_the_snapshots_only_with_the_control_plane():
+    """Off: no job has the snapshot volume, its mount or COFFEEDATA_SNAPSHOTS (the weekly build reads the served
+    snapshot from the lake); on: the build job, from the module's bucket."""
+    ingestion = _code("ingestion.tf")
+    assert 'snapshot_jobs = var.admin_control_plane ? toset(["build"]) : toset([])' in ingestion
+    assert (
+        "contains(local.snapshot_jobs, each.key) ? module.admin_control[*].snapshots_bucket : []" in ingestion
+    )
+    assert "google_storage_bucket.admin_snapshots" not in ingestion
+    assert "google_storage_bucket_iam_member.ingest_snapshots" not in ingestion
+
+
+# --- the owner's shell run plans a copy of the root: the copy must hold the modules the root calls ----------------
+
+FINAL_SHELL_RUN = TF.parents[1] / "docs" / "ingestion" / "final-shell-run.sh"
+
+
+def _copy_root_as_the_shell_run_does(dest: Path) -> Path:
+    import subprocess
+
+    line = next(
+        ln for ln in FINAL_SHELL_RUN.read_text().splitlines() if ln.startswith('mkdir "$MAIN" && cp ')
+    )
+    main = dest / "main-root"
+    subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", line],
+        cwd=TF.parents[1],
+        env={"PATH": "/usr/bin:/bin", "TF": "src/terraform", "MAIN": str(main)},
+        check=True,
+    )
+    return main
+
+
+def test_the_shell_runs_copy_holds_every_local_module_the_root_calls(tmp_path):
+    """final-shell-run.sh step 3 plans a private copy of the root. Without modules/ it fails at init ("Unreadable
+    module directory"), and its scrubbed summary hides why."""
+    main = _copy_root_as_the_shell_run_does(tmp_path)
+    sources = {
+        m
+        for f in main.glob("*.tf")
+        for m in re.findall(r'^\s*source\s*=\s*"(\./[^"]+)"', f.read_text(), re.M)
+    }
+    assert sources, "the root calls no local module: update this test"
+    for s in sources:
+        assert list((main / s).glob("*.tf")), f"{s} is missing from the shell run's copy"
+
+
+def test_the_shell_runs_copy_initialises(tmp_path):
+    import shutil
+    import subprocess
+
+    if shutil.which("terraform") is None:
+        pytest.skip("terraform not installed")
+    main = _copy_root_as_the_shell_run_does(tmp_path)
+    r = subprocess.run(
+        ["terraform", "init", "-backend=false", "-input=false", "-no-color"],
+        cwd=main,
+        capture_output=True,
+        text=True,
+        env={k: v for k, v in __import__("os").environ.items() if not k.startswith(("GOOGLE_", "CLOUDSDK_"))},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_root_needs_a_terraform_that_forgets_without_refreshing():
+    """admin_control.tf's removed blocks must not refresh the objects they forget (the plan account can't read them):
+    Terraform does so only from 1.9.3 (hashicorp/terraform#35458)."""
+    provider = (TF / "provider.tf").read_text()
+    assert re.search(r'required_version\s*=\s*"~> 1\.9, >= 1\.9\.3"', provider)

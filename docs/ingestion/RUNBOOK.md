@@ -35,8 +35,8 @@ need its digest, before any apply.** The app's Artifact Registry repository alre
 **The normal route: GitHub builds it.** `deploy.yml`'s `ingest-image` job builds `ingest.Dockerfile` from every
 commit whose app image the deploy job pushed (main's tip, after ci passed, or a forced manual run), checks the
 image starts, pushes it to `.../registry-coffee/ingest` tagged with the commit, and signs build provenance for its
-digest. It deploys nothing: a job runs a new image only once `ingest_image` pins its digest and Terraform is
-applied (§4).
+digest. It deploys nothing: a job runs a new image only once `ingest_image` in `src/terraform/ci.tfvars` pins its
+digest (a PR) and Terraform is applied (§4, §9).
 
 ### At merge: keep the images the jobs run (once)
 
@@ -68,7 +68,7 @@ production.
    terraform apply keep.plan
    gcloud artifacts repositories list-cleanup-policies registry-coffee --location "$REGION"   # lists keep-pinned
    ```
-   If the plan stops with "ingest_image must be pinned by digest", `terraform.tfvars` doesn't pin the image yet:
+   If the plan stops with "ingest_image must be pinned by digest", `ci.tfvars` doesn't pin the image yet:
    add `-var ingest_image="${IMAGE%:*}@<a digest from step 1's list>"` to this plan. With `-target` it changes
    no job; pinning the jobs is §4.
 3. From then on, §4's pinning step tags each image it pins `pinned-<commit>`. Tagged images are kept until someone
@@ -165,8 +165,9 @@ that names a verified commit is what the normal route gives. Go back to it for t
 
 **A build alone changes no job.** Cloud Run resolves an image tag to a digest when a job is created or updated, not
 on each execution, so after a rebuild every job keeps running the digest it was last created or updated with. To move
-the jobs to a new build, pin it by digest and apply (`-var ingest_image=<repo>/ingest@sha256:<digest>`, §4 step 2):
-every job then runs the same image, and the plan shows the change.
+the jobs to a new build, pin it by digest in `src/terraform/ci.tfvars` (`ingest_image = "<repo>/ingest@sha256:<digest>"`)
+in a PR, and let the apply workflow apply it (§9): every job then runs the same image, and the PR's plan shows the
+change. By hand, `-var ingest_image=...` (§4 step 2) overrides it for that one plan only.
 
 ## 2. Init, plan, apply
 
@@ -174,7 +175,7 @@ every job then runs the same image, and the plan shows the change.
 job runs `$IMAGE`. This section is for a fresh project, or to check that the live state still matches. The second
 egress IP, for the WooCommerce and generic crawls, is applied on its own: §2.1.
 
-Every plan in this runbook needs `ingest_image` (a digest, §1): from `terraform.tfvars` once §4 has put it there,
+Every plan in this runbook needs `ingest_image` (a digest, §1): from `ci.tfvars`, which pins it,
 or with `-var ingest_image="$PINNED"`. Without it the plan stops at the variable's validation and changes nothing.
 On a fresh project nothing can build the image before the repository and the deploy identity exist: apply those
 first with `-target` (any well-formed digest satisfies the validation; a targeted apply creates no job), set the
@@ -281,7 +282,7 @@ terraform plan -var-file=ci.tfvars -out egress.plan
 
 **Nothing existing is replaced.** Stop if the plan shows any `-/+` (replace) or `-` (destroy), any change to
 `google_compute_network.ingest`, `google_compute_router.ingest` or any `*.shopify_egress` resource, or a change to
-any other job (beyond the image, if `ingest_image` isn't pinned in `terraform.tfvars`, and `crawl-squarespace`'s
+any other job (beyond the image, if the jobs don't run the one `ci.tfvars` pins, and `crawl-squarespace`'s
 memory going to 8Gi until #99's change is applied, both as in §2). Then:
 
 ```sh
@@ -635,8 +636,9 @@ scheduled job.
    done
    gcloud scheduler jobs list --location $REGION --filter="name~registry-coffee-" --format="table(name,schedule,state)"
    ```
-   Any `MISMATCH`: stop and pause the schedule (§5). Set `ingest_schedule_enabled = true` and
-   `ingest_image = "<the pinned image>"` in `terraform.tfvars`, so a later plan doesn't revert either.
+   Any `MISMATCH`: stop and pause the schedule (§5). Set `ingest_schedule_enabled = true` in `terraform.tfvars`, and
+   `ingest_image = "<the pinned image>"` in `src/terraform/ci.tfvars` in a PR, so a later plan doesn't revert either
+   (ci.tfvars wins over `terraform.tfvars`, so an `ingest_image` there is ignored).
 3. **The first week to watch** (all UTC; DESIGN.md section 7 has the table): Mon 07:17 probe; Mon 09:17 all five
    crawls at once (Shopify on its NAT IP, WooCommerce and generic on the second); Mon 15:17 their resumes; Mon 21:47 the third pass (crawl-retry for
    Shopify, each other connector's crawl again); Tue 03:17 merge;
@@ -1388,7 +1390,7 @@ release's per-rule fill, abstain, shift and volume metrics against `config/prod_
 a GitHub triage issue per rule that breaches, read from the lake by a GitHub workflow with no new GCP resource
 (docs/TRIAGE.md).
 
-**Apply.** With `terraform.tfvars` as after the cutover (`ingest_schedule_enabled = true`, `ingest_image` pinned):
+**Apply.** With `terraform.tfvars` as after the cutover (`ingest_schedule_enabled = true`) and `ci.tfvars` pinning `ingest_image`:
 
 ```sh
 cd src/terraform
@@ -1625,14 +1627,14 @@ workflow.
 Where CI's variables come from (your shell still reads `terraform.tfvars`, and must also pass
 `-var-file=ci.tfvars` to any plan or apply by hand, as `scripts/tf_break_glass.sh` and `final-shell-run.sh` do):
 - `src/terraform/ci.tfvars`, checked in, passed with `-var-file` by every plan route, after `terraform.tfvars`:
-  `verdict_model`, and the usage collector's `usage_enabled`, `usage_token` and `usage_image`. Without it, a plan
-  proposes destroying the collector.
+  `verdict_model`, `ingest_image` (the jobs' image, by digest: bump it in a PR to move the jobs), and the usage
+  collector's `usage_enabled`, `usage_token` and `usage_image`. Without it, a plan proposes destroying the collector.
 - Repository **secrets** `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_OWNER_EMAIL`: `billing_account` and `owner_email`.
-- Repository **variables**, holding what `terraform.tfvars` holds today: `TF_VAR_INGEST_IMAGE` and
-  `TF_VAR_INGEST_SCHEDULE_ENABLED` (required), and `TF_VAR_EMAIL`, `TF_VAR_BUDGET_USD` and `TF_VAR_INGEST_JOB_MEMORY`
-  (optional; unset means the default in `variables.tf`; `TF_VAR_INGEST_JOB_MEMORY` is HCL, e.g.
-  `{ "crawl-woocommerce" = "4Gi" }`). When you pin a new image in `terraform.tfvars`, set `TF_VAR_INGEST_IMAGE` to the
-  same value, or the next PR plan shows the jobs' image changing back.
+- Repository **variables**, holding what `terraform.tfvars` holds today: `TF_VAR_INGEST_SCHEDULE_ENABLED`
+  (required), and `TF_VAR_EMAIL`, `TF_VAR_BUDGET_USD` and `TF_VAR_INGEST_JOB_MEMORY` (optional; unset means the
+  default in `variables.tf`; `TF_VAR_INGEST_JOB_MEMORY` is HCL, e.g. `{ "crawl-woocommerce" = "4Gi" }`). No workflow
+  reads a `TF_VAR_INGEST_IMAGE` variable any more: one left in the repository's settings changes nothing, and can be
+  deleted.
 
 The comment starts with the PR head commit it planned (planned as merged with main) and one status line:
 - **Guards: pass** or **FAIL**, then the change list.
@@ -1645,7 +1647,9 @@ The comment starts with the PR head commit it planned (planned as merged with ma
 Then three parts:
 - **Guards**, `pass` or `FAIL` each, with the addresses that broke a failed one:
   - `no-delete-or-replace`: no action is `delete` or `forget`, so nothing is destroyed, replaced or dropped from
-    the state;
+    the state; the one exception is a plain `forget` of the admin control plane's eight root addresses
+    (`FORGET_ALLOWED` in the guard, `removed` blocks in `src/terraform/admin_control.tf`), which leaves the objects
+    in GCP. A forget moved in from another address (a `moved` block into one of the eight) is refused like any other;
   - `shopify-network-path`: no network or router changes, at any address; no new NAT on the ingest router; a NAT
     that serves Shopify's subnet (found by its address, its previous address, its name or its subnets) changes only
     its port and logging settings, never its router, IPs, allocation or subnets; nothing else named for Shopify's

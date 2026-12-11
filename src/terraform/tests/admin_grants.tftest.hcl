@@ -43,6 +43,7 @@ variables {
   billing_account = "000000-000000-000000"
   owner_email     = "owner@example.com"
   verdict_model   = "claude-haiku-5-5"
+  ingest_image    = "us-central1-docker.pkg.dev/coffee-test-1/registry-coffee/ingest@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 }
 
 run "admin_starts_only_the_named_jobs" {
@@ -67,8 +68,20 @@ run "admin_starts_only_the_named_jobs" {
   }
 }
 
+# The control plane is a child module (modules/admin_control), off in main (admin_control.tf says why): its own
+# rules are checked on the module itself.
 run "admin_database_is_iam_only_and_scoped" {
   command = plan
+
+  module {
+    source = "./modules/admin_control"
+  }
+  variables {
+    region       = "us-central1"
+    service      = "registry-coffee"
+    admin_email  = "registry-coffee-admin-run@coffee-test-1.iam.gserviceaccount.com"
+    ingest_email = "registry-coffee-ingest@coffee-test-1.iam.gserviceaccount.com"
+  }
 
   assert {
     condition     = google_sql_user.admin.type == "CLOUD_IAM_SERVICE_ACCOUNT" && google_sql_user.admin.password == null
@@ -89,15 +102,35 @@ run "admin_database_is_iam_only_and_scoped" {
   }
 }
 
+run "admin_buckets_are_create_and_read_only" {
+  # apply against the mock provider: the members are known only then (nothing real is created)
+  command = apply
+
+  module {
+    source = "./modules/admin_control"
+  }
+  variables {
+    region       = "us-central1"
+    service      = "registry-coffee"
+    admin_email  = "registry-coffee-admin-run@coffee-test-1.iam.gserviceaccount.com"
+    ingest_email = "registry-coffee-ingest@coffee-test-1.iam.gserviceaccount.com"
+  }
+
+  assert {
+    condition = alltrue([for m in concat(values(google_storage_bucket_iam_member.admin_snapshots), values(google_storage_bucket_iam_member.admin_state)) :
+    contains(["roles/storage.objectCreator", "roles/storage.objectViewer"], m.role)])
+    error_message = "On its buckets the admin creates and reads; it never overwrites or deletes."
+  }
+  assert {
+    condition     = google_storage_bucket_iam_member.ingest_snapshots.role == "roles/storage.objectViewer"
+    error_message = "The build job only reads the snapshots."
+  }
+}
+
 run "admin_never_writes_the_lake_or_staging" {
   # apply against the mock provider: the members are known only then (nothing real is created)
   command = apply
 
-  assert {
-    condition = alltrue([for m in google_storage_bucket_iam_member.admin_snapshots :
-    contains(["roles/storage.objectCreator", "roles/storage.objectViewer"], m.role)])
-    error_message = "On its snapshot bucket the admin creates and reads; it never overwrites or deletes."
-  }
   assert {
     condition     = google_storage_bucket_iam_member.ingest_staging.member != "serviceAccount:registry-coffee-admin-run@coffee-test-1.iam.gserviceaccount.com"
     error_message = "The staging bucket (raw lake files between jobs) is the jobs', never the admin's."
@@ -107,8 +140,27 @@ run "admin_never_writes_the_lake_or_staging" {
     m.member == "serviceAccount:registry-coffee-admin-run@coffee-test-1.iam.gserviceaccount.com"])
     error_message = "The job grants go to the admin's account."
   }
+}
+
+run "control_plane_off_by_default" {
+  command = plan
+
   assert {
-    condition     = google_storage_bucket_iam_member.ingest_snapshots.role == "roles/storage.objectViewer"
-    error_message = "The build job only reads the snapshots."
+    condition     = length(module.admin_control) == 0
+    error_message = "The control plane is off unless admin_control_plane is set."
   }
+  assert {
+    condition     = length(google_cloud_run_v2_job.ingest["build"].template[0].template[0].volumes) == 1
+    error_message = "Off, the build job mounts the staging bucket only, not the snapshots."
+  }
+}
+
+run "admin_enabled_needs_the_control_plane" {
+  command = plan
+
+  variables {
+    admin_enabled = true
+  }
+
+  expect_failures = [google_cloud_run_v2_service.admin]
 }

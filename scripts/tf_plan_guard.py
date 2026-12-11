@@ -81,6 +81,24 @@ IMPERSONATION_ROLES = {
     "roles/editor",
 }
 # (roles/iam.workloadIdentityUser is the workload-identity guard's.)
+# The only resources a plan may forget (`removed { lifecycle { destroy = false } }`): the admin's control plane at
+# its root addresses before src/terraform/modules/admin_control, which GitHub's plan and apply accounts can't read
+# (admin_control.tf says why). A forget leaves the object in GCP and edits the state only. Exactly ["forget"], at
+# these root addresses (any instance key): a forget of anything else, a delete, or a forget with any other action
+# is refused, as before. tests/test_admin_terraform.py checks this list is admin_control.tf's removed blocks.
+FORGET_ALLOWED = frozenset(
+    {
+        "google_sql_database_instance.admin",
+        "google_sql_database.admin",
+        "google_sql_user.admin",
+        "google_storage_bucket.admin_state",
+        "google_storage_bucket_iam_member.admin_state",
+        "google_storage_bucket.admin_snapshots",
+        "google_storage_bucket_iam_member.admin_snapshots",
+        "google_storage_bucket_iam_member.ingest_snapshots",
+    }
+)
+_INSTANCE_KEY = re.compile(r'\[(?:[0-9]+|"[A-Za-z0-9_.-]+")\]$')
 NUMERIC_ACCOUNT = re.compile(r"serviceaccounts/[0-9]+$")
 
 # Terraform's address syntax, with for_each keys limited to plain characters (no quotes, spaces, @, /, backticks).
@@ -263,9 +281,30 @@ def unknown(rc: dict, *path) -> bool:
 # --- The guards: each returns the addresses that break it (empty = pass). -----------------------------------------
 
 
+def allowed_forget(rc: dict) -> bool:
+    """A forget the guard allows: exactly ["forget"], of a managed resource at a FORGET_ALLOWED root address, that was
+    at that address before this plan. Terraform plans a `moved` into a removed block's address as one forget at the
+    new address, with `previous_address` naming the old one, so a forget moved in from anywhere else is refused:
+    otherwise any root bucket, bucket grant or Cloud SQL resource could be dropped from the state through the list."""
+    base = _INSTANCE_KEY.sub("", rc["address"])
+    return (
+        actions(rc) == ["forget"]
+        and not moved(rc)
+        and rc.get("mode", "managed") == "managed"
+        and not rc.get("module_address")
+        and base in FORGET_ALLOWED
+        and base == f"{rc['type']}.{rc.get('name', '')}"
+    )
+
+
 def no_delete_or_replace(plan: Plan) -> list[str]:
-    """Never destroy, replace or stop managing anything: no action is `delete` or `forget`."""
-    return [rc["address"] for rc in plan.changes if {"delete", "forget"} & set(actions(rc))]
+    """Never destroy, replace or stop managing anything: no action is `delete` or `forget`, except a forget of a
+    FORGET_ALLOWED address."""
+    return [
+        rc["address"]
+        for rc in plan.changes
+        if {"delete", "forget"} & set(actions(rc)) and not allowed_forget(rc)
+    ]
 
 
 def _nat_subnet_names(nat) -> list[str]:
@@ -486,7 +525,12 @@ def guarded_accounts(plan: Plan) -> list[str]:
 
 
 GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
-    ("no-delete-or-replace", "nothing is destroyed, replaced or forgotten", no_delete_or_replace),
+    (
+        "no-delete-or-replace",
+        "nothing is destroyed or replaced; nothing is forgotten but the admin control plane's allow-listed"
+        " addresses, none moved in",
+        no_delete_or_replace,
+    ),
     (
         "shopify-network-path",
         "the network, the router and Shopify's NAT, subnet and IP: unchanged",

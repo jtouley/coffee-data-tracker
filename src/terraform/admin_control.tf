@@ -1,8 +1,8 @@
 # The admin's actions (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its control-plane database,
 # the snapshot bucket drafts are built from, and the right to start the named pipeline jobs. The admin's service
 # account (admin.tf) gets, beyond what admin.tf gives it:
-#   - Cloud SQL: connect to this one instance as an IAM database user (no password anywhere);
-#   - the snapshot bucket: create and read objects, never overwrite or delete them;
+#   - while the control plane is on (module "admin_control" below, off for now): an IAM database user on its Cloud
+#     SQL instance (no password anywhere), and create and read, never overwrite or delete, on the snapshot bucket;
 #   - on each job in local.admin_jobs only: run it with argument overrides, cancel, and read its executions.
 # Nothing here grants it the lake (a Hugging Face dataset, written only by the jobs), the staging bucket, any other
 # job, job updates, IAM or Terraform: infra stays on the CLI.
@@ -15,9 +15,6 @@ locals {
   ])
   # The two roles the admin gets on each of them, keyed by a plain word (the plan guard prints the keys).
   admin_job_roles = { executor = "roles/run.jobsExecutorWithOverrides", viewer = "roles/run.viewer" }
-
-  # The Cloud SQL user of a service account is its email without ".gserviceaccount.com".
-  admin_db_user = trimsuffix(google_service_account.admin.email, ".gserviceaccount.com")
 }
 
 resource "google_project_service" "admin_sqladmin" {
@@ -25,94 +22,111 @@ resource "google_project_service" "admin_sqladmin" {
   disable_on_destroy = false
 }
 
-# The control plane: the smallest Cloud SQL for PostgreSQL (shared core, zonal, 10 GB SSD), with IAM database
-# authentication and a public IP that no network is authorized on, so the only way in is the Cloud SQL connector
-# with an IAM identity and a client certificate. Daily backups, kept 7; point-in-time recovery off (the audit trail
-# is append-only and small; turn it on if a day's loss matters).
-resource "google_sql_database_instance" "admin" {
-  name                = "${var.service}-admin"
-  database_version    = "POSTGRES_16"
-  region              = var.region
-  deletion_protection = true
+# The control plane (modules/admin_control): the Cloud SQL instance, its database and IAM user, the sign-in state
+# bucket, the snapshot bucket, and the object grants on both. Off (var.admin_control_plane, default false), and so
+# not managed by Terraform:
+# - The owner's break-glass apply of 2026-12-11 made the instance and both buckets. GitHub's plan and apply accounts
+#   hold no Cloud SQL permission and no role on those buckets, so refreshing them failed every plan with a 403
+#   (storage.buckets.get on each bucket; the instance's read), and the owner has ruled out another bootstrap apply.
+# - The removed blocks below take those addresses out of the state without a read: from Terraform 1.9.3
+#   (hashicorp/terraform#35458; provider.tf requires it) a forget is planned without refreshing the object and
+#   applied as a state edit, and the plan guard allows exactly these forgets, never one moved in from another address
+#   (FORGET_ALLOWED in scripts/tf_plan_guard.py). The objects, and the grants on them, stay in GCP as they are;
+#   nothing is deleted.
+# - So while it is off, these stay live and unmanaged (no plan shows them): the instance, both buckets, and five
+#   bucket grants, the admin account's objectCreator and objectViewer on <p>-admin-state and on <p>-admin-snapshots,
+#   and the ingest account's objectViewer on <p>-admin-snapshots. They are harmless with no admin service, but if
+#   the control plane stays off for long, revoke the grants by hand or import them when it is turned back on.
+# - Turning it back on is one PR, once the bootstrap grants the plan and apply accounts these objects' reads and
+#   writes (Cloud SQL instances.get/update, databases.get/create/update, users.list/create/update; the two buckets'
+#   tfPlanBucketReader and tfApplyBucketAdmin) and the apply account actAs on the admin's account: set
+#   admin_control_plane = true in ci.tfvars and add an import block for each live object, so the plan adopts them
+#   instead of creating them (ids as the provider's import docs give them, <p> the project):
+#     module.admin_control[0].google_sql_database_instance.admin          projects/<p>/instances/registry-coffee-admin
+#     module.admin_control[0].google_sql_database.admin  projects/<p>/instances/registry-coffee-admin/databases/admin
+#     module.admin_control[0].google_sql_user.admin      <p>/registry-coffee-admin/registry-coffee-admin-run@<p>.iam
+#     module.admin_control[0].google_storage_bucket.admin_state           <p>-admin-state
+#     module.admin_control[0].google_storage_bucket.admin_snapshots       <p>-admin-snapshots
+#   and the five bucket grants, live and unmanaged (each id "b/<bucket> <role> serviceAccount:<email>"):
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["creator"]       roles/storage.objectCreator
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["viewer"]        roles/storage.objectViewer
+#       (both on <p>-admin-state, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["creator"]   roles/storage.objectCreator
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["viewer"]    roles/storage.objectViewer
+#       (both on <p>-admin-snapshots, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
+#     module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots             roles/storage.objectViewer
+#       (on <p>-admin-snapshots, to registry-coffee-ingest@<p>.iam.gserviceaccount.com)
+#   The first plan without them (#291's) forgot the instance, both buckets and these five grants; the database and
+#   IAM user were never in the state, so they are imported only if they exist live, and otherwise created. The
+#   removed blocks below stay (they then match nothing in the state).
+module "admin_control" {
+  source = "./modules/admin_control"
+  count  = var.admin_control_plane ? 1 : 0
 
-  settings {
-    edition                     = "ENTERPRISE" # shared-core tiers exist only in Enterprise; PostgreSQL 16 defaults to Plus
-    deletion_protection_enabled = true         # also refuses a delete from the console or gcloud, not only Terraform
-    tier                        = "db-f1-micro"
-    availability_type           = "ZONAL"
-    disk_type                   = "PD_SSD"
-    disk_size                   = 10
-    disk_autoresize             = false
+  project_id   = var.project_id
+  region       = var.region
+  service      = var.service
+  admin_email  = google_service_account.admin.email
+  ingest_email = google_service_account.ingest.email
 
-    database_flags {
-      name  = "cloudsql.iam_authentication"
-      value = "on"
-    }
+  depends_on = [google_project_service.admin_sqladmin, google_project_service.admin_storage]
+}
 
-    ip_configuration {
-      ipv4_enabled = true
-      ssl_mode     = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED" # the connector's short-lived certificates only
-    }
-
-    backup_configuration {
-      enabled                        = true
-      start_time                     = "02:00" # UTC
-      point_in_time_recovery_enabled = false
-      backup_retention_settings {
-        retained_backups = 7
-      }
-    }
-
-    maintenance_window {
-      day  = 4 # Thursday, away from Monday's crawls and Tuesday's release
-      hour = 8
-    }
+# The control plane's addresses before the module, forgotten (never destroyed), whichever of them are in the state.
+removed {
+  from = google_sql_database_instance.admin
+  lifecycle {
+    destroy = false
   }
-
-  depends_on = [google_project_service.admin_sqladmin]
 }
 
-resource "google_sql_database" "admin" {
-  name     = "admin"
-  instance = google_sql_database_instance.admin.name
-}
-
-resource "google_sql_user" "admin" {
-  name     = local.admin_db_user
-  instance = google_sql_database_instance.admin.name
-  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
-}
-
-# Connect (cloudsql.client) and log in as its IAM user (cloudsql.instanceUser), on this instance only: two project
-# grants to the admin's account, conditioned on this instance. Project IAM is never written by the GitHub pipeline,
-# so they live in the bootstrap root (src/terraform/bootstrap), which the owner applies, under the same keys, roles
-# and condition (google_project_iam_member.admin_sql there).
-
-# Drafts' decisions snapshots: the admin creates them, the build job reads them (mounted read-only), nobody rewrites
-# them. Creating an object that exists needs delete permission, which no one here has.
-resource "google_storage_bucket" "admin_snapshots" {
-  name                        = "${var.project_id}-admin-snapshots"
-  location                    = upper(var.region)
-  uniform_bucket_level_access = true
-  public_access_prevention    = "enforced"
-  force_destroy               = false
-  versioning {
-    enabled = true
+removed {
+  from = google_sql_database.admin
+  lifecycle {
+    destroy = false
   }
-  depends_on = [google_project_service.admin_storage]
 }
 
-resource "google_storage_bucket_iam_member" "admin_snapshots" {
-  for_each = { creator = "roles/storage.objectCreator", viewer = "roles/storage.objectViewer" }
-  bucket   = google_storage_bucket.admin_snapshots.name
-  role     = each.value
-  member   = "serviceAccount:${google_service_account.admin.email}"
+removed {
+  from = google_sql_user.admin
+  lifecycle {
+    destroy = false
+  }
 }
 
-resource "google_storage_bucket_iam_member" "ingest_snapshots" {
-  bucket = google_storage_bucket.admin_snapshots.name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_service_account.ingest.email}"
+removed {
+  from = google_storage_bucket.admin_state
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_storage_bucket_iam_member.admin_state
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_storage_bucket.admin_snapshots
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_storage_bucket_iam_member.admin_snapshots
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_storage_bucket_iam_member.ingest_snapshots
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Start the named jobs with argument overrides and cancel their executions (jobsExecutorWithOverrides: run.jobs.run,
@@ -159,15 +173,15 @@ resource "google_monitoring_alert_policy" "admin_writes" {
 
 output "admin_db_instance" {
   description = "The control plane's Cloud SQL instance connection name (ADMIN_DB_INSTANCE)."
-  value       = google_sql_database_instance.admin.connection_name
+  value       = one(module.admin_control[*].db_instance) # null while admin_control_plane is off
 }
 
 output "admin_db_user" {
   description = "The admin's IAM database user: grant it CREATE on the admin database once (docs/admin/README.md)."
-  value       = local.admin_db_user
+  value       = one(module.admin_control[*].db_user)
 }
 
 output "admin_snapshots_bucket" {
   description = "Where the admin writes drafts' decisions snapshots; the build job mounts it read-only."
-  value       = google_storage_bucket.admin_snapshots.name
+  value       = one(module.admin_control[*].snapshots_bucket)
 }
