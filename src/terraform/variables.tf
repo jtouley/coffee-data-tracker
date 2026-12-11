@@ -84,6 +84,12 @@ variable "admin_enabled" {
   default     = false
 }
 
+variable "admin_control_plane" {
+  description = "Manages the admin's control plane (modules/admin_control: its Cloud SQL instance, database and user, its two buckets and their object grants). Off: GitHub's plan and apply accounts can't read those (admin_control.tf says why), and admin_enabled needs it on."
+  type        = bool
+  default     = false
+}
+
 variable "admin_cold_start_min_samples" {
   description = "Container starts an hour needs before the admin's cold-start alert can fire, so one slow start never pages (docs/design/admin-registry.md §7.1)."
   type        = number

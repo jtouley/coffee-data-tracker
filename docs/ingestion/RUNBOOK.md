@@ -1645,7 +1645,9 @@ The comment starts with the PR head commit it planned (planned as merged with ma
 Then three parts:
 - **Guards**, `pass` or `FAIL` each, with the addresses that broke a failed one:
   - `no-delete-or-replace`: no action is `delete` or `forget`, so nothing is destroyed, replaced or dropped from
-    the state;
+    the state; the one exception is a plain `forget` of the admin control plane's eight root addresses
+    (`FORGET_ALLOWED` in the guard, `removed` blocks in `src/terraform/admin_control.tf`), which leaves the objects
+    in GCP;
   - `shopify-network-path`: no network or router changes, at any address; no new NAT on the ingest router; a NAT
     that serves Shopify's subnet (found by its address, its previous address, its name or its subnets) changes only
     its port and logging settings, never its router, IPs, allocation or subnets; nothing else named for Shopify's

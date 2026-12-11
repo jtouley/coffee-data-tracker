@@ -290,6 +290,13 @@ The service's first apply runs Google's sample image with no command. `deploy-ad
 
 ### The first apply, in order
 
+**For now the control plane is off** (`admin_control_plane = false`, the default). The owner's break-glass apply of
+2026-12-11 made the Cloud SQL instance and both buckets, and GitHub's plan and apply accounts can't read them, so every
+plan failed. `src/terraform/admin_control.tf` takes them out of Terraform's state with `removed` blocks (forgotten,
+never destroyed; the plan guard allows exactly those forgets), and `admin_enabled` refuses to plan without the
+control plane. Turning it back on needs the bootstrap's grants for those objects and import blocks for them; the
+comment in `admin_control.tf` lists both. The steps below are for when it is on.
+
 The service reads its three secrets at version `latest`, and Cloud Run refuses to create a service whose secret has
 no version. Terraform makes the secrets empty (their values are never in Terraform or its state), so the service
 can't come in the same apply. `admin_enabled` (`src/terraform/ci.tfvars`, off by default) holds back the service

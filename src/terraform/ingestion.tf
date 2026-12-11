@@ -212,8 +212,11 @@ locals {
   # failed, came back empty or short (re-fetch is off); Tuesday merge,
   # enrichment, build. The release is stamped Monday and published
   # Tuesday, at most 8 days old (contracts/public-catalog.odcs.yaml, max_run_age_days).
-  # Jobs that read the admin's decisions snapshots (a draft build: build --draft --snapshot), mounted read-only.
-  snapshot_jobs = toset(["build"])
+  # Jobs that read the admin's decisions snapshots (a draft build: build --draft --snapshot), mounted read-only, while
+  # the control plane is on (admin_control.tf). Off, the build job has no mount and no COFFEEDATA_SNAPSHOTS: the
+  # weekly build reads the served build's snapshot from the lake (coffeedata cli._snapshot), and only a draft build,
+  # which only the admin starts, needs the folder (it fails closed without it).
+  snapshot_jobs = var.admin_control_plane ? toset(["build"]) : toset([])
 
   ingest_schedule = {
     "discover"                   = { job = "discover", cron = "17 3 1 * *" } # the 1st of each month
@@ -475,7 +478,7 @@ resource "google_cloud_run_v2_job" "ingest" {
       }
 
       dynamic "volumes" {
-        for_each = contains(local.snapshot_jobs, each.key) ? [google_storage_bucket.admin_snapshots.name] : []
+        for_each = contains(local.snapshot_jobs, each.key) ? module.admin_control[*].snapshots_bucket : []
         content {
           name = "snapshots"
           gcs {
@@ -613,7 +616,7 @@ resource "google_cloud_run_v2_job" "ingest" {
     google_storage_bucket_iam_member.ingest_staging,
     google_compute_router_nat.shopify_egress,
     google_compute_router_nat.woo_generic_egress,
-    google_storage_bucket_iam_member.ingest_snapshots,
+    module.admin_control, # the ingest account's read of the snapshots, while the control plane is on
   ]
 }
 

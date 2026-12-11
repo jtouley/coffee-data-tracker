@@ -168,6 +168,83 @@ def test_forget_counts_as_a_delete():
     assert guard.no_delete_or_replace(plan(d)) == ["google_monitoring_alert_policy.job_failed"]
 
 
+def _forget(address: str, rtype: str, name: str, actions=("forget",), **extra) -> dict:
+    return {
+        "address": address,
+        "type": rtype,
+        "name": name,
+        "mode": "managed",
+        "change": {"actions": list(actions), "before": {}, "after": None, "after_unknown": {}},
+        **extra,
+    }
+
+
+# The admin control plane's forgets (src/terraform/admin_control.tf's removed blocks), every instance.
+ALLOWED_FORGETS = [
+    _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin"),
+    _forget("google_sql_database.admin", "google_sql_database", "admin"),
+    _forget("google_sql_user.admin", "google_sql_user", "admin"),
+    _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state"),
+    _forget("google_storage_bucket.admin_snapshots", "google_storage_bucket", "admin_snapshots"),
+    *[
+        _forget(
+            f'google_storage_bucket_iam_member.{n}["{k}"]', "google_storage_bucket_iam_member", n, index=k
+        )
+        for n in ("admin_state", "admin_snapshots")
+        for k in ("creator", "viewer")
+    ],
+    _forget(
+        "google_storage_bucket_iam_member.ingest_snapshots",
+        "google_storage_bucket_iam_member",
+        "ingest_snapshots",
+    ),
+]
+
+
+def test_the_allow_listed_forgets_pass_every_guard():
+    """The plan that takes the admin control plane out of the state: ten forgets, nothing destroyed."""
+    assert {g.split("[")[0] for g in (rc["address"] for rc in ALLOWED_FORGETS)} == guard.FORGET_ALLOWED
+    d = doc("good")
+    d["resource_changes"] += ALLOWED_FORGETS
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results and all(bad == [] for bad in results.values()), results
+    assert run("check", "-", stdin=json.dumps(d)).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "rc",
+    [
+        # a delete of an allow-listed address: destroying it, not forgetting it
+        _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin", ("delete",)),
+        # a replace of one, in either order
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("delete", "create")),
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("create", "delete")),
+        # forget together with anything else
+        _forget("google_sql_user.admin", "google_sql_user", "admin", ("forget", "create")),
+        # the same names inside a module: not the root addresses the removed blocks name
+        _forget(
+            "module.admin_control[0].google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # an address on the list whose type says otherwise (a hand-made plan)
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket_object", "admin_state"),
+        # a data source at a listed-looking address
+        {**_forget("google_sql_database.admin", "google_sql_database", "admin"), "mode": "data"},
+        # a near miss: same type, another name
+        _forget("google_storage_bucket.ingest_staging", "google_storage_bucket", "ingest_staging"),
+        _forget("google_sql_database_instance.admin2", "google_sql_database_instance", "admin2"),
+    ],
+    ids=["delete", "replace", "create-before-delete", "forget-and-create", "in-a-module", "wrong-type", "data",
+         "staging-bucket", "other-instance"],
+)  # fmt: skip
+def test_every_other_forget_or_delete_is_still_refused(rc):
+    d = doc("good")
+    d["resource_changes"].append(rc)
+    assert guard.no_delete_or_replace(plan(d)) == [rc["address"]]
+
+
 def test_an_iam_grant_with_the_workload_identity_role_fails():
     d = doc("good")
     grant = find(d, "google_artifact_registry_repository_iam_member.deploy")
