@@ -197,6 +197,42 @@ jobs:
             echo "::error::Couldn't read $tag's digest (above). Not tagging blind."
             exit 1
           fi
+      # The ingest jobs run the image ci.tfvars pins (ingest_image, its one source; src/terraform/ingestion.tf), which
+      # Terraform applies, never this workflow. Tag that digest `pinned-ingest-<12 hex>` so the registry's cleanup
+      # (delete after 30 days unless among the 5 newest or tagged pinned*, artifact_registry.tf) never deletes the
+      # image every job's next execution needs: every deploy pushes a newer ingest image, so the pinned one soon is
+      # neither. As for the usage collector's image: creating a tag is within the deploy account's writer role, moving
+      # one isn't, and a missing or malformed pin fails the run rather than tagging nothing quietly.
+      - name: Keep the ingest jobs' pinned image
+        if: ${{ !cancelled() && steps.tip.outputs.current == 'true' && steps.push.outcome == 'success' }}
+        env:
+          IMAGE: ${{ vars.GCP_IMAGE }}
+        run: |
+          repo="${IMAGE%/*}/ingest"
+          pins=$(grep -cE '^[[:space:]]*ingest_image[[:space:]]*=' src/terraform/ci.tfvars || true)
+          pin=$(sed -n 's/^ingest_image *= *"\(.*\)"$/\1/p' src/terraform/ci.tfvars)
+          if [ "$pins" != 1 ] || ! [[ "$pin" =~ ^"$repo"@sha256:([0-9a-f]{64})$ ]]; then
+            echo "::error::ci.tfvars must pin ingest_image once, as $repo@sha256:<64 hex>."
+            exit 1
+          fi
+          digest="sha256:${BASH_REMATCH[1]}"
+          tag="pinned-ingest-${BASH_REMATCH[1]:0:12}"
+          # Idempotent, and never blind: only "not found" means the tag is missing (see the step above).
+          if current=$(gcloud artifacts docker images describe "$repo:$tag" \
+              --format='value(image_summary.digest)' --quiet 2>describe.err); then
+            if [ "$current" = "$digest" ]; then
+              echo "$tag already points at $digest: nothing to do."
+            else
+              echo "::error::$tag points at $current, not $digest. Moving a tag needs a person (the deploy account can't delete tags)."
+              exit 1
+            fi
+          elif grep -qiE 'not found|NOT_FOUND' describe.err; then
+            gcloud artifacts docker tags add "$pin" "$repo:$tag" --quiet
+          else
+            cat describe.err >&2
+            echo "::error::Couldn't read $tag's digest (above). Not tagging blind."
+            exit 1
+          fi
 
   # The admin (admin.registry.coffee) runs the same image as its own service: the same digest, after the app.
   deploy-admin:

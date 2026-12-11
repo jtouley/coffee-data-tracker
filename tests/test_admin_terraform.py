@@ -268,3 +268,62 @@ def test_the_build_job_mounts_the_snapshots_only_with_the_control_plane():
     )
     assert "google_storage_bucket.admin_snapshots" not in ingestion
     assert "google_storage_bucket_iam_member.ingest_snapshots" not in ingestion
+
+
+# --- the owner's shell run plans a copy of the root: the copy must hold the modules the root calls ----------------
+
+FINAL_SHELL_RUN = TF.parents[1] / "docs" / "ingestion" / "final-shell-run.sh"
+
+
+def _copy_root_as_the_shell_run_does(dest: Path) -> Path:
+    import subprocess
+
+    line = next(
+        ln for ln in FINAL_SHELL_RUN.read_text().splitlines() if ln.startswith('mkdir "$MAIN" && cp ')
+    )
+    main = dest / "main-root"
+    subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", line],
+        cwd=TF.parents[1],
+        env={"PATH": "/usr/bin:/bin", "TF": "src/terraform", "MAIN": str(main)},
+        check=True,
+    )
+    return main
+
+
+def test_the_shell_runs_copy_holds_every_local_module_the_root_calls(tmp_path):
+    """final-shell-run.sh step 3 plans a private copy of the root. Without modules/ it fails at init ("Unreadable
+    module directory"), and its scrubbed summary hides why."""
+    main = _copy_root_as_the_shell_run_does(tmp_path)
+    sources = {
+        m
+        for f in main.glob("*.tf")
+        for m in re.findall(r'^\s*source\s*=\s*"(\./[^"]+)"', f.read_text(), re.M)
+    }
+    assert sources, "the root calls no local module: update this test"
+    for s in sources:
+        assert list((main / s).glob("*.tf")), f"{s} is missing from the shell run's copy"
+
+
+def test_the_shell_runs_copy_initialises(tmp_path):
+    import shutil
+    import subprocess
+
+    if shutil.which("terraform") is None:
+        pytest.skip("terraform not installed")
+    main = _copy_root_as_the_shell_run_does(tmp_path)
+    r = subprocess.run(
+        ["terraform", "init", "-backend=false", "-input=false", "-no-color"],
+        cwd=main,
+        capture_output=True,
+        text=True,
+        env={k: v for k, v in __import__("os").environ.items() if not k.startswith(("GOOGLE_", "CLOUDSDK_"))},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_the_root_needs_a_terraform_that_forgets_without_refreshing():
+    """admin_control.tf's removed blocks must not refresh the objects they forget (the plan account can't read them):
+    Terraform does so only from 1.9.3 (hashicorp/terraform#35458)."""
+    provider = (TF / "provider.tf").read_text()
+    assert re.search(r'required_version\s*=\s*"~> 1\.9, >= 1\.9\.3"', provider)

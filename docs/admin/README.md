@@ -278,9 +278,11 @@ codes. Delete `build/admin-state` to start over.
 is version 2, which an older pipeline image refuses, so a draft never records flags it didn't apply
 (docs/ingestion/RUNBOOK.md section 9).
 
-Terraform: `src/terraform/admin.tf` (the service, its own service account, the three empty secrets, the state
-bucket, the domain mapping, and alerts on errors, passkey changes and the cold start) and `admin_control.tf` (the
-Cloud SQL instance, its IAM database user, the snapshot bucket, the job grants and an alert on every write). The
+Terraform: `src/terraform/admin.tf` (the service, its own service account, the three empty secrets, the domain
+mapping, and alerts on errors, passkey changes and the cold start); `admin_control.tf` (the Cloud SQL API, the job
+grants, an alert on every write, the switch's module call and the `removed` blocks); and the module it calls,
+`src/terraform/modules/admin_control` (the Cloud SQL instance, its database and IAM user, the state and snapshot
+buckets and their object grants), made only while `admin_control_plane` is on. The
 owner applies a reviewed plan, in the order below. The admin account's two Cloud SQL project grants
 (`cloudsql.client` and `cloudsql.instanceUser`, conditioned on its instance) are in the bootstrap root
 (`src/terraform/bootstrap`), which the owner applies first: the GitHub pipeline never writes project IAM.
@@ -304,8 +306,8 @@ and what names it: its public invoker, the domain mapping and the alerts (the al
 
 1. **The first apply, with `admin_enabled = false`** (as merged). It makes the account `registry-coffee-admin-run`
    (unless it is already there), the three empty secrets with the account's read grant on each, the storage API,
-   and the state bucket with its two grants; and from `admin_control.tf` the Cloud SQL instance, its database and
-   IAM user, the snapshot bucket with its grants, and the job grants. No service yet.
+   and the job grants; and, with `admin_control_plane` on, from `modules/admin_control` the Cloud SQL instance, its
+   database and IAM user, and the state and snapshot buckets with their grants. No service yet.
 2. **Add the three secret values**, from your laptop or Cloud Shell, never in a file in the repository:
 
    ```bash

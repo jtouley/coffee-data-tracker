@@ -28,10 +28,15 @@ resource "google_project_service" "admin_sqladmin" {
 # - The owner's break-glass apply of 2026-12-11 made the instance and both buckets. GitHub's plan and apply accounts
 #   hold no Cloud SQL permission and no role on those buckets, so refreshing them failed every plan with a 403
 #   (storage.buckets.get on each bucket; the instance's read), and the owner has ruled out another bootstrap apply.
-# - The removed blocks below take those addresses out of the state without a read: Terraform 1.9 plans a forget
-#   without refreshing the object (node_resource_plan_orphan.go: no refresh when forgetting) and applies it as a
-#   state edit, and the plan guard allows exactly these forgets (FORGET_ALLOWED in scripts/tf_plan_guard.py). The
-#   objects, and any grants already on them, stay in GCP as they are; nothing is deleted.
+# - The removed blocks below take those addresses out of the state without a read: from Terraform 1.9.3
+#   (hashicorp/terraform#35458; provider.tf requires it) a forget is planned without refreshing the object and
+#   applied as a state edit, and the plan guard allows exactly these forgets, never one moved in from another address
+#   (FORGET_ALLOWED in scripts/tf_plan_guard.py). The objects, and the grants on them, stay in GCP as they are;
+#   nothing is deleted.
+# - So while it is off, these stay live and unmanaged (no plan shows them): the instance, both buckets, and five
+#   bucket grants, the admin account's objectCreator and objectViewer on <p>-admin-state and on <p>-admin-snapshots,
+#   and the ingest account's objectViewer on <p>-admin-snapshots. They are harmless with no admin service, but if
+#   the control plane stays off for long, revoke the grants by hand or import them when it is turned back on.
 # - Turning it back on is one PR, once the bootstrap grants the plan and apply accounts these objects' reads and
 #   writes (Cloud SQL instances.get/update, databases.get/create/update, users.list/create/update; the two buckets'
 #   tfPlanBucketReader and tfApplyBucketAdmin) and the apply account actAs on the admin's account: set
@@ -42,8 +47,18 @@ resource "google_project_service" "admin_sqladmin" {
 #     module.admin_control[0].google_sql_user.admin      <p>/registry-coffee-admin/registry-coffee-admin-run@<p>.iam
 #     module.admin_control[0].google_storage_bucket.admin_state           <p>-admin-state
 #     module.admin_control[0].google_storage_bucket.admin_snapshots       <p>-admin-snapshots
-#   and the bucket grants that exist ("b/<bucket> <role> serviceAccount:<email>"); a grant that doesn't exist is
-#   simply created. The removed blocks below stay (they then match nothing in the state).
+#   and the five bucket grants, live and unmanaged (each id "b/<bucket> <role> serviceAccount:<email>"):
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["creator"]       roles/storage.objectCreator
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["viewer"]        roles/storage.objectViewer
+#       (both on <p>-admin-state, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["creator"]   roles/storage.objectCreator
+#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["viewer"]    roles/storage.objectViewer
+#       (both on <p>-admin-snapshots, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
+#     module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots             roles/storage.objectViewer
+#       (on <p>-admin-snapshots, to registry-coffee-ingest@<p>.iam.gserviceaccount.com)
+#   The first plan without them (#291's) forgot the instance, both buckets and these five grants; the database and
+#   IAM user were never in the state, so they are imported only if they exist live, and otherwise created. The
+#   removed blocks below stay (they then match nothing in the state).
 module "admin_control" {
   source = "./modules/admin_control"
   count  = var.admin_control_plane ? 1 : 0

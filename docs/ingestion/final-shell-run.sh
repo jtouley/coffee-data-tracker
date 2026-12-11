@@ -9,7 +9,7 @@
 #   3. plan the main root with your terraform.tfvars, main's ci.tfvars and that image, run the guard, show the list,
 #      apply
 #   4. verify: every job runs the pinned image; the schedules; the two egress IPs (for the SiteGround ticket)
-#   5. keep the pinned image: write it into ci.tfvars, for a PR (ci.tfvars is its one source)
+#   5. keep the pinned image: print the two ci.tfvars lines for your PR (ci.tfvars is its one source)
 #   6. plan and apply the bootstrap root (src/terraform/bootstrap: the plan and apply identities, the plans bucket)
 #   7. the repository variables and secrets the workflows need, set with gh (names shown, values never)
 #   8. the first importers run, if cutover 2 hasn't started it yet
@@ -75,7 +75,7 @@ echo "main at $(git log -1 --oneline)"
 # Terraform loads every *.tf, *.tf.json and *.auto.tfvars(.json) in a root, gitignored or not: refuse any but your
 # terraform.tfvars, so only main's configuration is planned.
 loaded=$(git status --porcelain --ignored -- src/terraform \
-  | grep -E '^!! src/terraform/(bootstrap/)?[^/]+\.(tf|tf\.json|tfvars|tfvars\.json)$' \
+  | grep -E '^!! src/terraform/(bootstrap/|modules/[^/]+/)?[^/]+\.(tf|tf\.json|tfvars|tfvars\.json)$' \
   | grep -vx '!! src/terraform/terraform.tfvars' || true)
 [ -z "$loaded" ] || die "ignored files Terraform would load: ${loaded//'!! '/}"
 for f in "$BOOT/main.tf" scripts/tf_plan_guard.py .github/workflows/terraform-apply.yml "$TF/ci.tfvars"; do
@@ -113,13 +113,14 @@ gcloud artifacts docker tags add "$IMG" "$REPO:$PIN" --quiet >/dev/null 2>&1 || 
 
 say "3. plan the main root with that image"
 # Your terraform.tfvars, then main's checked-in ci.tfvars (as GitHub's plan and apply load it), and never any
-# *.auto.tfvars: the root's .tf files are copied to the private folder, so nothing else in src/terraform is loaded.
+# *.auto.tfvars: the root's .tf files, and the local modules they call (modules/), are copied to the private folder,
+# so nothing else in src/terraform is loaded.
 # ci.tfvars comes from the same checkout of main as the .tf files. It used to be left out so this run planned the same
 # whatever order the PRs merged in. It is loaded now because it holds settings with no other source (the usage
 # collector's usage_enabled, usage_token and usage_image): without it this plan would destroy the collector and its
 # request-log exclusion. Where both files set a value, ci.tfvars wins, as it does in GitHub.
 MAIN="$WORK/main-root"; TFVARS="$PWD/$TF/terraform.tfvars"; CITFVARS="$PWD/$TF/ci.tfvars"
-mkdir "$MAIN" && cp "$TF"/*.tf "$TF/.terraform.lock.hcl" "$MAIN/"
+mkdir "$MAIN" && cp "$TF"/*.tf "$TF/.terraform.lock.hcl" "$MAIN/" && cp -R "$TF/modules" "$MAIN/"
 keys(){ sed -n -E 's/^[[:space:]]*([a-z_]+)[[:space:]]*=.*/\1/p' "$1" | sort -u; }
 # Before anything is planned: the settings both files hold, where ci.tfvars' value is the one this plan uses.
 both=$(keys "$TFVARS" | grep -xF -f <(keys "$CITFVARS") | tr '\n' ' ' || true)
@@ -181,18 +182,20 @@ for a in shopify-egress woo-generic-egress; do
   gcloud compute addresses describe "registry-coffee-$a" --project $P --region $R --format='value(address)'
 done
 
-say "5. keep the pinned image in ci.tfvars (commit it in a PR)"
+say "5. keep the pinned image: the ci.tfvars change for your PR"
 # ci.tfvars is ingest_image's one source (GitHub's plan and apply read no TF_VAR_INGEST_IMAGE), and it wins over
-# terraform.tfvars, so the pin goes there: until that PR merges, GitHub's next plan moves the jobs back.
-ask "write ingest_image = \"$IMG\" into $TF/ci.tfvars (commit it in a PR)?"
-IMG_LINE='^[[:space:]]*ingest_image[[:space:]]*='
-if grep -qE "$IMG_LINE" "$TF/ci.tfvars"; then
-  sed -i -E "s|$IMG_LINE.*|ingest_image = \"$IMG\"|" "$TF/ci.tfvars"
+# terraform.tfvars, so the pin goes there, in a PR: until it merges, GitHub's next plan moves the jobs back. This run
+# edits nothing in the checkout (its step 1 and tf_break_glass.sh refuse a checkout with local changes): it prints the
+# provenance comment and the value, which replace the `# Pinned:` comment and the ingest_image line in ci.tfvars.
+cur=$(sed -n 's/^ingest_image *= *"\(.*\)"$/\1/p' "$TF/ci.tfvars")
+if [ "$cur" = "$IMG" ]; then
+  echo "ci.tfvars already pins $IMG: nothing to change."
 else
-  echo "ingest_image = \"$IMG\"" >>"$TF/ci.tfvars"
+  echo "-- in $TF/ci.tfvars, replace the ingest image's '# Pinned:' comment and its ingest_image line with: --"
+  echo "# Pinned: the ingest image deploy.yml built and signed for main at $(git rev-parse --short=12 HEAD), verified by"
+  echo "# docs/ingestion/verified-ingest-image.sh and tagged $PIN by docs/ingestion/final-shell-run.sh."
+  echo "ingest_image = \"$IMG\""
 fi
-[ "$(grep -cE "$IMG_LINE" "$TF/ci.tfvars")" = 1 ] || die "ci.tfvars should have one ingest_image line"
-grep -E "$IMG_LINE" "$TF/ci.tfvars"
 
 say "6. the bootstrap root: identities for GitHub's plan and apply, and the plans bucket"
 TF_VAR_billing_account="$(tfvar billing_account)"

@@ -1,7 +1,10 @@
 # registry.coffee on Cloud Run, in the original GCP project (archive/v0-gcp had a Cloud Function, GCS and BigQuery
 # here; those stay on that branch). Terraform makes the empty secrets; the owner adds their values (RUNNING.md).
 terraform {
-  required_version = ">= 1.6"
+  # 1.9.3 or later: admin_control.tf's removed blocks (1.7+) must forget without refreshing, which Terraform does only
+  # from 1.9.3 (hashicorp/terraform#35458; 1.7.0 to 1.9.2 refresh first, and the plan account's reads of those objects
+  # are denied). Checked in the source of v1.7.0, v1.8.0, v1.9.0 to v1.9.8 and run on 1.9.8; CI pins 1.9.8.
+  required_version = "~> 1.9, >= 1.9.3"
   required_providers {
     google = {
       source  = "hashicorp/google"

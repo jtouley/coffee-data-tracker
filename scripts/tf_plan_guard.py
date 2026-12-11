@@ -282,10 +282,14 @@ def unknown(rc: dict, *path) -> bool:
 
 
 def allowed_forget(rc: dict) -> bool:
-    """A forget the guard allows: exactly ["forget"], of a managed resource at a FORGET_ALLOWED root address."""
+    """A forget the guard allows: exactly ["forget"], of a managed resource at a FORGET_ALLOWED root address, that was
+    at that address before this plan. Terraform plans a `moved` into a removed block's address as one forget at the
+    new address, with `previous_address` naming the old one, so a forget moved in from anywhere else is refused:
+    otherwise any root bucket, bucket grant or Cloud SQL resource could be dropped from the state through the list."""
     base = _INSTANCE_KEY.sub("", rc["address"])
     return (
         actions(rc) == ["forget"]
+        and not moved(rc)
         and rc.get("mode", "managed") == "managed"
         and not rc.get("module_address")
         and base in FORGET_ALLOWED
@@ -523,7 +527,8 @@ def guarded_accounts(plan: Plan) -> list[str]:
 GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
     (
         "no-delete-or-replace",
-        "nothing is destroyed or replaced; nothing is forgotten but the admin control plane's allow-listed addresses",
+        "nothing is destroyed or replaced; nothing is forgotten but the admin control plane's allow-listed"
+        " addresses, none moved in",
         no_delete_or_replace,
     ),
     (

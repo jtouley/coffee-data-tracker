@@ -192,3 +192,112 @@ def test_the_post_apply_check_refuses_a_missing_or_doubled_pin(tmp_path):
             env={"PATH": "/usr/bin:/bin", "TF_ROOT": "src/terraform", "REGION": "us-central1"},
         )
         assert done.returncode == 1 and "doesn't pin ingest_image" in done.stdout
+
+
+# --- deploy.yml keeps the pinned ingest image (the registry deletes images over 30 days old unless tagged pinned*) --
+
+
+def _keep_ingest_step() -> dict:
+    import yaml
+
+    wf = yaml.safe_load((WORKFLOWS / "deploy.yml").read_text())
+    (step,) = [
+        s for s in wf["jobs"]["deploy"]["steps"] if s.get("name") == "Keep the ingest jobs' pinned image"
+    ]
+    return step
+
+
+def test_deploy_keeps_the_pinned_ingest_image_and_never_deploys_it():
+    step = _keep_ingest_step()
+    run = step["run"]
+    assert "src/terraform/ci.tfvars" in run and 'tag="pinned-ingest-' in run
+    assert 'tags add "$pin" "$repo:$tag"' in run
+    assert "run jobs" not in run and "run deploy" not in run
+    assert "!cancelled()" in step["if"] and "steps.push.outcome == 'success'" in step["if"]
+    keep = (ROOT / "src/terraform/artifact_registry.tf").read_text()
+    assert re.search(r'tag_prefixes = \["pinned"', keep)  # pinned-ingest-* is kept
+
+
+APP = "us-central1-docker.pkg.dev/p/registry-coffee/app"
+INGEST = "us-central1-docker.pkg.dev/p/registry-coffee/ingest"
+D = "a" * 64
+
+
+@pytest.mark.parametrize(
+    "tfvars, describe, rc, added",
+    [
+        (f'ingest_image = "{INGEST}@sha256:{D}"\n', "missing", 0, True),  # no tag yet: add it
+        (f'ingest_image = "{INGEST}@sha256:{D}"\n', "same", 0, False),  # already there: nothing to do
+        (
+            f'ingest_image = "{INGEST}@sha256:{D}"\n',
+            "other",
+            1,
+            False,
+        ),  # on another digest: a person moves it
+        (f'ingest_image = "{INGEST}@sha256:{D}"\n', "denied", 1, False),  # any other error: never tag blind
+        ("", "missing", 1, False),  # no pin: fail, don't skip quietly
+        (f'ingest_image = "{INGEST}:latest"\n', "missing", 1, False),  # a tag, not a digest
+        (f'ingest_image = "{APP}@sha256:{D}"\n', "missing", 1, False),  # another image name
+        (f'ingest_image = "{INGEST}@sha256:{D[:-1]}"\n', "missing", 1, False),  # 63 hex
+        (f'ingest_image = "{INGEST}@sha256:{D}"\n' * 2, "missing", 1, False),  # two pins
+        (
+            f'ingest_image = "{INGEST}@sha256:{D}"\n  ingest_image = "x"\n',
+            "missing",
+            1,
+            False,
+        ),  # an indented second
+    ],
+    ids=[
+        "add",
+        "same",
+        "other",
+        "denied",
+        "no-pin",
+        "tag",
+        "app-image",
+        "short",
+        "doubled",
+        "indented-second",
+    ],
+)
+def test_keep_ingest_step_is_idempotent_and_fails_closed(tmp_path, tfvars, describe, rc, added):
+    (tmp_path / "src/terraform").mkdir(parents=True)
+    (tmp_path / "src/terraform/ci.tfvars").write_text(tfvars)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "gcloud.log"
+    answers = {
+        "missing": 'echo "ERROR: (gcloud.artifacts.docker.images.describe) Image not found." >&2; exit 1',
+        "same": f"echo sha256:{D}",
+        "other": "echo sha256:" + "b" * 64,
+        "denied": 'echo "ERROR: PERMISSION_DENIED: artifactregistry.repositories.downloadArtifacts" >&2; exit 1',
+    }
+    (bindir / "gcloud").write_text(
+        "#!/bin/bash\n"
+        f'echo "$*" >> "{log}"\n'
+        'case "$*" in *"images describe"*) ' + answers[describe] + ' ;; *"tags add"*) exit 0 ;; esac\n'
+    )
+    (bindir / "gcloud").chmod(0o755)
+    proc = subprocess.run(
+        ["bash", "-e", "-c", _keep_ingest_step()["run"]],
+        cwd=tmp_path,
+        env={"PATH": f"{bindir}:/usr/bin:/bin", "IMAGE": APP},
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == rc, proc.stdout + proc.stderr
+    calls = log.read_text() if log.exists() else ""
+    assert ("tags add" in calls) is added
+    if added:
+        assert f"tags add {INGEST}@sha256:{D} {INGEST}:pinned-ingest-{D[:12]}" in calls
+    if rc and describe == "missing":  # a bad pin stops before any gcloud call
+        assert calls == ""
+
+
+@pytest.mark.parametrize("script", ["docs/ingestion/final-shell-run.sh", "scripts/tf_break_glass.sh"])
+def test_the_owners_scripts_never_edit_tracked_files_and_check_modules_too(script):
+    """Both refuse a checkout with local changes, so neither may leave one: the pin is printed for a PR, never written
+    into ci.tfvars. Their ignored-file check covers the local modules Terraform loads as well as the roots."""
+    code = (ROOT / script).read_text()
+    assert not re.search(r"sed -i[^\n]*ci\.tfvars|>>?\s*\"?\$TF/ci\.tfvars", code)
+    assert "(bootstrap/|modules/[^/]+/)?" in code

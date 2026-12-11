@@ -235,14 +235,59 @@ def test_the_allow_listed_forgets_pass_every_guard():
         # a near miss: same type, another name
         _forget("google_storage_bucket.ingest_staging", "google_storage_bucket", "ingest_staging"),
         _forget("google_sql_database_instance.admin2", "google_sql_database_instance", "admin2"),
+        # a root-looking address that says it is in a module (the module_address check alone refuses it)
+        _forget(
+            "google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # moved in: `moved { from = google_storage_bucket.ingest_staging, to = google_storage_bucket.admin_state }`
+        # beside the removed block plans as one forget at the allowed address (Terraform 1.9.8)
+        _forget(
+            "google_storage_bucket.admin_state",
+            "google_storage_bucket",
+            "admin_state",
+            previous_address="google_storage_bucket.ingest_staging",
+        ),
+        # the same for a bucket grant, with an instance key
+        _forget(
+            'google_storage_bucket_iam_member.admin_state["creator"]',
+            "google_storage_bucket_iam_member",
+            "admin_state",
+            index="creator",
+            previous_address="google_storage_bucket_iam_member.ingest_staging",
+        ),
     ],
     ids=["delete", "replace", "create-before-delete", "forget-and-create", "in-a-module", "wrong-type", "data",
-         "staging-bucket", "other-instance"],
+         "staging-bucket", "other-instance", "module-address-only", "moved-in-bucket", "moved-in-grant"],
 )  # fmt: skip
 def test_every_other_forget_or_delete_is_still_refused(rc):
     d = doc("good")
     d["resource_changes"].append(rc)
     assert guard.no_delete_or_replace(plan(d)) == [rc["address"]]
+
+
+def test_a_moved_in_forget_fails_the_check_end_to_end():
+    """The reviewer's case, as Terraform 1.9.8's `show -json` writes it (action_reason included): the check exits 1
+    and names the guard."""
+    d = doc("good")
+    d["resource_changes"].append(
+        {
+            "address": "google_storage_bucket.admin_state",
+            "previous_address": "google_storage_bucket.ingest_staging",
+            "mode": "managed",
+            "type": "google_storage_bucket",
+            "name": "admin_state",
+            "provider_name": "registry.terraform.io/hashicorp/google",
+            "change": {"actions": ["forget"], "before": {}, "after": None, "after_unknown": {}},
+            "action_reason": "delete_because_no_move_target",
+        }
+    )
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results["no-delete-or-replace"] == ["google_storage_bucket.admin_state"]
+    r = run("check", "-", stdin=json.dumps(d))
+    assert r.returncode == 1 and "FAIL no-delete-or-replace" in r.stdout
 
 
 def test_an_iam_grant_with_the_workload_identity_role_fails():

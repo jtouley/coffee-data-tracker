@@ -35,7 +35,7 @@ cd "$(git rev-parse --show-toplevel)"
 # Terraform loads every *.tf, *.tf.json and *.auto.tfvars(.json) in a root, gitignored or not: refuse any but your
 # terraform.tfvars, so only main's configuration is planned.
 loaded=$(git status --porcelain --ignored -- src/terraform \
-  | grep -E '^!! src/terraform/(bootstrap/)?[^/]+\.(tf|tf\.json|tfvars|tfvars\.json)$' \
+  | grep -E '^!! src/terraform/(bootstrap/|modules/[^/]+/)?[^/]+\.(tf|tf\.json|tfvars|tfvars\.json)$' \
   | grep -vx '!! src/terraform/terraform.tfvars' || true)
 [ -z "$loaded" ] || die "ignored files Terraform would load: ${loaded//'!! '/}"
 git fetch -q origin main 2>/dev/null || echo "Couldn't reach GitHub: comparing with the main fetched last."
