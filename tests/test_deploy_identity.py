@@ -1,6 +1,6 @@
 """Who can act as the deploy account (docs/app/RUNNING.md, "Which jobs can act as the deploy account").
 
-The deploy provider's Workload Identity condition (src/terraform/deploy.tf) pins the same claims as the bootstrap's
+The deploy provider's Workload Identity condition (src/terraform/deploy.tf) pins the same claims as the genesis root's
 plan and apply providers: the repository's and its owner's numeric ids, a GitHub-hosted runner, main, deploy.yml's
 two events, and both workflow_ref and job_workflow_ref to deploy.yml on main. GitHub's token names the file a job is
 written in, never the job, so inside deploy.yml the line is `id-token: write`: only the jobs that push or deploy hold
@@ -75,16 +75,14 @@ def test_the_deploy_provider_pins_the_workflow_job_and_immutable_ids():
 
 
 def test_the_deploy_provider_matches_the_bootstraps_repository_claims():
-    """The same four repository terms as the bootstrap's providers, and the same ids."""
-    boot = _code(TF / "bootstrap/main.tf")
+    """The same four repository terms as the genesis root's providers, and the same ids."""
+    boot = _code(TF / "genesis/main.tf")
     m = re.search(r'repo_claims\s*=\s*join\(" && ", \[(.*?)\]\)', boot, re.S)
     assert m
     bootstrap_terms = re.findall(r'^\s*"(.*)",?\s*$', m.group(1), re.M)
     assert _terms(_provider(), "attribute_condition")[:4] == bootstrap_terms
     for name in ("github_repo", "github_repository_id", "github_repository_owner_id"):
-        assert _tf_default(TF / "variables.tf", name) == _tf_default(TF / "bootstrap/variables.tf", name), (
-            name
-        )
+        assert _tf_default(TF / "variables.tf", name) == _tf_default(TF / "genesis/variables.tf", name), name
 
 
 def test_the_deploy_account_is_granted_by_repository_id_not_name():
@@ -171,9 +169,10 @@ def test_the_check_catches_a_signing_job_holding_the_deploy_token():
     assert _holders(wf) != SIGNS_IN
 
 
-def test_the_guard_refuses_this_change_so_it_is_applied_by_hand():
-    """The plan this change makes (the provider updated in place, the grant replaced) is refused by the guard, so it
-    never applies through GitHub: the owner applies it with tf_break_glass.sh and an override."""
+def test_the_guard_refuses_this_change_through_the_main_pipeline():
+    """The plan this change made (the provider updated in place, the grant replaced) is refused by the guard, so it
+    never applies through terraform-apply. It was the last change made from a shell; a future one needs its own
+    reviewed route (docs/app/RUNNING.md, "Changing this provider or its grant")."""
     spec = importlib.util.spec_from_file_location("tf_plan_guard", ROOT / "scripts/tf_plan_guard.py")
     assert spec and spec.loader
     guard = importlib.util.module_from_spec(spec)
@@ -213,7 +212,7 @@ def test_the_guard_refuses_this_change_so_it_is_applied_by_hand():
             },
         },
     ]
-    # Exactly these three refuse it, and nothing else: break-glass's override covers them (RUNNING.md).
+    # Exactly these three refuse it, and nothing else.
     failing = {name: bad for name, _, bad in guard.run_guards(guard.load(json.dumps(d))) if bad}
     assert failing == {
         "no-delete-or-replace": ["google_service_account_iam_member.deploy_from_github"],

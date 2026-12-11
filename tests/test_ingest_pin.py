@@ -292,12 +292,3 @@ def test_keep_ingest_step_is_idempotent_and_fails_closed(tmp_path, tfvars, descr
         assert f"tags add {INGEST}@sha256:{D} {INGEST}:pinned-ingest-{D[:12]}" in calls
     if rc and describe == "missing":  # a bad pin stops before any gcloud call
         assert calls == ""
-
-
-@pytest.mark.parametrize("script", ["docs/ingestion/final-shell-run.sh", "scripts/tf_break_glass.sh"])
-def test_the_owners_scripts_never_edit_tracked_files_and_check_modules_too(script):
-    """Both refuse a checkout with local changes, so neither may leave one: the pin is printed for a PR, never written
-    into ci.tfvars. Their ignored-file check covers the local modules Terraform loads as well as the roots."""
-    code = (ROOT / script).read_text()
-    assert not re.search(r"sed -i[^\n]*ci\.tfvars|>>?\s*\"?\$TF/ci\.tfvars", code)
-    assert "(bootstrap/|modules/[^/]+/)?" in code

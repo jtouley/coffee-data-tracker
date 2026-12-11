@@ -661,13 +661,18 @@ scheduled job.
 Owner: jtouley. Commands last checked against `main` 1e89d74 on 2026-11-02; distrust them after later changes to
 `ingestion.tf`, `weekly.yml`, `site.yml` or the CLI.
 
-- **Stop the Cloud Run schedule** (the jobs and data stay): pause the entries,
-  `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION` for each one
-  (`gcloud scheduler jobs list --location $REGION` lists them; `gcloud scheduler jobs resume` undoes it). The config
-  doesn't set `paused`, so check the next `terraform-apply` plan: if it lists a scheduler entry changing, approving
-  it may resume that entry. Setting `TF_VAR_INGEST_SCHEDULE_ENABLED` to `false` is not a stop route today: it
-  deletes the entries, and the plan guard's `no-delete-or-replace` refuses any delete. The main root is applied
-  only by `terraform-apply.yml`, never by hand.
+- **Stop the Cloud Run schedule** (the jobs and data stay). The main root is applied only by `terraform-apply.yml`,
+  never by hand.
+  - *At once (emergency):* pause the entries, `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION`
+    for each one (`gcloud scheduler jobs list --location $REGION` lists them; `gcloud scheduler jobs resume` undoes
+    it). An apply doesn't un-pause them: the config doesn't set `paused`, which the provider (6.50) treats as optional
+    and computed, so Terraform keeps whatever the entry has.
+  - *For good:* a PR that adds `paused = true` to `google_cloud_scheduler_job.ingest` in `src/terraform/ingestion.tf`
+    (an update in place), merged, then `terraform-apply` from main, approved as `jtouleyrou`. Setting
+    `TF_VAR_INGEST_SCHEDULE_ENABLED` to `false` is not a stop route today: it deletes the entries, and the plan
+    guard's `no-delete-or-replace` refuses any delete.
+  - Until that PR is applied, whoever approves a `terraform-apply` run rejects any plan that sets a scheduler entry's
+    `paused` to `false`, or creates one, and asks first.
 - **Run the old weekly pipeline from Actions** (its crawl is kept for one week):
   `gh workflow run weekly`. To restore its Monday schedule, revert the cutover PR.
 - **Serve the previous release** if a bad one went out: `gh workflow run weekly -f rollback_to=previous` (§5.1 d).
@@ -1626,8 +1631,12 @@ A pull request that touches `src/terraform/**` (or the guard script, or the work
 applies anything, and the PR's plan is advisory: the plan that is applied is made again on main, by the apply
 workflow.
 
-Where CI's variables come from (your shell still reads `terraform.tfvars`, and must also pass
-`-var-file=ci.tfvars` to any plan or apply by hand, as `scripts/tf_break_glass.sh` and `final-shell-run.sh` do):
+No root is applied from a shell any more: GitHub is the only route (docs/app/RUNNING.md, "Changing the
+infrastructure"). The hand Terraform plan and apply commands elsewhere in this runbook are the record of how it was
+done before; make the same change as a PR instead. A local plan for reading only (never applied) still passes
+`-var-file=ci.tfvars`.
+
+Where CI's variables come from:
 - `src/terraform/ci.tfvars`, checked in, passed with `-var-file` by every plan route, after `terraform.tfvars`:
   `verdict_model`, `ingest_image` (the jobs' image, by digest: bump it in a PR to move the jobs), and the usage
   collector's `usage_enabled`, `usage_token` and `usage_image`. Without it, a plan proposes destroying the collector.
@@ -1673,7 +1682,11 @@ An address is shown only if it is plain Terraform address syntax (keys of letter
 contains no variable value, egress IP or secret, compared without case or separators; otherwise the comment says
 **Errored** and shows nothing.
 
-A failed guard fails the check, and the apply refuses the same plan. Change the PR; or, for a delete, a replace or a
-change to Shopify's path or the workload identity that is really meant, make it by hand in Cloud Shell, as before,
-and run `python3 -I scripts/tf_plan_guard.py check plan.json` on the `show -json` output of your plan file to see
-what it breaks. A pull request from a fork gets no plan and no comment (it can't sign in).
+A failed guard fails the check, and the apply refuses the same plan. Change the PR. A delete, a replace or a change to
+Shopify's path or the workload identity that is really meant has no route today: it needs its own reviewed route
+first (a guard change, or a genesis-style run with an exact expected change set), not a shell apply. `python3 -I
+scripts/tf_plan_guard.py check plan.json` on the `show -json` output of a local plan shows what a change breaks.
+
+The bootstrap root has its own check, `bootstrap-plan.yml`, with its own comment (**Bootstrap plan**) and guards
+(`check --root bootstrap`: `no-delete-or-replace`, `genesis-boundary`, `bootstrap-grants`); RUNNING.md, "Changing
+the bootstrap", lists them. A pull request from a fork gets no plan and no comment (it can't sign in).

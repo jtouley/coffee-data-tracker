@@ -254,12 +254,14 @@ def test_triggers_concurrency_and_pins():
                 assert "${{" not in step.get("run", ""), step.get("name")
 
 
-def test_the_bootstrap_condition_is_as_this_design_assumes():
+def test_the_plan_accounts_condition_is_as_this_design_assumes():
     """If the plan account's condition starts accepting `schedule` (or stops accepting workflow_dispatch), revisit
     the design: terraform-drift.yml exists only because it doesn't."""
-    main_tf = (ROOT / "src" / "terraform" / "bootstrap" / "main.tf").read_text()
+    main_tf = (ROOT / "src" / "terraform" / "genesis" / "main.tf").read_text()
     on_main = re.search(r'^\s*on_main\s*=\s*"(.*)"$', main_tf, re.M)[1]
-    assert "workflow_dispatch" in on_main and "schedule" not in main_tf
+    assert "workflow_dispatch" in on_main and "schedule" not in on_main
+    plan_runs = re.search(r"^\s*plan_runs\s*=\s*\[(.*)\]$", main_tf, re.M)[1]
+    assert "event_name == 'schedule'" not in main_tf and "local.on_main" in plan_runs
 
 
 # --- The jobs' scripts, with stand-ins ----------------------------------------------------------------------------

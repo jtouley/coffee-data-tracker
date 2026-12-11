@@ -1,0 +1,64 @@
+# The genesis plan, exactly: bootstrap-genesis.yml refuses any plan with a change these lines don't name, a line it
+# lacks, or a different action (an update, a delete or a forget elsewhere, a move, an output-only change). One
+# "<action> <address>" per line:
+#   import                adopted unchanged (actions no-op, importing set)
+#   import~update         a custom role adopted, unchanged or updated in place to its definition here (never replaced)
+#   import+create+delete  adopted and replaced once, new grant first (create_before_destroy): the plan account's
+#                         plans-bucket grant gains its condition
+#   create                new
+# A line whose address is already in the genesis state unchanged also counts as met: a run after a partial apply
+# does only what is left, and a run with nothing left refuses. A resumed run may also show an import~update line as a
+# plain update, an import+create+delete line as the delete of the old grant left deposed, and a create that failed
+# part way as its replacement (tainted). Anything else stops the run, and needs a PR.
+import google_iam_workload_identity_pool.tf_plan
+import google_iam_workload_identity_pool_provider.tf_plan
+import google_service_account.tf_plan
+import google_service_account_iam_member.tf_plan_from_github
+import google_iam_workload_identity_pool.tf_apply
+import google_iam_workload_identity_pool_provider.tf_apply
+import google_service_account.tf_apply
+import google_service_account_iam_member.tf_apply_from_github
+import google_storage_bucket.tf_plans
+import google_storage_bucket_iam_member.tf_plan_state
+import google_storage_bucket_iam_member.tf_apply_state
+import~update google_project_iam_custom_role.tf_plan_object
+import+create+delete google_storage_bucket_iam_member.tf_plan_plans
+import google_storage_bucket_iam_member.tf_apply_plans
+import google_billing_account_iam_member.tf_apply
+import~update google_project_iam_custom_role.tf_bucket_reader
+import~update google_project_iam_custom_role.tf_bucket_admin
+import~update google_project_iam_custom_role.tf_service_accounts
+import~update google_project_iam_custom_role.tf_repository
+import~update google_project_iam_custom_role.tf_secrets
+import~update google_project_iam_custom_role.tf_log_exclusions
+import~update google_project_iam_custom_role.tf_log_exclusions_reader
+import~update google_project_iam_custom_role.tf_budget_reader
+import google_service_account_iam_member.tf_apply_acts_as["runtime"]
+import google_service_account_iam_member.tf_apply_acts_as["ingest"]
+import google_service_account_iam_member.tf_apply_acts_as["ingest_scheduler"]
+import google_service_account_iam_member.tf_apply_acts_as["usage"]
+create google_artifact_registry_repository_iam_member.tf_boot
+create google_iam_workload_identity_pool.tf_boot
+create google_iam_workload_identity_pool.tf_boot_plan
+create google_iam_workload_identity_pool_provider.tf_boot
+create google_iam_workload_identity_pool_provider.tf_boot_plan
+create google_project_iam_custom_role.tf_boot_resource_iam
+create google_project_iam_custom_role.tf_cloud_sql
+create google_project_iam_custom_role.tf_cloud_sql_reader
+create google_project_iam_member.tf_boot["browser"]
+create google_project_iam_member.tf_boot["security_reviewer"]
+create google_project_iam_member.tf_boot_project_iam["custom"]
+create google_project_iam_member.tf_boot_project_iam["reads"]
+create google_project_iam_member.tf_boot_project_iam["writes"]
+create google_service_account.tf_boot
+create google_service_account.tf_boot_plan
+create google_service_account_iam_member.tf_apply_acts_as["admin"]
+create google_service_account_iam_member.tf_boot_from_github
+create google_service_account_iam_member.tf_boot_plan_from_github
+create google_storage_bucket_iam_member.tf_boot["admin_snapshots"]
+create google_storage_bucket_iam_member.tf_boot["admin_state"]
+create google_storage_bucket_iam_member.tf_boot["staging"]
+create google_storage_bucket_iam_member.tf_boot_plan_plans
+create google_storage_bucket_iam_member.tf_boot_plan_state
+create google_storage_bucket_iam_member.tf_boot_plans
+create google_storage_bucket_iam_member.tf_boot_state

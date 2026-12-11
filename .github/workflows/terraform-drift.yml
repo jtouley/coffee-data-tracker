@@ -1,6 +1,6 @@
 # Weekly Terraform drift check of the main root: alert, never apply (docs/app/RUNNING.md, "Drift alerts").
 #
-# This file holds no GCP access. The plan account's Workload Identity condition (src/terraform/bootstrap/main.tf,
+# This file holds no GCP access. The plan account's Workload Identity condition (src/terraform/genesis/main.tf,
 # `plan_runs`) accepts only terraform-plan.yml on a pull request and terraform-apply.yml on main, pushed or started by
 # hand (workflow_dispatch): never a `schedule` event, never another file. So on its schedule this starts
 # terraform-apply.yml with `drift_check` (a workflow_dispatch on main, which GitHub runs even when GITHUB_TOKEN starts
