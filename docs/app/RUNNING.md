@@ -176,8 +176,7 @@ GitHub's token names the workflow file a job is written in, never the job: every
 same claims, so the condition can't tell them apart. Inside `deploy.yml` the line is `id-token: write`: only
 `deploy`, `deploy-admin` and `ingest-image` hold it, the three that push or deploy. `attest` needs a token for its
 signing certificate, so its steps live in `attest.yml`, a reusable workflow `deploy.yml` calls in the same run; its
-token's `job_workflow_ref` is `attest.yml`, which the condition refuses once the provider change below is applied
-(until then the old condition, which reads only `workflow_ref`, still accepts it). `tests/test_deploy_identity.py`
+token's `job_workflow_ref` is `attest.yml`, which the condition refuses. `tests/test_deploy_identity.py`
 pins the condition's terms and checks that no other job holds `id-token: write` or Google sign-in. A GitHub
 environment per deploying job would also separate them, but needs repository settings and an apply in the same
 moment as the merge.
@@ -185,17 +184,20 @@ moment as the merge.
 `ingest-image` signs its own image as its last step, so GitHub's signing action runs in a job already signed in as
 the deploy account; moving that signature to `attest.yml` too would change RUNBOOK §1's signer check (#193).
 
-**Changing this provider or its grant.** The main root's guard refuses it in `terraform-apply`, and no root is
-applied from a shell any more ("Changing the infrastructure"), so today there is no route for it, on purpose. When
-one is needed, the change first gets its own reviewed route: a PR that moves the deploy pool, provider and grant into
-the genesis root (`src/terraform/genesis/`), with an exact expected change set, applied by a genesis-style run under
-`jtouleyrou`'s approval. The #191 change (the ids and `job_workflow_ref`) was the last one made from a shell, with the
-since-deleted break-glass script. After any change to them, the provider's mapping and the IAM grant are eventually
-consistent: a deploy in the next few minutes can fail to sign in with a 403; re-run failed jobs.
+**Changing this provider or its grant.** The condition and grant above (#191: the repository ids and
+`job_workflow_ref`) are applied and match main: the pipeline's plan for #291 shows no change to the provider or the
+grant, and its `workload-identity` and `guarded-accounts` guards pass. The main root is applied only by
+`terraform-apply.yml`, and its guard refuses any change to a workload identity provider or a grant on the deploy
+account. Such a change therefore has no route today, and there is no hand apply for it: don't merge one until the
+pipeline has a reviewed path for it (#294: move the deploy pool, provider and grant into the genesis root, with an
+exact expected change set, applied by a genesis run under `jtouleyrou`'s approval). Once one is applied, the
+provider's mapping and the IAM grant are eventually consistent: a deploy in the next few minutes can fail to sign in
+with a 403. Re-run failed jobs, then run `deploy` by hand from main once to check.
 
 ### Owner's steps
 
-Nothing here was created for you. Once, in this order:
+This first setup is done, and the steps below are its record: don't run steps 4 and 5's applies again, because the
+main root is now applied only by `terraform-apply.yml` (Changing the infrastructure, below).
 
 1. **Project:** the app uses the original `coffee-data-tracker` project. `gcloud projects describe
    coffee-data-tracker`: reuse it if it exists, or create it with that ID (`gcloud projects create
@@ -463,12 +465,12 @@ DNS are set by the owner in the console or with `gcloud secrets versions add`; n
 - Google issues the apply token to any job that runs in the `terraform-apply` environment. It can't see who approved.
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
-- The workflow's checks are code on `main`. `main` has a ruleset (`main`, id 27800573: changes by pull request
-  only, squash merges, `test` and `smoke` must pass, no bypass), but it requires 0 approving reviews, so anyone who
-  can merge can change these checks without a second person's review. `.github/CODEOWNERS` names `jtouleyrou` for the
-  genesis and bootstrap roots, the `bootstrap-*` and `terraform-*` workflows and the guard; it only requests a review
-  until the owner sets, in that ruleset, "Require review from Code Owners" with at least 1 approval (a settings item,
-  not done by any PR).
+- The workflow's checks are code on `main`. `main`'s ruleset (27800573, as of 2026-12-11) requires a pull request
+  and the `test` and `smoke` checks, with no bypass, but no approving review, so anyone with write access can still
+  merge a change to them. `.github/CODEOWNERS` names `jtouleyrou` for the genesis and bootstrap roots, the
+  `bootstrap-*` and `terraform-*` workflows and the guard, but only requests a review until the owner sets, in that
+  ruleset, 1 required approval and "Require review from Code Owners" (a settings item, not done by any PR). That
+  closes the path.
 - What stands in the way:
   - the environment's own required reviewer;
   - the workflow's checks, which fail closed: it applies only when it can verify a `jtouleyrou` approval of this
@@ -713,7 +715,7 @@ you". The app starts either way.
 |---|---|---|
 | `EMAIL_KEY` secret | Secret Manager: always exists, mounted when `email = true` | 32 random bytes, base64. Keep a copy offline (a password manager): without it no stored email can be read |
 | `RESEND_API_KEY` secret | Secret Manager: always exists, mounted when `email = true` | A Resend key with "Sending access", limited to the sending domain |
-| `email` | `terraform.tfvars` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
+| `email` | repository variable `TF_VAR_EMAIL` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
 | `EMAIL_FROM` env var (optional) | Cloud Run | Default `registry.coffee <hello@send.registry.coffee>`; set it only if the Resend domain differs |
 | `SUPPORT_EMAIL` env var (already set) | Cloud Run | The reply-to address of every email |
 | DNS records | the registrar, by hand | Resend's DKIM `TXT`, the SPF `TXT` and `MX` for the sending subdomain, and DMARC (below) |
@@ -732,17 +734,17 @@ you". The app starts either way.
 
    Wait until Resend shows the domain as verified.
 3. **The key.** In Resend, API Keys → Create: permission "Sending access", domain `send.registry.coffee`.
-4. **Secrets, then Terraform.** The two secrets exist from any apply (empty, unmounted). The service reads every
-   secret at version `latest`, so they need values before `email = true` mounts them. Nothing below prints a key:
+4. **Secrets, then Terraform.** The two secrets already exist (empty, unmounted). The service reads every secret at
+   version `latest`, so they need values before `email = true` mounts them. Nothing below prints a key:
 
    ```bash
-   terraform apply -var-file=ci.tfvars   # with email = false (the default): creates the two empty secrets if they aren't there yet
    (umask 077; openssl rand -base64 32 | tr -d '\n' > email_key.txt)   # copy it into your password manager now
    gcloud secrets versions add EMAIL_KEY --data-file=email_key.txt && shred -u email_key.txt
    gcloud secrets versions add RESEND_API_KEY --data-file=-   # paste the Resend key, then Ctrl-D
    ```
 
-   Then set `email = true` in `terraform.tfvars` and `terraform apply -var-file=ci.tfvars`: it mounts both and adds the alert, and Cloud
+   Then set the repository variable `TF_VAR_EMAIL` to `true` and run `terraform-apply` from main (approved as
+   `jtouleyrou`; the main root is applied only by `terraform-apply.yml`): it mounts both and adds the alert, and Cloud
    Run makes a new revision.
 
 5. **Check it.** In the app: Setup → Add email, with your own address. The confirm email arrives (check the spam

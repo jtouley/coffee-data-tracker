@@ -1137,8 +1137,10 @@ _NOT_A_MAIN_ROOT_COMMAND = (
 )
 
 
-@pytest.mark.parametrize("doc", ["docs/ingestion/RUNBOOK.md", "docs/app/RUNNING.md"])
-def test_the_runbooks_hand_commands_load_ci_tfvars(doc):
+# How many main-root commands each runbook still holds, so the pattern is known to find them. RUNNING.md keeps only
+# the project's first setup (Owner's steps 4 and 5): the main root is otherwise applied only by terraform-apply.yml.
+@pytest.mark.parametrize(("doc", "expected"), [("docs/ingestion/RUNBOOK.md", 3), ("docs/app/RUNNING.md", 2)])
+def test_the_runbooks_hand_commands_load_ci_tfvars(doc, expected):
     """After usage_enabled, a hand plan or apply without ci.tfvars offers to destroy the collector and its log
     exclusion (RUNBOOK section 5's emergency apply most of all): every main-root command in the runbooks passes it."""
     seen = 0
@@ -1151,7 +1153,7 @@ def test_the_runbooks_hand_commands_load_ci_tfvars(doc):
                 continue  # a saved plan
             seen += 1
             assert "-var-file=ci.tfvars" in args, f"{doc}:{n}: {line.strip()}"
-    assert seen >= 3, doc  # the pattern still finds the commands
+    assert seen >= expected, doc  # the pattern still finds the commands
 
 
 def test_the_collector_url_is_in_one_checked_in_place():
