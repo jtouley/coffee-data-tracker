@@ -1639,8 +1639,10 @@ Where CI's variables come from (your shell still reads `terraform.tfvars`, and m
 The comment starts with the PR head commit it planned (planned as merged with main) and one status line:
 - **Guards: pass** or **FAIL**, then the change list.
 - **The plan errored** at `terraform <command>`: no change list. The run's log names the files, lines and resources
-  involved, never Terraform's messages (they can quote the billing id or your email). Run the plan in your shell for
-  the details. "repository secrets or variables are missing": the log names which.
+  involved, never Terraform's messages (they can quote the billing id or your email). Under "Why", as in the apply
+  workflow, it adds what an allow-list can say about each error (`scripts/tf_error_reasons.py`: a denied
+  permission's name and a reason from a fixed list; docs/app/RUNNING.md, "If an apply fails partway"). Run the plan
+  in your shell for the details. "repository secrets or variables are missing": the log names which.
 - **Errored**: the plan couldn't be read, or an address in it couldn't be shown safely, so nothing is shown.
 - **No plan** (the plan identity isn't set up yet) or **Cancelled** (a newer push replaced the run).
 

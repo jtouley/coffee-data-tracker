@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Why a Terraform step failed, as far as an allow-list can say: for each error in its log, the denied permission's
 name and the reason's class. Printed under the guard's fixed summary (`tf_plan_guard.py errors`) by the apply
-workflow, so a missing IAM permission is named where the failure is, not only in Cloud Audit Logs.
+workflow and by the pull request plan (terraform-plan.yml), so a missing IAM permission is named where the failure
+is, not only in Cloud Audit Logs.
 
-    python3 -I scripts/tf_error_reasons.py LOG    # `-` reads stdin; always exit 0
+    python3 -I scripts/tf_error_reasons.py [--plan] LOG    # `-` reads stdin; always exit 0
+
+`--plan` picks the hint for a pull request's plan (PLAN_HINT), which can't be run again from main; without it the
+hint is the apply workflow's (HINT).
 
 The repository is public and Terraform's messages can quote values, so nothing is copied from the log except:
 
@@ -15,7 +19,7 @@ The repository is public and Terraform's messages can quote values, so nothing i
   file, no address is shown.
 
 Everything else printed is fixed text from this file: the reasons in REASONS, chosen by an HTTP status or a status
-word in the message, and the two hints. A message that matches nothing prints nothing: no resource name, value,
+word in the message, and the hints. A message that matches nothing prints nothing: no resource name, value,
 email, project number or path, however the message is worded.
 
 Standard library only; no network, no child process, no file but LOG and the guard read.
@@ -111,6 +115,10 @@ HINT = (
     "if the bootstrap on main grants this, run the by-hand bootstrap block (docs/app/RUNNING.md) and run this "
     "workflow again from main"
 )
+PLAN_HINT = (
+    "if the bootstrap on main grants this, re-run this pull request's plan once the bootstrap is applied; if it "
+    "doesn't, the grant goes in src/terraform/bootstrap/iam.tf first"
+)
 UNNAMED = (
     "no permission was recognised in Terraform's message: Cloud Audit Logs name it (the denied call's entry for the "
     "account this job runs as)"
@@ -200,8 +208,9 @@ def reasons(text: str) -> list[str]:
     return [r for r in ORDER if r in seen]
 
 
-def reasons_text(log: str, env: dict[str, str]) -> str:
-    """The lines to print for a failed step's log; empty when no error matches anything."""
+def reasons_text(log: str, env: dict[str, str], hint: str = HINT) -> str:
+    """The lines to print for a failed step's log; empty when no error matches anything. `hint` is HINT or
+    PLAN_HINT, the caller's next step for a denial."""
     values = [v for k, v in env.items() if k.startswith("TF_VAR_")]
     private = {n for n in map(_normalize, values) if len(n) >= MIN_SCRUB_LEN}
     scrub = _guard_scrubber(values)
@@ -239,13 +248,16 @@ def reasons_text(log: str, env: dict[str, str]) -> str:
     if unnamed:
         out.append(f"  {UNNAMED}")
     if denied or unnamed:
-        out.append(f"  {HINT}")
+        out.append(f"  {hint}")
     return "\n".join([HEADER, *out]) + "\n"
 
 
 def main(argv: list[str]) -> int:
+    hint = HINT
+    if argv[:1] == ["--plan"]:
+        hint, argv = PLAN_HINT, argv[1:]
     if len(argv) != 1:
-        print("usage: python3 -I scripts/tf_error_reasons.py LOG", file=sys.stderr)
+        print("usage: python3 -I scripts/tf_error_reasons.py [--plan] LOG", file=sys.stderr)
         return 0
     try:
         if argv[0] == "-":
@@ -253,7 +265,7 @@ def main(argv: list[str]) -> int:
         else:
             with open(argv[0], encoding="utf-8", errors="replace") as f:
                 log = f.read()
-        sys.stdout.write(reasons_text(log, dict(os.environ)))
+        sys.stdout.write(reasons_text(log, dict(os.environ), hint))
     except Exception:  # noqa: BLE001 - this only adds a hint: it never fails the step, and never quotes the log
         pass
     return 0
