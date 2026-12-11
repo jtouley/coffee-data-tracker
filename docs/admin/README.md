@@ -278,9 +278,11 @@ codes. Delete `build/admin-state` to start over.
 is version 2, which an older pipeline image refuses, so a draft never records flags it didn't apply
 (docs/ingestion/RUNBOOK.md section 9).
 
-Terraform: `src/terraform/admin.tf` (the service, its own service account, the three empty secrets, the state
-bucket, the domain mapping, and alerts on errors, passkey changes and the cold start) and `admin_control.tf` (the
-Cloud SQL instance, its IAM database user, the snapshot bucket, the job grants and an alert on every write). The
+Terraform: `src/terraform/admin.tf` (the service, its own service account, the three empty secrets, the domain
+mapping, and alerts on errors, passkey changes and the cold start); `admin_control.tf` (the Cloud SQL API, the job
+grants, an alert on every write, the switch's module call and the `removed` blocks); and the module it calls,
+`src/terraform/modules/admin_control` (the Cloud SQL instance, its database and IAM user, the state and snapshot
+buckets and their object grants), made only while `admin_control_plane` is on. The
 owner applies a reviewed plan, in the order below. The admin account's two Cloud SQL project grants
 (`cloudsql.client` and `cloudsql.instanceUser`, conditioned on its instance) are in the bootstrap root
 (`src/terraform/bootstrap`), which the owner applies first: the GitHub pipeline never writes project IAM.
@@ -290,6 +292,13 @@ The service's first apply runs Google's sample image with no command. `deploy-ad
 
 ### The first apply, in order
 
+**For now the control plane is off** (`admin_control_plane = false`, the default). The owner's break-glass apply of
+2026-12-11 made the Cloud SQL instance and both buckets, and GitHub's plan and apply accounts can't read them, so every
+plan failed. `src/terraform/admin_control.tf` takes them out of Terraform's state with `removed` blocks (forgotten,
+never destroyed; the plan guard allows exactly those forgets), and `admin_enabled` refuses to plan without the
+control plane. Turning it back on needs the bootstrap's grants for those objects and import blocks for them; the
+comment in `admin_control.tf` lists both. The steps below are for when it is on.
+
 The service reads its three secrets at version `latest`, and Cloud Run refuses to create a service whose secret has
 no version. Terraform makes the secrets empty (their values are never in Terraform or its state), so the service
 can't come in the same apply. `admin_enabled` (`src/terraform/ci.tfvars`, off by default) holds back the service
@@ -297,8 +306,8 @@ and what names it: its public invoker, the domain mapping and the alerts (the al
 
 1. **The first apply, with `admin_enabled = false`** (as merged). It makes the account `registry-coffee-admin-run`
    (unless it is already there), the three empty secrets with the account's read grant on each, the storage API,
-   and the state bucket with its two grants; and from `admin_control.tf` the Cloud SQL instance, its database and
-   IAM user, the snapshot bucket with its grants, and the job grants. No service yet.
+   and the job grants; and, with `admin_control_plane` on, from `modules/admin_control` the Cloud SQL instance, its
+   database and IAM user, and the state and snapshot buckets with their grants. No service yet.
 2. **Add the three secret values**, from your laptop or Cloud Shell, never in a file in the repository:
 
    ```bash

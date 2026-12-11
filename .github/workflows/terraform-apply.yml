@@ -73,7 +73,6 @@ jobs:
       # The values not in ci.tfvars (src/terraform/ci.tfvars says where each comes from).
       TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
       TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
-      TF_VAR_ingest_image: ${{ vars.TF_VAR_INGEST_IMAGE }}
       TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
       TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
       TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
@@ -122,7 +121,7 @@ jobs:
         run: |
           unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
           missing=""
-          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_image TF_VAR_ingest_schedule_enabled; do
+          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_schedule_enabled; do
             [ -n "${!v}" ] || missing="$missing ${v^^}"
           done
           [ -z "$missing" ] || { echo "::error::Set these repository secrets or variables first:$missing"; exit 1; }
@@ -219,7 +218,6 @@ jobs:
       # `terraform apply <saved plan>` sees no TF_VAR_*.
       S_BILLING_ACCOUNT: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
       S_OWNER_EMAIL: ${{ secrets.TF_VAR_OWNER_EMAIL }}
-      S_INGEST_IMAGE: ${{ vars.TF_VAR_INGEST_IMAGE }}
       S_INGEST_SCHEDULE_ENABLED: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
       S_EMAIL: ${{ vars.TF_VAR_EMAIL }}
       S_BUDGET_USD: ${{ vars.TF_VAR_BUDGET_USD }}
@@ -296,12 +294,12 @@ jobs:
           logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
           why() {  # for each error: the denied permission's name and a reason from a fixed list, or nothing
             TF_VAR_billing_account="$S_BILLING_ACCOUNT" TF_VAR_owner_email="$S_OWNER_EMAIL" \
-              TF_VAR_ingest_image="$S_INGEST_IMAGE" TF_VAR_ingest_job_memory="$S_INGEST_JOB_MEMORY" \
+              TF_VAR_ingest_job_memory="$S_INGEST_JOB_MEMORY" \
               python3 -I "$REASONS" "$logs/$1.log" || true
           }
           scrubbed() {  # the guard's fixed summary of a failed step, with every private value known to its scrubber
             TF_VAR_billing_account="$S_BILLING_ACCOUNT" TF_VAR_owner_email="$S_OWNER_EMAIL" \
-              TF_VAR_ingest_image="$S_INGEST_IMAGE" TF_VAR_ingest_job_memory="$S_INGEST_JOB_MEMORY" \
+              TF_VAR_ingest_job_memory="$S_INGEST_JOB_MEMORY" \
               python3 -I "$GUARD" errors "$1" "$logs/$1.log"
             why "$1"
           }
@@ -327,7 +325,7 @@ jobs:
           # Drift: a fresh plan, never applied, must show the same change set as the approved one.
           (
             export TF_VAR_billing_account="$S_BILLING_ACCOUNT" TF_VAR_owner_email="$S_OWNER_EMAIL" \
-              TF_VAR_ingest_image="$S_INGEST_IMAGE" TF_VAR_ingest_schedule_enabled="$S_INGEST_SCHEDULE_ENABLED"
+              TF_VAR_ingest_schedule_enabled="$S_INGEST_SCHEDULE_ENABLED"
             [ -z "$S_EMAIL" ] || export TF_VAR_email="$S_EMAIL"
             [ -z "$S_BUDGET_USD" ] || export TF_VAR_budget_usd="$S_BUDGET_USD"
             [ -z "$S_INGEST_JOB_MEMORY" ] || export TF_VAR_ingest_job_memory="$S_INGEST_JOB_MEMORY"
@@ -375,13 +373,17 @@ jobs:
           rm -rf "$logs" "$RUNNER_TEMP/tfplan"
           curl -fsS -X DELETE -H "Authorization: Bearer $token" "https://storage.googleapis.com/storage/v1/b/$TF_PLANS_BUCKET/o/$OBJECT" \
             || echo "::warning::Couldn't delete the applied plan; the bucket's lifecycle removes it within a day."
+      # The pin is ci.tfvars' ingest_image: its one source, so the value the plan used.
       - name: Every job runs the pinned image
         run: |
+          pinned=$(sed -n 's/^ingest_image *= *"\(.*\)"$/\1/p' "$TF_ROOT/ci.tfvars")
+          [[ "$pinned" =~ ^[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "::error::ci.tfvars doesn't pin ingest_image by digest on exactly one line."; exit 1; }
           bad=0
           jobs=$(gcloud run jobs list --region "$REGION" --format='value(name)')
           [ -n "$jobs" ] || { echo "::error::No jobs listed."; exit 1; }
           for j in $jobs; do
             img=$(gcloud run jobs describe "$j" --region "$REGION" --format='value(spec.template.spec.template.spec.containers[0].image)')
-            if [ "$img" = "$S_INGEST_IMAGE" ]; then echo "ok  $j"; else echo "::error::$j doesn't run the pinned image"; bad=1; fi
+            if [ "$img" = "$pinned" ]; then echo "ok  $j"; else echo "::error::$j doesn't run the pinned image"; bad=1; fi
           done
           exit "$bad"

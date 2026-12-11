@@ -1155,7 +1155,8 @@ def _tf_code(name: str) -> str:
 def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
     """The first apply makes the three secrets empty, and Cloud Run refuses a service whose secret has no version.
     So the service, its invoker, its domain mapping and its alerts exist only with admin_enabled (off by default,
-    set in ci.tfvars alone, as usage_enabled is); the account, the secrets, their grants and the bucket always."""
+    set in ci.tfvars alone, as usage_enabled is); the account, the secrets and their grants always. The sign-in state
+    bucket is the control plane's (modules/admin_control, tests/test_admin_terraform.py)."""
     import re
 
     code = _tf_code("admin.tf")
@@ -1168,8 +1169,6 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
         ("google_service_account", "admin"),
         ("google_secret_manager_secret", "admin"),
         ("google_secret_manager_secret_iam_member", "admin"),
-        ("google_storage_bucket", "admin_state"),
-        ("google_storage_bucket_iam_member", "admin_state"),
     }
     # Nothing outside the gate reads the service: with the switch off there is no instance to read.
     assert not re.search(r"google_cloud_run_v2_service\.admin\.", code)
@@ -1226,7 +1225,7 @@ def _tf_create(address: str, rtype: str, after: dict, unknown: dict | None = Non
 _ADMIN_SECRETS = ("ADMIN_ENROLL_TOKEN", "ADMIN_HF_TOKEN", "ADMIN_SESSION_SECRET")
 _ADMIN_LOG = 'resource.type="cloud_run_revision" AND resource.labels.service_name="registry-coffee-admin"'
 # What `terraform plan` shows for admin.tf on a project that has the rest already. With admin_enabled off: the
-# storage API, the account, the three empty secrets and their grants, the bucket and its two grants. With it on,
+# storage API, the account, the three empty secrets and their grants. With it on,
 # six more. Values Terraform learns only at apply (the account's email, the secrets' ids) are unknown, as in a real
 # plan. Invented values only.
 ADMIN_PLAN_OFF = [
@@ -1241,12 +1240,6 @@ ADMIN_PLAN_OFF = [
     *[_tf_create(f'google_secret_manager_secret_iam_member.admin["{s}"]', "google_secret_manager_secret_iam_member",
                  {"role": "roles/secretmanager.secretAccessor"}, {"member": True, "secret_id": True})
       for s in _ADMIN_SECRETS],
-    _tf_create("google_storage_bucket.admin_state", "google_storage_bucket",
-               {"name": "coffee-data-tracker-admin-state", "location": "US-CENTRAL1", "force_destroy": False,
-                "uniform_bucket_level_access": True, "public_access_prevention": "enforced"}),
-    *[_tf_create(f'google_storage_bucket_iam_member.admin_state["{k}"]', "google_storage_bucket_iam_member",
-                 {"bucket": "coffee-data-tracker-admin-state", "role": role}, {"member": True})
-      for k, role in (("creator", "roles/storage.objectCreator"), ("viewer", "roles/storage.objectViewer"))],
 ]  # fmt: skip
 ADMIN_PLAN_SWITCH = [
     _tf_create("google_cloud_run_v2_service.admin[0]", "google_cloud_run_v2_service",

@@ -168,6 +168,128 @@ def test_forget_counts_as_a_delete():
     assert guard.no_delete_or_replace(plan(d)) == ["google_monitoring_alert_policy.job_failed"]
 
 
+def _forget(address: str, rtype: str, name: str, actions=("forget",), **extra) -> dict:
+    return {
+        "address": address,
+        "type": rtype,
+        "name": name,
+        "mode": "managed",
+        "change": {"actions": list(actions), "before": {}, "after": None, "after_unknown": {}},
+        **extra,
+    }
+
+
+# The admin control plane's forgets (src/terraform/admin_control.tf's removed blocks), every instance.
+ALLOWED_FORGETS = [
+    _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin"),
+    _forget("google_sql_database.admin", "google_sql_database", "admin"),
+    _forget("google_sql_user.admin", "google_sql_user", "admin"),
+    _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state"),
+    _forget("google_storage_bucket.admin_snapshots", "google_storage_bucket", "admin_snapshots"),
+    *[
+        _forget(
+            f'google_storage_bucket_iam_member.{n}["{k}"]', "google_storage_bucket_iam_member", n, index=k
+        )
+        for n in ("admin_state", "admin_snapshots")
+        for k in ("creator", "viewer")
+    ],
+    _forget(
+        "google_storage_bucket_iam_member.ingest_snapshots",
+        "google_storage_bucket_iam_member",
+        "ingest_snapshots",
+    ),
+]
+
+
+def test_the_allow_listed_forgets_pass_every_guard():
+    """The plan that takes the admin control plane out of the state: ten forgets, nothing destroyed."""
+    assert {g.split("[")[0] for g in (rc["address"] for rc in ALLOWED_FORGETS)} == guard.FORGET_ALLOWED
+    d = doc("good")
+    d["resource_changes"] += ALLOWED_FORGETS
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results and all(bad == [] for bad in results.values()), results
+    assert run("check", "-", stdin=json.dumps(d)).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "rc",
+    [
+        # a delete of an allow-listed address: destroying it, not forgetting it
+        _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin", ("delete",)),
+        # a replace of one, in either order
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("delete", "create")),
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("create", "delete")),
+        # forget together with anything else
+        _forget("google_sql_user.admin", "google_sql_user", "admin", ("forget", "create")),
+        # the same names inside a module: not the root addresses the removed blocks name
+        _forget(
+            "module.admin_control[0].google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # an address on the list whose type says otherwise (a hand-made plan)
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket_object", "admin_state"),
+        # a data source at a listed-looking address
+        {**_forget("google_sql_database.admin", "google_sql_database", "admin"), "mode": "data"},
+        # a near miss: same type, another name
+        _forget("google_storage_bucket.ingest_staging", "google_storage_bucket", "ingest_staging"),
+        _forget("google_sql_database_instance.admin2", "google_sql_database_instance", "admin2"),
+        # a root-looking address that says it is in a module (the module_address check alone refuses it)
+        _forget(
+            "google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # moved in: `moved { from = google_storage_bucket.ingest_staging, to = google_storage_bucket.admin_state }`
+        # beside the removed block plans as one forget at the allowed address (Terraform 1.9.8)
+        _forget(
+            "google_storage_bucket.admin_state",
+            "google_storage_bucket",
+            "admin_state",
+            previous_address="google_storage_bucket.ingest_staging",
+        ),
+        # the same for a bucket grant, with an instance key
+        _forget(
+            'google_storage_bucket_iam_member.admin_state["creator"]',
+            "google_storage_bucket_iam_member",
+            "admin_state",
+            index="creator",
+            previous_address="google_storage_bucket_iam_member.ingest_staging",
+        ),
+    ],
+    ids=["delete", "replace", "create-before-delete", "forget-and-create", "in-a-module", "wrong-type", "data",
+         "staging-bucket", "other-instance", "module-address-only", "moved-in-bucket", "moved-in-grant"],
+)  # fmt: skip
+def test_every_other_forget_or_delete_is_still_refused(rc):
+    d = doc("good")
+    d["resource_changes"].append(rc)
+    assert guard.no_delete_or_replace(plan(d)) == [rc["address"]]
+
+
+def test_a_moved_in_forget_fails_the_check_end_to_end():
+    """The reviewer's case, as Terraform 1.9.8's `show -json` writes it (action_reason included): the check exits 1
+    and names the guard."""
+    d = doc("good")
+    d["resource_changes"].append(
+        {
+            "address": "google_storage_bucket.admin_state",
+            "previous_address": "google_storage_bucket.ingest_staging",
+            "mode": "managed",
+            "type": "google_storage_bucket",
+            "name": "admin_state",
+            "provider_name": "registry.terraform.io/hashicorp/google",
+            "change": {"actions": ["forget"], "before": {}, "after": None, "after_unknown": {}},
+            "action_reason": "delete_because_no_move_target",
+        }
+    )
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results["no-delete-or-replace"] == ["google_storage_bucket.admin_state"]
+    r = run("check", "-", stdin=json.dumps(d))
+    assert r.returncode == 1 and "FAIL no-delete-or-replace" in r.stdout
+
+
 def test_an_iam_grant_with_the_workload_identity_role_fails():
     d = doc("good")
     grant = find(d, "google_artifact_registry_repository_iam_member.deploy")
@@ -666,6 +788,28 @@ def test_image_must_be_the_ingest_repository_by_digest(image):
     assert "var.ingest_image" in guard.ingest_image_pinned(plan(d))
 
 
+def test_the_committed_pin_passes_the_guard():
+    """ci.tfvars' ingest_image (its one source) is what the guard checks: this project's ingest repository by digest."""
+    pin = ci_tfvars_ingest_image()
+    d = doc("good")
+    d["variables"]["ingest_image"]["value"] = pin
+    for rc in d["resource_changes"]:
+        if rc["type"] == guard.JOB_TYPE and rc["change"]["after"]:
+            for c in rc["change"]["after"]["template"][0]["template"][0]["containers"]:
+                c["image"] = pin
+    assert guard.ingest_image_pinned(plan(d)) == []
+
+
+def ci_tfvars_ingest_image() -> str:
+    lines = [
+        line
+        for line in (ROOT / "src/terraform/ci.tfvars").read_text().splitlines()
+        if line.split("=")[0].strip() == "ingest_image"
+    ]
+    assert len(lines) == 1
+    return lines[0].split("=", 1)[1].strip().strip('"')
+
+
 def test_missing_variables_fail_closed():
     d = doc("good")
     del d["variables"]["project_id"]
@@ -840,8 +984,6 @@ def test_new_cases_pass_the_original_jq(name):
 FAKE = {
     "TF_VAR_billing_account": "012345-ABCDEF-6789AB",
     "TF_VAR_owner_email": "Owner.Person@example.org",
-    "TF_VAR_ingest_image": "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:"
-    + "d" * 64,
     "TF_VAR_ingest_schedule_enabled": "true",
 }
 LEAK_FORMS = [
@@ -980,10 +1122,10 @@ def test_a_failed_terraform_step_shows_no_values(runner, fail_at):
 
 def test_missing_settings_are_named_not_shown(runner):
     tmp_path, env = runner
-    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_image"}
+    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_schedule_enabled"}
     r = run_step("terraform", {**env, "FAKE_FAIL": "none"}, ROOT / "src" / "terraform")
     assert r.returncode == 1
-    assert "TF_VAR_INGEST_IMAGE" in r.stdout
+    assert "TF_VAR_INGEST_SCHEDULE_ENABLED" in r.stdout
     assert_no_leak(r.stdout + r.stderr)
 
 

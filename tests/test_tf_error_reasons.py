@@ -410,7 +410,6 @@ def test_the_failure_path_prints_the_summary_then_the_reasons_under_strict_bash(
         "REASONS": reasons_script,
         "S_BILLING_ACCOUNT": BILLING,
         "S_OWNER_EMAIL": EMAIL,
-        "S_INGEST_IMAGE": "",
         "S_INGEST_JOB_MEMORY": "",
     }
     body = (

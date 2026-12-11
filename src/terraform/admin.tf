@@ -2,7 +2,8 @@
 # The app's image, run as its own service, under its own service account. That account holds only:
 #   - read access to its three secrets (values are never in Terraform or its state; the owner adds them);
 #   - create and read, never overwrite or delete, on the bucket that keeps its sign-in state (passkeys, sessions,
-#     recovery codes, the spent enrollment record), so the one-shot records it writes can't be rewritten by it;
+#     recovery codes, the spent enrollment record), so the one-shot records it writes can't be rewritten by it: that
+#     bucket is the control plane's (admin_control.tf, modules/admin_control), off for now;
 #   - nothing on the lake in GCP: the lake is a Hugging Face dataset, read with ADMIN_HF_TOKEN, a fine-grained token
 #     the owner makes with read access to the lake dataset only;
 #   - and, for its writes (admin_control.tf): its Cloud SQL database, the snapshot bucket, and starting the named
@@ -13,9 +14,10 @@
 # One switch, in ci.tfvars and off by default (docs/admin/README.md, "Deploying"):
 # - admin_enabled: the service, its public invoker, its domain mapping and its alerts. The service mounts each of
 #   its three secrets at version latest, and Cloud Run refuses a revision whose secret has no version: with the
-#   switch off, an apply makes only the account, the empty secrets and their grants, the bucket, and the control
-#   plane (admin_control.tf: the Cloud SQL instance, the snapshot bucket, the job grants), which need no secret
-#   value. The owner adds the three values, then a PR turns the switch on.
+#   switch off, an apply makes only the account, the empty secrets and their grants, and the job grants
+#   (admin_control.tf), which need no secret value. The owner adds the three values, then a PR turns the switch on.
+# - It needs admin_control_plane on as well (the service's precondition): the service's database, buckets and their
+#   grants are the control plane's.
 
 locals {
   admin_service = "${var.service}-admin"
@@ -55,28 +57,6 @@ resource "google_secret_manager_secret_iam_member" "admin" {
   member    = "serviceAccount:${google_service_account.admin.email}"
 }
 
-# The sign-in state. Versioned, private, one region. The admin may create and read objects; creating an object
-# that exists needs delete permission, which it doesn't have, so every record is written once.
-resource "google_storage_bucket" "admin_state" {
-  name                        = "${var.project_id}-admin-state"
-  location                    = upper(var.region)
-  uniform_bucket_level_access = true
-  public_access_prevention    = "enforced"
-  force_destroy               = false
-  versioning {
-    enabled = true
-  }
-  depends_on = [google_project_service.admin_storage]
-}
-
-resource "google_storage_bucket_iam_member" "admin_state" {
-  # Plain keys: the plan guard (scripts/tf_plan_guard.py) prints only addresses whose keys are plain words.
-  for_each = { creator = "roles/storage.objectCreator", viewer = "roles/storage.objectViewer" }
-  bucket   = google_storage_bucket.admin_state.name
-  role     = each.value
-  member   = "serviceAccount:${google_service_account.admin.email}"
-}
-
 resource "google_cloud_run_v2_service" "admin" {
   count = local.admin_count
 
@@ -112,7 +92,7 @@ resource "google_cloud_run_v2_service" "admin" {
       }
       env {
         name  = "ADMIN_STATE_BUCKET"
-        value = google_storage_bucket.admin_state.name
+        value = one(module.admin_control[*].state_bucket)
       }
       env {
         name  = "ADMIN_CACHE_DIR"
@@ -126,15 +106,15 @@ resource "google_cloud_run_v2_service" "admin" {
       # the jobs it may start in this region, and the bucket drafts' snapshots go to. No password secret.
       env {
         name  = "ADMIN_DB_INSTANCE"
-        value = google_sql_database_instance.admin.connection_name
+        value = one(module.admin_control[*].db_instance)
       }
       env {
         name  = "ADMIN_DB_USER"
-        value = google_sql_user.admin.name
+        value = one(module.admin_control[*].db_user)
       }
       env {
         name  = "ADMIN_DB_NAME"
-        value = google_sql_database.admin.name
+        value = one(module.admin_control[*].db_name)
       }
       env {
         name  = "ADMIN_RUN_REGION"
@@ -142,7 +122,7 @@ resource "google_cloud_run_v2_service" "admin" {
       }
       env {
         name  = "ADMIN_SNAPSHOT_BUCKET"
-        value = google_storage_bucket.admin_snapshots.name
+        value = one(module.admin_control[*].snapshots_bucket)
       }
       dynamic "env" {
         for_each = google_secret_manager_secret.admin
@@ -174,13 +154,17 @@ resource "google_cloud_run_v2_service" "admin" {
       template[0].containers[0].image, template[0].containers[0].command, template[0].containers[0].args,
       client, client_version, scaling,
     ]
+    # Its database, its sign-in state and the snapshot bucket are the control plane's: without it, the service
+    # would start with none of them.
+    precondition {
+      condition     = var.admin_control_plane
+      error_message = "admin_enabled needs admin_control_plane: the service's database and buckets are the control plane's (admin_control.tf)."
+    }
   }
   # The Cloud SQL grants it needs to connect (client, instanceUser) come from the bootstrap root, applied by the
-  # owner before this one (admin_control.tf), so they are not in this list.
-  depends_on = [
-    google_secret_manager_secret_iam_member.admin, google_storage_bucket_iam_member.admin_state,
-    google_storage_bucket_iam_member.admin_snapshots,
-  ]
+  # owner before this one (admin_control.tf), so they are not in this list. The bucket grants are the control
+  # plane's (module.admin_control).
+  depends_on = [google_secret_manager_secret_iam_member.admin, module.admin_control]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "admin_public" {
@@ -299,5 +283,6 @@ output "admin_url" {
 }
 
 output "admin_state_bucket" {
-  value = google_storage_bucket.admin_state.name
+  description = "The admin's sign-in state bucket; null while admin_control_plane is off."
+  value       = one(module.admin_control[*].state_bucket)
 }
