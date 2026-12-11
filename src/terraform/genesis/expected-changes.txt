@@ -3,10 +3,13 @@
 # "<action> <address>" per line:
 #   import                adopted unchanged (actions no-op, importing set)
 #   import~update         a custom role adopted, unchanged or updated in place to its definition here (never replaced)
-#   import+delete+create  adopted and replaced once: the plan account's plans-bucket grant gains its condition
+#   import+create+delete  adopted and replaced once, new grant first (create_before_destroy): the plan account's
+#                         plans-bucket grant gains its condition
 #   create                new
 # A line whose address is already in the genesis state unchanged also counts as met: a run after a partial apply
-# does only what is left, and a run with nothing left refuses.
+# does only what is left, and a run with nothing left refuses. A resumed run may also show an import~update line as a
+# plain update, an import+create+delete line as the delete of the old grant left deposed, and a create that failed
+# part way as its replacement (tainted). Anything else stops the run, and needs a PR.
 import google_iam_workload_identity_pool.tf_plan
 import google_iam_workload_identity_pool_provider.tf_plan
 import google_service_account.tf_plan
@@ -19,7 +22,7 @@ import google_storage_bucket.tf_plans
 import google_storage_bucket_iam_member.tf_plan_state
 import google_storage_bucket_iam_member.tf_apply_state
 import~update google_project_iam_custom_role.tf_plan_object
-import+delete+create google_storage_bucket_iam_member.tf_plan_plans
+import+create+delete google_storage_bucket_iam_member.tf_plan_plans
 import google_storage_bucket_iam_member.tf_apply_plans
 import google_billing_account_iam_member.tf_apply
 import~update google_project_iam_custom_role.tf_bucket_reader

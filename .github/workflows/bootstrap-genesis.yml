@@ -1,5 +1,5 @@
 # Genesis: the one run that applies src/terraform/genesis, the root of trust no pipeline account can change (docs/app/
-# RUNNING.md, "Genesis", is its change record). It imports the plan and apply identities the bootstrap made by hand and
+# RUNNING.md, "Genesis"). It imports the plan and apply identities the bootstrap made by hand and
 # creates the bootstrap's own plan and apply identities: exactly the lines of src/terraform/genesis/expected-changes.txt
 # (15 imports, 26 creates, nothing updated, deleted or forgotten). Afterwards every bootstrap change goes through
 # bootstrap-apply.yml, and this workflow refuses to run.
@@ -317,7 +317,7 @@ jobs:
 
           if ! terraform -chdir="$TF_ROOT" apply -input=false -no-color "$RUNNER_TEMP/tfplan" >"$logs/apply.log" 2>&1; then
             scrubbed apply
-            stop "The apply failed. Terraform kept what it finished in the genesis state. Don't re-run this attempt: fix the cause (in a PR if it's in the code), set a fresh token and start a new run. Its plan resumes: what was applied counts as already in the state, and nothing beyond expected-changes.txt is allowed."
+            stop "The apply failed. Terraform kept what it finished in the genesis state. Don't re-run this attempt: fix the cause (in a PR if it's in the code), set a fresh token and start a new run. Its plan should resume: what was applied counts as already in the state, a role whose update failed plans the update, the plans grant's old binding its delete, a failed create its replacement. Anything else stops that run too, and then expected-changes.txt needs a PR."
           fi
           grep -E '^Apply complete! Resources: [0-9]+ imported, [0-9]+ added, [0-9]+ changed, [0-9]+ destroyed\.$' "$logs/apply.log" \
             | tee -a "$GITHUB_STEP_SUMMARY" || true

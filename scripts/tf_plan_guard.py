@@ -752,22 +752,35 @@ def run_guards(plan: Plan, root: str = "main") -> list[tuple[str, str, list[str]
 
 EXPECT_ACTIONS = {
     "import": [("import", ["no-op"])],
-    # a custom role adopted with its reviewed definition: unchanged, or updated in place to it (never replaced)
-    "import~update": [("import", ["no-op"]), ("import", ["update"])],
-    "import+delete+create": [("import", ["delete", "create"]), ("import", ["create", "delete"])],
-    "create": [("plan", ["create"])],
+    # a custom role adopted with its reviewed definition: unchanged, or updated in place to it (never replaced); a run
+    # resumed after the import was recorded but the update failed plans the update alone
+    "import~update": [("import", ["no-op"]), ("import", ["update"]), ("plan", ["update"])],
+    # adopted and replaced with create_before_destroy: the new grant first, then the old one; a run resumed between
+    # the two deletes the old one, left deposed
+    "import+create+delete": [("import", ["create", "delete"]), ("deposed", ["delete"])],
+    # new; a create that failed part way leaves the object tainted, and the next run replaces it
+    "create": [("plan", ["create"]), ("tainted", ["delete", "create"])],
     # a later genesis change to something genesis already manages (a custom role's permissions, say)
     "update": [("plan", ["update"])],
 }
 
 
+def _expect_kind(rc: dict) -> str:
+    if rc.get("deposed"):
+        return "deposed"
+    if importing(rc):
+        return "import"
+    if rc.get("action_reason") == "replace_because_tainted":
+        return "tainted"
+    return "plan"
+
+
 def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
-    """The plan's change set against EXPECTED's "<action> <address>" lines (# comments and blanks ignored). An action
-    is import (adopted with no change), import~update (adopted, or adopted and updated in place), import+delete+create
-    (adopted and replaced), create, or update (a later change to what genesis manages). A line is also met by its address already in the state unchanged (no-op, not
-    importing): a run after a partial apply does what is left. Anything else fails: a change the file doesn't name, a
-    different action, a moved resource, a line the plan lacks. Output changes are not resources and are not
-    compared. PASS says how many lines are left to apply; 0 means there is nothing to do."""
+    """The plan's change set against EXPECTED's "<action> <address>" lines (# comments and blanks ignored); the
+    actions and what each accepts are EXPECT_ACTIONS. A line is also met by its address already in the state
+    unchanged (no-op, not importing): a run after a partial apply does what is left. Anything else fails: a change the
+    file doesn't name, a different action, a moved resource, a line the plan lacks. Output changes are not resources
+    and are not compared. PASS says how many lines are left to apply; 0 means there is nothing to do."""
     want: dict[str, str] = {}
     out = []
     for line in expected.splitlines():
@@ -781,31 +794,33 @@ def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
             continue
         want[address] = action
     scrub = plan.scrubber()
-    todo = done = 0
+    todo: set[str] = set()
+    done: set[str] = set()
     seen = set()
     for rc in plan.changes:
         address = rc["address"]
         if rc.get("mode") == "data" and actions(rc) == ["read"]:
             continue
         seen.add(address)
-        kind = "import" if importing(rc) else "plan"
+        kind = _expect_kind(rc)
         if address not in want:
-            if touched(rc):
+            if touched(rc) or kind == "deposed":
                 out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
             continue
         if moved(rc):
             out.append(f"unexpected: move {scrub.printable(address)}")
         elif (kind, actions(rc)) in EXPECT_ACTIONS[want[address]]:
-            todo += 1
+            todo.add(address)
         elif kind == "plan" and actions(rc) == ["no-op"]:
-            done += 1  # applied by an earlier run
+            done.add(address)  # applied by an earlier run
         else:
             out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
     out += [f"missing: {want[a]} {scrub.printable(a)}" for a in sorted(set(want) - seen)]
     if out:
         return "FAIL expected-changes\n" + "\n".join(out) + "\n", True
+    done -= todo  # a half-done replace: the new grant is in the state, the old one still to delete
     return (
-        f"PASS expected-changes: {len(want)} expected, {todo} to apply, {done} already in the state\n",
+        f"PASS expected-changes: {len(want)} expected, {len(todo)} to apply, {len(done)} already in the state\n",
         False,
     )
 

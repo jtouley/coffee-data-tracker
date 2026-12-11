@@ -95,14 +95,14 @@ def test_the_expected_change_set_is_the_code_27_imports_and_25_creates():
     for act, a in expected:
         by_action.setdefault(act, set()).add(a)
     # no delete, forget or move, ever; one replace, of a grant gaining a condition
-    assert set(by_action) == {"import", "import~update", "import+delete+create", "create"}
-    imports = by_action["import"] | by_action["import~update"] | by_action["import+delete+create"]
+    assert set(by_action) == {"import", "import~update", "import+create+delete", "create"}
+    imports = by_action["import"] | by_action["import~update"] | by_action["import+create+delete"]
     assert imports == set(_imports()) and len(imports) == 27
     assert len(by_action["import"]) == 17
     # only custom roles may change on import: genesis's definition replaces what the bootstrap set
     assert {_base(a).split(".")[0] for a in by_action["import~update"]} == {"google_project_iam_custom_role"}
     assert len(by_action["import~update"]) == 9
-    assert by_action["import+delete+create"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
+    assert by_action["import+create+delete"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
     creates = by_action["create"]
     assert creates == _genesis_addresses() - imports and len(creates) == 25
     assert imports <= _genesis_addresses()
@@ -476,7 +476,7 @@ def test_the_main_guard_still_refuses_role_keys_in_its_root():
 
 
 FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]),
-             "import+delete+create": (True, ["delete", "create"]), "create": (False, ["create"])}  # fmt: skip
+             "import+create+delete": (True, ["create", "delete"]), "create": (False, ["create"])}  # fmt: skip
 
 
 def _genesis_plan(done: int = 0) -> list[dict]:
@@ -795,3 +795,60 @@ def test_the_main_plan_account_writes_no_other_roots_plans():
         and "/objects/bootstrap/')" in cond
         and "/objects/genesis/')" in cond
     )
+
+
+def test_the_plans_grant_is_replaced_new_binding_first():
+    """create_before_destroy: the conditioned grant exists before the unconditioned one goes, so a run stopped between
+    them resumes (the old one is left deposed, and the next plan deletes it) and the plan account never loses access."""
+    iam = _code(GENESIS / "iam.tf")
+    body = re.search(
+        r'resource "google_storage_bucket_iam_member" "tf_plan_plans" \{(.*?)^\}', iam, re.S | re.M
+    )
+    assert re.search(r"lifecycle \{\s*create_before_destroy = true\s*\}", body.group(1))
+    assert ("import+create+delete", "google_storage_bucket_iam_member.tf_plan_plans") in _expected()
+
+
+def _resume(plan: list[dict], address: str, rc_update: dict, change_update: dict) -> list[dict]:
+    i = next(n for n, rc in enumerate(plan) if rc["address"] == address)
+    plan[i].update(rc_update)
+    plan[i]["change"].update(change_update)
+    return plan
+
+
+def test_a_resumed_run_accepts_what_a_partial_apply_leaves(tmp_path):
+    done = 30  # the first 30 lines applied, the rest as a first run would plan them
+    # a role imported, its update failed: the next plan shows a plain update
+    plan = _genesis_plan(done=done)
+    _resume(plan, "google_project_iam_custom_role.tf_bucket_reader", {}, {"actions": ["update"]})
+    r = _expect(plan, tmp_path)
+    assert r.returncode == 0, r.stdout
+    # the plans grant's new binding made, the old one left deposed: the plan shows the new one unchanged and the
+    # deposed one's delete, under the same address
+    plan = _genesis_plan(done=done)
+    old = next(rc for rc in plan if rc["address"] == "google_storage_bucket_iam_member.tf_plan_plans")
+    old["change"].update(actions=["no-op"], importing=None)
+    deposed = _rc(old["address"], ["delete"], None, deposed="00000001")
+    r = _expect(plan + [deposed], tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert ", 0 to apply," not in r.stdout  # the delete is still to do
+    # a create that failed part way: tainted, replaced
+    plan = _genesis_plan(done=done)
+    _resume(plan, "google_service_account.tf_boot", {"action_reason": "replace_because_tainted"},
+            {"actions": ["delete", "create"]})  # fmt: skip
+    assert _expect(plan, tmp_path).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("address", "rc_update", "change_update"),
+    [
+        ("google_service_account.tf_boot", {}, {"actions": ["delete", "create"]}),  # a replace not from a taint
+        ("google_service_account.tf_plan", {}, {"actions": ["update"], "importing": None}),  # an import line updated
+        ("google_iam_workload_identity_pool.tf_plan", {"deposed": "1"}, {"actions": ["delete"], "importing": None}),
+        ("google_project_iam_custom_role.tf_bucket_reader", {"action_reason": "replace_because_tainted"},
+         {"actions": ["delete", "create"], "importing": None}),  # a role is never replaced
+    ],
+)  # fmt: skip
+def test_a_resumed_run_refuses_anything_else(tmp_path, address, rc_update, change_update):
+    plan = _resume(_genesis_plan(), address, rc_update, change_update)
+    r = _expect(plan, tmp_path)
+    assert r.returncode == 1 and r.stdout.startswith("FAIL expected-changes"), r.stdout

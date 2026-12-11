@@ -352,7 +352,8 @@ curl -fsS https://app.registry.coffee/health
 ### Changing the infrastructure (Terraform)
 
 **No root is applied from a shell any more: GitHub is the only route.** Every change to any of the three Terraform
-roots is a reviewed PR, a plan on main, and an apply that waits for the owner's second account, `jtouleyrou`:
+roots is a PR, a plan on main, and an apply that waits for the owner's second account, `jtouleyrou`. That approval
+is a deliberate pause to read the plan before it applies (the same person, not a second reviewer):
 
 | Root | What it holds | Planned on PRs by | Applied by (environment) |
 |---|---|---|---|
@@ -466,19 +467,15 @@ DNS are set by the owner in the console or with `gcloud secrets versions add`; n
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
 - The workflow's checks are code on `main`. `main`'s ruleset (27800573, as of 2026-12-11) requires a pull request
-  and the `test` and `smoke` checks, with no bypass, but no approving review, so anyone with write access can still
-  merge a change to them. `.github/CODEOWNERS` names `jtouleyrou` for the genesis and bootstrap roots, the
-  `bootstrap-*` and `terraform-*` workflows and the guard, but only requests a review until the owner sets, in that
-  ruleset, 1 required approval and "Require review from Code Owners" (a settings item, not done by any PR). That
-  closes the path.
+  and the `test` and `smoke` checks, with no bypass, but no approving review (one maintainer can't approve their own
+  PR), so anyone with write access can merge a change to them. The environment approval still pauses each apply.
 - What stands in the way:
   - the environment's own required reviewer;
   - the workflow's checks, which fail closed: it applies only when it can verify a `jtouleyrou` approval of this
     run's first attempt, bound to the plan's hash;
   - for this project's agent sessions, a proxy that refuses environment and ruleset changes.
 - The proper fix: agents stop using an admin credential. Give them their own account or app with write access and
-  no administration, and require `jtouleyrou`'s review of `.github/workflows/terraform-*.yml`,
-  `scripts/tf_plan_guard.py` and `src/terraform/**`.
+  no administration.
 
 **No break-glass.** There is no shell route: `scripts/tf_break_glass.sh` and the by-hand plan block are gone. If the
 pipeline itself is broken, fix it in a PR; if a fix needs a permission the pipeline doesn't have, it is a bootstrap
@@ -562,10 +559,10 @@ every custom role the pipeline holds is defined in genesis. It holds nothing on 
 stop:** the project condition limits roles, not members, so a bootstrap plan could grant a listed role to someone
 else (the guard refuses any member but the three pipeline accounts). Read the summary's grants before approving.
 
-**Genesis** (`src/terraform/genesis/`, `.github/workflows/bootstrap-genesis.yml`): the change record for the one run
-that sets up the root of trust in CI. It replaces the owner's shell applies of the bootstrap.
+**Genesis** (`src/terraform/genesis/`, `.github/workflows/bootstrap-genesis.yml`): the one run that sets up the root
+of trust in CI. It replaces the owner's shell applies of the bootstrap.
 - **What it does, exactly** (`src/terraform/genesis/expected-changes.txt`; the run refuses anything outside it):
-  **52 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced) and 25 created; nothing else deleted
+  **52 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced, new grant first) and 25 created; nothing else deleted
   or forgotten.**
   - Imported unchanged (made by the bootstrap from a shell): the plan and apply accounts, their pools, providers and
     sign-in grants, the plans bucket, their state grants, the apply account's billing grant, and its `actAs` grants on
@@ -573,8 +570,8 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
   - Imported and updated in place: the nine custom roles the bootstrap made, now genesis's, with their permissions as
     the code has them (the bootstrap can no longer edit them).
   - Replaced: the plan account's grant on the plans bucket, which gains a condition (the main root's plans only, not
-    `bootstrap/` or `genesis/`). Google treats a condition change as a new grant; the gap between delete and create is
-    a few seconds, with no plan running.
+    `bootstrap/` or `genesis/`). Google treats a condition change as a new grant, so the conditioned one is created
+    first and the old one deleted after (`create_before_destroy`): no gap in access.
   - Created: the bootstrap plan and apply accounts (`registry-coffee-tf-boot-plan`, `registry-coffee-tf-boot`), their
     pools, providers and sign-in grants; their bootstrap-state and `bootstrap/` plans grants; the apply account's two
     read roles and three conditional `projectIamAdmin` bindings; the roles `tfBootstrapResourceIam`, `tfPlanCloudSql`
@@ -600,15 +597,19 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
 - **The run:** Actions → bootstrap-genesis → Run workflow, branch `main`, as the main account. `jtouleyrou` approves
   the plan job (approval 1: run the plan with the token). The plan job revokes that token when it ends, whatever
   happened. Read the run's summary (the plan's SHA-256 and the expected lines it covers). To apply: set a fresh token
-  the same way (step 3), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
+  the same way (step 3; revoking the first may have signed Cloud Shell's `gcloud` out, so run `gcloud auth login`
+  first if `print-access-token` asks for it), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
   apply refuses with under twenty minutes left. To stop: reject approval 2 and set nothing; no live token remains.
   The apply job checks the environment, two approvals, that `APPLIED` is absent, the nine targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
 - **If the apply fails part way:** Terraform keeps what it finished in the genesis state. Fix the cause (a PR if it is
   in the code), set a fresh token and start a new run. Its plan must lie within `expected-changes.txt`: what was
-  applied counts as already in the state, and the run applies the rest and nothing more. A plan with nothing left
-  is refused: genesis is done, so record it (After it, step 2).
+  applied counts as already in the state, and the run applies the rest and nothing more. It also accepts what a
+  partial apply leaves: a role imported but not yet updated (a plain update), the plans grant's old binding not yet
+  deleted (left deposed: its delete), a create that failed part way (tainted: its replacement). Anything else stops
+  the run, and the expected lines need a PR. A plan with nothing left is refused: genesis is done, so record it
+  (After it, step 2).
 - **After it:**
   1. Delete the secret: Settings → Environments → `bootstrap-genesis` → `GENESIS_ACCESS_TOKEN` → Remove (or
      `gh secret delete GENESIS_ACCESS_TOKEN --env bootstrap-genesis -R jtouley/coffee-data-tracker`). It is revoked
@@ -618,10 +619,8 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
      its own once every expected change is in its state.
   3. Run `bootstrap-apply` from main once: it forgets the 24 adopted addresses (no change in the cloud) and creates
      the admin's grants pending in the bootstrap.
-- **Evidence to keep** (the change record): the run's URL; the plan's SHA-256 in its summary; the expected change
-  set (`expected-changes.txt` at the run's commit) and the summary's `PASS expected-changes`; both approvals (the
-  run's page, and `GET /repos/jtouley/coffee-data-tracker/actions/runs/<id>/approvals`); the environment's settings
-  at the time; Cloud Audit Logs for the owner's principal during the run; the `APPLIED` PR.
+- **What to note, for debugging later:** the run's URL (in `APPLIED`), the plan's SHA-256 from its summary, and the
+  commit it ran (its `expected-changes.txt`).
 - **The token's risk, contained:** it carries the owner's full access for at most an hour. It is readable only by a
   job of this workflow in `bootstrap-genesis`, which runs from `main` only, after `jtouleyrou` approves, with no
   administrator bypass; it is never printed or passed on a command line (curl reads it from a 0600 header file), is
@@ -631,8 +630,8 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
 - **Changing genesis later** (a custom role's permissions, a new role, an identity) is changing the root of trust:
   a reviewed PR that changes the root, records the change in `expected-changes.txt` (a role's permissions: change its
   line to `update <address>`; a new resource: add a `create` line; every other line then reads as already in the
-  state) and removes `APPLIED`; then a new run with a new token, recorded as above; then a PR that puts `APPLIED`
-  back with the new run's URL.
+  state) and removes `APPLIED`; then a new run with a new token; then a PR that puts `APPLIED` back with the new
+  run's URL.
 
 **The `bootstrap-apply` and `bootstrap-genesis` environments** are set exactly as `terraform-apply`, above; both
 workflows read them back and refuse if any setting differs.

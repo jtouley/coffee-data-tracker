@@ -14,8 +14,10 @@
 # grants; no permission on a workload identity pool or provider, a service account (its creation, keys or IAM: so it
 # can't change who may act as or impersonate any account), the state or plans bucket's IAM, or the billing account.
 # What it can do, and only the bootstrap guard and the approval stop: grant one of the listed roles to any principal,
-# and any role on the image repository and the three data buckets to any principal (the guard allows only this
-# project's plan, apply and admin accounts). tests/test_genesis.py checks this boundary.
+# itself included, and any role on the image repository and the three data buckets to any principal (the guard allows
+# only this project's plan, apply and admin accounts). So its reach is at most the apply account's (tfApplySecrets,
+# and through it secret values, and the Cloud SQL login roles among them), not the owner's. tests/test_genesis.py
+# checks this boundary.
 
 locals {
   plan_member      = "serviceAccount:${google_service_account.tf_plan.email}"
@@ -151,10 +153,15 @@ resource "google_storage_bucket_iam_member" "tf_plan_plans" {
   role   = "roles/storage.objectCreator" # write a saved plan once; cannot read, list or overwrite one
   member = local.plan_member
   # Not under the bootstrap's or genesis's prefixes: the plan account is reachable from pull requests. Adding this
-  # condition replaces the grant once, at genesis (a condition can't change in place).
+  # condition replaces the grant once, at genesis (a condition can't change in place). A conditioned grant is a
+  # separate binding, so the new one is made before the old one goes: no gap in access, and a run stopped between the
+  # two resumes by deleting the old one.
   condition {
     title      = "main-root-plans-only"
     expression = local.plan_plans_condition
+  }
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
