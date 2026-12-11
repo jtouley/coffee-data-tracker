@@ -17,10 +17,10 @@
 # merging. The environment's required reviewer is the gate GitHub enforces; see RUNNING.md for what keeps it so.
 #
 # The repository is public. Nothing Terraform prints reaches the log: every Terraform command's output goes to a file,
-# and a failure shows only the guard's fixed, scrubbed summary (`tf_plan_guard.py errors`) and, in the apply job, why
-# each error happened as far as an allow-list can say (`tf_error_reasons.py`: a denied permission's name and a reason
-# from a fixed list, nothing else from Terraform's message). The TF_VAR_* repository variables are not masked by
-# GitHub, so this matters.
+# and a failure shows only the guard's fixed, scrubbed summary (`tf_plan_guard.py errors`) and, in the apply job (as
+# in terraform-plan.yml's PR plan), why each error happened as far as an allow-list can say (`tf_error_reasons.py`: a
+# denied permission's name and a reason from a fixed list, nothing else from Terraform's message). The TF_VAR_*
+# repository variables are not masked by GitHub, so this matters.
 name: terraform-apply
 on:
   push:
@@ -30,6 +30,7 @@ on:
       - "!src/terraform/bootstrap/**"  # applied by bootstrap-apply.yml
       - "!src/terraform/genesis/**"  # applied once, by bootstrap-genesis.yml
       - "scripts/tf_plan_guard.py"
+      - "scripts/tf_error_reasons.py"
       - ".github/workflows/terraform-apply.yml"
   workflow_dispatch:
 permissions: {}

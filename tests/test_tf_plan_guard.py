@@ -981,6 +981,31 @@ def test_new_cases_pass_the_original_jq(name):
 
 # --- terraform-plan.yml's step scripts, with a stand-in binary -----------------------------------------------------
 
+_rspec = importlib.util.spec_from_file_location(
+    "tf_error_reasons_for_plan", ROOT / "scripts" / "tf_error_reasons.py"
+)
+reasons_mod = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(reasons_mod)
+# What the plan job's Why block holds for the stand-in's two errors: the budget's 403 (no permission named), and
+# nothing for the second, which matches no reason.
+WHY = [
+    reasons_mod.HEADER,
+    f"  error 1, google_billing_budget.monthly: {reasons_mod.DENIED}",
+    f"  {reasons_mod.UNNAMED}",
+    f"  {reasons_mod.PLAN_HINT}",
+]
+
+
+def why_block(log: str) -> list[str]:
+    """The lines from the Why header to the next line that isn't the reasons script's: the header, then indented."""
+    lines = log.splitlines()
+    start = lines.index(reasons_mod.HEADER)
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("  "):
+        end += 1
+    return lines[start:end]
+
+
 FAKE = {
     "TF_VAR_billing_account": "012345-ABCDEF-6789AB",
     "TF_VAR_owner_email": "Owner.Person@example.org",
@@ -1002,7 +1027,7 @@ cmd=$1
 [ "$cmd" = show ] || echo "stdout mentions $TF_VAR_owner_email and 203.0.113.77"
 if [ "$cmd" = "$FAKE_FAIL" ]; then
   cat >&2 <<EOF
-│ Error: Error when reading or editing Budget "billingAccounts/$TF_VAR_billing_account/budgets/x": googleapi: 403
+│ Error: Error when reading or editing Budget "billingAccounts/$TF_VAR_billing_account/budgets/x": googleapi: Error 403: The caller does not have permission, forbidden
 │
 │   with google_billing_budget.monthly,
 │   on alerts.tf line 14, in resource "google_billing_budget" "monthly":
@@ -1096,6 +1121,10 @@ def test_a_failed_terraform_step_shows_no_values(runner, fail_at):
     assert "at alerts.tf:14" in log and "at alerts.tf:40" in log
     assert "resource google_billing_budget.monthly" in log
     assert "resource (not shown" in log  # the for_each key holding the billing id
+    # then the Why block, `terraform show` included: allow-listed lines only, with the plan's hint
+    assert why_block(log) == WHY
+    assert log.index("at alerts.tf:40") < log.index(reasons_mod.HEADER)
+    assert reasons_mod.HINT not in log
     assert outputs(tmp_path)["failed"] == fail_at
     assert not (Path(env["RUNNER_TEMP"]) / "tf-logs").exists()
     assert not (Path(env["RUNNER_TEMP"]) / "tfplan").exists()
@@ -1226,3 +1255,35 @@ def test_workflow_shape():
     assert "TF_LOG" not in json.dumps(wf["jobs"]["plan"].get("env", {}))
     assert os.path.exists(ROOT / "src" / "terraform" / "ci.tfvars")
     assert not list((ROOT / "src" / "terraform").glob("*.auto.tfvars"))
+
+
+@pytest.mark.parametrize("shell", [["-e"], ["--noprofile", "--norc", "-eo", "pipefail"]])
+@pytest.mark.parametrize("reasons", ["missing", "exits 1", "syntax error"])
+@pytest.mark.parametrize("fail_at", ["plan", "show"])
+def test_a_broken_reasons_script_still_records_the_failed_command(runner, tmp_path, shell, reasons, fail_at):
+    """The reasons only add a hint: with the script missing or broken, under GitHub's default `bash -e` or a strict
+    `bash -eo pipefail`, the step still prints the guard's summary, records which command failed (so the comment
+    names it, not "before Terraform ran"), removes its logs and fails, and nothing is leaked."""
+    _, env = runner
+    ws = tmp_path / "workspace"
+    (ws / "scripts").mkdir(parents=True)
+    (ws / "scripts" / "tf_plan_guard.py").symlink_to(SCRIPT)
+    if reasons == "exits 1":
+        (ws / "scripts" / "tf_error_reasons.py").write_text("import sys\nsys.exit(1)\n")
+    elif reasons == "syntax error":
+        (ws / "scripts" / "tf_error_reasons.py").write_text("def (:\n")
+    script = _steps()["terraform"]["run"]
+    r = subprocess.run(
+        ["bash", *shell, "-c", script],
+        cwd=ROOT / "src" / "terraform",
+        env={**env, "GITHUB_WORKSPACE": str(ws), "FAKE_FAIL": fail_at},
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 1
+    log = r.stdout + r.stderr
+    assert f"terraform {fail_at} failed (2 errors)" in log
+    assert reasons_mod.HEADER not in log
+    assert outputs(tmp_path)["failed"] == fail_at
+    assert not (Path(env["RUNNER_TEMP"]) / "tf-logs").exists()
+    assert_no_leak(log, (tmp_path / "output").read_text())

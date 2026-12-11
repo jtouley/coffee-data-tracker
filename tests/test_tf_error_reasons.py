@@ -1,8 +1,8 @@
-"""scripts/tf_error_reasons.py: what the apply workflow may say about why a Terraform step failed. A denied
-permission's name and a reason from a fixed list are shown; nothing else from Terraform's message ever is. ALERT and
-IMAGE are this week's two denials, reconstructed: the permission and the sentence around it are from Cloud Audit
-Logs (docs/app/RUNNING.md, "Changing the infrastructure"); what Terraform printed around them was never seen, so
-that part is the provider's usual wording. Every other value is invented."""
+"""scripts/tf_error_reasons.py: what the apply workflow and the pull request plan may say about why a Terraform step
+failed. A denied permission's name and a reason from a fixed list are shown; nothing else from Terraform's message
+ever is. ALERT and IMAGE are this week's two denials, reconstructed: the permission and the sentence around it are
+from Cloud Audit Logs (docs/app/RUNNING.md, "Changing the infrastructure"); what Terraform printed around them was
+never seen, so that part is the provider's usual wording. Every other value is invented."""
 
 from __future__ import annotations
 
@@ -33,6 +33,11 @@ HINT = (
     "if the bootstrap on main grants this, run bootstrap-apply from main (docs/app/RUNNING.md) and run this "
     "workflow again from main"
 )
+PLAN_HINT = (
+    "if the bootstrap on main grants this, re-run this pull request's plan once the bootstrap is applied; if it "
+    "doesn't, the grant goes in src/terraform/bootstrap/iam.tf first"
+)
+PLAN = ROOT / ".github" / "workflows" / "terraform-plan.yml"
 
 # The log-based alert whose notification rule the apply account couldn't create.
 ALERT = f"""
@@ -66,7 +71,12 @@ def assert_only_allowed(out: str, log: str) -> None:
     line = re.compile(
         rf"  error [0-9]+(?:, [^ :]+)?: (?:{reason})(?:, (?:{reason}))*(?:: [a-zA-Z.]+(?:, [a-zA-Z.]+)*)?"
     )
-    fixed = {reasons_mod.HEADER, f"  {reasons_mod.HINT}", f"  {reasons_mod.UNNAMED}"}
+    fixed = {
+        reasons_mod.HEADER,
+        f"  {reasons_mod.HINT}",
+        f"  {reasons_mod.PLAN_HINT}",
+        f"  {reasons_mod.UNNAMED}",
+    }
     for got in out.splitlines():
         assert got in fixed or line.fullmatch(got), got
         for name in re.findall(
@@ -84,7 +94,8 @@ def assert_only_allowed(out: str, log: str) -> None:
         "//",
         "@",
     ):
-        assert private not in out.replace(reasons_mod.HINT, "").replace(reasons_mod.UNNAMED, ""), private
+        stripped = out.replace(reasons_mod.HINT, "").replace(reasons_mod.PLAN_HINT, "")
+        assert private not in stripped.replace(reasons_mod.UNNAMED, ""), private
 
 
 def test_this_weeks_two_denials_name_their_permissions():
@@ -435,3 +446,44 @@ def test_the_failure_path_prints_the_summary_then_the_reasons_under_strict_bash(
         assert lines[-1] == "after: 0"
     for private in (EMAIL, EMAIL.lower(), BILLING, PROJECT, "example.org"):
         assert private not in r.stdout
+
+
+@pytest.mark.parametrize("flag", [[], ["--plan"]])
+def test_the_hint_is_the_callers(tmp_path, flag):
+    """The apply workflow's hint says to run it again from main; a pull request's plan can't be, so `--plan` swaps
+    in a hint of its own. Nothing else in the output changes."""
+    log = tmp_path / "plan.log"
+    log.write_text(ALERT + IMAGE)
+    r = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), *flag, str(log)],
+        capture_output=True,
+        text=True,
+        env={"TF_VAR_owner_email": EMAIL, "TF_VAR_billing_account": BILLING},
+    )
+    assert r.returncode == 0 and r.stderr == ""
+    want, other = (PLAN_HINT, HINT) if flag else (HINT, PLAN_HINT)
+    assert reasons_mod.PLAN_HINT == PLAN_HINT  # the plan's wording
+    assert f"  {want}" in r.stdout.splitlines() and other not in r.stdout
+    assert r.stdout.replace(want, "") == text(ALERT + IMAGE).replace(HINT, "")
+    assert_only_allowed(r.stdout, ALERT + IMAGE)
+
+
+def test_the_plan_job_runs_it_on_every_failure_and_never_fails_on_it():
+    """terraform-plan.yml: one `reasons` function, isolated, with the plan's hint and `|| true`, called after the
+    guard's summary in `step()` and in the `terraform show` branch, before the failed command is recorded."""
+    wf = yaml.safe_load(PLAN.read_text())
+    script = next(s["run"] for s in wf["jobs"]["plan"]["steps"] if s.get("id") == "terraform")
+    assert 'python3 -I "$GITHUB_WORKSPACE/scripts/tf_error_reasons.py" --plan "$1" || true' in script
+    assert script.count("tf_error_reasons.py") == 1
+    for failed in ('reasons "$logs/$name.log"\n', 'reasons "$logs/show.log"\n'):
+        i = script.index(failed)
+        assert script.rindex('tf_plan_guard.py" errors', 0, i) < i < script.index('echo "failed=', i)
+    assert "set +e" not in script
+
+
+@pytest.mark.parametrize("workflow", ["terraform-plan.yml", "terraform-apply.yml"])
+def test_a_change_to_the_script_runs_the_workflows_that_call_it(workflow):
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text())
+    on = wf[True]  # YAML 1.1 reads the key `on` as True
+    paths = (on.get("pull_request") or on.get("push"))["paths"]
+    assert "scripts/tf_error_reasons.py" in paths and "scripts/tf_plan_guard.py" in paths
