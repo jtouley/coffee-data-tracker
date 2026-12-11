@@ -7,8 +7,8 @@
 # - Signs in as the read-only plan identity (repository variables GCP_TF_PLAN_PROVIDER and GCP_TF_PLAN_SA). Until
 #   both are set, the plan is skipped and the comment says so. A pull request from a fork never signs in: it gets
 #   no OIDC token or secrets anyway, and deploy.yml's check job still runs fmt and validate on it.
-# - Variables: src/terraform/ci.tfvars (checked in), the secrets TF_VAR_BILLING_ACCOUNT and TF_VAR_OWNER_EMAIL, and
-#   the repository variables TF_VAR_INGEST_IMAGE, TF_VAR_INGEST_SCHEDULE_ENABLED (both required), TF_VAR_EMAIL,
+# - Variables: src/terraform/ci.tfvars (checked in; the one source of ingest_image), the secrets TF_VAR_BILLING_ACCOUNT
+#   and TF_VAR_OWNER_EMAIL, and the repository variables TF_VAR_INGEST_SCHEDULE_ENABLED (required), TF_VAR_EMAIL,
 #   TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default in variables.tf).
 # - This repository is public, and a plan, its JSON and Terraform's own messages can hold any variable in clear.
 #   Nothing Terraform prints reaches the log: every command's output goes to files in the runner's temp folder,
@@ -82,7 +82,6 @@ jobs:
           BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
           TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
           TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
-          TF_VAR_ingest_image: ${{ vars.TF_VAR_INGEST_IMAGE }}
           TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
           TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
           TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
@@ -90,7 +89,7 @@ jobs:
         run: |
           unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
           missing=""
-          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_image TF_VAR_ingest_schedule_enabled; do
+          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_schedule_enabled; do
             [ -n "${!v}" ] || missing="$missing ${v^^}"
           done
           if [ -n "$missing" ]; then

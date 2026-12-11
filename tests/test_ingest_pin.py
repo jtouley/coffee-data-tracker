@@ -121,3 +121,74 @@ def test_the_script_refuses_a_tagged_image_name_and_a_short_commit(tmp_path):
     for args in (f'"{REPO}:latest"', f'"{REPO}" abc123'):
         done, calls = run(tmp_path, f"docs/ingestion/verified-ingest-image.sh {args}; exit $?\n", False)
         assert done.returncode != 0 and "sha256:" not in done.stdout and "gh " not in calls
+
+
+# --- ci.tfvars is the image's one source --------------------------------------------------------------------------
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+CI_TFVARS = ROOT / "src" / "terraform" / "ci.tfvars"
+PIN = re.compile(
+    r'^ingest_image = "us-central1-docker\.pkg\.dev/coffee-data-tracker/registry-coffee/ingest@sha256:[0-9a-f]{64}"$',
+    re.M,
+)
+
+
+def test_ci_tfvars_pins_the_ingest_image_once_by_digest():
+    text = CI_TFVARS.read_text()
+    assert len(PIN.findall(text)) == 1
+    assert len(re.findall(r"^\s*ingest_image\s*=", text, re.M)) == 1
+
+
+@pytest.mark.parametrize("workflow", sorted(p.name for p in WORKFLOWS.glob("*.yml")))
+def test_no_workflow_reads_the_image_from_anywhere_else(workflow):
+    """A TF_VAR_INGEST_IMAGE repository variable left behind must never reach a plan, an apply or a check again."""
+    text = (WORKFLOWS / workflow).read_text()
+    for name in ("TF_VAR_INGEST_IMAGE", "TF_VAR_ingest_image", "S_INGEST_IMAGE"):
+        assert name not in text, f"{workflow} mentions {name}"
+
+
+def _post_apply_check() -> str:
+    import yaml
+
+    wf = yaml.safe_load((WORKFLOWS / "terraform-apply.yml").read_text())
+    steps = [s for job in wf["jobs"].values() for s in job.get("steps", [])]
+    return next(s["run"] for s in steps if s.get("name") == "Every job runs the pinned image")
+
+
+@pytest.mark.parametrize("live,ok", [("pin", True), ("other", False)])
+def test_the_post_apply_check_compares_against_ci_tfvars(tmp_path, live, ok):
+    pin = PIN.search(CI_TFVARS.read_text()).group(0).split('"')[1]
+    image = pin if live == "pin" else pin[:-1] + ("0" if pin[-1] != "0" else "1")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gcloud = bin_dir / "gcloud"
+    gcloud.write_text(
+        '#!/bin/bash\ncase "$*" in\n  *"jobs list"*) printf "build\\nmerge\\n" ;;\n'
+        f'  *"jobs describe"*) echo "{image}" ;;\nesac\n'
+    )
+    gcloud.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-e", "-c", _post_apply_check()],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "TF_ROOT": "src/terraform", "REGION": "us-central1"},
+    )
+    assert (done.returncode == 0) is ok, done.stdout + done.stderr
+    assert ("ok  build" in done.stdout) is ok
+
+
+def test_the_post_apply_check_refuses_a_missing_or_doubled_pin(tmp_path):
+    root = tmp_path / "src" / "terraform"
+    root.mkdir(parents=True)
+    line = PIN.search(CI_TFVARS.read_text()).group(0)
+    for body in ("", line + "\n" + line + "\n", 'ingest_image = "registry-coffee/ingest:latest"\n'):
+        (root / "ci.tfvars").write_text(body)
+        done = subprocess.run(
+            ["bash", "-e", "-c", _post_apply_check()],
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin:/bin", "TF_ROOT": "src/terraform", "REGION": "us-central1"},
+        )
+        assert done.returncode == 1 and "doesn't pin ingest_image" in done.stdout

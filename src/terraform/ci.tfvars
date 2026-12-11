@@ -9,9 +9,9 @@
 #
 # Where the other values come from in CI (docs/ingestion/RUNBOOK.md section 9):
 # - repository secrets TF_VAR_BILLING_ACCOUNT and TF_VAR_OWNER_EMAIL: billing_account and owner_email;
-# - repository variables TF_VAR_INGEST_IMAGE and TF_VAR_INGEST_SCHEDULE_ENABLED (required), and
-#   TF_VAR_EMAIL, TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default): the values the
-#   owner's terraform.tfvars holds today.
+# - repository variable TF_VAR_INGEST_SCHEDULE_ENABLED (required), and TF_VAR_EMAIL, TF_VAR_BUDGET_USD and
+#   TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default): the values the owner's terraform.tfvars holds today.
+# ingest_image is pinned here, below, and nowhere else: no workflow reads a TF_VAR_INGEST_IMAGE variable any more.
 # Once those values have moved here and a shell plan with only the two private values in terraform.tfvars says
 # "No changes", this file can become ci.auto.tfvars, with the docs that say "terraform.tfvars" updated with it.
 
@@ -36,3 +36,12 @@ usage_token   = true
 # invoker, its domain mapping and its alerts. Before that, Cloud Run would refuse the service (it reads each secret
 # at version latest) and the apply would fail partway. The order: docs/admin/README.md, "Deploying".
 admin_enabled = false
+
+# The image every ingest job runs, by digest (ingestion.tf's ingest_image; the ingest-image-pinned guard checks it).
+# Bumping it here, in a PR, is how the jobs move to a new build: deploy.yml builds and signs an ingest image for each
+# commit but deploys none. Read the digest for a commit with docs/ingestion/verified-ingest-image.sh (RUNBOOK.md
+# section 1). Where terraform.tfvars also sets ingest_image, this value wins; a `-var ingest_image=...` by hand wins
+# over both, for that one plan only.
+# Pinned: deploy.yml run 48482479033 on main at 92a0b76e (#286), ingest-image job's push; its attest step signed this
+# digest (attestation 79074042).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:a1e27dc68591f336df29dfb1d358c30775f5581818b082971c912751b9ff8032"

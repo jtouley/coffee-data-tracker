@@ -9,7 +9,7 @@
 #   3. plan the main root with your terraform.tfvars, main's ci.tfvars and that image, run the guard, show the list,
 #      apply
 #   4. verify: every job runs the pinned image; the schedules; the two egress IPs (for the SiteGround ticket)
-#   5. keep the pinned image in your terraform.tfvars
+#   5. keep the pinned image: write it into ci.tfvars, for a PR (ci.tfvars is its one source)
 #   6. plan and apply the bootstrap root (src/terraform/bootstrap: the plan and apply identities, the plans bucket)
 #   7. the repository variables and secrets the workflows need, set with gh (names shown, values never)
 #   8. the first importers run, if cutover 2 hasn't started it yet
@@ -181,16 +181,18 @@ for a in shopify-egress woo-generic-egress; do
   gcloud compute addresses describe "registry-coffee-$a" --project $P --region $R --format='value(address)'
 done
 
-say "5. keep the pinned image in terraform.tfvars"
-ask "write ingest_image = \"$IMG\" into $TF/terraform.tfvars?"
+say "5. keep the pinned image in ci.tfvars (commit it in a PR)"
+# ci.tfvars is ingest_image's one source (GitHub's plan and apply read no TF_VAR_INGEST_IMAGE), and it wins over
+# terraform.tfvars, so the pin goes there: until that PR merges, GitHub's next plan moves the jobs back.
+ask "write ingest_image = \"$IMG\" into $TF/ci.tfvars (commit it in a PR)?"
 IMG_LINE='^[[:space:]]*ingest_image[[:space:]]*='
-if grep -qE "$IMG_LINE" "$TF/terraform.tfvars"; then
-  sed -i -E "s|$IMG_LINE.*|ingest_image = \"$IMG\"|" "$TF/terraform.tfvars"
+if grep -qE "$IMG_LINE" "$TF/ci.tfvars"; then
+  sed -i -E "s|$IMG_LINE.*|ingest_image = \"$IMG\"|" "$TF/ci.tfvars"
 else
-  echo "ingest_image = \"$IMG\"" >>"$TF/terraform.tfvars"
+  echo "ingest_image = \"$IMG\"" >>"$TF/ci.tfvars"
 fi
-[ "$(grep -cE "$IMG_LINE" "$TF/terraform.tfvars")" = 1 ] || die "terraform.tfvars should have one ingest_image line"
-grep -E "$IMG_LINE" "$TF/terraform.tfvars"
+[ "$(grep -cE "$IMG_LINE" "$TF/ci.tfvars")" = 1 ] || die "ci.tfvars should have one ingest_image line"
+grep -E "$IMG_LINE" "$TF/ci.tfvars"
 
 say "6. the bootstrap root: identities for GitHub's plan and apply, and the plans bucket"
 TF_VAR_billing_account="$(tfvar billing_account)"
@@ -217,13 +219,13 @@ unset TF_VAR_billing_account
 
 say "7. GitHub repository variables and secrets"
 terraform -chdir="$BOOT" output -json github_variables >"$WORK/vars.json" 2>"$WORK/output.log" || die "terraform output failed (bootstrap)"
-# Your values, as this run's plan used them (terraform.tfvars, ci.tfvars, the variables' defaults, the pinned image).
+# Your values, as this run's plan used them (terraform.tfvars, ci.tfvars, the variables' defaults). The image is
+# ci.tfvars' (step 5), never a repository variable.
 val(){ jq -c --arg n "$1" '.variables[$n].value' "$WORK/main.json"; }
 raw(){ jq -j --arg n "$1" '.variables[$n].value' "$WORK/main.json"; }
 sets(){ grep -qE "^[[:space:]]*$1[[:space:]]*=" "$TF/terraform.tfvars"; }
 {
   jq -r 'to_entries[] | "\(.key)\t\(.value)"' "$WORK/vars.json"
-  printf 'TF_VAR_INGEST_IMAGE\t%s\n' "$IMG"
   printf 'TF_VAR_INGEST_SCHEDULE_ENABLED\t%s\n' "$(raw ingest_schedule_enabled)"
   if sets email; then printf 'TF_VAR_EMAIL\t%s\n' "$(raw email)"; fi
   if sets budget_usd; then printf 'TF_VAR_BUDGET_USD\t%s\n' "$(raw budget_usd)"; fi

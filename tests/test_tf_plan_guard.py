@@ -743,6 +743,28 @@ def test_image_must_be_the_ingest_repository_by_digest(image):
     assert "var.ingest_image" in guard.ingest_image_pinned(plan(d))
 
 
+def test_the_committed_pin_passes_the_guard():
+    """ci.tfvars' ingest_image (its one source) is what the guard checks: this project's ingest repository by digest."""
+    pin = ci_tfvars_ingest_image()
+    d = doc("good")
+    d["variables"]["ingest_image"]["value"] = pin
+    for rc in d["resource_changes"]:
+        if rc["type"] == guard.JOB_TYPE and rc["change"]["after"]:
+            for c in rc["change"]["after"]["template"][0]["template"][0]["containers"]:
+                c["image"] = pin
+    assert guard.ingest_image_pinned(plan(d)) == []
+
+
+def ci_tfvars_ingest_image() -> str:
+    lines = [
+        line
+        for line in (ROOT / "src/terraform/ci.tfvars").read_text().splitlines()
+        if line.split("=")[0].strip() == "ingest_image"
+    ]
+    assert len(lines) == 1
+    return lines[0].split("=", 1)[1].strip().strip('"')
+
+
 def test_missing_variables_fail_closed():
     d = doc("good")
     del d["variables"]["project_id"]
@@ -917,8 +939,6 @@ def test_new_cases_pass_the_original_jq(name):
 FAKE = {
     "TF_VAR_billing_account": "012345-ABCDEF-6789AB",
     "TF_VAR_owner_email": "Owner.Person@example.org",
-    "TF_VAR_ingest_image": "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:"
-    + "d" * 64,
     "TF_VAR_ingest_schedule_enabled": "true",
 }
 LEAK_FORMS = [
@@ -1057,10 +1077,10 @@ def test_a_failed_terraform_step_shows_no_values(runner, fail_at):
 
 def test_missing_settings_are_named_not_shown(runner):
     tmp_path, env = runner
-    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_image"}
+    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_schedule_enabled"}
     r = run_step("terraform", {**env, "FAKE_FAIL": "none"}, ROOT / "src" / "terraform")
     assert r.returncode == 1
-    assert "TF_VAR_INGEST_IMAGE" in r.stdout
+    assert "TF_VAR_INGEST_SCHEDULE_ENABLED" in r.stdout
     assert_no_leak(r.stdout + r.stderr)
 
 
