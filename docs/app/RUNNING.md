@@ -176,8 +176,7 @@ GitHub's token names the workflow file a job is written in, never the job: every
 same claims, so the condition can't tell them apart. Inside `deploy.yml` the line is `id-token: write`: only
 `deploy`, `deploy-admin` and `ingest-image` hold it, the three that push or deploy. `attest` needs a token for its
 signing certificate, so its steps live in `attest.yml`, a reusable workflow `deploy.yml` calls in the same run; its
-token's `job_workflow_ref` is `attest.yml`, which the condition refuses once the provider change below is applied
-(until then the old condition, which reads only `workflow_ref`, still accepts it). `tests/test_deploy_identity.py`
+token's `job_workflow_ref` is `attest.yml`, which the condition refuses. `tests/test_deploy_identity.py`
 pins the condition's terms and checks that no other job holds `id-token: write` or Google sign-in. A GitHub
 environment per deploying job would also separate them, but needs repository settings and an apply in the same
 moment as the merge.
@@ -185,34 +184,19 @@ moment as the merge.
 `ingest-image` signs its own image as its last step, so GitHub's signing action runs in a job already signed in as
 the deploy account; moving that signature to `attest.yml` too would change RUNBOOK §1's signer check (#193).
 
-**Changing this provider or its grant.** These changes never go through GitHub: the guard refuses them, and the
-owner applies them from Cloud Shell with `scripts/tf_break_glass.sh` and a typed `override` (Break-glass, below).
-- **First, nothing else pending.** Before merging, main's own Terraform must be applied (no `terraform-apply` run
-  waiting). After the merge every GitHub apply stops at the guard, and a waiting run refuses once a newer Terraform
-  commit is on main, so a change still pending would end up in the break-glass plan.
-- **Merge, then apply.** The script plans only main's tip. Between the two, deploys keep working (the workflow side
-  works under the old and the new condition), and `terraform-apply.yml` runs on main stop at the guard: apply
-  promptly, at a moment no `deploy` run is in progress.
-- **The plan.** For the change that added the ids and `job_workflow_ref` (#191), exactly 1 to add, 1 to change, 1 to
-  destroy:
-  - `google_iam_workload_identity_pool_provider.github` updated in place (the condition, and
-    `attribute.repository_id` added to the mapping; neither forces a replace);
-  - `google_service_account_iam_member.deploy_from_github` replaced, the new grant created before the old one is
-    removed.
-
-  The guard prints three `FAIL` lines, all expected: `no-delete-or-replace` (the grant's replace),
-  `workload-identity` (the provider and the grant) and `guarded-accounts` (the grant names the deploy account).
-  Anything else in the list, or any other guard failing, such as a `usage_dropped` alert policy main hadn't applied
-  yet: stop, type nothing. Then revert the `deploy.tf` part on main, let GitHub's apply (with its approval) land the
-  pending change, and merge the provider change again.
-- **The override**: `override M-1: deploy WIF condition and grant by repository id (#191)`. It is logged to
-  `~/break-glass.log`.
-- **After the apply.** The provider's mapping and the IAM grant are eventually consistent: a deploy in the next few
-  minutes can fail to sign in with a 403. Re-run failed jobs. Then run `deploy` by hand from main once to check.
+**Changing this provider or its grant.** The condition and grant above (#191: the repository ids and
+`job_workflow_ref`) are applied and match main: the pipeline's plan for #291 shows no change to the provider or the
+grant, and its `workload-identity` and `guarded-accounts` guards pass. The main root is applied only by
+`terraform-apply.yml`, and its guard refuses any change to a workload identity provider or a grant on the deploy
+account. Such a change therefore has no route today, and there is no hand apply for it: don't merge one until the
+pipeline has a reviewed path for it. Once one is applied, the provider's mapping and the IAM grant are eventually
+consistent: a deploy in the next few minutes can fail to sign in with a 403. Re-run failed jobs, then run `deploy` by
+hand from main once to check.
 
 ### Owner's steps
 
-Nothing here was created for you. Once, in this order:
+This first setup is done, and the steps below are its record: don't run steps 4 and 5's applies again, because the
+main root is now applied only by `terraform-apply.yml` (Changing the infrastructure, below).
 
 1. **Project:** the app uses the original `coffee-data-tracker` project. `gcloud projects describe
    coffee-data-tracker`: reuse it if it exists, or create it with that ID (`gcloud projects create
@@ -457,17 +441,18 @@ pool or provider, a custom role, the project's IAM, or IAM on any service accoun
 Other grants, such as a secret's reader or the staging bucket's users (to an account created in the same plan too),
 are listed in the IAM section, not refused.
 
-**Not through GitHub, on purpose:** what the guard refuses, the bootstrap root `src/terraform/bootstrap/` (the plan
-and apply identities and the plans bucket: the gate is not managed by what it gates), secret values, DNS. These, and
-the break-glass below, are the owner's, from Cloud Shell.
+**Not through GitHub, on purpose:** the bootstrap root `src/terraform/bootstrap/` (the plan and apply identities and
+the plans bucket: the gate is not managed by what it gates), secret values, DNS. These are the owner's, from Cloud
+Shell. The main root is applied only by `terraform-apply.yml`: what its guard refuses is not applied at all.
 
 **Residual risk.**
 - Google issues the apply token to any job that runs in the `terraform-apply` environment. It can't see who approved.
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
-- The workflow's checks are code on `main`. An admin can merge a change to them, and `main` has no ruleset today,
-  so that path is open: a ruleset on `main` (pull request with `jtouleyrou`'s review on these files, no bypass) closes
-  it. The owner hasn't created it yet.
+- The workflow's checks are code on `main`. `main`'s ruleset (27800573, as of 2026-12-11) requires a pull request
+  and the `test` and `smoke` checks, with no bypass, but no approving review, so anyone with write access can still
+  merge a change to them.
+  Requiring `jtouleyrou`'s review on these files closes that path.
 - What stands in the way:
   - the environment's own required reviewer;
   - the workflow's checks, which fail closed: it applies only when it can verify a `jtouleyrou` approval of this
@@ -477,22 +462,9 @@ the break-glass below, are the owner's, from Cloud Shell.
   no administration, and require `jtouleyrou`'s review of `.github/workflows/terraform-*.yml`,
   `scripts/tf_plan_guard.py` and `src/terraform/**`.
 
-**Break-glass** (GitHub down, or the pipeline broken): in Cloud Shell, with a clean checkout of `main` and your
-`terraform.tfvars`, run `bash scripts/tf_break_glass.sh`. It loads main's `ci.tfvars` after your `terraform.tfvars`,
-as GitHub does, so it plans the same settings. It plans into a private temporary folder, runs the guard, lists the
-changes and applies that saved plan only after a yes. If the guard refuses, it applies only after you type
-`override <reason>`, which it appends, with the time, the commit and the refusing guards, to `~/break-glass.log`.
-It refuses a checkout that isn't main's tip, or that holds a file Terraform would load beyond main's (an ignored
-`*_override.tf` or `*.auto.tfvars`, say). The state lock is shared, so this is safe beside a waiting run.
-
-If the script itself is broken, by hand (each step only if the one before succeeded; read the list before the yes):
-
-```bash
-cd src/terraform && d=$(mktemp -d) && terraform init -backend-config="bucket=coffee-data-tracker-tfstate" >/dev/null &&
-  terraform plan -var-file=ci.tfvars -out="$d/bg.plan" >"$d/plan.log" 2>&1 && terraform show -json "$d/bg.plan" >"$d/bg.json" &&
-  python3 -I ../../scripts/tf_plan_guard.py check "$d/bg.json" && python3 -I ../../scripts/tf_plan_guard.py render "$d/bg.json" &&
-  read -r -p "apply exactly this plan? [y/N] " a && [ "$a" = y ] && terraform apply "$d/bg.plan"; rm -rf "$d"
-```
+**No break-glass for the main root.** The main root is applied only by `terraform-apply.yml`, with `jtouleyrou`'s
+approval, never by hand from Cloud Shell, even with GitHub down or the pipeline broken: fix the pipeline in a PR, then
+run `terraform-apply` again from main.
 
 **After this change merges, re-apply the bootstrap once** (the owner, from Cloud Shell), if it was applied before:
 the apply account's access to saved plans moves from `objectUser` to a read-and-delete role. By hand (the combined
@@ -524,11 +496,10 @@ Read the plan before the yes: `0 to add, 1 to change, 0 to destroy`, an update i
 bootstrap was current with main before this change (the `tfApplyPlanObject` re-apply above and the collector's grants
 below included). If the plan shows anything but that 1 update, a replace included (a pending `tfApplyPlanObject`
 re-apply replaces `google_storage_bucket_iam_member.tf_apply_plans`), answer no and ask first. Then run
-`terraform-apply` again from main. `bash docs/ingestion/final-shell-run.sh` reaches the same plan at its step 6, but
-only after steps 1 to 5, which plan and apply the main root from Cloud Shell; use it only when the main root has
-nothing pending (its step 3 then shows no changes). If a further denial names another `artifactregistry.*` read
-permission, add it to `tfApplyRepository` the same way (and to `tests/test_bootstrap_roles.py`); the predefined Reader
-role on this one repository is the documented fallback.
+`terraform-apply` again from main. Don't use `bash docs/ingestion/final-shell-run.sh` for this: its steps 1 to 5
+apply the main root from Cloud Shell, and the main root is applied only by `terraform-apply.yml`. If a further denial
+names another `artifactregistry.*` read permission, add it to `tfApplyRepository` the same way (and to
+`tests/test_bootstrap_roles.py`); the predefined Reader role on this one repository is the documented fallback.
 
 **If a log-based alert policy fails to create** (a `condition_matched_log` alert, such as
 `google_monitoring_alert_policy.usage_dropped[0]`) and Cloud Audit Logs show, for principal
@@ -651,7 +622,7 @@ you". The app starts either way.
 |---|---|---|
 | `EMAIL_KEY` secret | Secret Manager: always exists, mounted when `email = true` | 32 random bytes, base64. Keep a copy offline (a password manager): without it no stored email can be read |
 | `RESEND_API_KEY` secret | Secret Manager: always exists, mounted when `email = true` | A Resend key with "Sending access", limited to the sending domain |
-| `email` | `terraform.tfvars` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
+| `email` | repository variable `TF_VAR_EMAIL` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
 | `EMAIL_FROM` env var (optional) | Cloud Run | Default `registry.coffee <hello@send.registry.coffee>`; set it only if the Resend domain differs |
 | `SUPPORT_EMAIL` env var (already set) | Cloud Run | The reply-to address of every email |
 | DNS records | the registrar, by hand | Resend's DKIM `TXT`, the SPF `TXT` and `MX` for the sending subdomain, and DMARC (below) |
@@ -670,17 +641,17 @@ you". The app starts either way.
 
    Wait until Resend shows the domain as verified.
 3. **The key.** In Resend, API Keys → Create: permission "Sending access", domain `send.registry.coffee`.
-4. **Secrets, then Terraform.** The two secrets exist from any apply (empty, unmounted). The service reads every
-   secret at version `latest`, so they need values before `email = true` mounts them. Nothing below prints a key:
+4. **Secrets, then Terraform.** The two secrets already exist (empty, unmounted). The service reads every secret at
+   version `latest`, so they need values before `email = true` mounts them. Nothing below prints a key:
 
    ```bash
-   terraform apply -var-file=ci.tfvars   # with email = false (the default): creates the two empty secrets if they aren't there yet
    (umask 077; openssl rand -base64 32 | tr -d '\n' > email_key.txt)   # copy it into your password manager now
    gcloud secrets versions add EMAIL_KEY --data-file=email_key.txt && shred -u email_key.txt
    gcloud secrets versions add RESEND_API_KEY --data-file=-   # paste the Resend key, then Ctrl-D
    ```
 
-   Then set `email = true` in `terraform.tfvars` and `terraform apply -var-file=ci.tfvars`: it mounts both and adds the alert, and Cloud
+   Then set the repository variable `TF_VAR_EMAIL` to `true` and run `terraform-apply` from main (approved as
+   `jtouleyrou`; the main root is applied only by `terraform-apply.yml`): it mounts both and adds the alert, and Cloud
    Run makes a new revision.
 
 5. **Check it.** In the app: Setup → Add email, with your own address. The confirm email arrives (check the spam
