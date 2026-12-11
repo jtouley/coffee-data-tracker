@@ -139,7 +139,7 @@ jobs:
         id: guards
         run: |
           guard="python3 -I scripts/tf_plan_guard.py"
-          if ! $guard render "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md"; then
+          if ! $guard render --material-note "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md"; then
             echo "result=error" >> "$GITHUB_OUTPUT"
             echo "::error::Couldn't read the plan, or make a change list that is safe to show (refusal above). Nothing from the plan is shown."
             exit 1
