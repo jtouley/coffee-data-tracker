@@ -374,14 +374,17 @@ For the main root:
 2. **Merge.** `terraform-apply.yml` plans main again as the read-only account, with `src/terraform/ci.tfvars` and
    the `TF_VAR_*` repository secrets and variables. It runs the guard (`scripts/tf_plan_guard.py`), saves the plan
    to the private bucket `coffee-data-tracker-tf-plans`, and writes the change list, with IAM changes first, and the
-   plan's SHA-256 to the run's summary. Then it waits on the `terraform-apply` environment. No changes: the run
-   ends there. Start it as the main account, never as `jtouleyrou`.
+   plan's SHA-256 to the run's summary. Then it waits on the `terraform-apply` environment. No changes, or only
+   `template.revision -> null` on the app or admin service (the name gcloud gave the last deploy's revision;
+   `tf_plan_guard.py material`): the run ends there, with nothing to approve. Start it as the main account, never as
+   `jtouleyrou`.
 3. **Approve, signed in as `jtouleyrou`.** Open the run (Actions, terraform-apply) and read its summary: the IAM
    changes, then each resource with the attributes that change (names, never values). Read the commit's diff of
    `src/terraform/` too, and of `.github/workflows/terraform-*.yml` and `scripts/tf_plan_guard.py` if it touches
    them: the approval page shows neither. Then Review deployments, Approve. A run you won't approve: Reject it, so the
    pending run behind it can go ahead. GitHub keeps only the newest pending run (a newer push replaces an older one)
-   and ends an unanswered one after 30 days.
+   and ends an unanswered one after 30 days. Approve a merge's apply only once that merge's deploy has finished: the deploy
+   renames the app's revision, so an earlier approval is refused as drift (intended); run it again from `main`.
 4. **The apply job** refuses, changing nothing, unless:
    - this is the run's first attempt and `jtouleyrou` approved it;
    - the environment's settings read back exactly as set: that reviewer alone, self-review prevented, `main` only,

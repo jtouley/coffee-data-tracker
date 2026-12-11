@@ -3,7 +3,8 @@
 #
 # - `plan` (read-only account): plans main with ci.tfvars and the TF_VAR_* repository secrets and variables, runs the
 #   guard (scripts/tf_plan_guard.py), writes the scrubbed change list and the plan's SHA-256 to the run's summary,
-#   and saves the plan file to the private plans bucket. No changes: the run ends.
+#   and saves the plan file to the private plans bucket. No changes, or only the revision name a deploy set on a
+#   Cloud Run service (`tf_plan_guard.py material`): the run ends, with nothing to approve.
 # - `apply` (write account) runs in the `terraform-apply` environment, so GitHub holds it until `jtouleyrou` approves.
 #   It then refuses unless: the environment's protection reads back exactly as expected; this is the run's first
 #   attempt and `jtouleyrou` approved it; the plan is under a day old and no newer Terraform commit is on main; the
@@ -152,6 +153,19 @@ jobs:
           rm -rf "$logs"
           # Fails the run if a guard fails (1) or the plan can't be read or scrubbed (2). Prints addresses only.
           python3 -I "$GUARD" check "$RUNNER_TEMP/plan.json"
+          # A deploy's revision name alone (`template.revision -> null` on the app or admin service, nothing else):
+          # nothing to approve, as with no changes. Anything more, the revision rides along and is listed.
+          kind=$(python3 -I "$GUARD" material "$RUNNER_TEMP/plan.json") \
+            || { rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"; echo "::error::Couldn't tell whether the plan changes anything (refusal above)."; exit 1; }
+          case "$kind" in
+            "revision-only: "*)
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "${kind#revision-only: }" | tee -a "$GITHUB_STEP_SUMMARY"
+              rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"
+              exit 0 ;;
+            material) ;;
+            *) rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"; echo "::error::Couldn't tell whether the plan changes anything."; exit 1 ;;
+          esac
           python3 -I "$GUARD" render "$RUNNER_TEMP/plan.json" >"$RUNNER_TEMP/render.md"
           # What the fresh plan before the apply must match: actions, address, and the planned values, hashed.
           # Moves, imports and output changes alone are real changes too (an empty list here): only a plan JSON that
