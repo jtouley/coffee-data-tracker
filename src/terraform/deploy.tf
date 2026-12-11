@@ -9,8 +9,9 @@
 # - workflow_ref, "<repo>/<path>@<ref>" of the top-level workflow, and job_workflow_ref, the file whose job asks: a
 #   job of a reusable workflow that deploy.yml calls has that file's job_workflow_ref, not deploy.yml's, so it is
 #   refused. That is how `attest` is kept off this account: deploy.yml calls it as a reusable workflow (attest.yml).
-#   That holds once this condition is applied; the guard refuses any change here, so the owner applies it by hand
-#   (docs/app/RUNNING.md, "Changing this provider or its grant").
+#   This condition is applied. The guard refuses any change here, and the main root is applied only by
+#   terraform-apply.yml, so a change has no route, by hand or otherwise (docs/app/RUNNING.md, "Changing this provider
+#   or its grant").
 #
 # GitHub's token names no job: every job written in deploy.yml itself has the same claims, so this condition can't
 # tell one of its jobs from another. Which of them may sign in is decided in deploy.yml, by `id-token: write`

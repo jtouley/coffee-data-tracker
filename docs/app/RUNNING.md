@@ -189,13 +189,14 @@ the deploy account; moving that signature to `attest.yml` too would change RUNBO
 grant, and its `workload-identity` and `guarded-accounts` guards pass. The main root is applied only by
 `terraform-apply.yml`, and its guard refuses any change to a workload identity provider or a grant on the deploy
 account. Such a change therefore has no route today, and there is no hand apply for it: don't merge one until the
-pipeline has a reviewed path for it.
+pipeline has a reviewed path for it. Once one is applied, the provider's mapping and the IAM grant are eventually
+consistent: a deploy in the next few minutes can fail to sign in with a 403. Re-run failed jobs, then run `deploy` by
+hand from main once to check.
 
 ### Owner's steps
 
-Nothing here was created for you. Once, in this order. This first setup is done: the main root is now applied only
-by `terraform-apply.yml` (Changing the infrastructure, below), so don't run steps 4 and 5's applies against
-the project.
+This first setup is done, and the steps below are its record: don't run steps 4 and 5's applies again, because the
+main root is now applied only by `terraform-apply.yml` (Changing the infrastructure, below).
 
 1. **Project:** the app uses the original `coffee-data-tracker` project. `gcloud projects describe
    coffee-data-tracker`: reuse it if it exists, or create it with that ID (`gcloud projects create
@@ -449,7 +450,8 @@ Shell. The main root is applied only by `terraform-apply.yml`: what its guard re
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
 - The workflow's checks are code on `main`. `main`'s ruleset (27800573, as of 2026-12-11) requires a pull request
-  and the `test` and `smoke` checks, with no bypass, but no review, so an admin can still merge a change to them.
+  and the `test` and `smoke` checks, with no bypass, but no approving review, so anyone with write access can still
+  merge a change to them.
   Requiring `jtouleyrou`'s review on these files closes that path.
 - What stands in the way:
   - the environment's own required reviewer;
@@ -620,7 +622,7 @@ you". The app starts either way.
 |---|---|---|
 | `EMAIL_KEY` secret | Secret Manager: always exists, mounted when `email = true` | 32 random bytes, base64. Keep a copy offline (a password manager): without it no stored email can be read |
 | `RESEND_API_KEY` secret | Secret Manager: always exists, mounted when `email = true` | A Resend key with "Sending access", limited to the sending domain |
-| `email` | `terraform.tfvars` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
+| `email` | repository variable `TF_VAR_EMAIL` | `true` mounts the two secrets and adds the "email not sent" alert; `false` only unmounts them |
 | `EMAIL_FROM` env var (optional) | Cloud Run | Default `registry.coffee <hello@send.registry.coffee>`; set it only if the Resend domain differs |
 | `SUPPORT_EMAIL` env var (already set) | Cloud Run | The reply-to address of every email |
 | DNS records | the registrar, by hand | Resend's DKIM `TXT`, the SPF `TXT` and `MX` for the sending subdomain, and DMARC (below) |
