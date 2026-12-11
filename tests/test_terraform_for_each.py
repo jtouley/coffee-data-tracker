@@ -10,6 +10,7 @@ from pathlib import Path
 ROOTS = [
     Path(__file__).resolve().parents[1] / "src/terraform",
     Path(__file__).resolve().parents[1] / "src/terraform/bootstrap",
+    Path(__file__).resolve().parents[1] / "src/terraform/genesis",
 ]
 SET = re.compile(r"^\s*for_each\s*=\s*(?:toset\()?\[(.*?)\]", re.M | re.S)
 RESOURCE_REF = re.compile(r"(?<![\w.\"])(?:google|data\.google)_[a-z0-9_]+\.[a-z0-9_]+")

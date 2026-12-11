@@ -1,3 +1,8 @@
+# The bootstrap root: what GitHub's plan and apply accounts may do to src/terraform/. Who those accounts are, where
+# their state and saved plans live and the billing grant are the genesis root's (src/terraform/genesis), which nothing
+# applied through GitHub can change. This root is applied only by .github/workflows/bootstrap-apply.yml, after
+# jtouleyrou's approval, and planned on every pull request that changes it (bootstrap-plan.yml).
+#
 # What each account may do, read from what src/terraform/ manages:
 #   APIs (google_project_service); the deploy pool and provider; five service accounts and IAM on two of them; the
 #   image repository and its IAM; eight empty secrets and their IAM; the Cloud Run service, its IAM and its domain
@@ -31,8 +36,9 @@
 # owner's email, the egress IPs), from any same-repository pull request.
 
 locals {
-  plan_member  = "serviceAccount:${google_service_account.tf_plan.email}"
-  apply_member = "serviceAccount:${google_service_account.tf_apply.email}"
+  # The two accounts genesis owns (src/terraform/genesis/main.tf), by name: this root grants to them, never makes them.
+  plan_member  = "serviceAccount:${var.service}-tf-plan@${var.project_id}.iam.gserviceaccount.com"
+  apply_member = "serviceAccount:${var.service}-tf-apply@${var.project_id}.iam.gserviceaccount.com"
 
   # The main root's runtime accounts (secrets.tf, ingestion.tf, usage.tf), by the names it gives them. The usage
   # collector's account is made by the main root's first apply after usage.tf merges: this root's grant on it can
@@ -47,9 +53,6 @@ locals {
     } : k => "projects/${var.project_id}/serviceAccounts/${id}@${var.project_id}.iam.gserviceaccount.com"
   }
 
-  # The main root's state objects only: not this root's state (registry-coffee-bootstrap/), which the trailing slash
-  # excludes. Listing is checked on the bucket itself, so the bucket is matched as well (object names only).
-  state_condition = "resource.type == 'storage.googleapis.com/Bucket' || resource.name.startsWith('projects/_/buckets/${var.state_bucket}/objects/${var.state_prefix}/')"
 
   image_repository = "projects/${var.project_id}/locations/${var.region}/repositories/${var.service}"
   staging_bucket   = "${var.project_id}-ingest-staging"
@@ -126,13 +129,6 @@ resource "google_project_iam_custom_role" "tf_repository" {
     "artifactregistry.versions.get",
     "artifactregistry.versions.list",
   ]
-}
-
-# Read the saved plan it was approved for (by name and generation), and delete it after the apply. Not list or write.
-resource "google_project_iam_custom_role" "tf_plan_object" {
-  role_id     = "tfApplyPlanObject"
-  title       = "Terraform apply: read and delete a saved plan"
-  permissions = ["storage.objects.delete", "storage.objects.get"]
 }
 
 # Create the empty secrets and set who may read them. Not secretmanager.versions.access (roles/secretmanager.admin
@@ -282,22 +278,6 @@ resource "google_project_iam_member" "tf_plan_budget" {
   member  = local.plan_member
 }
 
-resource "google_storage_bucket_iam_member" "tf_plan_state" {
-  bucket = var.state_bucket
-  role   = "roles/storage.objectViewer" # read the main root's state; plans run with -lock=false
-  member = local.plan_member
-  condition {
-    title      = "main-root-state-only"
-    expression = local.state_condition
-  }
-}
-
-resource "google_storage_bucket_iam_member" "tf_plan_plans" {
-  bucket = google_storage_bucket.tf_plans.name
-  role   = "roles/storage.objectCreator" # write a saved plan once; cannot read, list or overwrite one
-  member = local.plan_member
-}
-
 # --- Apply: change every resource the main root manages --------------------------------------------------------------
 
 resource "google_project_iam_member" "tf_apply" {
@@ -365,28 +345,6 @@ resource "google_service_account_iam_member" "tf_apply_acts_as" {
   service_account_id = local.managed_account[each.value]
   role               = "roles/iam.serviceAccountUser"
   member             = local.apply_member
-}
-
-resource "google_billing_account_iam_member" "tf_apply" {
-  billing_account_id = var.billing_account
-  role               = "roles/billing.costsManager" # the monthly budget; no billing IAM, no payments
-  member             = local.apply_member
-}
-
-resource "google_storage_bucket_iam_member" "tf_apply_state" {
-  bucket = var.state_bucket
-  role   = "roles/storage.objectAdmin" # read and write the main root's state and its lock
-  member = local.apply_member
-  condition {
-    title      = "main-root-state-only"
-    expression = local.state_condition
-  }
-}
-
-resource "google_storage_bucket_iam_member" "tf_apply_plans" {
-  bucket = google_storage_bucket.tf_plans.name
-  role   = google_project_iam_custom_role.tf_plan_object.id
-  member = local.apply_member
 }
 
 # --- The admin's Cloud SQL grants: the owner's, here, not the pipeline's --------------------------------------------

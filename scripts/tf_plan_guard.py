@@ -10,6 +10,10 @@ CI (terraform-plan.yml, and the apply workflow) and the owner's shell run the sa
                                                             # it can't be scrubbed (nothing is printed then)
     python3 -I scripts/tf_plan_guard.py errors STEP LOG    # a failed Terraform step's log, reduced to a fixed
                                                             # message, file:line and checked addresses; exit 0
+    python3 -I scripts/tf_plan_guard.py check  --root bootstrap PLAN.json   # the bootstrap root's guards instead
+    python3 -I scripts/tf_plan_guard.py render --root bootstrap PLAN.json   # (src/terraform/bootstrap)
+    python3 -I scripts/tf_plan_guard.py expect EXPECTED.txt PLAN.json       # the plan's change set is exactly
+                                                            # EXPECTED's lines (the genesis root); exit 0 or 1
 
 `-` reads the JSON from stdin. Standard library only, so no install step is needed.
 
@@ -57,7 +61,13 @@ WIF_ROLES = {"roles/iam.workloadIdentityUser", "roles/iam.workloadIdentityPoolAd
 DIGEST = "@sha256:[0-9a-f]{64}"
 # The accounts whose trust the pipeline must never change: the deploy account (deploy.tf) and the plan and apply
 # accounts (src/terraform/bootstrap). Their resources, IAM on them, and any grant to them are the owner's, by hand.
-GUARDED_ACCOUNTS = ("registry-coffee-deploy", "registry-coffee-tf-plan", "registry-coffee-tf-apply")
+GUARDED_ACCOUNTS = (
+    "registry-coffee-deploy",
+    "registry-coffee-tf-plan",
+    "registry-coffee-tf-apply",
+    "registry-coffee-tf-boot-plan",  # the bootstrap's plan and apply accounts (src/terraform/genesis)
+    "registry-coffee-tf-boot",
+)
 SA_TYPE = "google_service_account"
 SA_KEY_TYPE = "google_service_account_key"  # sign-in is Workload Identity Federation: no key, for any account
 DEPLOY_ACCOUNT = "registry-coffee-deploy"
@@ -106,6 +116,9 @@ _KEY = r'(?:\[(?:[0-9]+|"[A-Za-z0-9_.-]+")\])?'
 ADDRESS = re.compile(
     rf"(?:module\.[A-Za-z_][A-Za-z0-9_-]*{_KEY}\.)*(?:data\.)?[a-z0-9_]+\.[A-Za-z_][A-Za-z0-9_-]*{_KEY}"
 )
+# The bootstrap root keys its grants by role ("roles/browser"): a slash, and nothing else, is also allowed there.
+_ROLE_KEY = r'(?:\[(?:[0-9]+|"[A-Za-z0-9_./-]+")\])?'
+BOOTSTRAP_ADDRESS = re.compile(rf"[a-z0-9_]+\.[A-Za-z_][A-Za-z0-9_-]*{_ROLE_KEY}")
 ATTRIBUTE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.tf(?:vars)?")
 STEPS = ("fmt", "init", "validate", "plan", "show", "apply")
@@ -166,11 +179,12 @@ def _strings(value) -> list[str]:
 class Scrubber:
     """The one gate every printed address goes through."""
 
-    def __init__(self, private: Iterable[str]):
+    def __init__(self, private: Iterable[str], syntax: re.Pattern = ADDRESS):
         self.private = {n for n in map(normalize, private) if len(n) >= MIN_SCRUB_LEN}
+        self.syntax = syntax
 
     def printable(self, address: str) -> str:
-        if not isinstance(address, str) or not ADDRESS.fullmatch(address):
+        if not isinstance(address, str) or not self.syntax.fullmatch(address):
             raise Unreadable("an address is outside Terraform's address syntax with plain keys")
         n = normalize(address)
         if any(p in n for p in self.private):
@@ -195,7 +209,7 @@ class Plan:
     def var(self, name: str):
         return jq(self.variables, name, "value")
 
-    def scrubber(self) -> Scrubber:
+    def scrubber(self, root: str = "main") -> Scrubber:
         found = _strings({k: jq(v, "value") for k, v in self.variables.items() if isinstance(v, dict)})
         for source in (jq(self.raw, "planned_values", "outputs"), jq(self.raw, "output_changes")):
             if isinstance(source, dict):
@@ -207,7 +221,7 @@ class Plan:
                         if k.endswith("egress_ip") and isinstance(v, dict)
                     ]
                 )
-        return Scrubber(found)
+        return Scrubber(found, BOOTSTRAP_ADDRESS if root == "bootstrap" else ADDRESS)
 
 
 def load(text: str) -> Plan:
@@ -548,10 +562,229 @@ GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
 ]
 
 
-def run_guards(plan: Plan) -> list[tuple[str, str, list[str]]]:
-    """Every guard, with every address it names already through the scrubber (or Unreadable)."""
+# --- The bootstrap root's guards (check --root bootstrap) ----------------------------------------------------------
+# The bootstrap root (src/terraform/bootstrap) grants the pipeline's accounts what they may do; the genesis root
+# (src/terraform/genesis) holds who they are, their state and plans access and the billing grant. These guards keep
+# an approved bootstrap plan inside that line, whatever its code says.
+
+# What the bootstrap made before genesis and genesis now owns: forgotten once, never destroyed (moved_to_genesis.tf).
+BOOTSTRAP_FORGET_ALLOWED = frozenset(
+    {
+        "google_iam_workload_identity_pool.tf_plan",
+        "google_iam_workload_identity_pool_provider.tf_plan",
+        "google_service_account.tf_plan",
+        "google_service_account_iam_member.tf_plan_from_github",
+        "google_iam_workload_identity_pool.tf_apply",
+        "google_iam_workload_identity_pool_provider.tf_apply",
+        "google_service_account.tf_apply",
+        "google_service_account_iam_member.tf_apply_from_github",
+        "google_storage_bucket.tf_plans",
+        "google_storage_bucket_iam_member.tf_plan_state",
+        "google_storage_bucket_iam_member.tf_apply_state",
+        "google_project_iam_custom_role.tf_plan_object",
+        "google_storage_bucket_iam_member.tf_plan_plans",
+        "google_storage_bucket_iam_member.tf_apply_plans",
+        "google_billing_account_iam_member.tf_apply",
+    }
+)
+# The only resource types the bootstrap may change: custom roles and additive IAM grants. Never a pool, provider,
+# account, key, bucket, billing grant or authoritative policy (an *_iam_binding or *_iam_policy replaces others').
+BOOTSTRAP_TYPES = {
+    "google_project_iam_custom_role",
+    "google_project_iam_member",
+    "google_storage_bucket_iam_member",
+    "google_artifact_registry_repository_iam_member",
+    "google_service_account_iam_member",
+}
+GENESIS_ROLE_IDS = ("tfApplyPlanObject", "tfBootstrapResourceIam")  # genesis's own custom roles
+GENESIS_MARKERS = ("workloadidentitypools/github-tf-", "-tfstate", "-tf-plans")  # its pools and buckets
+PIPELINE_ACCOUNTS = GUARDED_ACCOUNTS  # nobody's IAM on these changes through the bootstrap
+BOOT_ACCOUNTS = ("registry-coffee-tf-boot-plan", "registry-coffee-tf-boot")  # never granted anything here
+# Whom the bootstrap may grant to, and the accounts the apply account may act as (bootstrap/iam.tf).
+BOOTSTRAP_MEMBERS = ("registry-coffee-tf-plan", "registry-coffee-tf-apply", "registry-coffee-admin-run")
+BOOTSTRAP_ACTS_AS = (
+    "registry-coffee-run",
+    "registry-coffee-ingest",
+    "registry-coffee-ingest-sched",
+    "registry-coffee-usage",
+    "registry-coffee-admin-run",
+)
+MEMBER = re.compile(
+    r"serviceAccount:([a-z][a-z0-9-]{4,28}[a-z0-9])@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com"
+)
+# Roles the bootstrap never grants: ownership, IAM administration, impersonation, keys, billing, org policy.
+ROLE_DENY = re.compile(
+    r"roles/(owner|editor|resourcemanager\..*|iam\.(securityAdmin|roleAdmin|organizationRoleAdmin|"
+    r"serviceAccountAdmin|serviceAccountKeyAdmin|serviceAccountTokenCreator|serviceAccountOpenIdTokenCreator|"
+    r"serviceAccountUser|workloadIdentityUser|workloadIdentityPoolAdmin)|billing\..*|orgpolicy\..*|"
+    r"storage\.admin|secretmanager\.(admin|secretAccessor))"
+)
+# Permissions no custom role of the bootstrap's holds: the same powers, by permission.
+PERMISSION_DENY = re.compile(
+    r"(iam\.roles\.|iam\.serviceAccountKeys\.|iam\.workloadIdentityPool|orgpolicy\.|resourcemanager\.(folders|"
+    r"organizations)\.|resourcemanager\.projects\.(setIamPolicy|delete|move|update)$|billing\.accounts\.|"
+    r"iam\.serviceAccounts\.(setIamPolicy|getAccessToken|signBlob|signJwt|implicitDelegation|getOpenIdToken|actAs|"
+    r"delete|disable|enable|undelete)$|storage\.hmacKeys\.|secretmanager\.versions\.access$|deploymentmanager\.)"
+)
+
+
+def _allowed_bootstrap_forget(rc: dict) -> bool:
+    return (
+        actions(rc) == ["forget"]
+        and not moved(rc)
+        and rc.get("mode", "managed") == "managed"
+        and not rc.get("module_address")
+        and rc["address"] in BOOTSTRAP_FORGET_ALLOWED
+        and rc["address"] == f"{rc['type']}.{rc.get('name', '')}"
+    )
+
+
+def bootstrap_no_delete(plan: Plan) -> list[str]:
+    """No delete or replace, and no forget but the fifteen addresses genesis adopted, each exactly once at its root
+    address (never moved in from another)."""
+    return [
+        rc["address"]
+        for rc in plan.changes
+        if {"delete", "forget"} & set(actions(rc)) and not _allowed_bootstrap_forget(rc)
+    ]
+
+
+def genesis_boundary(plan: Plan) -> list[str]:
+    """Nothing the genesis root owns changes: only custom roles and additive grants, never one of genesis's roles,
+    pools or buckets, never IAM on a pipeline account, never a grant to the bootstrap's own accounts. An import or a
+    move counts as a change."""
+    bad = []
+    for rc in plan.changes:
+        if not touched(rc) or _allowed_bootstrap_forget(rc):
+            continue
+        sides = [jq(rc, "change", "before"), jq(rc, "change", "after")]
+        text = [t.casefold() for t in _strings(sides)]
+        role_ids = {jq(x, "role_id") for x in sides if isinstance(x, dict)}
+        refuse = (
+            rc["type"] not in BOOTSTRAP_TYPES
+            or bool(rc.get("module_address"))
+            or bool(role_ids & set(GENESIS_ROLE_IDS))
+            or any(r.casefold() in t for t in text for r in GENESIS_ROLE_IDS)
+            or any(m in t for t in text for m in GENESIS_MARKERS)
+            or _names(text, *BOOT_ACCOUNTS)
+            or (
+                rc["type"] == "google_service_account_iam_member"
+                and any(
+                    _names([str(jq(x, "service_account_id")).casefold()], *PIPELINE_ACCOUNTS)
+                    for x in sides
+                    if x
+                )
+            )
+        )
+        if refuse:
+            bad.append(rc["address"])
+    return bad
+
+
+def bootstrap_grants(plan: Plan) -> list[str]:
+    """Every grant the plan makes is to the plan, apply or admin account, of a role that doesn't own, administer IAM,
+    impersonate, make keys or touch billing; the apply account acts only as the main root's five runtime accounts;
+    no custom role holds such a permission. A value unknown at plan fails closed, except a grant's role while the
+    plan creates the custom role it names (whose permissions are checked here)."""
+    creates_roles = any(
+        rc["type"] == "google_project_iam_custom_role" and "create" in actions(rc) for rc in plan.changes
+    )
+    bad = []
+    for rc in plan.changes:
+        if not is_change(rc) or not ({"create", "update"} & set(actions(rc))):
+            continue
+        after = jq(rc, "change", "after") or {}
+        rtype = rc["type"]
+        if rtype == "google_project_iam_custom_role":
+            perms = after.get("permissions") if isinstance(after, dict) else None
+            refuse = (
+                unknown(rc, "permissions")
+                or not isinstance(perms, list)
+                or any(not isinstance(x, str) or PERMISSION_DENY.match(x) for x in perms)
+                or not str(after.get("role_id", "")).startswith("tf")
+            )
+        elif rtype in BOOTSTRAP_TYPES:
+            member, role = after.get("member"), after.get("role")
+            m = MEMBER.fullmatch(member) if isinstance(member, str) else None
+            role_ok = (isinstance(role, str) and not ROLE_DENY.fullmatch(role)) or (
+                role is None and unknown(rc, "role") and creates_roles
+            )
+            refuse = unknown(rc, "member") or not m or m[1] not in BOOTSTRAP_MEMBERS
+            if rtype == "google_service_account_iam_member":
+                target = str(after.get("service_account_id", "")).casefold()
+                refuse = (
+                    refuse
+                    or unknown(rc, "role")
+                    or unknown(rc, "service_account_id")
+                    or role != "roles/iam.serviceAccountUser"
+                    or not m
+                    or m[1] != "registry-coffee-tf-apply"
+                    or not _names([target], *BOOTSTRAP_ACTS_AS)
+                    or _names([target], *PIPELINE_ACCOUNTS)
+                )
+            else:
+                refuse = refuse or not role_ok or role in IMPERSONATION_ROLES
+        else:
+            refuse = True  # genesis-boundary names it too
+        if refuse:
+            bad.append(rc["address"])
+    return bad
+
+
+BOOTSTRAP_GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
+    (
+        "no-delete-or-replace",
+        "nothing is destroyed or replaced; nothing is forgotten but the fifteen addresses genesis adopted",
+        bootstrap_no_delete,
+    ),
+    (
+        "genesis-boundary",
+        "only custom roles and grants change: no pool, provider, account, bucket, billing grant or genesis role",
+        genesis_boundary,
+    ),
+    (
+        "bootstrap-grants",
+        "grants go to the plan, apply or admin account; no owner, IAM admin, impersonation, key or billing power",
+        bootstrap_grants,
+    ),
+]
+ROOT_GUARDS = {"main": GUARDS, "bootstrap": BOOTSTRAP_GUARDS}
+
+
+def run_guards(plan: Plan, root: str = "main") -> list[tuple[str, str, list[str]]]:
+    """Every guard of the root, with every address it names already through the scrubber (or Unreadable)."""
+    scrub = plan.scrubber(root)
+    return [(name, what, [scrub.printable(a) for a in fn(plan)]) for name, what, fn in ROOT_GUARDS[root]]
+
+
+def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
+    """The plan's change set against EXPECTED's "<action> <address>" lines (# comments and blanks ignored): import
+    (adopted with no change), create, or any other action list joined by "+". Anything else in the plan, a moved
+    resource, an import that also changes, or a line the plan lacks fails. Output changes are not resources and are
+    not compared."""
+    want = set()
+    for line in expected.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        action, _, address = line.partition(" ")
+        want.add((action, address.strip()))
+    got = set()
+    for rc in plan.changes:
+        if moved(rc):
+            got.add(("move", rc["address"]))
+        elif importing(rc):
+            got.add(
+                ("import" if actions(rc) == ["no-op"] else "import+" + "+".join(actions(rc)), rc["address"])
+            )
+        elif is_change(rc):
+            got.add(("+".join(actions(rc)), rc["address"]))
     scrub = plan.scrubber()
-    return [(name, what, [scrub.printable(a) for a in fn(plan)]) for name, what, fn in GUARDS]
+    out = [f"unexpected: {a} {scrub.printable(x)}" for a, x in sorted(got - want)]
+    out += [f"missing: {a} {scrub.printable(x)}" for a, x in sorted(want - got)]
+    if not out:
+        return f"PASS expected-changes: exactly the {len(want)} expected changes\n", False
+    return "FAIL expected-changes\n" + "\n".join(out) + "\n", True
 
 
 # --- Output ---------------------------------------------------------------------------------------------------------
@@ -598,11 +831,11 @@ def _what_changes(rc: dict, scrub: Scrubber) -> str:
     return f": {', '.join(shown[:8])}" + (f", +{len(shown) - 8}" if len(shown) > 8 else "") + more
 
 
-def render(plan: Plan) -> str:
-    scrub = plan.scrubber()
+def render(plan: Plan, root: str = "main") -> str:
+    scrub = plan.scrubber(root)
     changed = sorted((rc for rc in plan.changes if touched(rc)), key=lambda rc: rc["address"])
     lines = ["### Guards", ""]
-    for name, what, bad in run_guards(plan):
+    for name, what, bad in run_guards(plan, root):
         lines.append(f"- {'FAIL' if bad else 'pass'} `{name}`: {what}")
         lines += [f"  - `{b}`" for b in bad]
     lines += ["", "### Changes", ""]
@@ -623,8 +856,8 @@ def render(plan: Plan) -> str:
     return "\n".join(lines) + "\n"
 
 
-def check_text(plan: Plan) -> tuple[str, bool]:
-    results = run_guards(plan)
+def check_text(plan: Plan, root: str = "main") -> tuple[str, bool]:
+    results = run_guards(plan, root)
     out = [
         f"{'FAIL' if bad else 'PASS'} {name}" + (": " + ", ".join(bad) if bad else "")
         for name, _, bad in results
@@ -634,8 +867,9 @@ def check_text(plan: Plan) -> tuple[str, bool]:
 
 def errors_text(step: str, log: str, env: dict[str, str]) -> str:
     """A failed Terraform step's log, reduced to what can't hold a value: a fixed message with the error count, the
-    file:line of each error, and the resource addresses that pass the scrubber (TF_VAR_* values as the secrets)."""
-    scrub = Scrubber(v for k, v in env.items() if k.startswith("TF_VAR_"))
+    file:line of each error, and the resource addresses that pass the scrubber (TF_VAR_* values, and the genesis
+    run's owner access token, as the secrets)."""
+    scrub = Scrubber(v for k, v in env.items() if k.startswith("TF_VAR_") or k == "GOOGLE_OAUTH_ACCESS_TOKEN")
     lines = log.splitlines()
     count = sum(1 for line in lines if re.match(r"^\W*Error: ", line))
     out = [
@@ -678,16 +912,27 @@ def main(argv: list[str]) -> int:
             log = ""
         sys.stdout.write(errors_text(argv[1], log, dict(os.environ)))
         return PASS
-    if len(argv) != 2 or argv[0] not in ("check", "render"):
+    root = "main"
+    if len(argv) == 4 and argv[0] in ("check", "render") and argv[1] == "--root" and argv[2] in ROOT_GUARDS:
+        root, argv = argv[2], [argv[0], argv[3]]
+    expected = None
+    if len(argv) == 3 and argv[0] == "expect":
+        try:
+            expected = _read(argv[1])
+        except OSError:
+            print("tf_plan_guard: refusing: cannot read the expected changes", file=sys.stderr)
+            return UNREADABLE
+        argv = [argv[0], argv[2]]
+    if len(argv) != 2 or argv[0] not in ("check", "render", "expect"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return UNREADABLE
     command, path = argv
     try:
         plan = load(_read(path))
         if command == "render":
-            sys.stdout.write(render(plan))
+            sys.stdout.write(render(plan, root))
             return PASS
-        out, failed = check_text(plan)
+        out, failed = expect_text(expected, plan) if command == "expect" else check_text(plan, root)
     except (OSError, Unreadable) as e:
         reason = e if isinstance(e, Unreadable) else "cannot read the plan file"
         print(f"tf_plan_guard: refusing: {reason}", file=sys.stderr)

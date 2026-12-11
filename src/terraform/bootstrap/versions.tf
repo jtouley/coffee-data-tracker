@@ -1,10 +1,11 @@
-# The identities GitHub Actions uses to plan and apply src/terraform/ (.github/workflows/terraform-apply.yml), and the
-# private bucket the saved plans go to. A root of its own, applied only by the owner from Cloud Shell
-# (docs/ingestion/final-shell-run.sh, then docs/app/RUNNING.md "Changing the infrastructure"): the gate is never
-# managed by what it gates. Neither identity can change anything here: no role below writes a workload identity pool,
-# a provider, a custom role, the project's IAM policy, these accounts' IAM policies or these buckets' IAM policies.
+# Applied only by .github/workflows/bootstrap-apply.yml (as registry-coffee-tf-boot, after jtouleyrou's approval in the
+# bootstrap-apply environment) and planned by bootstrap-plan.yml on pull requests. No root is applied from a shell
+# (docs/app/RUNNING.md, "Changing the infrastructure"). The gate is never managed by what it gates: the accounts that
+# plan and apply this root, and the pipeline's identities, are the genesis root's.
 terraform {
-  required_version = "~> 1.9" # CI pins 1.9.8
+  # 1.9.3 or later: moved_to_genesis.tf's removed blocks must forget without refreshing (hashicorp/terraform#35458).
+  # CI pins 1.9.8.
+  required_version = "~> 1.9, >= 1.9.3"
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -21,7 +22,4 @@ terraform {
 provider "google" {
   project = var.project_id
   region  = var.region
-  # Billing account IAM needs a quota project with application-default credentials, as in the main root.
-  user_project_override = true
-  billing_project       = var.project_id
 }

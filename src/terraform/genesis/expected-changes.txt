@@ -1,0 +1,44 @@
+# The genesis plan, exactly: bootstrap-genesis.yml refuses any plan whose change set differs from these lines in any
+# way (an extra, a missing or a different action, an update, a delete, a forget, a move, an output-only change).
+# One "<action> <address>" per line: import (adopted unchanged: actions no-op, importing set) or create.
+import google_iam_workload_identity_pool.tf_plan
+import google_iam_workload_identity_pool_provider.tf_plan
+import google_service_account.tf_plan
+import google_service_account_iam_member.tf_plan_from_github
+import google_iam_workload_identity_pool.tf_apply
+import google_iam_workload_identity_pool_provider.tf_apply
+import google_service_account.tf_apply
+import google_service_account_iam_member.tf_apply_from_github
+import google_storage_bucket.tf_plans
+import google_storage_bucket_iam_member.tf_plan_state
+import google_storage_bucket_iam_member.tf_apply_state
+import google_project_iam_custom_role.tf_plan_object
+import google_storage_bucket_iam_member.tf_plan_plans
+import google_storage_bucket_iam_member.tf_apply_plans
+import google_billing_account_iam_member.tf_apply
+create google_iam_workload_identity_pool.tf_boot_plan
+create google_iam_workload_identity_pool_provider.tf_boot_plan
+create google_service_account.tf_boot_plan
+create google_service_account_iam_member.tf_boot_plan_from_github
+create google_iam_workload_identity_pool.tf_boot
+create google_iam_workload_identity_pool_provider.tf_boot
+create google_service_account.tf_boot
+create google_service_account_iam_member.tf_boot_from_github
+create google_storage_bucket_iam_member.tf_boot_plan_state
+create google_storage_bucket_iam_member.tf_boot_state
+create google_storage_bucket_iam_member.tf_boot_plan_plans
+create google_storage_bucket_iam_member.tf_boot_plans
+create google_project_iam_member.tf_boot["browser"]
+create google_project_iam_member.tf_boot["role_admin"]
+create google_project_iam_member.tf_boot["security_reviewer"]
+create google_project_iam_member.tf_boot_project_iam
+create google_project_iam_custom_role.tf_boot_resource_iam
+create google_artifact_registry_repository_iam_member.tf_boot
+create google_storage_bucket_iam_member.tf_boot["staging"]
+create google_storage_bucket_iam_member.tf_boot["admin_state"]
+create google_storage_bucket_iam_member.tf_boot["admin_snapshots"]
+create google_service_account_iam_member.tf_boot["runtime"]
+create google_service_account_iam_member.tf_boot["ingest"]
+create google_service_account_iam_member.tf_boot["ingest_scheduler"]
+create google_service_account_iam_member.tf_boot["usage"]
+create google_service_account_iam_member.tf_boot["admin"]

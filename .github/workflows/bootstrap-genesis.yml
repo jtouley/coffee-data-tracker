@@ -1,0 +1,330 @@
+# Genesis: the one run that applies src/terraform/genesis, the root of trust no pipeline account can change (docs/app/
+# RUNNING.md, "Genesis", is its change record). It imports the plan and apply identities the bootstrap made by hand and
+# creates the bootstrap's own plan and apply identities: exactly the lines of src/terraform/genesis/expected-changes.txt
+# (15 imports, 26 creates, nothing updated, deleted or forgotten). Afterwards every bootstrap change goes through
+# bootstrap-apply.yml, and this workflow refuses to run.
+#
+# - Started by hand from main (workflow_dispatch), never by jtouleyrou (who approves it). Both jobs run in the
+#   `bootstrap-genesis` environment: GitHub holds each until jtouleyrou approves, so the plan is approved to run, and
+#   its change list is approved to apply. Each job checks the environment's protection reads back exactly as expected
+#   (an environment made on the fly has none) before it touches the credential.
+# - The credential is the owner's one-hour OAuth access token in that environment's secret GENESIS_ACCESS_TOKEN (the
+#   owner's only act outside CI: `gcloud auth print-access-token | gh secret set GENESIS_ACCESS_TOKEN --env
+#   bootstrap-genesis`). Terraform reads it from GOOGLE_OAUTH_ACCESS_TOKEN, set only on the steps that call Google.
+#   It is never echoed or written to an output, a summary or a file but a 0600 header file curl reads (so it isn't
+#   in a process's arguments), deleted after each step. GitHub masks it in the log; the guard's `errors` scrubs it
+#   from Terraform's error summaries too. The apply job revokes it when it ends, and the plan job when it fails.
+# - Refuses unless: src/terraform/genesis/APPLIED is absent, and the bootstrap apply account doesn't exist yet (IAM
+#   answers 404, not 200; anything else stops the run). The plan's change set must equal expected-changes.txt
+#   exactly (`tf_plan_guard.py expect`). The apply job takes the saved plan by name, generation and SHA-256, checks
+#   the genesis state is unchanged, checks expect again on the saved plan and on a fresh plan (drift), applies the
+#   saved plan only, then checks the new bootstrap identities exist.
+name: bootstrap-genesis
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: bootstrap-genesis
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  TF_ROOT: src/terraform/genesis
+  TF_IN_AUTOMATION: "1"
+  TF_STATE_PREFIX: registry-coffee-genesis  # the genesis root's backend prefix (versions.tf)
+  PLAN_PREFIX: genesis/
+  PROJECT: coffee-data-tracker
+  BOOT_ACCOUNT: registry-coffee-tf-boot@coffee-data-tracker.iam.gserviceaccount.com
+  EXPECTED: src/terraform/genesis/expected-changes.txt
+  ENVIRONMENT: bootstrap-genesis
+  APPROVER: jtouleyrou
+  GUARD: scripts/tf_plan_guard.py
+  MIN_TOKEN_SECONDS: "600"  # the token must have this long left before an apply starts
+jobs:
+  plan:
+    if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: bootstrap-genesis  # approval 1 of 2: run the plan with the owner's token
+    permissions:
+      contents: read
+      actions: read  # the run's approvals and the environment's settings
+    outputs:
+      planned_at: ${{ steps.plan.outputs.planned_at }}
+      state_generation: ${{ steps.plan.outputs.state_generation }}
+      changeset: ${{ steps.plan.outputs.changeset }}
+      object: ${{ steps.save.outputs.object }}
+      generation: ${{ steps.save.outputs.generation }}
+      sha256: ${{ steps.save.outputs.sha256 }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
+      TF_PLANS_BUCKET: ${{ vars.TF_PLANS_BUCKET || 'coffee-data-tracker-tf-plans' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: First attempt, started by the owner, approved by the second account, not yet applied
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        run: &gate |
+          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::Re-runs never run genesis: start a new run. Nothing was done."; exit 1; }
+          [ "$ACTOR" != "$APPROVER" ] || { echo "::error::$APPROVER approves genesis and can't start it. Nothing was done."; exit 1; }
+          if [ -e src/terraform/genesis/APPLIED ]; then
+            echo "::error::Genesis has run (src/terraform/genesis/APPLIED). Bootstrap changes go through bootstrap-apply.yml. Nothing was done."
+            exit 1
+          fi
+          fail() { echo "::error::The $ENVIRONMENT environment isn't protected as expected: $*. Nothing was done."; exit 1; }
+          env_json=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT") || fail "its settings can't be read"
+          jq -e '.can_admins_bypass == false' <<<"$env_json" >/dev/null || fail "administrators can bypass it"
+          jq -e '.deployment_branch_policy.custom_branch_policies == true and .deployment_branch_policy.protected_branches == false' \
+            <<<"$env_json" >/dev/null || fail "deployments aren't limited to selected branches"
+          jq -e --arg who "$APPROVER" '[.protection_rules[] | select(.type == "required_reviewers")]
+            | length == 1 and .[0].prevent_self_review == true
+            and ([.[0].reviewers[] | "\(.type):\(.reviewer.login)"] == ["User:\($who)"])' <<<"$env_json" >/dev/null \
+            || fail "the required reviewer isn't $APPROVER alone, with self-review prevented"
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT/deployment-branch-policies" \
+            --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | sort | join(",")') || fail "its branch policies can't be read"
+          [ "$branches" = "branch:main" ] || fail "its deployment branches are '$branches', not main only"
+          approvals=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" --jq \
+            "[.[] | select(.state == \"approved\" and .user.login == \"$APPROVER\" and any(.environments[]; .name == \"$ENVIRONMENT\"))] | length") \
+            || { echo "::error::Can't read this run's approvals. Nothing was done."; exit 1; }
+          [ "$approvals" -ge "${NEED_APPROVALS:-1}" ] \
+            || { echo "::error::$approvals approval(s) by $APPROVER on this run; this job needs ${NEED_APPROVALS:-1}. Nothing was done."; exit 1; }
+          echo "Protection as expected; approved by $APPROVER."
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - name: The bootstrap apply account doesn't exist yet
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: &absent |
+          [ -n "$GOOGLE_OAUTH_ACCESS_TOKEN" ] || { echo "::error::The $ENVIRONMENT environment has no GENESIS_ACCESS_TOKEN secret. Nothing was done."; exit 1; }
+          umask 077
+          hdr="$RUNNER_TEMP/auth.hdr"
+          printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
+            "https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/$BOOT_ACCOUNT") || code=error
+          rm -f "$hdr"
+          case "$code" in
+            404) echo "No bootstrap apply account yet: genesis can run." ;;
+            200) echo "::error::The bootstrap apply account exists: genesis has run. Nothing was done."; exit 1 ;;
+            *) echo "::error::Couldn't tell whether genesis has run (IAM answered $code). Nothing was done."; exit 1 ;;
+          esac
+      - name: Plan, and check it is exactly the expected change set
+        id: plan
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+          TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
+        run: |
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH GOOGLE_CREDENTIALS GOOGLE_APPLICATION_CREDENTIALS
+          [ -n "$TF_VAR_billing_account" ] || { echo "::error::Set the TF_VAR_BILLING_ACCOUNT repository secret first."; exit 1; }
+          logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
+          fail() { python3 -I "$GUARD" errors "$1" "$logs/$1.log"; rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP"/*.json; exit 1; }
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -no-color -backend-config="bucket=$TF_STATE_BUCKET" \
+            >"$logs/init.log" 2>&1 || fail init
+          umask 077
+          hdr="$RUNNER_TEMP/auth.hdr"
+          printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
+          # The genesis state: none yet (generation 0), or the generation the apply job must find unchanged.
+          code=$(curl -sS -o "$RUNNER_TEMP/state.json" -w '%{http_code}' -H @"$hdr" \
+            "https://storage.googleapis.com/storage/v1/b/$TF_STATE_BUCKET/o/${TF_STATE_PREFIX}%2Fdefault.tfstate") || code=error
+          rm -f "$hdr"
+          case "$code" in
+            404) gen=0 ;;
+            200) gen=$(jq -r .generation "$RUNNER_TEMP/state.json") ;;
+            *) echo "::error::Couldn't read the genesis state's metadata ($code)."; exit 1 ;;
+          esac
+          rm -f "$RUNNER_TEMP/state.json"
+          [[ "$gen" =~ ^[0-9]+$ ]] || { echo "::error::Couldn't read the genesis state's generation."; exit 1; }
+          terraform -chdir="$TF_ROOT" plan -input=false -lock=false -no-color -out="$RUNNER_TEMP/tfplan" >"$logs/plan.log" 2>&1 || fail plan
+          terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/plan.json" 2>"$logs/show.log" || fail show
+          rm -rf "$logs"
+          # Exactly the expected lines: prints only PASS, or the unexpected and missing addresses (scrubbed).
+          python3 -I "$GUARD" expect "$EXPECTED" "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/expect.txt"
+          changes=$(jq -cS '[.resource_changes[] | select(.change.actions != ["no-op"] or .change.importing != null)
+            | [.address, .change.actions, .change.after, .change.after_unknown]] | sort' "$RUNNER_TEMP/plan.json")
+          changeset=$(printf '%s' "$changes" | sha256sum | cut -d' ' -f1)
+          rm -f "$RUNNER_TEMP/plan.json"
+          { echo "planned_at=$(date -u +%s)"; echo "state_generation=$gen"; echo "changeset=$changeset"; } >> "$GITHUB_OUTPUT"
+      - name: Save the plan and show what is to be approved
+        id: save
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: |
+          object="${PLAN_PREFIX}${GITHUB_RUN_ID}-$(openssl rand -hex 8).tfplan"
+          sha=$(sha256sum "$RUNNER_TEMP/tfplan" | cut -d' ' -f1)
+          umask 077
+          hdr="$RUNNER_TEMP/auth.hdr"
+          printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
+          resp=$(curl -fsS -X POST -H @"$hdr" -H "Content-Type: application/octet-stream" --data-binary @"$RUNNER_TEMP/tfplan" \
+            "https://storage.googleapis.com/upload/storage/v1/b/$TF_PLANS_BUCKET/o?uploadType=media&ifGenerationMatch=0&name=${object//\//%2F}") \
+            || { rm -f "$hdr" "$RUNNER_TEMP/tfplan"; echo "::error::Couldn't save the plan."; exit 1; }
+          rm -f "$hdr" "$RUNNER_TEMP/tfplan"
+          gen=$(jq -r '.generation' <<<"$resp")
+          [[ "$gen" =~ ^[0-9]+$ ]] || { echo "::error::The upload returned no generation."; exit 1; }
+          { echo "object=$object"; echo "generation=$gen"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
+          echo "::notice title=Genesis plan to approve::${GITHUB_SHA::12}, plan sha256 $sha"
+          {
+            echo "## Genesis plan for ${GITHUB_SHA::12}: waiting for ${APPROVER}'s approval to apply"
+            echo
+            echo "Plan SHA-256 \`$sha\`. The apply job applies only a plan with this hash."
+            echo
+            # shellcheck disable=SC2016  # literal backticks: Markdown
+            echo '`tf_plan_guard.py expect` against `src/terraform/genesis/expected-changes.txt`:'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/expect.txt"
+            echo '```'
+            echo
+            echo "### The change set (the expected lines, which the plan equals)"
+            echo
+            grep -vE '^(#|$)' "$EXPECTED" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/expect.txt"
+      - name: Revoke the token if the plan failed
+        if: failure()
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: &revoke |
+          rm -rf "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP"/*.json "$RUNNER_TEMP/tf-logs" "$RUNNER_TEMP/expect.txt"
+          [ -n "$GOOGLE_OAUTH_ACCESS_TOKEN" ] || exit 0
+          umask 077
+          body="$RUNNER_TEMP/revoke.form"
+          printf 'token=%s' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$body"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-binary @"$body" https://oauth2.googleapis.com/revoke) || code=error
+          rm -f "$body" "$RUNNER_TEMP/auth.hdr"
+          echo "Token revocation answered $code (it expires within the hour regardless). Delete the GENESIS_ACCESS_TOKEN secret now."
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: bootstrap-genesis  # approval 2 of 2: apply the plan shown in the run's summary
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEED_APPROVALS: "2"  # this job's and the plan job's, both jtouleyrou's
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
+      TF_PLANS_BUCKET: ${{ vars.TF_PLANS_BUCKET || 'coffee-data-tracker-tf-plans' }}
+      OBJECT: ${{ needs.plan.outputs.object }}
+      GENERATION: ${{ needs.plan.outputs.generation }}
+      SHA256: ${{ needs.plan.outputs.sha256 }}
+      STATE_GENERATION: ${{ needs.plan.outputs.state_generation }}
+      CHANGESET: ${{ needs.plan.outputs.changeset }}
+      PLANNED_AT: ${{ needs.plan.outputs.planned_at }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: First attempt, started by the owner, approved twice by the second account, not yet applied
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+        run: *gate
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - name: The bootstrap apply account still doesn't exist
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: *absent
+      - name: Check the approved plan, then apply it
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+          # For the fresh plan and for scrubbing only; `terraform apply <saved plan>` takes the plan's own values.
+          S_BILLING_ACCOUNT: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
+        run: |
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH GOOGLE_CREDENTIALS GOOGLE_APPLICATION_CREDENTIALS
+          logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
+          umask 077
+          hdr="$RUNNER_TEMP/auth.hdr"
+          printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
+          stop() { echo "::error::$*"; rm -rf "$logs" "$hdr" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP"/*.json "$RUNNER_TEMP"/*.form; exit 1; }
+          scrubbed() { TF_VAR_billing_account="$S_BILLING_ACCOUNT" python3 -I "$GUARD" errors "$1" "$logs/$1.log"; }
+
+          age=$(( $(date -u +%s) - PLANNED_AT ))
+          [ "$age" -le 3600 ] || stop "The plan is over an hour old. Start a new run. Nothing was applied."
+          # Enough of the token's hour left to finish: tokeninfo reads it from a form body, not the URL.
+          printf 'access_token=%s' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$RUNNER_TEMP/info.form"
+          left=$(curl -fsS -X POST -H "Content-Type: application/x-www-form-urlencoded" --data-binary @"$RUNNER_TEMP/info.form" \
+            https://oauth2.googleapis.com/tokeninfo | jq -r '.expires_in // empty') || left=""
+          rm -f "$RUNNER_TEMP/info.form"
+          if ! [[ "$left" =~ ^[0-9]+$ ]] || [ "$left" -lt "$MIN_TOKEN_SECONDS" ]; then
+            stop "The token has under $MIN_TOKEN_SECONDS seconds left, or can't be checked. Set a fresh one and start a new run. Nothing was applied."
+          fi
+
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -no-color -backend-config="bucket=$TF_STATE_BUCKET" \
+            >"$logs/init.log" 2>&1 || { scrubbed init; stop "Nothing was applied."; }
+          url="https://storage.googleapis.com/storage/v1/b/$TF_PLANS_BUCKET/o/${OBJECT//\//%2F}"
+          curl -fsS -o "$RUNNER_TEMP/tfplan" -H @"$hdr" "$url?alt=media&generation=$GENERATION" \
+            || stop "Couldn't download the saved plan. Nothing was applied."
+          got=$(sha256sum "$RUNNER_TEMP/tfplan" | cut -d' ' -f1)
+          [ "$got" = "$SHA256" ] || stop "The saved plan's SHA-256 is $got, not the $SHA256 shown before the approval. Nothing was applied."
+
+          code=$(curl -sS -o "$RUNNER_TEMP/state.json" -w '%{http_code}' -H @"$hdr" \
+            "https://storage.googleapis.com/storage/v1/b/$TF_STATE_BUCKET/o/${TF_STATE_PREFIX}%2Fdefault.tfstate") || code=error
+          case "$code" in
+            404) gen=0 ;;
+            200) gen=$(jq -r .generation "$RUNNER_TEMP/state.json") ;;
+            *) gen="unreadable ($code)" ;;
+          esac
+          [ "$gen" = "$STATE_GENERATION" ] || stop "The genesis state changed after the plan. Nothing was applied."
+
+          terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/saved.json" 2>"$logs/show.log" \
+            || { scrubbed show; stop "Nothing was applied."; }
+          python3 -I "$GUARD" expect "$EXPECTED" "$RUNNER_TEMP/saved.json" \
+            || stop "The saved plan isn't exactly the expected change set. Nothing was applied."
+
+          # Drift: a fresh plan, never applied, must be the expected set and the same change set as the approved one.
+          { TF_VAR_billing_account="$S_BILLING_ACCOUNT" terraform -chdir="$TF_ROOT" plan -input=false -lock=false -no-color \
+              -out="$RUNNER_TEMP/fresh" >"$logs/plan.log" 2>&1 \
+            && terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/fresh" >"$RUNNER_TEMP/fresh.json" 2>"$logs/show.log"; } \
+            || { scrubbed plan; stop "The fresh plan for the drift check failed. Nothing was applied."; }
+          rm -f "$RUNNER_TEMP/fresh"
+          python3 -I "$GUARD" expect "$EXPECTED" "$RUNNER_TEMP/fresh.json" >/dev/null \
+            || stop "A fresh plan isn't the expected change set. Nothing was applied."
+          changes=$(jq -cS '[.resource_changes[] | select(.change.actions != ["no-op"] or .change.importing != null)
+            | [.address, .change.actions, .change.after, .change.after_unknown]] | sort' "$RUNNER_TEMP/fresh.json") \
+            || stop "Couldn't read the fresh plan. Nothing was applied."
+          fresh=$(printf '%s' "$changes" | sha256sum | cut -d' ' -f1)
+          [ "$fresh" = "$CHANGESET" ] || stop "A fresh plan differs from the approved one. Nothing was applied."
+          rm -f "$RUNNER_TEMP"/*.json
+
+          if ! terraform -chdir="$TF_ROOT" apply -input=false -no-color "$RUNNER_TEMP/tfplan" >"$logs/apply.log" 2>&1; then
+            scrubbed apply
+            stop "The apply failed. Terraform kept what it finished in the genesis state. Don't re-run: fix the cause in a PR, set a fresh token and start a new run; its plan must still be exactly the expected set, so the expected-changes file changes with the fix."
+          fi
+          grep -E '^Apply complete! Resources: [0-9]+ imported, [0-9]+ added, [0-9]+ changed, [0-9]+ destroyed\.$' "$logs/apply.log" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true
+          rm -rf "$logs" "$RUNNER_TEMP/tfplan"
+          curl -fsS -o /dev/null -X DELETE -H @"$hdr" "$url" \
+            || echo "::warning::Couldn't delete the applied plan; the bucket's lifecycle removes it within a day."
+
+          # The new identities exist: the two bootstrap accounts and providers (answers only; no names or numbers shown).
+          ok=1
+          for a in registry-coffee-tf-boot registry-coffee-tf-boot-plan; do
+            c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
+              "https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/$a@$PROJECT.iam.gserviceaccount.com") || c=error
+            echo "account $a: $c"; [ "$c" = 200 ] || ok=0
+          done
+          for p in github-tf-boot github-tf-boot-plan; do
+            c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
+              "https://iam.googleapis.com/v1/projects/$PROJECT/locations/global/workloadIdentityPools/$p/providers/github") || c=error
+            echo "provider $p: $c"; [ "$c" = 200 ] || ok=0
+          done
+          rm -f "$hdr"
+          [ "$ok" = 1 ] || { echo "::error::Applied, but a bootstrap identity can't be read back (above)."; exit 1; }
+          {
+            echo
+            echo "Genesis applied and verified: both bootstrap accounts and providers exist. Next: delete the"
+            echo "GENESIS_ACCESS_TOKEN secret, and merge the PR that adds src/terraform/genesis/APPLIED with this run's URL."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Revoke the token
+        if: always()
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: *revoke

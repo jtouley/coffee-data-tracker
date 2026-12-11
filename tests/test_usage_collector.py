@@ -1120,25 +1120,7 @@ def test_the_bootstrap_gives_the_apply_account_exactly_what_the_collector_needs(
     )
 
 
-@pytest.mark.parametrize("script", ["scripts/tf_break_glass.sh", "docs/ingestion/final-shell-run.sh"])
-def test_the_owners_shell_plans_load_ci_tfvars_after_terraform_tfvars(script):
-    """ci.tfvars is the one source of usage_enabled, usage_token and usage_image (and verdict_model): a shell plan
-    without it would destroy the collector and its log exclusion. Each owner script passes it to its main-root plan,
-    after terraform.tfvars (loaded automatically, or first with -var-file), so ci.tfvars wins as it does in GitHub."""
-    code = (ROOT / script).read_text()
-    plans = [
-        line
-        for line in code.splitlines()
-        if re.search(r"\bplan -input=false\b", line) and "$BOOT" not in line
-    ]
-    assert plans, script
-    for line in plans:
-        assert re.search(r'-var-file="?(ci\.tfvars|\$CITFVARS)"?', line), line
-        if '-var-file="$TFVARS"' in line:
-            assert line.index('-var-file="$TFVARS"') < line.index('-var-file="$CITFVARS"'), line
-    if "CITFVARS=" in code:
-        assert 'CITFVARS="$PWD/$TF/ci.tfvars"' in code
-    assert "never GitHub's ci.tfvars" not in code
+# No owner's shell script plans or applies any more (docs/app/RUNNING.md, "Changing the infrastructure").
 
 
 # A `terraform plan` or `terraform apply` the runbooks tell the owner to run on the main root. Not one that applies a

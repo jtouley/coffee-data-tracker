@@ -1,5 +1,5 @@
-"""The bootstrap's custom roles hold exactly these permissions: a change to one is a change to what GitHub's plan or
-apply account may do, so it shows up here and in review, not only in a plan.
+"""The bootstrap's and genesis's custom roles hold exactly these permissions: a change to one is a change to what
+GitHub's plan or apply accounts may do, so it shows up here and in review, not only in a plan.
 
 The apply account reads (it holds no push, tag or delete permission) the image repository's images: Cloud Run
 resolves a job's or the usage service's image as the account that deploys it, and without `downloadArtifacts` every
@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src/terraform/bootstrap"
 IAM = ROOT / "iam.tf"
+GENESIS_IAM = ROOT.parent / "genesis/iam.tf"  # tfApplyPlanObject and tfBootstrapResourceIam
 ROLE = re.compile(r'role_id\s*=\s*"(\w+)"[^}]*?permissions\s*=\s*\[([^\]]*)\]', re.S)
 RESOURCE = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}', re.M | re.S)
 
@@ -51,7 +52,7 @@ REPOSITORY_SETTINGS = [
 # hashicorp/google 6.50.0's calls for google_sql_database_instance, google_sql_database and google_sql_user, mapped by
 # Cloud SQL's "IAM permissions" table: instances.get (read, and every operation wait), instances.patch (get + update);
 # databases.get / insert / patch (get + update); users.list (the user's read) / insert / update. The instance exists
-# (the owner's break-glass apply made it), so no instances.create; nothing deletes, exports, imports, clones, connects,
+# (the owner's last shell apply made it), so no instances.create; nothing deletes, exports, imports, clones, connects,
 # logs in or runs SQL.
 CLOUD_SQL_APPLY = [
     "cloudsql.databases.create",
@@ -67,8 +68,8 @@ CLOUD_SQL_PLAN = ["cloudsql.databases.get", "cloudsql.instances.get", "cloudsql.
 MAIN = ROOT.parent
 
 
-def _roles() -> dict[str, list[str]]:
-    code = IAM.read_text()
+def _roles(genesis: bool = True) -> dict[str, list[str]]:
+    code = IAM.read_text() + ("\n" + GENESIS_IAM.read_text() if genesis else "")
     roles = {rid: sorted(re.findall(r'"([^"]+)"', body)) for rid, body in ROLE.findall(code)}
     declared = len(re.findall(r'^resource "google_project_iam_custom_role"', code, re.M))
     # A role the pattern can't read (permissions before role_id, a non-literal list) must fail, not be skipped.
@@ -94,6 +95,10 @@ def test_every_custom_role_holds_exactly_its_permissions():
                                    "iam.serviceAccounts.update"],
         "tfApplyRepository": sorted(REPOSITORY_READ + REPOSITORY_SETTINGS),
         "tfApplyPlanObject": ["storage.objects.delete", "storage.objects.get"],
+        "tfBootstrapResourceIam": ["artifactregistry.repositories.getIamPolicy",
+                                   "artifactregistry.repositories.setIamPolicy", "iam.serviceAccounts.getIamPolicy",
+                                   "iam.serviceAccounts.setIamPolicy", "storage.buckets.getIamPolicy",
+                                   "storage.buckets.setIamPolicy"],
         "tfApplySecrets": ["secretmanager.secrets.create", "secretmanager.secrets.get",
                            "secretmanager.secrets.getIamPolicy", "secretmanager.secrets.list",
                            "secretmanager.secrets.setIamPolicy", "secretmanager.secrets.update"],
@@ -215,7 +220,7 @@ def test_the_admin_buckets_are_the_main_roots_and_each_account_has_one_grant_on_
 
 
 def test_no_bucket_create_while_the_main_root_creates_no_new_bucket():
-    """Every bucket the main root declares exists (the staging bucket, and the admin's two from the break-glass apply),
+    """Every bucket the main root declares exists (the staging bucket, and the admin's two from the last shell apply),
     so the apply account holds no storage.buckets.create. A new bucket in the main root is a bootstrap change."""
     buckets = set(re.findall(r'^resource "google_storage_bucket" "(\w+)"', _main_code(), re.M))
     assert buckets == {"ingest_staging", "admin_state", "admin_snapshots"}
@@ -303,18 +308,21 @@ NEVER_PERMISSION_PREFIXES = (
 
 
 def test_the_never_list():
-    roles = _roles()
+    # The bootstrap's roles, which the pipeline's accounts hold. Genesis's tfBootstrapResourceIam (IAM on five runtime
+    # accounts, for the bootstrap apply account only) is checked in tests/test_genesis.py.
+    roles = _roles(genesis=False)
     held = sorted(p for perms in roles.values() for p in perms if p.startswith(NEVER_PERMISSION_PREFIXES))
     assert held == []
     assert not [p for perms in roles.values() for p in perms if "*" in p]
-    assert {p for perms in roles.values() for p in perms if p.endswith(".delete")} == {
+    assert not {p for perms in roles.values() for p in perms if p.endswith(".delete")}
+    assert {p for perms in _roles().values() for p in perms if p.endswith(".delete")} == {
         "storage.objects.delete"
     }
     code = "\n".join(b for _, _, b in _resources())
     assert not set(re.findall(r'"(roles/[\w.]+)"', code)) & NEVER_ROLES
     # Service-account IAM: actAs only, by the apply account, on the main root's runtime accounts.
     sa = [(n, b) for k, n, b in _resources() if k.startswith("google_service_account_iam")]
-    assert sorted(n for n, _ in sa) == ["tf_apply_acts_as", "tf_apply_from_github", "tf_plan_from_github"]
+    assert sorted(n for n, _ in sa) == ["tf_apply_acts_as"]  # the sign-in grants are genesis's
     acts = dict(sa)["tf_apply_acts_as"]
     assert 'role               = "roles/iam.serviceAccountUser"' in acts and "local.apply_member" in acts
     # Bucket grants name their bucket (no project-wide bucket role conditioned on a name prefix, as #198 had).
@@ -326,9 +334,7 @@ def test_the_never_list():
     assert buckets == {
         "local.staging_bucket",
         "each.value",
-        "var.state_bucket",
-        "google_storage_bucket.tf_plans.name",
-    }
+    }  # the state and plans buckets' grants are genesis's
     assert not [b for k, _, b in _resources() if k == "google_project_iam_member" and "storage" in b]
     # Project IAM: the plan and apply accounts' roles, and the admin's two Cloud SQL grants; nothing else.
     project = sorted(

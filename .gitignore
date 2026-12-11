@@ -29,6 +29,8 @@ src/terraform/*.tfstate*
 src/terraform/terraform.tfvars
 src/terraform/bootstrap/.terraform/
 src/terraform/bootstrap/*.tfstate*
+src/terraform/genesis/.terraform/
+src/terraform/genesis/*.tfstate*
 # saved plans hold every variable in clear
 src/terraform/**/*.plan
 src/terraform/**/*.tfplan

@@ -108,7 +108,7 @@ WORDS = (
 ORDER = (QUOTA, API_OFF, DENIED, REASONS[404], REASONS[409], REASONS[400], SERVER)
 
 HINT = (
-    "if the bootstrap on main grants this, run the by-hand bootstrap block (docs/app/RUNNING.md) and run this "
+    "if the bootstrap on main grants this, run bootstrap-apply from main (docs/app/RUNNING.md) and run this "
     "workflow again from main"
 )
 UNNAMED = (

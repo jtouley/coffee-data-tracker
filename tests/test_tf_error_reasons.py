@@ -30,7 +30,7 @@ EMAIL = "Owner.Person@example.org"
 BILLING = "012345-ABCDEF-6789AB"
 ENV = {"TF_VAR_owner_email": EMAIL, "TF_VAR_billing_account": BILLING}
 HINT = (
-    "if the bootstrap on main grants this, run the by-hand bootstrap block (docs/app/RUNNING.md) and run this "
+    "if the bootstrap on main grants this, run bootstrap-apply from main (docs/app/RUNNING.md) and run this "
     "workflow again from main"
 )
 
