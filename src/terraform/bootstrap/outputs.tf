@@ -12,3 +12,9 @@ output "github_variables" {
     TF_PLANS_BUCKET       = google_storage_bucket.tf_plans.name
   }
 }
+
+# Not a repository variable: the owner uses it in docs/app/RUNNING.md, "Agent access".
+output "agent_service_account" {
+  description = "The Claude agent sessions' read-only account."
+  value       = google_service_account.agent.email
+}

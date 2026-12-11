@@ -55,9 +55,15 @@ WIF_TYPE_PREFIX = "google_iam_workload_identity_pool"  # pools, providers, and I
 WIF_MARKERS = ("workloadidentitypools", "principalset:", "principal:")
 WIF_ROLES = {"roles/iam.workloadIdentityUser", "roles/iam.workloadIdentityPoolAdmin"}
 DIGEST = "@sha256:[0-9a-f]{64}"
-# The accounts whose trust the pipeline must never change: the deploy account (deploy.tf) and the plan and apply
-# accounts (src/terraform/bootstrap). Their resources, IAM on them, and any grant to them are the owner's, by hand.
-GUARDED_ACCOUNTS = ("registry-coffee-deploy", "registry-coffee-tf-plan", "registry-coffee-tf-apply")
+# The accounts whose trust the pipeline must never change: the deploy account (deploy.tf) and the plan, apply and
+# read-only agent accounts (src/terraform/bootstrap). Their resources, IAM on them, and any grant to them are the
+# owner's, by hand.
+GUARDED_ACCOUNTS = (
+    "registry-coffee-deploy",
+    "registry-coffee-tf-plan",
+    "registry-coffee-tf-apply",
+    "registry-coffee-agent",
+)
 SA_TYPE = "google_service_account"
 SA_KEY_TYPE = "google_service_account_key"  # sign-in is Workload Identity Federation: no key, for any account
 DEPLOY_ACCOUNT = "registry-coffee-deploy"
@@ -433,11 +439,11 @@ def _names(text: list[str], *accounts: str) -> bool:
 
 
 def guarded_accounts(plan: Plan) -> list[str]:
-    """No change to the deploy, plan or apply account itself, and no other resource naming the plan or apply account;
-    no service account key for any account; no custom role, created, changed or granted; no grant of a role that
-    impersonates, makes keys or administers roles, on any resource, to anyone; no grant naming the plan or apply
-    account; none naming the deploy account but its registry writer and service developer roles; no service account
-    IAM naming its account by numeric id. In project and service account IAM, a role, account or policy unknown at
+    """No change to the deploy, plan, apply or agent account itself, and no other resource naming the plan, apply or
+    agent account; no service account key for any account; no custom role, created, changed or granted; no grant of a
+    role that impersonates, makes keys or administers roles, on any resource, to anyone; no grant naming the plan,
+    apply or agent account; none naming the deploy account but its registry writer and service developer roles; no
+    service account IAM naming its account by numeric id. In project and service account IAM, a role, account or policy unknown at
     plan fails closed, and so does an unknown member unless the plan creates (non-guarded) accounts it can be."""
     creates_accounts = any(rc["type"] == SA_TYPE and "create" in actions(rc) for rc in plan.changes)
     ci = [a for a in GUARDED_ACCOUNTS if a != DEPLOY_ACCOUNT]
@@ -479,7 +485,8 @@ def guarded_accounts(plan: Plan) -> list[str]:
                 )
             )
         else:
-            refuse = _names(text, *ci)  # e.g. a job or schedule that would run as the plan or apply account
+            # e.g. a job or schedule that would run as the plan, apply or agent account
+            refuse = _names(text, *ci)
         if refuse:
             bad.append(rc["address"])
     return bad
@@ -498,7 +505,7 @@ GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
     ("workload-identity", "no workload identity pool, provider or grant on them changes", workload_identity),
     (
         "guarded-accounts",
-        "the deploy, plan and apply accounts, grants to them, keys and impersonation roles: unchanged",
+        "the deploy, plan, apply and agent accounts, grants to them, keys and impersonation roles: unchanged",
         guarded_accounts,
     ),
 ]

@@ -7,6 +7,8 @@
 # shows the change list and applies that saved plan only after a yes. If the guard refuses, it applies only after you
 # type `override <reason>`, which is appended, with the time, the commit and the refusing guards, to
 # ~/break-glass.log. Terraform's own output never reaches the terminal; a failure shows the guard's scrubbed summary.
+# The override is the owner's alone, typed at a terminal: it is refused when the answers come from ANSWERS or the run
+# impersonates an account (GOOGLE_IMPERSONATE_SERVICE_ACCOUNT: an agent's break-glass, RUNNING.md "Agent access").
 set -Eeuo pipefail
 umask 077
 
@@ -15,7 +17,7 @@ GUARD=scripts/tf_plan_guard.py
 LOG="${BREAK_GLASS_LOG:-$HOME/break-glass.log}"
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-exec 3<"${ANSWERS:-/dev/tty}"  # ANSWERS only for this script's tests
+exec 3<"${ANSWERS:-/dev/tty}"  # ANSWERS: this script's tests, and an agent's yes (never an override)
 die(){ printf 'STOP: %s\n' "$*" >&2; exit 1; }
 ask(){ local a=""; printf '%s [y/N] ' "$*"; read -r -u 3 a || true; echo; [[ "$a" == [yY]* ]] || die "cancelled: nothing was applied"; }
 tfvar(){ sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$TF/terraform.tfvars"; }
@@ -49,6 +51,8 @@ rc=0
 python3 -I "$GUARD" check "$W/bg.json" || rc=$?
 [ "$rc" != 2 ] || die "the guard can't read this plan: nothing was applied"
 if [ "$rc" = 1 ]; then
+  [ -z "${ANSWERS:-}" ] && [ -z "${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT:-}" ] ||
+    die "the guard refuses this plan, and an override is the owner's, typed in their own Cloud Shell: nothing was applied"
   echo "The guard refuses this plan (FAIL lines above). To apply it anyway, type: override <why, in a few words>"
   line=""
   read -r -u 3 line || true

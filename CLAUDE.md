@@ -142,6 +142,9 @@ session, scheduled and background runs included.
   can't be taken back.
 - **No outreach.** Don't contact roasters or other third parties on the owner's behalf; draft the message for the
   owner to send. They speak for the project, and the owner answers for what's said.
+- **GCP.** The agent's service account, `registry-coffee-agent`, is read-only. A production change still needs the
+  owner's direct instruction in the session and a time-bound impersonation grant, which the owner makes
+  (`docs/app/RUNNING.md`, "Agent access").
 
 ## When the environment is broken
 

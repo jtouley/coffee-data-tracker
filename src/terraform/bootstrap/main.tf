@@ -101,6 +101,17 @@ resource "google_service_account_iam_member" "tf_apply_from_github" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.tf_apply.name}/attribute.environment/${var.apply_environment}"
 }
 
+# --- The Claude agent sessions: read only, standing ---------------------------------------------------------------
+# No workload identity: the owner gives a session a key that expires in 7 days, made by hand from a self-signed
+# certificate (docs/app/RUNNING.md, "Agent access"), never in Terraform. Its grants are in iam.tf. Nothing here lets it
+# act as any account: a break-glass is a time-bound grant on the apply account that the owner makes by hand.
+
+resource "google_service_account" "agent" {
+  account_id   = "${var.service}-agent"
+  display_name = "Claude agent sessions (read only)"
+  description  = "Read-only: logs, Cloud Run, Cloud Build, Scheduler, the image repository. No write role, no standing impersonation. Managed in src/terraform/bootstrap; keys and break-glass grants by hand (docs/app/RUNNING.md, Agent access)."
+}
+
 # --- Where the apply workflow's saved plans wait for the Approve ---------------------------------------------------
 # A saved plan holds every variable in clear, so it never goes to a GitHub artifact (public on a public repository).
 # The plan account may only create objects here (no read, no overwrite); the apply account may only read and delete

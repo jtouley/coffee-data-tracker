@@ -28,6 +28,7 @@
 locals {
   plan_member  = "serviceAccount:${google_service_account.tf_plan.email}"
   apply_member = "serviceAccount:${google_service_account.tf_apply.email}"
+  agent_member = "serviceAccount:${google_service_account.agent.email}"
 
   # The main root's runtime accounts (secrets.tf, ingestion.tf, usage.tf), by the names it gives them. The usage
   # collector's account is made by the main root's first apply after usage.tf merges: this root's grant on it can
@@ -321,4 +322,31 @@ resource "google_storage_bucket_iam_member" "tf_apply_plans" {
   bucket = google_storage_bucket.tf_plans.name
   role   = google_project_iam_custom_role.tf_plan_object.id
   member = local.apply_member
+}
+
+# --- Agent: read the running system, change nothing ------------------------------------------------------------------
+# Not roles/viewer, though it covers all of this: on a bucket with uniform access, Cloud Storage's convenience values
+# give a project Viewer legacyObjectReader, so it could read the main root's state (the billing account id, the owner's
+# email), the saved plans (every variable in clear) and the staging bucket's raw ingestion data. Predefined viewer
+# roles per service hold no storage object, secret value or database permission. No write role; and no
+# serviceAccountTokenCreator or serviceAccountUser anywhere: a break-glass is the owner's time-bound grant on the apply
+# account, by hand (docs/app/RUNNING.md, "Agent access"), never standing.
+resource "google_project_iam_member" "agent" {
+  for_each = toset([
+    "roles/logging.viewer",           # logs in _Required and _Default; not Data Access audit logs
+    "roles/run.viewer",               # the service, its revisions; the jobs, executions and tasks; their IAM
+    "roles/cloudbuild.builds.viewer", # the ingest image's builds (docs/ingestion/RUNBOOK.md)
+    "roles/cloudscheduler.viewer",    # the weekly schedule and its runs
+  ])
+  project = var.project_id
+  role    = each.value
+  member  = local.agent_member
+}
+
+resource "google_artifact_registry_repository_iam_member" "agent" {
+  project    = var.project_id
+  location   = var.region
+  repository = local.image_repository
+  role       = "roles/artifactregistry.reader" # the images, tags and cleanup policies of this one repository
+  member     = local.agent_member
 }

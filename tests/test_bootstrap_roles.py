@@ -113,7 +113,8 @@ def test_no_custom_role_holds_an_artifact_registry_permission_outside_the_allowl
 def test_no_project_level_grant_of_an_artifact_registry_role_or_the_repository_role():
     """Project-wide, the repository role would reach every repository: not in tf_apply, tf_apply_custom or any other."""
     project = [(name, body) for kind, name, body in _resources() if kind == "google_project_iam_member"]
-    assert {name for name, _ in project} >= {"tf_plan", "tf_plan_custom", "tf_apply", "tf_apply_custom"}
+    names = {"tf_plan", "tf_plan_custom", "tf_apply", "tf_apply_custom", "agent"}
+    assert {name for name, _ in project} >= names
     for name, body in project:
         assert "artifactregistry" not in body, name
         assert "tf_repository" not in body, name
@@ -131,13 +132,78 @@ def test_each_account_has_exactly_one_artifact_registry_grant_on_the_one_reposit
     assert [(kind, name) for kind, name, _ in registry] == [
         ("google_artifact_registry_repository_iam_member", "tf_plan"),
         ("google_artifact_registry_repository_iam_member", "tf_apply"),
+        ("google_artifact_registry_repository_iam_member", "agent"),
     ]
-    plan, apply = (body for _, _, body in registry)
-    for body in (plan, apply):
+    plan, apply, agent = (body for _, _, body in registry)
+    for body in (plan, apply, agent):
         assert "repository = local.image_repository" in body
     assert 'role       = "roles/artifactregistry.reader"' in plan and "member     = local.plan_member" in plan
+    assert (
+        'role       = "roles/artifactregistry.reader"' in agent and "member     = local.agent_member" in agent
+    )
     assert "role       = google_project_iam_custom_role.tf_repository.id" in apply
     assert "member     = local.apply_member" in apply
     # The repository role is bound nowhere else.
     code = "".join(tf.read_text() for tf in ROOT.glob("*.tf"))
     assert code.count("google_project_iam_custom_role.tf_repository") == 1
+
+
+# --- The agent sessions' account: read only, and nothing that acts as another account -------------------------------
+
+AGENT_PROJECT_ROLES = [
+    "roles/cloudbuild.builds.viewer",
+    "roles/cloudscheduler.viewer",
+    "roles/logging.viewer",
+    "roles/run.viewer",
+]
+
+
+def test_the_agent_account_is_declared_like_the_others():
+    main = (ROOT / "main.tf").read_text()
+    m = re.search(r'^resource "google_service_account" "agent" \{\n(.*?)^\}', main, re.M | re.S)
+    assert m and 'account_id   = "${var.service}-agent"' in m.group(1)
+    assert "google_service_account.agent.email" in (ROOT / "outputs.tf").read_text()
+
+
+def test_the_agent_holds_exactly_its_read_only_roles():
+    """Not roles/viewer: Cloud Storage's convenience values give a project Viewer object reads on uniform-access
+    buckets (the state, the saved plans, raw ingestion data). Every grant naming the agent is one of these."""
+    agent = [(kind, name, body) for kind, name, body in _resources() if "local.agent_member" in body]
+    assert sorted((kind, name) for kind, name, _ in agent) == [
+        ("google_artifact_registry_repository_iam_member", "agent"),
+        ("google_project_iam_member", "agent"),
+    ]
+    project = next(body for kind, _, body in agent if kind == "google_project_iam_member")
+    assert sorted(re.findall(r'"(roles/[^"]+)"', project)) == AGENT_PROJECT_ROLES
+    granted = " ".join(body for _, _, body in agent)
+    for word in (
+        "admin",
+        "editor",
+        "writer",
+        "owner",
+        "roles/viewer",
+        "tokenCreator",
+        "serviceAccountUser",
+        "custom",
+    ):
+        assert word not in granted, word
+
+
+def test_no_standing_impersonation_of_any_account_in_the_bootstrap():
+    """Token creator, user (actAs) or workload identity on an account, to the agent: never in Terraform. A break-glass
+    is the owner's time-bound grant, made by hand (docs/app/RUNNING.md, "Agent access")."""
+    for kind, name, body in _resources():
+        if kind.startswith("google_service_account_iam_"):
+            assert "agent" not in body, name
+        assert "serviceAccountTokenCreator" not in body, name
+        assert kind != "google_service_account_key", name
+
+
+def test_the_break_glass_override_is_refused_to_an_agent():
+    """The override is the owner's, typed at a terminal: the script refuses it when the answers come from ANSWERS or
+    the run impersonates an account (an agent's break-glass), before it reads the line."""
+    code = (ROOT.parents[2] / "scripts/tf_break_glass.sh").read_text()
+    branch = code[code.index('if [ "$rc" = 1 ]; then') :]
+    refusal = branch.index('[ -z "${ANSWERS:-}" ] && [ -z "${GOOGLE_IMPERSONATE_SERVICE_ACCOUNT:-}" ] ||')
+    assert refusal < branch.index("read -r -u 3 line")
+    assert branch[refusal:].splitlines()[1].strip().startswith("die ")

@@ -227,6 +227,18 @@ DEPLOY = "serviceAccount:registry-coffee-deploy@coffee-data-tracker.iam.gservice
             },
             None,
         ),
+        # a write role to the read-only agent account, on any resource
+        (
+            "google_storage_bucket_iam_member",
+            {
+                "bucket": "b",
+                "role": "roles/storage.objectAdmin",
+                "member": "serviceAccount:registry-coffee-agent@p.iam.gserviceaccount.com",
+            },
+            None,
+        ),
+        # the agent account itself
+        ("google_service_account", {"account_id": "registry-coffee-agent", "display_name": "x"}, None),
         # the deploy account itself
         ("google_service_account", {"account_id": "registry-coffee-deploy", "display_name": "x"}, None),
         # a service account IAM change whose member is known only at apply

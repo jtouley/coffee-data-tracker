@@ -1099,7 +1099,11 @@ def test_the_bootstrap_gives_the_apply_account_exactly_what_the_collector_needs(
         "log_exclusions = google_project_iam_custom_role.tf_log_exclusions_reader.id"
         in plan[: plan.index("\n}")]
     )
-    assert "logging.sinks" not in code and "roles/logging" not in code
+    # The read-only agent account reads logs (roles/logging.viewer); the plan and apply accounts hold no logging role.
+    agent = code[code.index('resource "google_project_iam_member" "agent"') :]
+    agent = agent[: agent.index("\n}")]
+    assert re.findall(r'"(roles/logging[^"]*)"', agent) == ["roles/logging.viewer"]
+    assert "logging.sinks" not in code and "roles/logging" not in code.replace(agent, "")
     variables = _code("src/terraform/variables.tf")
     assert re.search(r'variable "usage_enabled" \{[^}]*default\s*=\s*false', variables, re.S)
     # Switched on in one PR (RUNNING.md, "Turning usage on", step 3): never the service without its pinned image and

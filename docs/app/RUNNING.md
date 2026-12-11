@@ -434,9 +434,9 @@ webhook to an outside address: a narrow path for log content, not a sink, and th
 extractors. That is what the approval is for: read the IAM section of the summary first, and for any new or changed
 notification channel its type and address, and any `label_extractors` on an alert. It cannot write a workload identity
 pool or provider, a custom role, the project's IAM, or IAM on any service account. The guard refuses:
-- any change to the deploy, plan or apply account, anything else that names the plan or apply account, a key for
-  any account, or a custom role;
-- a grant on any resource that names the plan or apply account; one that names the deploy account, except exactly
+- any change to the deploy, plan, apply or agent account, anything else that names the plan, apply or agent account,
+  a key for any account, or a custom role;
+- a grant on any resource that names the plan, apply or agent account; one that names the deploy account, except exactly
   its registry writer and service developer roles (`deploy.tf`), which a PR may change;
 - a grant, on any resource, of a custom role or a role that impersonates accounts, makes keys or administers roles;
 - in project or service-account IAM, a role, account or policy unknown at plan, or a member unknown at plan unless
@@ -485,6 +485,95 @@ cd src/terraform && d=$(mktemp -d) && terraform init -backend-config="bucket=cof
   python3 -I ../../scripts/tf_plan_guard.py check "$d/bg.json" && python3 -I ../../scripts/tf_plan_guard.py render "$d/bg.json" &&
   read -r -p "apply exactly this plan? [y/N] " a && [ "$a" = y ] && terraform apply "$d/bg.plan"; rm -rf "$d"
 ```
+
+**Agent access.** The Claude agent sessions have their own account, `registry-coffee-agent@…`
+(`src/terraform/bootstrap`, the bootstrap's `agent_service_account` output). It reads logs (not Data Access audit logs),
+Cloud Run's service and jobs with their executions and IAM, Cloud Build's builds, Scheduler's jobs, and the
+`registry-coffee` image repository, and it changes nothing. Not `roles/viewer`: on a bucket with uniform access, a
+project Viewer may read objects (Cloud Storage's convenience values), so it would reach the state, the saved plans and
+the staging bucket. The plan guard refuses any change that names it. It has no standing way to act as another account: a
+production change needs your direct instruction in the session and a grant that expires, which only you make. From Cloud
+Shell, as the owner:
+
+```bash
+P=coffee-data-tracker
+AGENT=registry-coffee-agent@$P.iam.gserviceaccount.com
+APPLY=registry-coffee-tf-apply@$P.iam.gserviceaccount.com
+```
+
+- **A key that expires in 7 days.** The private key is made here and never given to Google: Google holds only the
+  certificate, whose end date is the key's. It leaves Cloud Shell only inside the key file you paste into the cloud
+  environment's `GOOGLE_CREDENTIALS` variable (claude.ai, the environment's settings; its variables are stored in plain
+  text, so use a personal environment). Then the local copies are shredded:
+
+  ```bash
+  d=$(mktemp -d) && cd "$d" && umask 077 &&
+    openssl req -x509 -nodes -newkey rsa:2048 -days 7 -subj "/CN=$AGENT" -keyout key.pem -out cert.pem &&
+    id=$(gcloud iam service-accounts keys upload cert.pem --iam-account="$AGENT" --project="$P" --format='value(name.basename())') &&
+    uid=$(gcloud iam service-accounts describe "$AGENT" --project="$P" --format='value(uniqueId)') &&
+    python3 -I -c 'import json, sys; e, k, u, p = sys.argv[1:]; print(json.dumps({"type": "service_account",
+      "project_id": p, "private_key_id": k, "private_key": open("key.pem").read(), "client_email": e,
+      "client_id": u, "token_uri": "https://oauth2.googleapis.com/token"}))' "$AGENT" "$id" "$uid" "$P" >key.json &&
+    gcloud iam service-accounts keys list --iam-account="$AGENT" --project="$P" --managed-by=user &&
+    base64 -w0 key.json && echo
+  ```
+
+  Copy that last line into `GOOGLE_CREDENTIALS`, then:
+
+  ```bash
+  clear; cd ~ && shred -u "$d"/key.pem "$d"/key.json "$d"/cert.pem && rmdir "$d" && umask 022
+  ```
+
+  The list shows the new key and its expiry (`EXPIRES_AT`, 7 days on). In the session, the agent decodes it to a file
+  of its own and signs in with it:
+  `k=$(mktemp) && printf %s "$GOOGLE_CREDENTIALS" | base64 -d >"$k" && gcloud auth activate-service-account --key-file="$k"`.
+  An organization policy that refuses key uploads (`iam.disableServiceAccountKeyUpload`) stops the upload with a 400:
+  nothing is made.
+- **A break-glass grant, for one change.** Let the agent act as the apply account until a time you set, in UTC (two
+  hours here):
+
+  ```bash
+  until=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ) &&
+    gcloud iam service-accounts add-iam-policy-binding "$APPLY" --project="$P" \
+      --member="serviceAccount:$AGENT" --role=roles/iam.serviceAccountTokenCreator \
+      --condition="expression=request.time < timestamp(\"$until\"),title=agent-break-glass-${until%%T*}"
+  ```
+
+  It stops working at that time by itself. Remove it when the change is done (an expired binding stays in the policy
+  until removed):
+  `gcloud iam service-accounts remove-iam-policy-binding "$APPLY" --project="$P" --member="serviceAccount:$AGENT" --role=roles/iam.serviceAccountTokenCreator --all`.
+- **How the agent runs it.** `scripts/tf_break_glass.sh` signs in with whatever credentials it is given; Terraform's
+  Google provider and its `gcs` state backend both act as the apply account when `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT`
+  is set. The agent runs it from a clean checkout of main's tip, with Terraform 1.9.8, with `GOOGLE_CREDENTIALS` unset
+  (both read that variable as the key's JSON itself, not base64) and `GOOGLE_APPLICATION_CREDENTIALS` set to its
+  decoded key file:
+  `env -u GOOGLE_CREDENTIALS GOOGLE_APPLICATION_CREDENTIALS="$k" GOOGLE_IMPERSONATE_SERVICE_ACCOUNT="$APPLY" ANSWERS=<file> bash scripts/tf_break_glass.sh`.
+  What still stands in the way, on purpose or not yet built:
+  - **No override.** If the guard refuses the plan, the script stops when the answers come from `ANSWERS` or the run
+    impersonates an account. An override is yours, typed in your own Cloud Shell; an agent never types it.
+  - **No terminal.** The script reads its one yes from `/dev/tty`, which a session doesn't have, so the agent gives it
+    in the `ANSWERS` file, before the plan is made. It runs once with `n` (the change list, nothing applied), you
+    approve that list in the session, and it runs again with `y`. The second run plans afresh: nothing binds what it
+    applies to the list you read beyond main's commit and the guard. Binding them (the script checking the change
+    list's hash) isn't built.
+  - **Your `terraform.tfvars`.** The script needs `src/terraform/terraform.tfvars` (the billing account, your email,
+    the image), which a session doesn't have. Giving it to a session is your call, each time.
+  - **The network.** Terraform downloads its provider and calls Google's APIs; the cloud environment must allow those
+    hosts.
+  - **The record.** `~/break-glass.log` holds overrides only, so an agent's run writes nothing there. Cloud Audit Logs
+    show the apply account as the principal and the agent account as its delegate.
+- **Revoke**, all three:
+
+  ```bash
+  gcloud iam service-accounts disable "$AGENT" --project="$P"   # every key stops at once; `enable` undoes it
+  for k in $(gcloud iam service-accounts keys list --iam-account="$AGENT" --project="$P" --managed-by=user --format='value(name.basename())'); do
+    gcloud iam service-accounts keys delete "$k" --iam-account="$AGENT" --project="$P" --quiet
+  done
+  gcloud iam service-accounts remove-iam-policy-binding "$APPLY" --project="$P" --member="serviceAccount:$AGENT" --role=roles/iam.serviceAccountTokenCreator --all
+  ```
+
+  Then clear `GOOGLE_CREDENTIALS` in the cloud environment. The last command fails when there is no grant: nothing to
+  remove.
 
 **After this change merges, re-apply the bootstrap once** (the owner, from Cloud Shell), if it was applied before:
 the apply account's access to saved plans moves from `objectUser` to a read-and-delete role. By hand (the combined
