@@ -1078,7 +1078,8 @@ def test_the_bootstrap_gives_the_apply_account_exactly_what_the_collector_needs(
     on only with the image pinned and the token."""
     code = _code("src/terraform/bootstrap/iam.tf")
     assert 'usage            = "${var.service}-usage"' in code
-    assert 'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage"])' in code
+    # The admin's account follows the collector's (test_bootstrap_roles.py pins it); no other.
+    assert 'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])' in code
     perms = dict(
         re.findall(r'role_id\s*=\s*"(tf\w*LogExclusions)"[^}]*?permissions\s*=\s*\[([^\]]*)\]', code, re.S)
     )

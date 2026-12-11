@@ -48,6 +48,25 @@ REPOSITORY_SETTINGS = [
 ]
 
 
+# hashicorp/google 6.50.0's calls for google_sql_database_instance, google_sql_database and google_sql_user, mapped by
+# Cloud SQL's "IAM permissions" table: instances.get (read, and every operation wait), instances.patch (get + update);
+# databases.get / insert / patch (get + update); users.list (the user's read) / insert / update. The instance exists
+# (the owner's break-glass apply made it), so no instances.create; nothing deletes, exports, imports, clones, connects,
+# logs in or runs SQL.
+CLOUD_SQL_APPLY = [
+    "cloudsql.databases.create",
+    "cloudsql.databases.get",
+    "cloudsql.databases.update",
+    "cloudsql.instances.get",
+    "cloudsql.instances.update",
+    "cloudsql.users.create",
+    "cloudsql.users.list",
+    "cloudsql.users.update",
+]
+CLOUD_SQL_PLAN = ["cloudsql.databases.get", "cloudsql.instances.get", "cloudsql.users.list"]
+MAIN = ROOT.parent
+
+
 def _roles() -> dict[str, list[str]]:
     code = IAM.read_text()
     roles = {rid: sorted(re.findall(r'"([^"]+)"', body)) for rid, body in ROLE.findall(code)}
@@ -84,6 +103,8 @@ def test_every_custom_role_holds_exactly_its_permissions():
                                  "logging.notificationRules.update"],
         "tfPlanLogExclusions": ["logging.exclusions.get", "logging.exclusions.list"],
         "tfPlanBudgetReader": ["billing.resourcebudgets.read", "resourcemanager.projects.get"],
+        "tfApplyCloudSql": CLOUD_SQL_APPLY,
+        "tfPlanCloudSql": CLOUD_SQL_PLAN,
     }  # fmt: skip
 
 
@@ -141,3 +162,190 @@ def test_each_account_has_exactly_one_artifact_registry_grant_on_the_one_reposit
     # The repository role is bound nowhere else.
     code = "".join(tf.read_text() for tf in ROOT.glob("*.tf"))
     assert code.count("google_project_iam_custom_role.tf_repository") == 1
+
+
+def _resource(kind: str, name: str) -> str:
+    found = [body for k, n, body in _resources() if (k, n) == (kind, name)]
+    assert len(found) == 1, (kind, name)
+    return found[0]
+
+
+def _main_code() -> str:
+    """The main root, comments stripped."""
+    return "\n".join(
+        line.split("#", 1)[0] for tf in sorted(MAIN.glob("*.tf")) for line in tf.read_text().splitlines()
+    )
+
+
+def test_the_cloud_sql_roles_are_bound_once_each_to_their_account():
+    plan = _resource("google_project_iam_member", "tf_plan_custom")
+    apply = _resource("google_project_iam_member", "tf_apply_custom")
+    assert "cloud_sql      = google_project_iam_custom_role.tf_cloud_sql_reader.id" in plan
+    assert "cloud_sql        = google_project_iam_custom_role.tf_cloud_sql.id" in apply
+    code = "".join(tf.read_text() for tf in ROOT.glob("*.tf"))
+    assert code.count("google_project_iam_custom_role.tf_cloud_sql.id") == 1
+    assert code.count("google_project_iam_custom_role.tf_cloud_sql_reader.id") == 1
+
+
+def test_the_apply_account_needs_no_cloud_sql_instance_create_while_main_has_one_instance():
+    """instances.create stays out while the main root's one instance exists; a second instance is a bootstrap change."""
+    assert len(re.findall(r'^resource "google_sql_database_instance"', _main_code(), re.M)) == 1
+    assert "cloudsql.instances.create" not in {p for perms in _roles().values() for p in perms}
+
+
+def test_the_admin_buckets_are_the_main_roots_and_each_account_has_one_grant_on_each():
+    """The bucket names are the main root's (admin.tf, admin_control.tf); the plan account reads their settings
+    (tfPlanBucketReader), the apply account their settings and IAM (tfApplyBucketAdmin), at bucket level only."""
+    code = IAM.read_text()
+    names = dict(re.findall(r'^\s+(state|snapshots)\s+=\s+"([^"]+)"', code, re.M))
+    assert names == {
+        "state": "${var.project_id}-admin-state",
+        "snapshots": "${var.project_id}-admin-snapshots",
+    }
+    main = _main_code()
+    for name in names.values():
+        assert f'name                        = "{name}"' in main, name
+    plan = _resource("google_storage_bucket_iam_member", "tf_plan_admin_buckets")
+    apply = _resource("google_storage_bucket_iam_member", "tf_apply_admin_buckets")
+    for body, role, member in (
+        (plan, "google_project_iam_custom_role.tf_bucket_reader.id", "local.plan_member"),
+        (apply, "google_project_iam_custom_role.tf_bucket_admin.id", "local.apply_member"),
+    ):
+        assert "for_each = local.admin_buckets" in body and "bucket   = each.value" in body
+        assert f"role     = {role}" in body and f"member   = {member}" in body
+
+
+def test_no_bucket_create_while_the_main_root_creates_no_new_bucket():
+    """Every bucket the main root declares exists (the staging bucket, and the admin's two from the break-glass apply),
+    so the apply account holds no storage.buckets.create. A new bucket in the main root is a bootstrap change."""
+    buckets = set(re.findall(r'^resource "google_storage_bucket" "(\w+)"', _main_code(), re.M))
+    assert buckets == {"ingest_staging", "admin_state", "admin_snapshots"}
+    assert "storage.buckets.create" not in {p for perms in _roles().values() for p in perms}
+
+
+def test_the_apply_account_acts_as_the_admin_account_the_main_root_makes():
+    code = IAM.read_text()
+    assert 'admin            = "${var.service}-admin-run"' in code
+    assert 'account_id   = "${var.service}-admin-run"' in _main_code()
+    body = _resource("google_service_account_iam_member", "tf_apply_acts_as")
+    assert 'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])' in body
+
+
+def test_the_admins_cloud_sql_grants_are_what_admin_control_tf_promises():
+    """admin_control.tf: connect (cloudsql.client) and log in as its IAM user (cloudsql.instanceUser), project grants
+    conditioned on the admin's instance, here under google_project_iam_member.admin_sql. Cloud SQL's IAM Conditions
+    page gives the condition's form (resource.name of the instance and resource.service)."""
+    body = _resource("google_project_iam_member", "admin_sql")
+    assert (
+        'for_each = { client = "roles/cloudsql.client", instance_user = "roles/cloudsql.instanceUser" }'
+        in body
+    )
+    assert (
+        'member   = "serviceAccount:${var.service}-admin-run@${var.project_id}.iam.gserviceaccount.com"'
+        in body
+    )
+    assert (
+        "expression  = \"resource.name == '${local.admin_instance}' && resource.service == 'sqladmin.googleapis.com'\""
+        in body
+    )
+    assert 'admin_instance = "projects/${var.project_id}/instances/${var.service}-admin"' in IAM.read_text()
+    assert (
+        'name                = "${var.service}-admin"' in _main_code()
+    )  # the instance's name in admin_control.tf
+    assert "google_project_iam_member.admin_sql" in (MAIN / "admin_control.tf").read_text()
+    # The two Cloud SQL roles appear nowhere else, and neither account holds a predefined Cloud SQL role.
+    code = "\n".join(b for _, _, b in _resources())
+    assert set(re.findall(r'"(roles/cloudsql\.\w+)"', code)) == {
+        "roles/cloudsql.client",
+        "roles/cloudsql.instanceUser",
+    }
+
+
+# Never in this root: project or role IAM administration, workload identity administration, service-account IAM
+# beyond actAs on the main root's runtime accounts, and what #198 added for types the main root doesn't have.
+NEVER_ROLES = {
+    "roles/owner", "roles/editor", "roles/viewer",
+    "roles/resourcemanager.projectIamAdmin", "roles/iam.securityAdmin", "roles/iam.roleAdmin",
+    "roles/iam.organizationRoleAdmin", "roles/iam.workloadIdentityPoolAdmin", "roles/iam.serviceAccountAdmin",
+    "roles/iam.serviceAccountKeyAdmin", "roles/iam.serviceAccountTokenCreator", "roles/storage.admin",
+    "roles/cloudsql.admin", "roles/cloudsql.editor", "roles/cloudsql.viewer", "roles/artifactregistry.admin",
+    "roles/logging.configWriter", "roles/monitoring.editor", "roles/monitoring.admin",
+}  # fmt: skip
+NEVER_PERMISSION_PREFIXES = (
+    "resourcemanager.projects.setIamPolicy",
+    "iam.roles.",
+    "iam.workloadIdentityPool",
+    "iam.serviceAccounts.setIamPolicy",
+    "iam.serviceAccounts.delete",
+    "iam.serviceAccountKeys.",
+    "storage.buckets.create",
+    "storage.buckets.delete",
+    "cloudsql.instances.create",
+    "cloudsql.instances.delete",
+    "cloudsql.instances.login",
+    "cloudsql.instances.connect",
+    "cloudsql.instances.executeSql",
+    "cloudsql.instances.export",
+    "cloudsql.instances.import",
+    "cloudsql.instances.clone",
+    "cloudsql.backupRuns.",
+    "cloudsql.databases.delete",
+    "cloudsql.users.delete",
+    "secretmanager.versions.",
+    # #198's future types: none is in the main root.
+    "monitoring.dashboards.",
+    "monitoring.groups.",
+    "monitoring.services.",
+    "monitoring.slos.",
+    "monitoring.snoozes.",
+    "artifactregistry.repositories.create",
+    "logging.logMetrics.",
+    "logging.sinks.",
+)
+
+
+def test_the_never_list():
+    roles = _roles()
+    held = sorted(p for perms in roles.values() for p in perms if p.startswith(NEVER_PERMISSION_PREFIXES))
+    assert held == []
+    assert not [p for perms in roles.values() for p in perms if "*" in p]
+    assert {p for perms in roles.values() for p in perms if p.endswith(".delete")} == {
+        "storage.objects.delete"
+    }
+    code = "\n".join(b for _, _, b in _resources())
+    assert not set(re.findall(r'"(roles/[\w.]+)"', code)) & NEVER_ROLES
+    # Service-account IAM: actAs only, by the apply account, on the main root's runtime accounts.
+    sa = [(n, b) for k, n, b in _resources() if k.startswith("google_service_account_iam")]
+    assert sorted(n for n, _ in sa) == ["tf_apply_acts_as", "tf_apply_from_github", "tf_plan_from_github"]
+    acts = dict(sa)["tf_apply_acts_as"]
+    assert 'role               = "roles/iam.serviceAccountUser"' in acts and "local.apply_member" in acts
+    # Bucket grants name their bucket (no project-wide bucket role conditioned on a name prefix, as #198 had).
+    buckets = {
+        re.search(r"^\s*bucket\s*=\s*(\S+)", b, re.M).group(1)
+        for k, _, b in _resources()
+        if k == "google_storage_bucket_iam_member"
+    }
+    assert buckets == {
+        "local.staging_bucket",
+        "each.value",
+        "var.state_bucket",
+        "google_storage_bucket.tf_plans.name",
+    }
+    assert not [b for k, _, b in _resources() if k == "google_project_iam_member" and "storage" in b]
+    # Project IAM: the plan and apply accounts' roles, and the admin's two Cloud SQL grants; nothing else.
+    project = sorted(
+        n
+        for k, n, _ in _resources()
+        if k.startswith("google_project_iam_") and k != "google_project_iam_custom_role"
+    )
+    assert project == [
+        "admin_sql",
+        "tf_apply",
+        "tf_apply_custom",
+        "tf_plan",
+        "tf_plan_budget",
+        "tf_plan_custom",
+    ]
+    assert not [
+        k for k, _, _ in _resources() if k in {"google_project_iam_binding", "google_project_iam_policy"}
+    ]
