@@ -367,7 +367,8 @@ GitHub, and applies only after the owner's second account, `jtouleyrou`, approve
    `src/terraform/` too, and of `.github/workflows/terraform-*.yml` and `scripts/tf_plan_guard.py` if it touches
    them: the approval page shows neither. Then Review deployments, Approve. A run you won't approve: Reject it, so the
    pending run behind it can go ahead. GitHub keeps only the newest pending run (a newer push replaces an older one)
-   and ends an unanswered one after 30 days.
+   and ends an unanswered one after 30 days. Approve a merge's apply only once that merge's deploy has finished: the deploy
+   renames the app's revision, so an earlier approval is refused as drift (intended); run it again from `main`.
 4. **The apply job** refuses, changing nothing, unless:
    - this is the run's first attempt and `jtouleyrou` approved it;
    - the environment's settings read back exactly as set: that reviewer alone, self-review prevented, `main` only,

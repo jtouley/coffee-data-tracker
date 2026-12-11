@@ -154,14 +154,17 @@ jobs:
           python3 -I "$GUARD" check "$RUNNER_TEMP/plan.json"
           # A deploy's revision name alone (`template.revision -> null` on the app or admin service, nothing else):
           # nothing to approve, as with no changes. Anything more, the revision rides along and is listed.
-          kind=$(python3 -I "$GUARD" material "$RUNNER_TEMP/plan.json")
-          if [ "$kind" = revision-only ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Only the app's revision name (set by each deploy): nothing to approve." | tee -a "$GITHUB_STEP_SUMMARY"
-            rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"
-            exit 0
-          fi
-          [ "$kind" = material ] || { echo "::error::Couldn't tell whether the plan changes anything."; exit 1; }
+          kind=$(python3 -I "$GUARD" material "$RUNNER_TEMP/plan.json") \
+            || { rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"; echo "::error::Couldn't tell whether the plan changes anything (refusal above)."; exit 1; }
+          case "$kind" in
+            "revision-only: "*)
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "${kind#revision-only: }" | tee -a "$GITHUB_STEP_SUMMARY"
+              rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"
+              exit 0 ;;
+            material) ;;
+            *) rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan"; echo "::error::Couldn't tell whether the plan changes anything."; exit 1 ;;
+          esac
           python3 -I "$GUARD" render "$RUNNER_TEMP/plan.json" >"$RUNNER_TEMP/render.md"
           # What the fresh plan before the apply must match: actions, address, and the planned values, hashed.
           # Moves, imports and output changes alone are real changes too (an empty list here): only a plan JSON that

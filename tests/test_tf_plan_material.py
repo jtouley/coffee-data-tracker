@@ -118,6 +118,21 @@ def test_a_revision_not_going_to_null_is_material():
         lambda rc: rc["change"].update(after_sensitive={"template": [{"revision": True}]}),  # sensitivity
         lambda rc: rc["change"]["after"].update(labels={"a": "b"}),  # anything else on the service
         lambda rc: rc["change"].update(before=_service(None)),  # no revision difference at all
+        lambda rc: rc["change"].update(actions=["create"], before=None),  # a create
+        lambda rc: rc["change"].update(actions=["delete"], after=None),  # a delete
+        lambda rc: rc["change"].update(actions=["forget"]),  # a forget
+        lambda rc: rc.update(type="google_cloud_run_service"),  # another type at the same address
+        lambda rc: rc.update(mode="data"),  # a data source at the same address
+        lambda rc: rc["change"]["after"]["template"][0].update(revision=""),  # revision -> ""
+        lambda rc: rc["change"]["after"]["template"].append(
+            copy.deepcopy(rc["change"]["after"]["template"][0])
+        ),
+        lambda rc: rc["change"].update(  # a nested value unknown at plan
+            after_unknown={"template": [{"containers": [{"env": [{"value": True}]}]}]}
+        ),
+        lambda rc: rc.update(deposed="00000001"),  # a deposed object
+        lambda rc: rc["change"].update(replace_paths=[["template"]]),
+        lambda rc: rc["change"].update(generated_config="x"),
     ],
 )
 def test_anything_else_on_those_services_is_material(mutate):
@@ -131,28 +146,44 @@ def test_an_output_change_is_material():
     assert not _material(_plan(_rc(), outputs={"x": {"actions": ["no-op"], "before": 1, "after": 1}}))
 
 
-def test_the_command_prints_one_word_and_render_says_nothing_to_approve(tmp_path):
-    for d, word in ((_plan(_rc()), "revision-only"), (_plan(_rc(after=_service(None, env=()))), "material")):
+def test_the_command_prints_its_verdict_and_render_says_nothing_to_approve(tmp_path):
+    note = "revision-only: Only the app's revision name (set by each deploy): nothing to approve."
+    for d, word in ((_plan(_rc()), note), (_plan(_rc(after=_service(None, env=()))), "material")):
         p = tmp_path / "plan.json"
         p.write_text(json.dumps(d))
         r = subprocess.run(
             [sys.executable, "-I", str(SCRIPT), "material", str(p)], capture_output=True, text=True
         )
         assert (r.returncode, r.stdout) == (0, f"{word}\n"), r.stderr
-    out = guard.render(guard.load(json.dumps(_plan(_rc()))))
+    out = guard.render(guard.load(json.dumps(_plan(_rc()))), material_note=True)
     assert "`update` `google_cloud_run_v2_service.app`: template.revision" in out  # still listed
     assert "Only the app's revision name (set by each deploy): nothing to approve." in out
-    out = guard.render(guard.load(json.dumps(_plan(_rc(after=_service(None, env=()))))))
+    out = guard.render(guard.load(json.dumps(_plan(_rc(after=_service(None, env=()))))), material_note=True)
     assert "nothing to approve" not in out and "template.revision" in out  # rides along, visible
 
 
-def test_an_unreadable_plan_exits_2(tmp_path):
+@pytest.mark.parametrize("text", ["{}", json.dumps(_plan(_rc(), outputs=["not", "a", "dict"]))])
+def test_an_unreadable_plan_exits_2(tmp_path, text):
     p = tmp_path / "plan.json"
-    p.write_text("{}")
+    p.write_text(text)
     r = subprocess.run(
         [sys.executable, "-I", str(SCRIPT), "material", str(p)], capture_output=True, text=True
     )
     assert r.returncode == 2 and r.stdout == ""
+
+
+def test_a_bad_output_changes_shape_leaves_the_note_out_but_still_renders():
+    out = guard.render(guard.load(json.dumps(_plan(_rc(), outputs=["x"]))), material_note=True)
+    assert "template.revision" in out and "nothing to approve" not in out
+
+
+def test_the_note_names_the_service_that_changed():
+    admin = _rc("google_cloud_run_v2_service.admin[0]")
+    for changes, who in (([_rc()], "the app's"), ([admin], "the admin service's"),
+                         ([_rc(), admin], "the app's and the admin service's")):  # fmt: skip
+        out = guard.render(guard.load(json.dumps(_plan(*changes))), material_note=True)
+        assert f"Only {who} revision name (set by each deploy): nothing to approve." in out
+    assert "nothing to approve" not in guard.render(guard.load(json.dumps(_plan(admin))))  # only when asked
 
 
 # --- terraform-apply.yml's plan step, run with Terraform and gcloud stand-ins -------------------------------------
@@ -212,7 +243,7 @@ def test_the_apply_job_is_skipped_for_a_revision_only_plan(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert out["changed"] == "false" and "changeset" not in out
     assert "Only the app's revision name (set by each deploy): nothing to approve." in summary
-    assert not (tmp_path / "rt" / "tfplan").exists()
+    assert not (tmp_path / "rt" / "tfplan").exists() and not (tmp_path / "rt" / "plan.json").exists()
     wf = yaml.safe_load(APPLY.read_text())
     assert wf["jobs"]["apply"]["if"] == "needs.plan.outputs.changed == 'true'"
     save = next(s for s in wf["jobs"]["plan"]["steps"] if s.get("id") == "save")
@@ -226,3 +257,19 @@ def test_a_material_plan_still_goes_to_approval(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert out["changed"] == "true" and len(out["changeset"]) == 64
     assert (tmp_path / "rt" / "tfplan").exists()  # kept for the save step
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="the plan step uses jq")
+def test_a_plan_material_cant_read_fails_the_step_with_its_message(tmp_path):
+    r, out, summary = _run_plan_step(tmp_path, _plan(_rc(), outputs=["x"]))  # check passes, material exits 2
+    assert r.returncode == 1
+    assert "::error::Couldn't tell whether the plan changes anything" in r.stdout
+    assert "changed" not in out and "nothing to approve" not in summary
+    assert not (tmp_path / "rt" / "tfplan").exists() and not (tmp_path / "rt" / "plan.json").exists()
+
+
+def test_the_pr_comment_asks_for_the_note_and_break_glass_does_not():
+    assert "render --material-note" in (ROOT / ".github/workflows/terraform-plan.yml").read_text()
+    glass = ROOT / "scripts" / "tf_break_glass.sh"
+    if glass.exists():
+        assert "--material-note" not in glass.read_text()
