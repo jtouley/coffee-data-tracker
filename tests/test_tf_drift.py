@@ -170,7 +170,11 @@ def test_a_long_list_is_cut_under_githubs_limit(tmp_path):
         rc["address"] = f'google_monitoring_alert_policy.by_key["policy-number-{i}"]'
         d["resource_changes"].append(rc)
     body = drift.issue_body(json.dumps(d), RUN_URL, SHA)
-    assert len(body) <= drift.MAX_BODY + 200 and "(cut short:" in body
+    assert len(body) <= drift.MAX_BODY + 400
+    # the note says the cut list is all there is, and where the rest is: no "the summary has it" (it holds the same)
+    note = body.rstrip("\n").splitlines()[-1]
+    assert note.startswith("(Cut short: ") and "this list is all the drift check keeps" in note
+    assert "run `terraform-apply` from main" in note and "plan comment on the pull request" in note
 
 
 # --- The workflows --------------------------------------------------------------------------------------------------
@@ -486,3 +490,158 @@ def test_a_dropped_body_gives_a_fixed_one(runner):
     assert run_script(_step("drift-issue", ISSUE)["run"], e).returncode == 1
     text = (tmp_path / "body.md").read_text()
     assert text.startswith(drift.MARKER) and RUN_URL in text and "`" not in text
+
+
+# --- The drift job's gate: an alarm that can't run fails ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("missing", ["PLAN_PROVIDER", "PLAN_SA"])
+def test_a_missing_plan_variable_fails_the_drift_check(runner, missing):
+    tmp_path, env = runner
+    e = {
+        **env,
+        "PLAN_PROVIDER": "projects/1/locations/global/workloadIdentityPools/p/providers/g",
+        "PLAN_SA": "sa",
+    }
+    e[missing] = ""
+    r = run_script(_step("drift", "gate")["run"], e)
+    assert r.returncode == 1
+    assert "::error::The drift check can't run" in r.stdout and missing in r.stdout
+    assert "run=" not in (tmp_path / "output").read_text()
+    ok = run_script(_step("drift", "gate")["run"], {**e, missing: "set"})
+    assert ok.returncode == 0 and "run=true" in (tmp_path / "output").read_text()
+
+
+# --- terraform-drift.yml's step, with a stand-in gh that applies --jq with the real jq ------------------------------
+
+# The dispatch answers $FAKE_DISPATCH (a JSON body, or nothing for a 204). Each run poll answers the next line of
+# $FAKE_RUNS: a run object, or FAIL for a failed call. --jq is applied with jq -r, as gh does.
+SCHED_GH = r"""#!/bin/bash
+echo "gh $*" >> "$GH_LOG"
+filter=""; args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[$i]}" = --jq ] && filter="${args[$((i + 1))]}"; done
+case "$*" in
+  *dispatches*) cat >/dev/null; body="$FAKE_DISPATCH" ;;
+  *actions/runs/*)
+    n=$(( $(cat "$COUNTER" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$COUNTER"
+    body=$(sed -n "${n}p" "$FAKE_RUNS")
+    [ -n "$body" ] || body=$(tail -n 1 "$FAKE_RUNS")
+    [ "$body" != FAIL ] || { echo "HTTP 502" >&2; exit 1; } ;;
+  *) exit 1 ;;
+esac
+[ -n "$body" ] || exit 0
+if [ -n "$filter" ]; then jq -r "$filter" <<<"$body"; else echo "$body"; fi
+"""
+
+
+def _run_obj(status, conclusion=None, **over):
+    return json.dumps(
+        {"status": status, "conclusion": conclusion, "event": "workflow_dispatch", "head_branch": "main",
+         "path": ".github/workflows/terraform-apply.yml", **over}
+    )  # fmt: skip
+
+
+@pytest.fixture
+def sched(tmp_path):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "gh").write_text(SCHED_GH)
+    (bindir / "gh").chmod(0o755)
+    for name in ("cat", "sed", "tail", "jq", "bash", "sleep", "tee", "rm"):
+        (bindir / name).symlink_to(shutil.which(name))
+    w = wf(SCHEDULE)["jobs"]["start"]
+    env = {
+        "PATH": str(bindir),
+        "HOME": str(tmp_path),
+        "GITHUB_REPOSITORY": "owner/repo",
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+        "GH_LOG": str(tmp_path / "gh.log"),
+        "COUNTER": str(tmp_path / "count"),
+        "FAKE_RUNS": str(tmp_path / "runs"),
+        "FAKE_DISPATCH": json.dumps({"workflow_run_id": 4242, "run_url": "x", "html_url": "y"}),
+        "WORKFLOW": w["env"]["WORKFLOW"],
+        "POLLS": "5",
+        "POLL_SECONDS": "0",
+    }
+    (tmp_path / "summary").write_text("")
+    return tmp_path, env, w["steps"][0]["run"]
+
+
+def _sched(sched, runs: list[str], **env):
+    tmp_path, base, script = sched
+    (tmp_path / "runs").write_text("\n".join(runs) + "\n")
+    r = run_script(script, {**base, **env})
+    return r, (tmp_path / "gh.log").read_text(), (tmp_path / "summary").read_text()
+
+
+def test_the_scheduler_has_its_poll_settings():
+    e = wf(SCHEDULE)["jobs"]["start"]["env"]
+    assert int(e["POLLS"]) * int(e["POLL_SECONDS"]) < wf(SCHEDULE)["jobs"]["start"]["timeout-minutes"] * 60
+
+
+@pytest.mark.parametrize(
+    "conclusion,rc,message",
+    [
+        ("success", 0, None),
+        (
+            "failure",
+            1,
+            "The drift check failed: drift (see the open terraform-drift issue) or a plan that failed",
+        ),
+        (
+            "cancelled",
+            1,
+            "The drift check didn't run to the end (cancelled): no verdict, so drift is unknown",
+        ),
+        ("skipped", 1, "didn't run to the end (skipped)"),
+    ],
+)
+def test_the_scheduler_follows_the_run_to_its_end(sched, conclusion, rc, message):
+    runs = [_run_obj("queued"), _run_obj("in_progress"), _run_obj("completed", conclusion)]
+    r, log, summary = _sched(sched, runs)
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert log.count("actions/runs/4242") == 3  # queued and in_progress didn't stop it
+    assert "isn't terraform-apply.yml's drift check" not in r.stdout
+    assert f"Drift check {conclusion}: https://github.com/owner/repo/actions/runs/4242" in summary
+    if message:
+        assert message in r.stdout
+    else:
+        assert "::error::" not in r.stdout
+    dispatch = next(line for line in log.splitlines() if "dispatches" in line)
+    assert "-X POST repos/owner/repo/actions/workflows/terraform-apply.yml/dispatches" in dispatch
+
+
+def test_a_failed_poll_is_retried_once(sched):
+    r, log, _ = _sched(sched, [_run_obj("queued"), "FAIL", _run_obj("completed", "success")])
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_two_failed_polls_in_a_row_are_not_a_result(sched):
+    r, _, summary = _sched(sched, [_run_obj("queued"), "FAIL", "FAIL", _run_obj("completed", "success")])
+    assert r.returncode == 1
+    assert "Couldn't read the drift check's run twice in a row: its result is unknown" in r.stdout
+    assert "Drift check" not in summary
+
+
+@pytest.mark.parametrize(
+    "dispatch", ["", json.dumps({"run_url": "x"}), json.dumps({"workflow_run_id": "1; rm"})]
+)
+def test_no_run_id_from_the_dispatch_fails(sched, dispatch):
+    r, log, _ = _sched(sched, [_run_obj("completed", "success")], FAKE_DISPATCH=dispatch)
+    assert r.returncode == 1 and "The dispatch returned no run id" in r.stdout
+    assert "actions/runs/" not in log  # nothing polled
+
+
+def test_a_run_that_never_finishes_times_out(sched):
+    r, log, _ = _sched(sched, [_run_obj("queued")], POLLS="3")
+    assert r.returncode == 1 and "hasn't finished after 3 polls: its result is unknown" in r.stdout
+    assert log.count("actions/runs/4242") == 3
+
+
+@pytest.mark.parametrize(
+    "over", [{"event": "push"}, {"head_branch": "other"}, {"path": ".github/workflows/terraform-plan.yml"}]
+)
+def test_a_run_that_isnt_the_drift_check_on_main_fails(sched, over):
+    r, _, _ = _sched(sched, [_run_obj("completed", "success", **over)])
+    assert r.returncode == 1 and "isn't terraform-apply.yml's drift check on main" in r.stdout

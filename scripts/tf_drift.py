@@ -49,6 +49,12 @@ HEADER = [
     "`src/terraform/` to match in a PR. Never fix it by hand. The issue closes itself on the first check with no drift.",
     "",
 ]
+# The issue and the run's summary hold the same cut list: nothing here has the rest.
+CUT = (
+    "(Cut short: {n} more lines are not shown, here or in the run's summary; this list is all the drift check keeps."
+    " For every change, run `terraform-apply` from main and read its plan's summary (reject it if you won't apply it),"
+    " or read the plan comment on the pull request that made the change.)"
+)
 UNSCRUBBABLE = [
     "### Changes",
     "",
@@ -88,7 +94,7 @@ def issue_body(plan_text: str, run_url: str, sha: str) -> str:
     out, size = [], 0
     for i, line in enumerate(lines):
         if size + len(line) + 1 > MAX_BODY:
-            out += ["", f"(cut short: {len(lines) - i} more lines. The run's summary has the whole list.)"]
+            out += ["", CUT.format(n=len(lines) - i)]
             break
         out.append(line)
         size += len(line) + 1

@@ -670,7 +670,11 @@ fails, so GitHub's failure email goes out as well. The issue lists the guard's v
 the names of the attributes that differ (never values, as in the PR plan comments). Either something changed outside
 Terraform (a console edit, a `gcloud` command), or `main` holds a Terraform change that hasn't been applied yet. The
 first check with no drift comments on the issue (saying so when only a revision name differed) and closes it. A failed plan also fails the run, but leaves the issue
-as it was: the run's log shows the guard's scrubbed summary and the allow-listed reasons.
+as it was: the run's log shows the guard's scrubbed summary and the allow-listed reasons. A check run while an apply is
+running, or while one waits for `jtouleyrou`'s approval, can report that apply's changes as drift: read the list
+against the pending run, and the next check after the apply clears it. A check that can't run (a missing `GCP_TF_PLAN_*`
+variable, a cancelled run, a run id the dispatch didn't return) fails `terraform-drift` with its own message, never as
+a pass.
 
 **How to respond.** Never fix drift by hand, and never apply outside CI.
 - To keep what `main` declares (undo the outside change, or apply what's pending): run `terraform-apply` from main
