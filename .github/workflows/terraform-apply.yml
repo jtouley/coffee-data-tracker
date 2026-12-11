@@ -14,8 +14,9 @@
 # - `drift` and `drift-issue`: the weekly drift check (terraform-drift.yml starts it, or run this workflow by hand with
 #   `drift_check`). It plans main as the read-only account with -detailed-exitcode, the plan job's way, and never
 #   applies, saves a plan for the apply job or asks for an approval: `plan` and `apply` don't run. On drift
-#   (scripts/tf_drift.py decides) `drift-issue` opens or updates the one `terraform-drift` issue with the guard's
-#   change list (addresses and attribute names, never values) and fails the run; with none it closes that issue.
+#   (scripts/tf_drift.py decides; a deploy's revision name alone isn't drift) `drift-issue` opens or updates the one
+#   `terraform-drift` issue with the guard's change list (addresses and attribute names, never values) and fails the
+#   run; with none it closes that issue.
 #   It runs here because the plan account's Workload Identity condition accepts only this file on main, pushed or
 #   started by hand (workflow_dispatch), and no `schedule` event (docs/app/RUNNING.md, "Drift alerts").
 # - The apply account's Workload Identity condition (src/terraform/bootstrap/main.tf) accepts only this file, on main,
@@ -510,6 +511,9 @@ jobs:
             delim="drift-$(openssl rand -hex 16)"
             { echo "body<<$delim"; cat "$RUNNER_TEMP/drift.md"; echo "$delim"; } >> "$GITHUB_OUTPUT"
             cat "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$verdict" = revision-only ]; then
+            echo "No drift: only a deploy's revision name on a Cloud Run service differs, which isn't drift." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No drift: main matches what is in GCP." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
@@ -518,7 +522,7 @@ jobs:
 
   drift-issue:
     needs: drift
-    if: needs.drift.outputs.verdict == 'drift' || needs.drift.outputs.verdict == 'none'
+    if: contains(fromJSON('["drift", "revision-only", "none"]'), needs.drift.outputs.verdict)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -535,9 +539,11 @@ jobs:
           api="repos/$GITHUB_REPOSITORY"
           open=$(gh api "$api/issues?labels=$LABEL&state=open&per_page=100" \
             --jq '[.[] | select(.pull_request == null) | .number] | min // empty')
-          if [ "$VERDICT" = none ]; then
+          if [ "$VERDICT" = none ] || [ "$VERDICT" = revision-only ]; then
             if [ -n "$open" ]; then
-              gh api -X POST "$api/issues/$open/comments" -f body="No drift as of $RUN_URL: closing." >/dev/null
+              why=""
+              [ "$VERDICT" = none ] || why=" (only a deploy's revision name on a Cloud Run service differs, which isn't drift)"
+              gh api -X POST "$api/issues/$open/comments" -f body="No drift as of $RUN_URL$why: closing." >/dev/null
               gh api -X PATCH "$api/issues/$open" -f state=closed -f state_reason=completed >/dev/null
               echo "No drift: closed #$open."
             else
@@ -545,6 +551,7 @@ jobs:
             fi
             exit 0
           fi
+          [ "$VERDICT" = drift ] || { echo "::error::Unknown verdict."; exit 1; }
           body="$RUNNER_TEMP/drift.md"
           if [ -n "$BODY" ]; then
             printf '%s\n' "$BODY" >"$body"

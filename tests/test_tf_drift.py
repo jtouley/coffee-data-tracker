@@ -79,15 +79,15 @@ def test_exit_code_2_needs_a_readable_plan_and_bad_usage_fails_closed(args, tmp_
     assert (r.returncode, r.stdout) == (2, "")
 
 
-def test_the_drift_decision_is_tf_plan_guards_material_when_it_exists(monkeypatch):
-    """#295's function is the one place the decision is made: whatever it says, the drift check follows."""
+def test_the_drift_decision_is_tf_plan_guards_material(monkeypatch):
+    """tf_plan_guard.material (#295) is the one place the decision is made: whatever it says, the drift check
+    follows, so it can never disagree with the apply workflow's "nothing to approve"."""
     plan = guard.load(json.dumps(doc("good")))
-    monkeypatch.setattr(guard, "material", lambda p: False, raising=False)
-    assert drift.verdict(2, json.dumps(doc("good"))) == "none"
-    monkeypatch.setattr(guard, "material", lambda p: True, raising=False)
+    monkeypatch.setattr(guard, "material", lambda p: False)
+    assert drift.verdict(2, json.dumps(doc("good"))) == "revision-only"
+    monkeypatch.setattr(guard, "material", lambda p: True)
     assert drift.is_drift(plan) is True
-    monkeypatch.delattr(guard, "material", raising=False)
-    assert drift.is_drift(plan) is True  # TODO(#295): until it lands, every change is drift
+    assert "TODO" not in SCRIPT.read_text()
 
 
 def _revision_only() -> dict:
@@ -119,11 +119,9 @@ def _revision_only() -> dict:
     return d
 
 
-@pytest.mark.skipif(
-    not hasattr(guard, "material"), reason="TODO(#295): switches on once tf_plan_guard.material is on main"
-)
 def test_a_deploys_revision_name_alone_is_not_drift():
-    assert drift.verdict(2, json.dumps(_revision_only())) == "none"
+    assert guard.revision_only_services(guard.load(json.dumps(_revision_only()))) == ["app"]
+    assert drift.verdict(2, json.dumps(_revision_only())) == "revision-only"
     d = _revision_only()
     d["resource_changes"].append(
         copy.deepcopy(doc("good"))["resource_changes"][9]
@@ -378,9 +376,15 @@ def assert_no_leak(*texts: str):
             assert form not in text, f"leaked {form!r}"
 
 
-@pytest.mark.parametrize("rc,verdict", [("0", "none"), ("2", "drift"), ("1", None)])
-def test_the_plan_step_handles_each_exit_code(runner, rc, verdict):
+@pytest.mark.parametrize(
+    "rc,plan_json,verdict",
+    [("0", None, "none"), ("2", None, "drift"), ("2", "revision-only", "revision-only"), ("1", None, None)],
+)
+def test_the_plan_step_handles_each_exit_code(runner, rc, plan_json, verdict):
     tmp_path, env = runner
+    if plan_json:
+        (tmp_path / "rev.json").write_text(json.dumps(_revision_only()))
+        env = {**env, "FAKE_PLAN_JSON": str(tmp_path / "rev.json")}
     r = run_script(_step("drift", "plan")["run"], {**env, "FAKE_RC": rc})
     out = outputs(tmp_path)
     summary = (tmp_path / "summary").read_text()
@@ -399,7 +403,9 @@ def test_the_plan_step_handles_each_exit_code(runner, rc, verdict):
         )
         assert "`create` `google_monitoring_alert_policy.job_failed`" in summary
     if verdict == "none":
-        assert "body" not in out and "No drift" in summary
+        assert "body" not in out and "No drift: main matches" in summary
+    if verdict == "revision-only":
+        assert "body" not in out and "only a deploy's revision name" in summary
 
 
 def test_the_plan_step_fails_when_the_plan_cant_be_judged(runner, tmp_path):
@@ -428,6 +434,18 @@ ISSUE = "Open, update or close the drift issue"
             ["issues/12/comments -f body=No drift", "-X PATCH repos/owner/repo/issues/12 -f state=closed"],
         ),
         ("none", "", "", 0, []),
+        (
+            "revision-only",
+            "12",
+            "",
+            0,
+            [
+                "issues/12/comments -f body=No drift as of " + RUN_URL + " (only a deploy's revision name",
+                "state=closed",
+            ],
+        ),
+        ("revision-only", "", "", 0, []),
+        ("bogus", "", "", 1, []),
     ],
 )
 def test_the_issue_job(runner, verdict, open_, label, rc, calls):
@@ -449,7 +467,7 @@ def test_the_issue_job(runner, verdict, open_, label, rc, calls):
     else:
         assert not any("-X POST repos/owner/repo/issues -f" in line for line in log)
         assert not (tmp_path / "body.md").exists()
-    if not open_ and verdict == "none":
+    if not open_ and verdict != "drift":
         assert writes == []
 
 

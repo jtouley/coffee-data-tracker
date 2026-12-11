@@ -245,7 +245,8 @@ def test_the_apply_job_is_skipped_for_a_revision_only_plan(tmp_path):
     assert "Only the app's revision name (set by each deploy): nothing to approve." in summary
     assert not (tmp_path / "rt" / "tfplan").exists() and not (tmp_path / "rt" / "plan.json").exists()
     wf = yaml.safe_load(APPLY.read_text())
-    assert wf["jobs"]["apply"]["if"] == "needs.plan.outputs.changed == 'true'"
+    # and never on a drift check (tests/test_tf_drift.py)
+    assert wf["jobs"]["apply"]["if"] == "needs.plan.outputs.changed == 'true' && !inputs.drift_check"
     save = next(s for s in wf["jobs"]["plan"]["steps"] if s.get("id") == "save")
     assert save["if"] == "steps.plan.outputs.changed == 'true'"
 

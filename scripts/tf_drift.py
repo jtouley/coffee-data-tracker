@@ -2,9 +2,10 @@
 """The weekly drift check of the main root (terraform-apply.yml's `drift` job): is there drift, and the issue's body.
 
     python3 -I scripts/tf_drift.py verdict RC [PLAN.json]   # RC is `terraform plan -detailed-exitcode`'s exit code.
-                                                             # Prints `none` or `drift`, exit 0; RC 1 (or any other
-                                                             # code) prints nothing, exit 1; a plan that can't be
-                                                             # read, exit 2
+                                                             # Prints `none`, `revision-only` (no drift: a deploy's
+                                                             # revision name alone) or `drift`, exit 0; RC 1 (or any
+                                                             # other code) prints nothing, exit 1; a plan that can't
+                                                             # be read, exit 2
     python3 -I scripts/tf_drift.py issue PLAN.json RUN_URL SHA   # the drift issue's body: fixed text and the guard's
                                                                  # rendered change list; exit 0, or 2 if unreadable
 
@@ -57,26 +58,22 @@ UNSCRUBBABLE = [
 
 
 def is_drift(plan) -> bool:
-    """The one place the drift check decides whether a plan with changes is drift.
-
-    tf_plan_guard.material (PR #295) says whether a plan changes anything that needs an approval: a deploy's
-    `template.revision -> null` alone, on the app or admin service, does not. TODO(#295): until it is on main, every
-    change is drift (the revision noise included); once it is, it decides, with no change here."""
-    material = getattr(guard, "material", None)
-    if material is None:
-        return True
-    return bool(material(plan))
+    """The one place the drift check decides whether a plan with changes is drift: tf_plan_guard.material, the rule
+    terraform-apply's plan job uses for "nothing to approve". A deploy's `template.revision -> null` alone, on the app
+    or admin service, is not drift; anything more is, the revision riding along in the list."""
+    return guard.material(plan)
 
 
 def verdict(rc: int, plan_text: str | None) -> str | None:
-    """`none`, `drift`, or None when the plan failed (RC 1, or a code Terraform doesn't use)."""
+    """`none`, `revision-only` (changes, but none is drift), `drift`, or None when the plan failed (RC 1, or a code
+    Terraform doesn't use)."""
     if rc == NO_CHANGES:
         return "none"
     if rc != CHANGES:
         return None
     if plan_text is None:
         raise guard.Unreadable("exit code 2 needs the plan")
-    return "drift" if is_drift(guard.load(plan_text)) else "none"
+    return "drift" if is_drift(guard.load(plan_text)) else "revision-only"
 
 
 def issue_body(plan_text: str, run_url: str, sha: str) -> str:

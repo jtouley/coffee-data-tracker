@@ -568,8 +568,8 @@ The apply job reads these back and refuses if any differs.
 check only" ticked). Its `drift` job plans `main` as the read-only plan account with `-detailed-exitcode`, the plan
 job's way. It never applies, never saves a plan for the apply job and never asks `jtouleyrou` for an approval: the
 `plan` and `apply` jobs don't run. Exit code 2 (changes) is drift, unless the only change is a deploy's revision name
-on the app or admin service (`tf_plan_guard.py`'s `material`, once #295 is merged; until then that counts as drift
-too). The scheduler is a separate file only because the plan account's sign-in condition
+on the app or admin service (`tf_plan_guard.py`'s `material`, the same rule the plan job uses for "nothing to
+approve"): that counts as no drift. The scheduler is a separate file only because the plan account's sign-in condition
 (`src/terraform/bootstrap/main.tf`, `plan_runs`) accepts `terraform-apply.yml` on main when pushed or started by hand,
 and never a `schedule` event.
 
@@ -577,7 +577,7 @@ and never a `schedule` event.
 fails, so GitHub's failure email goes out as well. The issue lists the guard's verdicts and each changed address with
 the names of the attributes that differ (never values, as in the PR plan comments). Either something changed outside
 Terraform (a console edit, a `gcloud` command), or `main` holds a Terraform change that hasn't been applied yet. The
-first check with no drift comments on the issue and closes it. A failed plan also fails the run, but leaves the issue
+first check with no drift comments on the issue (saying so when only a revision name differed) and closes it. A failed plan also fails the run, but leaves the issue
 as it was: the run's log shows the guard's scrubbed summary and the allow-listed reasons.
 
 **How to respond.** Never fix drift by hand, and never apply outside CI.
