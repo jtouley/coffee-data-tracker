@@ -1075,13 +1075,17 @@ def test_the_terraform_keeps_to_the_collectors_own_resources():
 def test_the_bootstrap_gives_the_apply_account_exactly_what_the_collector_needs():
     """actAs on the collector's account (and no other new one), log exclusions and the loss alert's notification
     rule only (no sinks, buckets or delete), and the plan account the exclusions' read; ci.tfvars turns usage_enabled
-    on only with the image pinned and the token."""
+    on only with the image pinned and the token. The roles and the actAs grants are genesis's, the grants of the roles
+    the bootstrap's."""
+    genesis = _code("src/terraform/genesis/iam.tf")
     code = _code("src/terraform/bootstrap/iam.tf")
-    assert 'usage            = "${var.service}-usage"' in code
+    assert 'usage            = "${var.service}-usage"' in genesis
     # The admin's account follows the collector's (test_bootstrap_roles.py pins it); no other.
-    assert 'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])' in code
+    assert (
+        'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])' in genesis
+    )
     perms = dict(
-        re.findall(r'role_id\s*=\s*"(tf\w*LogExclusions)"[^}]*?permissions\s*=\s*\[([^\]]*)\]', code, re.S)
+        re.findall(r'role_id\s*=\s*"(tf\w*LogExclusions)"[^}]*?permissions\s*=\s*\[([^\]]*)\]', genesis, re.S)
     )
     assert {k: sorted(re.findall(r'"([^"]+)"', v)) for k, v in perms.items()} == {
         "tfApplyLogExclusions": ["logging.exclusions.create", "logging.exclusions.get", "logging.exclusions.list",
@@ -1093,14 +1097,13 @@ def test_the_bootstrap_gives_the_apply_account_exactly_what_the_collector_needs(
     apply = code[code.index('resource "google_project_iam_member" "tf_apply_custom"') :]
     plan = code[code.index('resource "google_project_iam_member" "tf_plan_custom"') :]
     assert (
-        "log_exclusions   = google_project_iam_custom_role.tf_log_exclusions.id"
+        'log_exclusions   = "projects/${var.project_id}/roles/tfApplyLogExclusions"'
         in apply[: apply.index("\n}")]
     )
     assert (
-        "log_exclusions = google_project_iam_custom_role.tf_log_exclusions_reader.id"
-        in plan[: plan.index("\n}")]
+        'log_exclusions = "projects/${var.project_id}/roles/tfPlanLogExclusions"' in plan[: plan.index("\n}")]
     )
-    assert "logging.sinks" not in code and "roles/logging" not in code
+    assert "logging.sinks" not in code + genesis and "roles/logging" not in code + genesis
     variables = _code("src/terraform/variables.tf")
     assert re.search(r'variable "usage_enabled" \{[^}]*default\s*=\s*false', variables, re.S)
     # Switched on in one PR (RUNNING.md, "Turning usage on", step 3): never the service without its pinned image and

@@ -1,6 +1,7 @@
-# The bootstrap root: what GitHub's plan and apply accounts may do to src/terraform/. Who those accounts are, where
-# their state and saved plans live and the billing grant are the genesis root's (src/terraform/genesis), which nothing
-# applied through GitHub can change. This root is applied only by .github/workflows/bootstrap-apply.yml, after
+# The bootstrap root: which roles GitHub's plan and apply accounts hold for src/terraform/. It only grants. Who those
+# accounts are, what every custom role holds, whom the apply account may act as, where their state and saved plans
+# live and the billing grant are the genesis root's (src/terraform/genesis), which nothing applied through GitHub can
+# change. This root is applied only by .github/workflows/bootstrap-apply.yml, after
 # jtouleyrou's approval, and planned on every pull request that changes it (bootstrap-plan.yml).
 #
 # What each account may do, read from what src/terraform/ manages:
@@ -40,20 +41,6 @@ locals {
   plan_member  = "serviceAccount:${var.service}-tf-plan@${var.project_id}.iam.gserviceaccount.com"
   apply_member = "serviceAccount:${var.service}-tf-apply@${var.project_id}.iam.gserviceaccount.com"
 
-  # The main root's runtime accounts (secrets.tf, ingestion.tf, usage.tf), by the names it gives them. The usage
-  # collector's account is made by the main root's first apply after usage.tf merges: this root's grant on it can
-  # only be applied after that (RUNNING.md, "Usage").
-  managed_account = {
-    for k, id in {
-      runtime          = "${var.service}-run"
-      ingest           = "${var.service}-ingest"
-      ingest_scheduler = "${var.service}-ingest-sched"
-      usage            = "${var.service}-usage"
-      admin            = "${var.service}-admin-run"
-    } : k => "projects/${var.project_id}/serviceAccounts/${id}@${var.project_id}.iam.gserviceaccount.com"
-  }
-
-
   image_repository = "projects/${var.project_id}/locations/${var.region}/repositories/${var.service}"
   staging_bucket   = "${var.project_id}-ingest-staging"
 
@@ -65,148 +52,6 @@ locals {
 
   # The admin's Cloud SQL instance (admin_control.tf), as IAM Conditions name it.
   admin_instance = "projects/${var.project_id}/instances/${var.service}-admin"
-}
-
-# --- Custom roles: where a predefined role would give more than the root needs ---------------------------------------
-
-# Read the staging bucket's settings (lifecycle, access mode). Not its objects: those are raw ingestion data.
-resource "google_project_iam_custom_role" "tf_bucket_reader" {
-  role_id     = "tfPlanBucketReader"
-  title       = "Terraform plan: read a bucket's settings"
-  permissions = ["storage.buckets.get"]
-}
-
-# Change the staging bucket's settings and IAM (lifecycle rule, the ingest account's objectUser), never its objects.
-resource "google_project_iam_custom_role" "tf_bucket_admin" {
-  role_id     = "tfApplyBucketAdmin"
-  title       = "Terraform apply: a bucket's settings and IAM"
-  permissions = ["storage.buckets.get", "storage.buckets.getIamPolicy", "storage.buckets.setIamPolicy", "storage.buckets.update"]
-}
-
-# Create and update the main root's service accounts. Not delete (the guard refuses deletes; that is a change by
-# hand), not setIamPolicy (project-wide it would reach these two accounts' own bindings), not keys.
-resource "google_project_iam_custom_role" "tf_service_accounts" {
-  role_id     = "tfApplyServiceAccounts"
-  title       = "Terraform apply: create and update service accounts"
-  permissions = ["iam.serviceAccounts.create", "iam.serviceAccounts.get", "iam.serviceAccounts.list", "iam.serviceAccounts.update"]
-}
-
-# The image repository's settings and IAM (cleanup policies, the deploy account's writer role), on that repository
-# only: not roles/artifactregistry.admin, which can also delete images, the pinned one included.
-# And read its images: Cloud Run resolves a job's or the usage service's image as the account that deploys it, so
-# without downloadArtifacts every google_cloud_run_v2_job update failed with Docker-GetManifest permission_denied.
-# Cloud Run's "Create jobs" page (Required roles) asks the deployer for Artifact Registry Reader on the image's
-# repository, so this holds the read permissions roles/artifactregistry.reader has at repository scope (IAM roles
-# reference, Artifact Registry). Left out: its project-level ones (locations, projectconfigs, projectsettings,
-# resourcemanager.projects), repositories.list (checked on the location, the repositories.list method's reference
-# says, so no effect granted here), exportArtifacts (copies images out), and the Maven, npm and Python reads (a Docker
-# repository). No upload, tag, delete or other write permission; update and setIamPolicy are its settings and IAM.
-resource "google_project_iam_custom_role" "tf_repository" {
-  role_id = "tfApplyRepository"
-  title   = "Terraform apply: a repository's settings and IAM, read images"
-  permissions = [
-    "artifactregistry.attachments.get",
-    "artifactregistry.attachments.list",
-    "artifactregistry.dockerimages.get",
-    "artifactregistry.dockerimages.list",
-    "artifactregistry.files.download",
-    "artifactregistry.files.get",
-    "artifactregistry.files.list",
-    "artifactregistry.packages.get",
-    "artifactregistry.packages.list",
-    "artifactregistry.repositories.downloadArtifacts",
-    "artifactregistry.repositories.get",
-    "artifactregistry.repositories.getIamPolicy",
-    "artifactregistry.repositories.listEffectiveTags",
-    "artifactregistry.repositories.listTagBindings",
-    "artifactregistry.repositories.readViaVirtualRepository",
-    "artifactregistry.repositories.setIamPolicy",
-    "artifactregistry.repositories.update",
-    "artifactregistry.rules.get",
-    "artifactregistry.rules.list",
-    "artifactregistry.tags.get",
-    "artifactregistry.tags.list",
-    "artifactregistry.versions.get",
-    "artifactregistry.versions.list",
-  ]
-}
-
-# Create the empty secrets and set who may read them. Not secretmanager.versions.access (roles/secretmanager.admin
-# has it): the account never reads a value, and Terraform never holds one.
-resource "google_project_iam_custom_role" "tf_secrets" {
-  role_id = "tfApplySecrets"
-  title   = "Terraform apply: secrets' metadata and IAM, no values"
-  permissions = [
-    "secretmanager.secrets.create",
-    "secretmanager.secrets.get",
-    "secretmanager.secrets.getIamPolicy",
-    "secretmanager.secrets.list",
-    "secretmanager.secrets.setIamPolicy",
-    "secretmanager.secrets.update",
-  ]
-}
-
-# The usage collector's request-log exclusion (usage.tf), and the Logging notification rule under each log-based
-# alert policy (condition_matched_log: alerts.tf, usage.tf). Creating one calls Monitoring's CreateAlertPolicy, which
-# needs logging.notificationRules.create on the project as well ("Configure log-based alerting policies"; Logging's
-# access-control page, "Permissions for log-based alerting policies"); without it usage_dropped failed with
-# "Permission 'logging.notificationRules.create' denied". update for a changed filter, get and list to read the rule
-# back. Not roles/logging.configWriter, which can also write sinks (export every log anywhere) and buckets: exclusions
-# and notification rules only, and no delete of either (the guard refuses deletes; that is by hand). Residual risk,
-# which the approval covers: with alertPolicyEditor and notificationChannelEditor this does let an approved apply
-# create a log-based alert whose label extractors or documentation copy fields of matching log entries into a
-# notification, on a channel it creates (a webhook, say). The guard checks neither channel types nor extractors;
-# RUNNING.md, "What an approved apply can do", says what to read before approving. The role id stays (changing it
-# would replace the role and its grant); the title says what it covers now.
-resource "google_project_iam_custom_role" "tf_log_exclusions" {
-  role_id = "tfApplyLogExclusions"
-  title   = "Terraform apply: log exclusions and log-based alerts' rules"
-  permissions = [
-    "logging.exclusions.create",
-    "logging.exclusions.get",
-    "logging.exclusions.list",
-    "logging.exclusions.update",
-    "logging.notificationRules.create",
-    "logging.notificationRules.get",
-    "logging.notificationRules.list",
-    "logging.notificationRules.update",
-  ]
-}
-
-# The admin's Cloud SQL instance, database and IAM user (admin_control.tf) exist already: update them, create the
-# database and user if they aren't in the state, and read all three for the apply job's drift plan. Exactly the calls
-# hashicorp/google 6.50.0 makes for those three types (instances.get also covers waiting on an operation; the user is
-# read through users.list), mapped to permissions by Cloud SQL's "IAM permissions" table. Not instances.create (the
-# instance exists), no delete, export, import, clone, connect, login or executeSql. Project-wide: Cloud SQL's IAM
-# Conditions don't support cloudsql.databases.* or cloudsql.users.* ("IAM Conditions", Limitations), and the project
-# has one instance.
-resource "google_project_iam_custom_role" "tf_cloud_sql" {
-  role_id = "tfApplyCloudSql"
-  title   = "Terraform apply: update Cloud SQL instances, databases and users"
-  permissions = [
-    "cloudsql.databases.create",
-    "cloudsql.databases.get",
-    "cloudsql.databases.update",
-    "cloudsql.instances.get",
-    "cloudsql.instances.update",
-    "cloudsql.users.create",
-    "cloudsql.users.list",
-    "cloudsql.users.update",
-  ]
-}
-
-# Read the same three for a plan: the refresh calls only these. Not roles/cloudsql.viewer, which also holds
-# cloudsql.backupRuns.export.
-resource "google_project_iam_custom_role" "tf_cloud_sql_reader" {
-  role_id     = "tfPlanCloudSql"
-  title       = "Terraform plan: read Cloud SQL instances, databases and users"
-  permissions = ["cloudsql.databases.get", "cloudsql.instances.get", "cloudsql.users.list"]
-}
-
-resource "google_project_iam_custom_role" "tf_log_exclusions_reader" {
-  role_id     = "tfPlanLogExclusions"
-  title       = "Terraform plan: read log exclusions"
-  permissions = ["logging.exclusions.get", "logging.exclusions.list"]
 }
 
 # --- Plan: read every resource the main root manages ----------------------------------------------------------------
@@ -229,11 +74,11 @@ resource "google_project_iam_member" "tf_plan" {
   member  = local.plan_member
 }
 
-# The custom role, by a static key: its id is unknown until the role exists, and for_each keys must be known at plan.
+# Genesis's custom roles, by id (src/terraform/genesis/iam.tf defines every custom role; this root only grants them).
 resource "google_project_iam_member" "tf_plan_custom" {
   for_each = {
-    log_exclusions = google_project_iam_custom_role.tf_log_exclusions_reader.id
-    cloud_sql      = google_project_iam_custom_role.tf_cloud_sql_reader.id
+    log_exclusions = "projects/${var.project_id}/roles/tfPlanLogExclusions"
+    cloud_sql      = "projects/${var.project_id}/roles/tfPlanCloudSql"
   }
   project = var.project_id
   role    = each.value
@@ -250,7 +95,7 @@ resource "google_artifact_registry_repository_iam_member" "tf_plan" {
 
 resource "google_storage_bucket_iam_member" "tf_plan_staging" {
   bucket = local.staging_bucket
-  role   = google_project_iam_custom_role.tf_bucket_reader.id
+  role   = "projects/${var.project_id}/roles/tfPlanBucketReader"
   member = local.plan_member
 }
 
@@ -259,22 +104,13 @@ resource "google_storage_bucket_iam_member" "tf_plan_staging" {
 resource "google_storage_bucket_iam_member" "tf_plan_admin_buckets" {
   for_each = local.admin_buckets
   bucket   = each.value
-  role     = google_project_iam_custom_role.tf_bucket_reader.id
+  role     = "projects/${var.project_id}/roles/tfPlanBucketReader"
   member   = local.plan_member
-}
-
-# The monthly budget, read through the project: Google's budget docs give this project-scoped pair for a budget
-# limited to one project, without any billing-account role (billing.viewer would show every project's costs). If the
-# Budget API refuses it, the first plan fails closed with a 403, and billing.viewer on the account is the fallback.
-resource "google_project_iam_custom_role" "tf_budget_reader" {
-  role_id     = "tfPlanBudgetReader"
-  title       = "Terraform plan: this project's budgets"
-  permissions = ["billing.resourcebudgets.read", "resourcemanager.projects.get"]
 }
 
 resource "google_project_iam_member" "tf_plan_budget" {
   project = var.project_id
-  role    = google_project_iam_custom_role.tf_budget_reader.id
+  role    = "projects/${var.project_id}/roles/tfPlanBudgetReader"
   member  = local.plan_member
 }
 
@@ -298,14 +134,13 @@ resource "google_project_iam_member" "tf_apply" {
   member  = local.apply_member
 }
 
-# The custom roles, by static keys: their ids are unknown until the roles exist, and for_each keys must be known
-# at plan.
+# Genesis's custom roles, by id (src/terraform/genesis/iam.tf defines them; this root only grants them).
 resource "google_project_iam_member" "tf_apply_custom" {
   for_each = {
-    service_accounts = google_project_iam_custom_role.tf_service_accounts.id
-    secrets          = google_project_iam_custom_role.tf_secrets.id
-    log_exclusions   = google_project_iam_custom_role.tf_log_exclusions.id
-    cloud_sql        = google_project_iam_custom_role.tf_cloud_sql.id
+    service_accounts = "projects/${var.project_id}/roles/tfApplyServiceAccounts"
+    secrets          = "projects/${var.project_id}/roles/tfApplySecrets"
+    log_exclusions   = "projects/${var.project_id}/roles/tfApplyLogExclusions"
+    cloud_sql        = "projects/${var.project_id}/roles/tfApplyCloudSql"
   }
   project = var.project_id
   role    = each.value
@@ -316,13 +151,13 @@ resource "google_artifact_registry_repository_iam_member" "tf_apply" {
   project    = var.project_id
   location   = var.region
   repository = local.image_repository
-  role       = google_project_iam_custom_role.tf_repository.id
+  role       = "projects/${var.project_id}/roles/tfApplyRepository"
   member     = local.apply_member
 }
 
 resource "google_storage_bucket_iam_member" "tf_apply_staging" {
   bucket = local.staging_bucket
-  role   = google_project_iam_custom_role.tf_bucket_admin.id
+  role   = "projects/${var.project_id}/roles/tfApplyBucketAdmin"
   member = local.apply_member
 }
 
@@ -331,20 +166,8 @@ resource "google_storage_bucket_iam_member" "tf_apply_staging" {
 resource "google_storage_bucket_iam_member" "tf_apply_admin_buckets" {
   for_each = local.admin_buckets
   bucket   = each.value
-  role     = google_project_iam_custom_role.tf_bucket_admin.id
+  role     = "projects/${var.project_id}/roles/tfApplyBucketAdmin"
   member   = local.apply_member
-}
-
-# actAs: the service runs as the runtime account, the jobs as the ingest account, the schedule calls them as the
-# scheduler account, the usage collector as its own, the admin's service as the admin's (once admin_enabled is on: here
-# now, so turning it on needs no second bootstrap apply). No other account, and never IAM on any account: deploy.tf's two
-# account bindings (who may act as the deploy account, and the deploy account acting as the runtime one) stay changes
-# by hand, and the guard refuses them.
-resource "google_service_account_iam_member" "tf_apply_acts_as" {
-  for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])
-  service_account_id = local.managed_account[each.value]
-  role               = "roles/iam.serviceAccountUser"
-  member             = local.apply_member
 }
 
 # --- The admin's Cloud SQL grants: the owner's, here, not the pipeline's --------------------------------------------

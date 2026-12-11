@@ -13,12 +13,19 @@
 #   bootstrap-genesis`). Terraform reads it from GOOGLE_OAUTH_ACCESS_TOKEN, set only on the steps that call Google.
 #   It is never echoed or written to an output, a summary or a file but a 0600 header file curl reads (so it isn't
 #   in a process's arguments), deleted after each step. GitHub masks it in the log; the guard's `errors` scrubs it
-#   from Terraform's error summaries too. The apply job revokes it when it ends, and the plan job when it fails.
-# - Refuses unless: src/terraform/genesis/APPLIED is absent, and the bootstrap apply account doesn't exist yet (IAM
-#   answers 404, not 200; anything else stops the run). The plan's change set must equal expected-changes.txt
-#   exactly (`tf_plan_guard.py expect`). The apply job takes the saved plan by name, generation and SHA-256, checks
-#   the genesis state is unchanged, checks expect again on the saved plan and on a fresh plan (drift), applies the
-#   saved plan only, then checks the new bootstrap identities exist.
+#   from Terraform's error summaries too. Each job revokes the token it used when it ends, whatever the outcome
+#   (success, failure or cancellation). So the owner sets a token twice: once before approval 1 (the plan), and a
+#   fresh one after reading the plan and before approval 2 (the apply). Rejecting approval 2 leaves no live token:
+#   the plan job already revoked the first, and the second is never set.
+# - Refuses unless: src/terraform/genesis/APPLIED is absent, and the nine objects genesis grants on exist (the
+#   registry, three buckets, five runtime accounts: the main root and the earlier break-glass apply made them; genesis
+#   can't). The plan's changes must lie within expected-changes.txt (`tf_plan_guard.py expect`): each change is an
+#   expected line, and each expected line is either in this plan or already in the genesis state, so a re-run after a
+#   partial apply finishes the rest and nothing beyond the file. A plan with nothing left to apply is refused (genesis
+#   is done: record it in APPLIED). The apply job takes the saved plan by name, generation and SHA-256, checks the
+#   genesis state is unchanged, checks expect again on the saved plan and on a fresh plan (drift), applies the saved
+#   plan only, then checks the new bootstrap identities exist.
+
 name: bootstrap-genesis
 on:
   workflow_dispatch:
@@ -35,12 +42,11 @@ env:
   TF_STATE_PREFIX: registry-coffee-genesis  # the genesis root's backend prefix (versions.tf)
   PLAN_PREFIX: genesis/
   PROJECT: coffee-data-tracker
-  BOOT_ACCOUNT: registry-coffee-tf-boot@coffee-data-tracker.iam.gserviceaccount.com
   EXPECTED: src/terraform/genesis/expected-changes.txt
   ENVIRONMENT: bootstrap-genesis
   APPROVER: jtouleyrou
   GUARD: scripts/tf_plan_guard.py
-  MIN_TOKEN_SECONDS: "600"  # the token must have this long left before an apply starts
+  MIN_TOKEN_SECONDS: "1200"  # the token must have this long left before an apply starts
 jobs:
   plan:
     if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
@@ -96,22 +102,32 @@ jobs:
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
-      - name: The bootstrap apply account doesn't exist yet
+      - name: The nine objects genesis grants on exist
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
-        run: &absent |
+        run: &preflight |
           [ -n "$GOOGLE_OAUTH_ACCESS_TOKEN" ] || { echo "::error::The $ENVIRONMENT environment has no GENESIS_ACCESS_TOKEN secret. Nothing was done."; exit 1; }
           umask 077
           hdr="$RUNNER_TEMP/auth.hdr"
           printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
-            "https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/$BOOT_ACCOUNT") || code=error
+          # Genesis grants on these but can't create them: the registry and the staging bucket and the five runtime
+          # accounts come from the main root's terraform-apply, the two admin buckets from the earlier break-glass apply.
+          targets=(
+            "registry https://artifactregistry.googleapis.com/v1/projects/$PROJECT/locations/us-central1/repositories/registry-coffee"
+          )
+          for b in ingest-staging admin-state admin-snapshots; do
+            targets+=("bucket-$b https://storage.googleapis.com/storage/v1/b/$PROJECT-$b")
+          done
+          for a in run ingest ingest-sched usage admin-run; do
+            targets+=("account-$a https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/registry-coffee-$a@$PROJECT.iam.gserviceaccount.com")
+          done
+          ok=1
+          for t in "${targets[@]}"; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" "${t#* }") || code=error
+            echo "${t%% *}: $code"; [ "$code" = 200 ] || ok=0
+          done
           rm -f "$hdr"
-          case "$code" in
-            404) echo "No bootstrap apply account yet: genesis can run." ;;
-            200) echo "::error::The bootstrap apply account exists: genesis has run. Nothing was done."; exit 1 ;;
-            *) echo "::error::Couldn't tell whether genesis has run (IAM answered $code). Nothing was done."; exit 1 ;;
-          esac
+          [ "$ok" = 1 ] || { echo "::error::An object genesis grants on is missing or unreadable (above): apply the main root first (docs/app/RUNNING.md, Genesis). Nothing was done."; exit 1; }
       - name: Plan, and check it is exactly the expected change set
         id: plan
         env:
@@ -143,6 +159,11 @@ jobs:
           rm -rf "$logs"
           # Exactly the expected lines: prints only PASS, or the unexpected and missing addresses (scrubbed).
           python3 -I "$GUARD" expect "$EXPECTED" "$RUNNER_TEMP/plan.json" | tee "$RUNNER_TEMP/expect.txt"
+          if grep -q ', 0 to apply,' "$RUNNER_TEMP/expect.txt"; then
+            rm -f "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/expect.txt"
+            echo "::error::Every expected change is already in the genesis state: genesis is done. Record it in src/terraform/genesis/APPLIED. Nothing was done."
+            exit 1
+          fi
           changes=$(jq -cS '[.resource_changes[] | select(.change.actions != ["no-op"] or .change.importing != null)
             | [.address, .change.actions, .change.after, .change.after_unknown]] | sort' "$RUNNER_TEMP/plan.json")
           changeset=$(printf '%s' "$changes" | sha256sum | cut -d' ' -f1)
@@ -183,8 +204,8 @@ jobs:
             grep -vE '^(#|$)' "$EXPECTED" | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           rm -f "$RUNNER_TEMP/expect.txt"
-      - name: Revoke the token if the plan failed
-        if: failure()
+      - name: Revoke the token (approval 2 needs a fresh one)
+        if: always()
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
         run: &revoke |
@@ -196,7 +217,7 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/x-www-form-urlencoded" \
             --data-binary @"$body" https://oauth2.googleapis.com/revoke) || code=error
           rm -f "$body" "$RUNNER_TEMP/auth.hdr"
-          echo "Token revocation answered $code (it expires within the hour regardless). Delete the GENESIS_ACCESS_TOKEN secret now."
+          echo "Token revocation answered $code (it expires within the hour regardless). Delete the GENESIS_ACCESS_TOKEN secret, or replace it with a fresh token just before the next approval."
 
   apply:
     needs: plan
@@ -228,10 +249,10 @@ jobs:
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
-      - name: The bootstrap apply account still doesn't exist
+      - name: The nine objects genesis grants on still exist
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
-        run: *absent
+        run: *preflight
       - name: Check the approved plan, then apply it
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
@@ -296,7 +317,7 @@ jobs:
 
           if ! terraform -chdir="$TF_ROOT" apply -input=false -no-color "$RUNNER_TEMP/tfplan" >"$logs/apply.log" 2>&1; then
             scrubbed apply
-            stop "The apply failed. Terraform kept what it finished in the genesis state. Don't re-run: fix the cause in a PR, set a fresh token and start a new run; its plan must still be exactly the expected set, so the expected-changes file changes with the fix."
+            stop "The apply failed. Terraform kept what it finished in the genesis state. Don't re-run this attempt: fix the cause (in a PR if it's in the code), set a fresh token and start a new run. Its plan resumes: what was applied counts as already in the state, and nothing beyond expected-changes.txt is allowed."
           fi
           grep -E '^Apply complete! Resources: [0-9]+ imported, [0-9]+ added, [0-9]+ changed, [0-9]+ destroyed\.$' "$logs/apply.log" \
             | tee -a "$GITHUB_STEP_SUMMARY" || true

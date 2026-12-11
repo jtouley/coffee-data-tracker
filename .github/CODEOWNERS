@@ -1,0 +1,9 @@
+# The paths that decide what the pipeline's Google accounts can do. A review from the second account is required here
+# once a ruleset requires code-owner review on main (docs/app/RUNNING.md, "What protects main"); until then this file
+# only requests it.
+/src/terraform/genesis/            @jtouleyrou
+/src/terraform/bootstrap/          @jtouleyrou
+/.github/workflows/bootstrap-*.yml @jtouleyrou
+/.github/workflows/terraform-*.yml @jtouleyrou
+/scripts/tf_plan_guard.py          @jtouleyrou
+/.github/CODEOWNERS                @jtouleyrou

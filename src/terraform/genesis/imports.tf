@@ -1,7 +1,11 @@
-# The fifteen resources the bootstrap root made before genesis, adopted here as they are (the bootstrap root forgets
-# them with removed blocks, never destroying them: src/terraform/bootstrap/moved_to_genesis.tf). Each import is no
-# change: the arguments in main.tf and iam.tf are the bootstrap's, verbatim. Ids as the provider's import docs give
-# them; IAM members as "<resource> <role> <member>[ <condition title>]" (tpgiamresource, iamMemberImport).
+# What the bootstrap root made before genesis, adopted here as it is (the bootstrap root forgets each with a removed
+# block, never destroying it: src/terraform/bootstrap/moved_to_genesis.tf): the plan and apply identities and their
+# access (15), the bootstrap's eight custom roles, and the apply account's four act-as grants. The arguments in
+# main.tf and iam.tf are the bootstrap's, verbatim, so each import is no change, with two exceptions that
+# expected-changes.txt names: a custom role may be updated in place to its reviewed definition (a bootstrap re-apply
+# that never ran), and the plan account's plans-bucket grant is replaced once to gain its condition. Ids as the
+# provider's import docs give them; IAM members as "<resource> <role> <member>[ <condition title>]" (tpgiamresource,
+# iamMemberImport).
 #
 # Import blocks stay after genesis: once a resource is in this root's state, its import block is a no-op.
 
@@ -91,4 +95,64 @@ import {
 import {
   to = google_billing_account_iam_member.tf_apply
   id = "${var.billing_account} roles/billing.costsManager serviceAccount:${local.apply_sa}"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_bucket_reader
+  id = "projects/${var.project_id}/roles/tfPlanBucketReader"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_bucket_admin
+  id = "projects/${var.project_id}/roles/tfApplyBucketAdmin"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_service_accounts
+  id = "projects/${var.project_id}/roles/tfApplyServiceAccounts"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_repository
+  id = "projects/${var.project_id}/roles/tfApplyRepository"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_secrets
+  id = "projects/${var.project_id}/roles/tfApplySecrets"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_log_exclusions
+  id = "projects/${var.project_id}/roles/tfApplyLogExclusions"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_log_exclusions_reader
+  id = "projects/${var.project_id}/roles/tfPlanLogExclusions"
+}
+
+import {
+  to = google_project_iam_custom_role.tf_budget_reader
+  id = "projects/${var.project_id}/roles/tfPlanBudgetReader"
+}
+
+import {
+  to = google_service_account_iam_member.tf_apply_acts_as["runtime"]
+  id = "${local.runtime_accounts["runtime"]} roles/iam.serviceAccountUser serviceAccount:${local.apply_sa}"
+}
+
+import {
+  to = google_service_account_iam_member.tf_apply_acts_as["ingest"]
+  id = "${local.runtime_accounts["ingest"]} roles/iam.serviceAccountUser serviceAccount:${local.apply_sa}"
+}
+
+import {
+  to = google_service_account_iam_member.tf_apply_acts_as["ingest_scheduler"]
+  id = "${local.runtime_accounts["ingest_scheduler"]} roles/iam.serviceAccountUser serviceAccount:${local.apply_sa}"
+}
+
+import {
+  to = google_service_account_iam_member.tf_apply_acts_as["usage"]
+  id = "${local.runtime_accounts["usage"]} roles/iam.serviceAccountUser serviceAccount:${local.apply_sa}"
 }

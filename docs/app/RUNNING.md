@@ -416,10 +416,11 @@ Why (permission names and a fixed list of reasons only; anything else in Terrafo
   (`SERVICES` in the script: add a service there when a new one is first denied). `403 permission denied` with no
   name means no permission was recognised in Terraform's message: find the denied call in Cloud Audit Logs,
   principal `registry-coffee-tf-apply@…`.
-- **What to do with a denied permission:** look for it in `src/terraform/bootstrap/iam.tf` on main. If a role of the
-  apply account already holds it, the bootstrap hasn't been applied since: run `bootstrap-apply` from main (Actions,
-  bootstrap-apply, Run workflow; `jtouleyrou` approves), then run `terraform-apply` again from main. If no role holds
-  it, add it in a PR first (and to `tests/test_bootstrap_roles.py`); merging it starts `bootstrap-apply`.
+- **What to do with a denied permission:** look for it on main in the custom roles (`src/terraform/genesis/iam.tf`,
+  the end) and the grants (`src/terraform/bootstrap/iam.tf`). A missing grant of an existing role is a bootstrap
+  change: a PR, then `bootstrap-apply` (`jtouleyrou` approves). A permission missing from, or not yet applied to, a
+  custom role is a genesis change ("Changing genesis later", below), since only genesis can edit a role. Add it to
+  `tests/test_bootstrap_roles.py` too. Then run `terraform-apply` again from main.
 
 For anything else, fix the cause in a PR, or run the workflow again; the new plan shows what is left. A lock left by a
 dead runner (every later plan fails at the lock): once you're sure no apply is running, the owner deletes the lock
@@ -462,9 +463,12 @@ DNS are set by the owner in the console or with `gcloud secrets versions add`; n
 - Google issues the apply token to any job that runs in the `terraform-apply` environment. It can't see who approved.
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
-- The workflow's checks are code on `main`. An admin can merge a change to them, and `main` has no ruleset today,
-  so that path is open: a ruleset on `main` (pull request with `jtouleyrou`'s review on these files, no bypass) closes
-  it. The owner hasn't created it yet.
+- The workflow's checks are code on `main`. `main` has a ruleset (`main`, id 27800573: changes by pull request
+  only, squash merges, `test` and `smoke` must pass, no bypass), but it requires 0 approving reviews, so anyone who
+  can merge can change these checks without a second person's review. `.github/CODEOWNERS` names `jtouleyrou` for the
+  genesis and bootstrap roots, the `bootstrap-*` and `terraform-*` workflows and the guard; it only requests a review
+  until the owner sets, in that ruleset, "Require review from Code Owners" with at least 1 approval (a settings item,
+  not done by any PR).
 - What stands in the way:
   - the environment's own required reviewer;
   - the workflow's checks, which fail closed: it applies only when it can verify a `jtouleyrou` approval of this
@@ -482,11 +486,11 @@ change (`bootstrap-apply`) or, for the identities themselves, a genesis change.
 permission_denied` on `artifactregistry.repositories.downloadArtifacts` (Cloud Audit Logs, principal
 `registry-coffee-tf-apply@…`): the apply account can't read the image it deploys. Cloud Run asks whoever deploys for
 Artifact Registry Reader on the image's repository. The apply account's repository role `tfApplyRepository`
-(`tf_repository` in `src/terraform/bootstrap/iam.tf`) holds that role's repository-scoped read permissions, on the
-`registry-coffee` repository only, since the change that added them. Apply the bootstrap once through `bootstrap-apply`: run it from main (Actions, bootstrap-apply, Run workflow) and read its summary
-before `jtouleyrou` approves: an update in place of `google_project_iam_custom_role.tf_repository` (its title and
-permissions), and nothing else (the 15 one-time forgets of genesis's addresses too, on the first run after genesis).
-Anything else: reject it and ask first. Then run `terraform-apply` again from main. If a further denial names another
+(`tf_repository` in `src/terraform/genesis/iam.tf`) holds that role's repository-scoped read permissions, on the
+`registry-coffee` repository only, since the change that added them. The genesis run applies them: it adopts the role
+with its definition from the code (`import~update google_project_iam_custom_role.tf_repository` in
+`expected-changes.txt`). After genesis, a role change is a genesis change ("Changing genesis later", below). Then run
+`terraform-apply` again from main. If a further denial names another
 `artifactregistry.*` read permission, add it to `tfApplyRepository` in a PR (and to `tests/test_bootstrap_roles.py`);
 the predefined Reader role on this one repository is the documented fallback.
 
@@ -496,18 +500,17 @@ the predefined Reader role on this one repository is the documented fallback.
 'logging.notificationRules.create' denied on resource '//logging.googleapis.com/projects/<project>/locations/global'`:
 Logging creates a notification rule under every log-based alert policy, and creating one needs
 `logging.notificationRules.create` on the project, which `roles/monitoring.alertPolicyEditor` doesn't hold. The apply
-account's logging role `tfApplyLogExclusions` (`tf_log_exclusions` in `src/terraform/bootstrap/iam.tf`) holds
+account's logging role `tfApplyLogExclusions` (`tf_log_exclusions` in `src/terraform/genesis/iam.tf`) holds
 `logging.notificationRules.create`, `.get`, `.list` and `.update` since the change that added them; no `.delete`, like
 its exclusions (the guard refuses deletes). The log-based alerts in `alerts.tf` (`errors`, `ingest_schedule_failed` and,
 with `email` on, `email_not_sent`) were made from Cloud Shell before the pipeline existed, which is why only a new one
 fails; switching `email` on later is another log-based create through the pipeline, which this now allows. If a later
 update of a log-based alert (a changed condition, say) is denied on another `logging.notificationRules` permission,
 `.delete` most likely, add it to `tfApplyLogExclusions` the same way (and to `tests/test_bootstrap_roles.py`). The plan
-account needs nothing new: it reads alert policies through `roles/monitoring.viewer`. Apply the bootstrap once
-through `bootstrap-apply`, as in the `Docker-GetManifest` entry just above. Its summary
-shows an update in place of `google_project_iam_custom_role.tf_log_exclusions` (its title, and the four
-`logging.notificationRules` permissions added), and nothing else: the role keeps its id and its existing grant
-(`tf_apply_custom["log_exclusions"]`). Anything else, a replace included: reject it and ask first. Then run GitHub's
+account needs nothing new: it reads alert policies through `roles/monitoring.viewer`. The genesis run applies the
+role's definition, as in the `Docker-GetManifest` entry just above (`import~update
+google_project_iam_custom_role.tf_log_exclusions`): the role keeps its id and its existing grant
+(`tf_apply_custom["log_exclusions"]`). Then run GitHub's
 `terraform-apply` again from main, signed in as the main account (never `jtouleyrou`, whose start the workflow
 refuses): Actions → terraform-apply → Run workflow, branch `main`; `jtouleyrou` approves it as usual. That run's plan
 shows the alert policy alone, `1 to add, 0 to change, 0 to destroy`. Custom-role changes can take a few minutes to
@@ -523,8 +526,8 @@ in as the owner, Settings, Environments, New environment, `terraform-apply`:
 
 The apply job reads these back and refuses if any differs.
 
-**Changing the bootstrap** (`src/terraform/bootstrap/`: the custom roles and grants of the plan, apply and admin
-accounts). Same shape as the main root, with its own accounts and environment:
+**Changing the bootstrap** (`src/terraform/bootstrap/`: the grants of the plan, apply and admin accounts; the custom
+roles they grant are genesis's). Same shape as the main root, with its own accounts and environment:
 1. **Open a PR.** `bootstrap-plan.yml` plans it as `registry-coffee-tf-boot-plan`, which reads the bootstrap's state
    and nothing else, so the plan is made from the state alone (no refresh), and comments the bootstrap guards'
    verdicts and the change list (`<!-- bootstrap-plan -->`).
@@ -537,35 +540,49 @@ accounts). Same shape as the main root, with its own accounts and environment:
    that saved plan and deletes it.
 
 The bootstrap guards (`tf_plan_guard.py check --root bootstrap`):
-- `no-delete-or-replace`: nothing destroyed or replaced; nothing forgotten but the 15 addresses genesis adopted (the
+- `no-delete-or-replace`: nothing destroyed or replaced; nothing forgotten but the 24 addresses genesis adopted (the
   first run after genesis forgets them once: `moved_to_genesis.tf`);
-- `genesis-boundary`: only custom roles and additive grants change, never a pool, provider, account, key, bucket,
-  billing grant, genesis's own roles, IAM on a pipeline account, or a grant to the bootstrap's own accounts;
-- `bootstrap-grants`: grants go to the plan, apply or admin account only; no owner, editor, IAM admin, impersonation,
-  key or billing role, and no custom role with such a permission; the apply account acts only as the main root's five
-  runtime accounts.
+- `genesis-boundary`: only additive grants on the project, the image repository and buckets change: never a custom
+  role (they are all genesis's), a pool, provider, account, key, bucket, billing grant, IAM on any service account, or
+  a grant to the bootstrap's own accounts;
+- `bootstrap-grants`: grants go to the plan, apply or admin account of this project only (the member's project is
+  checked); the member and role must be known at plan; no owner, editor, IAM admin, impersonation, key or billing
+  role, no genesis-only role, and no project-wide custom role with a sensitive permission (IAM policy, keys, object
+  data). The summary lists each custom role's permission changes.
 
 What `registry-coffee-tf-boot` can do, in IAM rather than code (the genesis root grants it; `tests/test_genesis.py`
-checks the boundary): create and update custom roles (`roles/iam.roleAdmin`); grant or remove, on the project, only
-the roles the bootstrap grants (`projectIamAdmin` under a `modifiedGrantsByRole` condition); set IAM on the image
-repository, the staging and admin buckets and the five runtime accounts (`tfBootstrapResourceIam`); read the
-bootstrap state and its saved plans. It holds nothing on Workload Identity, service accounts' existence or keys, the
-pipeline accounts' IAM, the state or plans buckets' IAM, or billing. **What only the guard and the approval stop:** the
-project condition limits roles, not members, so a bootstrap plan could grant a listed role to someone else; it could
-edit a custom role's permissions (genesis's two roles included, since `roleAdmin` is project-wide). Read the summary's
-grants and role permissions before approving.
+checks the boundary): grant or remove, on the project, only the roles the bootstrap grants (`projectIamAdmin` in three
+bindings, each under a `modifiedGrantsByRole` condition of at most 10 roles, Google's limit); set IAM on the image
+repository and the staging and admin buckets (`tfBootstrapResourceIam`); read the project's IAM and the bootstrap
+state and its saved plans. It holds no `iam.roles.*` permission, so it can neither create nor edit a custom role:
+every custom role the pipeline holds is defined in genesis. It holds nothing on Workload Identity, service accounts
+(their existence, keys or IAM), the state or plans buckets' IAM, or billing. **What only the guard and the approval
+stop:** the project condition limits roles, not members, so a bootstrap plan could grant a listed role to someone
+else (the guard refuses any member but the three pipeline accounts). Read the summary's grants before approving.
 
 **Genesis** (`src/terraform/genesis/`, `.github/workflows/bootstrap-genesis.yml`): the change record for the one run
 that sets up the root of trust in CI. It replaces the owner's shell applies of the bootstrap.
-- **What it does, exactly** (`src/terraform/genesis/expected-changes.txt`; the run refuses any other plan): **41
-  resources: 15 imported unchanged, 26 created, 0 updated, 0 deleted, 0 forgotten.**
-  - Imported (they exist, made by the bootstrap from a shell): the plan and apply accounts, their pools, providers
-    and sign-in grants, the plans bucket, their state and plans bucket grants, the `tfApplyPlanObject` role, the
-    apply account's billing grant.
+- **What it does, exactly** (`src/terraform/genesis/expected-changes.txt`; the run refuses anything outside it):
+  **52 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced) and 25 created; nothing else deleted
+  or forgotten.**
+  - Imported unchanged (made by the bootstrap from a shell): the plan and apply accounts, their pools, providers and
+    sign-in grants, the plans bucket, their state grants, the apply account's billing grant, and its `actAs` grants on
+    four runtime accounts.
+  - Imported and updated in place: the nine custom roles the bootstrap made, now genesis's, with their permissions as
+    the code has them (the bootstrap can no longer edit them).
+  - Replaced: the plan account's grant on the plans bucket, which gains a condition (the main root's plans only, not
+    `bootstrap/` or `genesis/`). Google treats a condition change as a new grant; the gap between delete and create is
+    a few seconds, with no plan running.
   - Created: the bootstrap plan and apply accounts (`registry-coffee-tf-boot-plan`, `registry-coffee-tf-boot`), their
-    pools (`github-tf-boot-plan`, `github-tf-boot`), providers and sign-in grants; their bootstrap-state and
-    `bootstrap/` plans grants; the apply account's three project roles and conditional `projectIamAdmin`; the role
-    `tfBootstrapResourceIam` and its grants on the repository, three buckets and five runtime accounts.
+    pools, providers and sign-in grants; their bootstrap-state and `bootstrap/` plans grants; the apply account's two
+    read roles and three conditional `projectIamAdmin` bindings; the roles `tfBootstrapResourceIam`, `tfPlanCloudSql`
+    and `tfApplyCloudSql`; `tfBootstrapResourceIam` on the repository and three buckets; the apply account's `actAs`
+    on the admin account.
+  - What it grants on must exist first (the run checks all nine and refuses otherwise): the image repository, the
+    staging bucket and the five runtime accounts (`registry-coffee-run`, `-ingest`, `-ingest-sched`, `-usage`,
+    `-admin-run`), all made by the main root's `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`,
+    neither behind a flag), and the two admin buckets, made by the owner's break-glass apply of the admin control
+    plane. If one is missing, run the main root's apply first; genesis never creates them.
 - **Before it** (the owner, once, as settings, not applies):
   1. Merge the PR that adds it.
   2. Create two environments, Settings → Environments → New environment, `bootstrap-genesis` and `bootstrap-apply`,
@@ -579,19 +596,25 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
      That is the owner's only act outside CI. The token goes from stdin to GitHub's encrypted store; it never sits on
      the command line or in a file.
 - **The run:** Actions → bootstrap-genesis → Run workflow, branch `main`, as the main account. `jtouleyrou` approves
-  the plan job (approval 1: run the plan with the token); read the run's summary (the plan's SHA-256 and the expected
-  change set it equals); `jtouleyrou` approves the apply job (approval 2). Both within the hour the token lives: the
-  apply refuses with under ten minutes left. The apply job checks the environment, two approvals, that genesis hasn't
-  run, the plan's hash, the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the
-  saved plan, checks the new accounts and providers exist, and revokes the token.
+  the plan job (approval 1: run the plan with the token). The plan job revokes that token when it ends, whatever
+  happened. Read the run's summary (the plan's SHA-256 and the expected lines it covers). To apply: set a fresh token
+  the same way (step 3), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
+  apply refuses with under twenty minutes left. To stop: reject approval 2 and set nothing; no live token remains.
+  The apply job checks the environment, two approvals, that `APPLIED` is absent, the nine targets, the plan's hash,
+  the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
+  new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
+- **If the apply fails part way:** Terraform keeps what it finished in the genesis state. Fix the cause (a PR if it is
+  in the code), set a fresh token and start a new run. Its plan must lie within `expected-changes.txt`: what was
+  applied counts as already in the state, and the run applies the rest and nothing more. A plan with nothing left
+  is refused: genesis is done, so record it (After it, step 2).
 - **After it:**
   1. Delete the secret: Settings → Environments → `bootstrap-genesis` → `GENESIS_ACCESS_TOKEN` → Remove (or
      `gh secret delete GENESIS_ACCESS_TOKEN --env bootstrap-genesis -R jtouley/coffee-data-tracker`). It is revoked
      and expires anyway. Revoking can also sign out Cloud Shell's `gcloud`: sign in again there if it asks.
   2. Merge a PR that adds `src/terraform/genesis/APPLIED` holding the run's URL. From then genesis refuses to run,
      and `bootstrap-plan` and `bootstrap-apply` start running (they skip until it exists). Genesis also refuses on
-     its own once `registry-coffee-tf-boot` exists.
-  3. Run `bootstrap-apply` from main once: it forgets the 15 adopted addresses (no change in the cloud) and creates
+     its own once every expected change is in its state.
+  3. Run `bootstrap-apply` from main once: it forgets the 24 adopted addresses (no change in the cloud) and creates
      the admin's grants pending in the bootstrap.
 - **Evidence to keep** (the change record): the run's URL; the plan's SHA-256 in its summary; the expected change
   set (`expected-changes.txt` at the run's commit) and the summary's `PASS expected-changes`; both approvals (the
@@ -600,11 +623,14 @@ that sets up the root of trust in CI. It replaces the owner's shell applies of t
 - **The token's risk, contained:** it carries the owner's full access for at most an hour. It is readable only by a
   job of this workflow in `bootstrap-genesis`, which runs from `main` only, after `jtouleyrou` approves, with no
   administrator bypass; it is never printed or passed on a command line (curl reads it from a 0600 header file), is
-  masked by GitHub and scrubbed from Terraform's error summaries, and is revoked when the apply job ends, or when the
-  plan job fails. What remains: code on `main` running in that environment during that hour (anyone who can merge to
+  masked by GitHub and scrubbed from Terraform's error summaries, and is revoked when each job ends, whatever the
+  outcome. What remains: code on `main` running in that environment during that hour (anyone who can merge to
   `main` and get `jtouleyrou`'s approval), and GitHub itself.
-- **Changing genesis later** is changing the root of trust: a reviewed PR that changes the root, its expected change
-  set and the workflow's two refusals (`APPLIED`, and the account check), then a new run with a new token, under the same record.
+- **Changing genesis later** (a custom role's permissions, a new role, an identity) is changing the root of trust:
+  a reviewed PR that changes the root, records the change in `expected-changes.txt` (a role's permissions: change its
+  line to `update <address>`; a new resource: add a `create` line; every other line then reads as already in the
+  state) and removes `APPLIED`; then a new run with a new token, recorded as above; then a PR that puts `APPLIED`
+  back with the new run's URL.
 
 **The `bootstrap-apply` and `bootstrap-genesis` environments** are set exactly as `terraform-apply`, above; both
 workflows read them back and refuse if any setting differs.
@@ -940,10 +966,10 @@ The main root manages the collector's account (from the first apply after `usage
 the plan and apply accounts can already manage it and the empty secret). Before `usage_enabled` can be turned on, the
 apply account must be able to act as that account, to write the one log exclusion and to create the loss alert's Logging
 notification rule (`logging.notificationRules.create`, `.get`, `.list`, `.update`: the alert is log-based), and the plan
-account to read the exclusion. They are in `src/terraform/bootstrap/iam.tf` (`tfApplyLogExclusions`, which holds both
-the exclusion and the notification-rule permissions, `tfPlanLogExclusions`, and `usage` in `tf_apply_acts_as`). Give
-them **after** that first apply has made `registry-coffee-usage`, through `bootstrap-apply` (run it from main; its
-summary shows two custom roles and three grants, nothing else changes; `jtouleyrou` approves).
+account to read the exclusion. The roles (`tfApplyLogExclusions`, which holds both the exclusion and the
+notification-rule permissions, and `tfPlanLogExclusions`) and `usage` in `tf_apply_acts_as` are genesis's
+(`src/terraform/genesis/iam.tf`); their grants are the bootstrap's (`src/terraform/bootstrap/iam.tf`). Genesis needs
+`registry-coffee-usage` to exist first (it checks): run the main root's apply before it.
 
 - **Historical: before the bootstrap pipeline,** the same grants were made in the Cloud Console (no longer done: the
   console is not a route for Terraform-managed settings):

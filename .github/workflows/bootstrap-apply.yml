@@ -110,7 +110,7 @@ jobs:
         run: |
           unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
           logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
-          fail() { python3 -I "$GUARD" errors "$1" "$logs/$1.log"; rm -rf "$logs" "$RUNNER_TEMP/tfplan"; exit 1; }
+          fail() { python3 -I "$GUARD" errors --root bootstrap "$1" "$logs/$1.log"; rm -rf "$logs" "$RUNNER_TEMP/tfplan"; exit 1; }
           terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -no-color -backend-config="bucket=$TF_STATE_BUCKET" \
             >"$logs/init.log" 2>&1 || fail init
           gen=$(gcloud storage objects describe "gs://$TF_STATE_BUCKET/$TF_STATE_PREFIX/default.tfstate" --format='value(generation)')
@@ -250,7 +250,7 @@ jobs:
           unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
           logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
           stop() { echo "::error::$*"; rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP"/*.json; exit 1; }
-          scrubbed() { python3 -I "$GUARD" errors "$1" "$logs/$1.log"; }
+          scrubbed() { python3 -I "$GUARD" errors --root bootstrap "$1" "$logs/$1.log"; }
           terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -no-color -backend-config="bucket=$TF_STATE_BUCKET" \
             >"$logs/init.log" 2>&1 || { scrubbed init; stop "Nothing was applied."; }
 

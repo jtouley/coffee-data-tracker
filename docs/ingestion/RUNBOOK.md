@@ -661,11 +661,17 @@ scheduled job.
 Owner: jtouley. Commands last checked against `main` 1e89d74 on 2026-11-02; distrust them after later changes to
 `ingestion.tf`, `weekly.yml`, `site.yml` or the CLI.
 
-- **Stop the Cloud Run schedule** (the jobs and data stay):
-  ```sh
-  cd src/terraform && terraform apply -var-file=ci.tfvars -var ingest_schedule_enabled=false
-  ```
-  For an urgent stop of a single entry: `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION`.
+- **Stop the Cloud Run schedule** (the jobs and data stay). The main root is applied only by `terraform-apply.yml`,
+  never by hand.
+  - *At once (emergency):* `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION`, for each entry
+    (`gcloud scheduler jobs list --location $REGION`). `resume` undoes it. Terraform leaves a pause alone: the jobs
+    don't set `paused`, so a plan shows no change for it.
+  - *For good:* a PR that adds `paused = true` to `google_cloud_scheduler_job.ingest` in `src/terraform/ingestion.tf`
+    (an update in place), merged, then `terraform-apply` from main, approved as `jtouleyrou`. Setting the repository
+    variable `TF_VAR_INGEST_SCHEDULE_ENABLED` to `false` instead would delete the entries, which the apply's
+    `no-delete-or-replace` guard refuses, so it is not a stop.
+  - Until that PR is applied, whoever approves a `terraform-apply` run rejects any plan that changes a scheduler
+    entry's `paused` to `false`, or creates one, and asks first.
 - **Run the old weekly pipeline from Actions** (its crawl is kept for one week):
   `gh workflow run weekly`. To restore its Monday schedule, revert the cutover PR.
 - **Serve the previous release** if a bad one went out: `gh workflow run weekly -f rollback_to=previous` (§5.1 d).

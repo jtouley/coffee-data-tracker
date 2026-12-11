@@ -99,7 +99,7 @@ jobs:
             local name=$1
             shift
             if ! terraform -chdir="$TF_ROOT" "$@" >"$logs/$name.log" 2>&1; then
-              python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors "$name" "$logs/$name.log"
+              python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors --root bootstrap "$name" "$logs/$name.log"
               echo "failed=$name" >> "$GITHUB_OUTPUT"
               rm -rf "$logs" "$RUNNER_TEMP/tfplan"
               exit 1
@@ -111,7 +111,7 @@ jobs:
           # From the state alone: the plan account reads nothing else.
           step plan plan -input=false -lock=false -refresh=false -no-color -out="$RUNNER_TEMP/tfplan"
           if ! terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/plan.json" 2>"$logs/show.log"; then
-            python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors show "$logs/show.log"
+            python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors --root bootstrap show "$logs/show.log"
             echo "failed=show" >> "$GITHUB_OUTPUT"
             rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/plan.json"
             exit 1

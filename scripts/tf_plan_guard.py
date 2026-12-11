@@ -12,7 +12,9 @@ CI (terraform-plan.yml, and the apply workflow) and the owner's shell run the sa
                                                             # message, file:line and checked addresses; exit 0
     python3 -I scripts/tf_plan_guard.py check  --root bootstrap PLAN.json   # the bootstrap root's guards instead
     python3 -I scripts/tf_plan_guard.py render --root bootstrap PLAN.json   # (src/terraform/bootstrap)
-    python3 -I scripts/tf_plan_guard.py expect EXPECTED.txt PLAN.json       # the plan's change set is exactly
+    python3 -I scripts/tf_plan_guard.py errors --root bootstrap STEP LOG    # the same, with the bootstrap's
+                                                            # role-keyed addresses (["roles/browser"]) shown
+    python3 -I scripts/tf_plan_guard.py expect EXPECTED.txt PLAN.json       # the plan's change set is within
                                                             # EXPECTED's lines (the genesis root); exit 0 or 1
 
 `-` reads the JSON from stdin. Standard library only, so no install step is needed.
@@ -585,32 +587,35 @@ BOOTSTRAP_FORGET_ALLOWED = frozenset(
         "google_storage_bucket_iam_member.tf_plan_plans",
         "google_storage_bucket_iam_member.tf_apply_plans",
         "google_billing_account_iam_member.tf_apply",
+        # the bootstrap's custom roles (genesis defines every custom role) and the apply account's act-as grants
+        "google_project_iam_custom_role.tf_bucket_reader",
+        "google_project_iam_custom_role.tf_bucket_admin",
+        "google_project_iam_custom_role.tf_service_accounts",
+        "google_project_iam_custom_role.tf_repository",
+        "google_project_iam_custom_role.tf_secrets",
+        "google_project_iam_custom_role.tf_log_exclusions",
+        "google_project_iam_custom_role.tf_log_exclusions_reader",
+        "google_project_iam_custom_role.tf_budget_reader",
+        "google_service_account_iam_member.tf_apply_acts_as",
     }
 )
-# The only resource types the bootstrap may change: custom roles and additive IAM grants. Never a pool, provider,
-# account, key, bucket, billing grant or authoritative policy (an *_iam_binding or *_iam_policy replaces others').
+# The only resource types the bootstrap may change: additive grants on the project, the data buckets and the image
+# repository. Never a custom role (genesis defines them all: who may edit a role may widen every grant of it), IAM on
+# a service account, a pool, provider, account, key, bucket, billing grant or authoritative policy (an *_iam_binding
+# or *_iam_policy replaces others').
 BOOTSTRAP_TYPES = {
-    "google_project_iam_custom_role",
     "google_project_iam_member",
     "google_storage_bucket_iam_member",
     "google_artifact_registry_repository_iam_member",
-    "google_service_account_iam_member",
 }
-GENESIS_ROLE_IDS = ("tfApplyPlanObject", "tfBootstrapResourceIam")  # genesis's own custom roles
+GENESIS_ROLE_IDS = ("tfApplyPlanObject", "tfBootstrapResourceIam")  # roles granted only by genesis
 GENESIS_MARKERS = ("workloadidentitypools/github-tf-", "-tfstate", "-tf-plans")  # its pools and buckets
-PIPELINE_ACCOUNTS = GUARDED_ACCOUNTS  # nobody's IAM on these changes through the bootstrap
 BOOT_ACCOUNTS = ("registry-coffee-tf-boot-plan", "registry-coffee-tf-boot")  # never granted anything here
-# Whom the bootstrap may grant to, and the accounts the apply account may act as (bootstrap/iam.tf).
+# Whom the bootstrap may grant to (bootstrap/iam.tf).
 BOOTSTRAP_MEMBERS = ("registry-coffee-tf-plan", "registry-coffee-tf-apply", "registry-coffee-admin-run")
-BOOTSTRAP_ACTS_AS = (
-    "registry-coffee-run",
-    "registry-coffee-ingest",
-    "registry-coffee-ingest-sched",
-    "registry-coffee-usage",
-    "registry-coffee-admin-run",
-)
+# serviceAccount:<id>@<project>.iam.gserviceaccount.com; the project must be the plan's own (var.project_id).
 MEMBER = re.compile(
-    r"serviceAccount:([a-z][a-z0-9-]{4,28}[a-z0-9])@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com"
+    r"serviceAccount:([a-z][a-z0-9-]{4,28}[a-z0-9])@([a-z][a-z0-9-]{4,28}[a-z0-9])\.iam\.gserviceaccount\.com"
 )
 # Roles the bootstrap never grants: ownership, IAM administration, impersonation, keys, billing, org policy.
 ROLE_DENY = re.compile(
@@ -624,24 +629,28 @@ PERMISSION_DENY = re.compile(
     r"(iam\.roles\.|iam\.serviceAccountKeys\.|iam\.workloadIdentityPool|orgpolicy\.|resourcemanager\.(folders|"
     r"organizations)\.|resourcemanager\.projects\.(setIamPolicy|delete|move|update)$|billing\.accounts\.|"
     r"iam\.serviceAccounts\.(setIamPolicy|getAccessToken|signBlob|signJwt|implicitDelegation|getOpenIdToken|actAs|"
-    r"delete|disable|enable|undelete)$|storage\.hmacKeys\.|secretmanager\.versions\.access$|deploymentmanager\.)"
-)
+    r"delete|disable|enable|undelete)$|storage\.hmacKeys\.|storage\.objects\.|storage\.managedFolders\.|"
+    r"storage\.buckets\.(setIamPolicy|delete)$|secretmanager\.versions\.access$|deploymentmanager\.|"
+    r"artifactregistry\.repositories\.setIamPolicy$|run\.(services|jobs)\.setIamPolicy$|"
+    r"secretmanager\.secrets\.setIamPolicy$)"
+)  # project-wide, object access and bucket IAM would reach the state and plans buckets too
 
 
 def _allowed_bootstrap_forget(rc: dict) -> bool:
+    base = rc["address"].split("[", 1)[0]
     return (
         actions(rc) == ["forget"]
         and not moved(rc)
         and rc.get("mode", "managed") == "managed"
         and not rc.get("module_address")
-        and rc["address"] in BOOTSTRAP_FORGET_ALLOWED
-        and rc["address"] == f"{rc['type']}.{rc.get('name', '')}"
+        and base in BOOTSTRAP_FORGET_ALLOWED
+        and base == f"{rc['type']}.{rc.get('name', '')}"
     )
 
 
 def bootstrap_no_delete(plan: Plan) -> list[str]:
-    """No delete or replace, and no forget but the fifteen addresses genesis adopted, each exactly once at its root
-    address (never moved in from another)."""
+    """No delete or replace, and no forget but the addresses genesis adopted (BOOTSTRAP_FORGET_ALLOWED, and their
+    instances), each at its own root address (never moved in from another)."""
     return [
         rc["address"]
         for rc in plan.changes
@@ -650,9 +659,10 @@ def bootstrap_no_delete(plan: Plan) -> list[str]:
 
 
 def genesis_boundary(plan: Plan) -> list[str]:
-    """Nothing the genesis root owns changes: only custom roles and additive grants, never one of genesis's roles,
-    pools or buckets, never IAM on a pipeline account, never a grant to the bootstrap's own accounts. An import or a
-    move counts as a change."""
+    """Nothing the genesis root owns changes: only additive grants on the project, the data buckets and the image
+    repository (no custom role, no service account IAM), never a grant of one of genesis's roles, nothing naming its
+    pools or the state or plans buckets, never a grant to the bootstrap's own accounts. An import or a move counts as
+    a change."""
     bad = []
     for rc in plan.changes:
         if not touched(rc) or _allowed_bootstrap_forget(rc):
@@ -667,14 +677,6 @@ def genesis_boundary(plan: Plan) -> list[str]:
             or any(r.casefold() in t for t in text for r in GENESIS_ROLE_IDS)
             or any(m in t for t in text for m in GENESIS_MARKERS)
             or _names(text, *BOOT_ACCOUNTS)
-            or (
-                rc["type"] == "google_service_account_iam_member"
-                and any(
-                    _names([str(jq(x, "service_account_id")).casefold()], *PIPELINE_ACCOUNTS)
-                    for x in sides
-                    if x
-                )
-            )
         )
         if refuse:
             bad.append(rc["address"])
@@ -682,48 +684,39 @@ def genesis_boundary(plan: Plan) -> list[str]:
 
 
 def bootstrap_grants(plan: Plan) -> list[str]:
-    """Every grant the plan makes is to the plan, apply or admin account, of a role that doesn't own, administer IAM,
-    impersonate, make keys or touch billing; the apply account acts only as the main root's five runtime accounts;
-    no custom role holds such a permission. A value unknown at plan fails closed, except a grant's role while the
-    plan creates the custom role it names (whose permissions are checked here)."""
-    creates_roles = any(
-        rc["type"] == "google_project_iam_custom_role" and "create" in actions(rc) for rc in plan.changes
-    )
+    """Every grant the plan makes is to the plan, apply or admin account of this plan's own project (var.project_id),
+    of a role known at plan that doesn't own, administer IAM, impersonate, make keys or touch billing, and isn't one
+    of genesis's own roles. A custom role in the plan (which genesis-boundary refuses anyway) holds no such
+    permission, nor object access or bucket IAM. A value unknown at plan fails closed."""
+    project = plan.var("project_id")
     bad = []
     for rc in plan.changes:
         if not is_change(rc) or not ({"create", "update"} & set(actions(rc))):
             continue
         after = jq(rc, "change", "after") or {}
         rtype = rc["type"]
-        if rtype == "google_project_iam_custom_role":
+        if rtype in CUSTOM_ROLE_TYPES:
             perms = after.get("permissions") if isinstance(after, dict) else None
             refuse = (
                 unknown(rc, "permissions")
                 or not isinstance(perms, list)
                 or any(not isinstance(x, str) or PERMISSION_DENY.match(x) for x in perms)
-                or not str(after.get("role_id", "")).startswith("tf")
             )
         elif rtype in BOOTSTRAP_TYPES:
             member, role = after.get("member"), after.get("role")
             m = MEMBER.fullmatch(member) if isinstance(member, str) else None
-            role_ok = (isinstance(role, str) and not ROLE_DENY.fullmatch(role)) or (
-                role is None and unknown(rc, "role") and creates_roles
+            refuse = (
+                unknown(rc, "member")
+                or unknown(rc, "role")
+                or not isinstance(project, str)
+                or not m
+                or m[1] not in BOOTSTRAP_MEMBERS
+                or m[2] != project
+                or not isinstance(role, str)
+                or bool(ROLE_DENY.fullmatch(role))
+                or role in IMPERSONATION_ROLES
+                or any(r in role for r in GENESIS_ROLE_IDS)
             )
-            refuse = unknown(rc, "member") or not m or m[1] not in BOOTSTRAP_MEMBERS
-            if rtype == "google_service_account_iam_member":
-                target = str(after.get("service_account_id", "")).casefold()
-                refuse = (
-                    refuse
-                    or unknown(rc, "role")
-                    or unknown(rc, "service_account_id")
-                    or role != "roles/iam.serviceAccountUser"
-                    or not m
-                    or m[1] != "registry-coffee-tf-apply"
-                    or not _names([target], *BOOTSTRAP_ACTS_AS)
-                    or _names([target], *PIPELINE_ACCOUNTS)
-                )
-            else:
-                refuse = refuse or not role_ok or role in IMPERSONATION_ROLES
         else:
             refuse = True  # genesis-boundary names it too
         if refuse:
@@ -734,17 +727,17 @@ def bootstrap_grants(plan: Plan) -> list[str]:
 BOOTSTRAP_GUARDS: list[tuple[str, str, Callable[[Plan], list[str]]]] = [
     (
         "no-delete-or-replace",
-        "nothing is destroyed or replaced; nothing is forgotten but the fifteen addresses genesis adopted",
+        "nothing is destroyed or replaced; nothing is forgotten but the addresses genesis adopted",
         bootstrap_no_delete,
     ),
     (
         "genesis-boundary",
-        "only custom roles and grants change: no pool, provider, account, bucket, billing grant or genesis role",
+        "only project, data-bucket and repository grants change: no custom role, account IAM or genesis resource",
         genesis_boundary,
     ),
     (
         "bootstrap-grants",
-        "grants go to the plan, apply or admin account; no owner, IAM admin, impersonation, key or billing power",
+        "grants to this project's plan, apply or admin account; known roles; no owner, IAM admin, key or billing",
         bootstrap_grants,
     ),
 ]
@@ -757,37 +750,64 @@ def run_guards(plan: Plan, root: str = "main") -> list[tuple[str, str, list[str]
     return [(name, what, [scrub.printable(a) for a in fn(plan)]) for name, what, fn in ROOT_GUARDS[root]]
 
 
+EXPECT_ACTIONS = {
+    "import": [("import", ["no-op"])],
+    # a custom role adopted with its reviewed definition: unchanged, or updated in place to it (never replaced)
+    "import~update": [("import", ["no-op"]), ("import", ["update"])],
+    "import+delete+create": [("import", ["delete", "create"]), ("import", ["create", "delete"])],
+    "create": [("plan", ["create"])],
+    # a later genesis change to something genesis already manages (a custom role's permissions, say)
+    "update": [("plan", ["update"])],
+}
+
+
 def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
-    """The plan's change set against EXPECTED's "<action> <address>" lines (# comments and blanks ignored): import
-    (adopted with no change), create, or any other action list joined by "+". Anything else in the plan, a moved
-    resource, an import that also changes, or a line the plan lacks fails. Output changes are not resources and are
-    not compared."""
-    want = set()
+    """The plan's change set against EXPECTED's "<action> <address>" lines (# comments and blanks ignored). An action
+    is import (adopted with no change), import~update (adopted, or adopted and updated in place), import+delete+create
+    (adopted and replaced), create, or update (a later change to what genesis manages). A line is also met by its address already in the state unchanged (no-op, not
+    importing): a run after a partial apply does what is left. Anything else fails: a change the file doesn't name, a
+    different action, a moved resource, a line the plan lacks. Output changes are not resources and are not
+    compared. PASS says how many lines are left to apply; 0 means there is nothing to do."""
+    want: dict[str, str] = {}
+    out = []
     for line in expected.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         action, _, address = line.partition(" ")
-        want.add((action, address.strip()))
-    got = set()
-    for rc in plan.changes:
-        if moved(rc):
-            got.add(("move", rc["address"]))
-        elif importing(rc):
-            got.add(
-                ("import" if actions(rc) == ["no-op"] else "import+" + "+".join(actions(rc)), rc["address"])
-            )
-        elif is_change(rc):
-            got.add(("+".join(actions(rc)), rc["address"]))
+        address = address.strip()
+        if action not in EXPECT_ACTIONS or not address or address in want:
+            out.append("unreadable line in the expected changes")
+            continue
+        want[address] = action
     scrub = plan.scrubber()
-    out = [f"unexpected: {a} {scrub.printable(x)}" for a, x in sorted(got - want)]
-    out += [f"missing: {a} {scrub.printable(x)}" for a, x in sorted(want - got)]
-    if not out:
-        return f"PASS expected-changes: exactly the {len(want)} expected changes\n", False
-    return "FAIL expected-changes\n" + "\n".join(out) + "\n", True
-
-
-# --- Output ---------------------------------------------------------------------------------------------------------
+    todo = done = 0
+    seen = set()
+    for rc in plan.changes:
+        address = rc["address"]
+        if rc.get("mode") == "data" and actions(rc) == ["read"]:
+            continue
+        seen.add(address)
+        kind = "import" if importing(rc) else "plan"
+        if address not in want:
+            if touched(rc):
+                out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
+            continue
+        if moved(rc):
+            out.append(f"unexpected: move {scrub.printable(address)}")
+        elif (kind, actions(rc)) in EXPECT_ACTIONS[want[address]]:
+            todo += 1
+        elif kind == "plan" and actions(rc) == ["no-op"]:
+            done += 1  # applied by an earlier run
+        else:
+            out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
+    out += [f"missing: {want[a]} {scrub.printable(a)}" for a in sorted(set(want) - seen)]
+    if out:
+        return "FAIL expected-changes\n" + "\n".join(out) + "\n", True
+    return (
+        f"PASS expected-changes: {len(want)} expected, {todo} to apply, {done} already in the state\n",
+        False,
+    )
 
 
 def changed_paths(before, after, unknown_after, prefix: str = "", depth: int = 5) -> list[str]:
@@ -817,18 +837,39 @@ def changed_paths(before, after, unknown_after, prefix: str = "", depth: int = 5
     return out
 
 
-def _what_changes(rc: dict, scrub: Scrubber) -> str:
-    if actions(rc) != ["update"]:
+PERMISSION = re.compile(r"[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+){2,3}")
+
+
+def _permission_changes(rc: dict) -> str:
+    """A custom role's permissions added and removed, by name (a permission's shape only; anything else is counted)."""
+    before = jq(rc, "change", "before", "permissions") or []
+    after = jq(rc, "change", "after", "permissions") or []
+    if not isinstance(before, list) or not isinstance(after, list):
+        return " (permissions: not readable)"
+    added = sorted(set(map(str, after)) - set(map(str, before)))
+    removed = sorted(set(map(str, before)) - set(map(str, after)))
+    shown = [f"+{p}" for p in added if PERMISSION.fullmatch(p)] + [
+        f"-{p}" for p in removed if PERMISSION.fullmatch(p)
+    ]
+    hidden = len(added) + len(removed) - len(shown)
+    if not shown and not hidden:
         return ""
+    return " (permissions " + " ".join(shown) + (f", {hidden} not shown" if hidden else "") + ")"
+
+
+def _what_changes(rc: dict, scrub: Scrubber) -> str:
+    perms = _permission_changes(rc) if rc["type"] in CUSTOM_ROLE_TYPES and is_change(rc) else ""
+    if actions(rc) != ["update"]:
+        return perms
     paths = changed_paths(
         jq(rc, "change", "before"), jq(rc, "change", "after"), jq(rc, "change", "after_unknown")
     )
     shown = sorted({p for p in (scrub.attribute(x) for x in paths) if p})
     hidden = len(set(paths)) - len(shown)
     if not shown and not hidden:
-        return ""
+        return perms
     more = f", and {hidden} more not shown" if hidden else ""
-    return f": {', '.join(shown[:8])}" + (f", +{len(shown) - 8}" if len(shown) > 8 else "") + more
+    return f": {', '.join(shown[:8])}" + (f", +{len(shown) - 8}" if len(shown) > 8 else "") + more + perms
 
 
 def render(plan: Plan, root: str = "main") -> str:
@@ -865,11 +906,14 @@ def check_text(plan: Plan, root: str = "main") -> tuple[str, bool]:
     return "\n".join(out) + "\n", any(bad for _, _, bad in results)
 
 
-def errors_text(step: str, log: str, env: dict[str, str]) -> str:
+def errors_text(step: str, log: str, env: dict[str, str], root: str = "main") -> str:
     """A failed Terraform step's log, reduced to what can't hold a value: a fixed message with the error count, the
     file:line of each error, and the resource addresses that pass the scrubber (TF_VAR_* values, and the genesis
     run's owner access token, as the secrets)."""
-    scrub = Scrubber(v for k, v in env.items() if k.startswith("TF_VAR_") or k == "GOOGLE_OAUTH_ACCESS_TOKEN")
+    scrub = Scrubber(
+        (v for k, v in env.items() if k.startswith("TF_VAR_") or k == "GOOGLE_OAUTH_ACCESS_TOKEN"),
+        BOOTSTRAP_ADDRESS if root == "bootstrap" else ADDRESS,
+    )
     lines = log.splitlines()
     count = sum(1 for line in lines if re.match(r"^\W*Error: ", line))
     out = [
@@ -905,14 +949,16 @@ def _read(path: str) -> str:
 
 
 def main(argv: list[str]) -> int:
+    root = "main"
+    if len(argv) == 5 and argv[0] == "errors" and argv[1] == "--root" and argv[2] in ROOT_GUARDS:
+        root, argv = argv[2], [argv[0], argv[3], argv[4]]
     if len(argv) == 3 and argv[0] == "errors" and argv[1] in STEPS:
         try:
             log = _read(argv[2])
         except OSError:
             log = ""
-        sys.stdout.write(errors_text(argv[1], log, dict(os.environ)))
+        sys.stdout.write(errors_text(argv[1], log, dict(os.environ), root))
         return PASS
-    root = "main"
     if len(argv) == 4 and argv[0] in ("check", "render") and argv[1] == "--root" and argv[2] in ROOT_GUARDS:
         root, argv = argv[2], [argv[0], argv[3]]
     expected = None

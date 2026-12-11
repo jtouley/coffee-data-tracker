@@ -1,13 +1,15 @@
 """The genesis root and the bootstrap's CI route (docs/app/RUNNING.md, "Changing the bootstrap" and "Genesis").
 
-- The genesis plan is exactly src/terraform/genesis/expected-changes.txt: 15 imports and 26 creates, read here from
-  the code, and `tf_plan_guard.py expect` refuses anything else.
-- The boundary: the bootstrap apply account (tf_boot) holds nothing that changes an identity, a pool or provider,
-  the state or plans buckets' IAM or billing; its project IAM condition names exactly the roles the bootstrap grants;
-  the bootstrap root declares none of genesis's resources, and forgets exactly the ones genesis adopts.
-- The bootstrap guards (`check --root bootstrap`) refuse a plan that crosses that line.
-- bootstrap-genesis.yml refuses once genesis has run, and its owner token never reaches the log, a step summary or an
-  output.
+- The genesis plan lies within src/terraform/genesis/expected-changes.txt: 27 imports (17 unchanged, 9 custom roles
+  updated in place, 1 grant replaced) and 25 creates, read here from the code; `tf_plan_guard.py expect` refuses
+  anything else, and lets a run after a partial apply finish the rest.
+- The boundary: the bootstrap apply account (tf_boot) holds nothing that creates or edits a role, changes an identity,
+  a pool or provider, any service account's IAM, the state or plans buckets' IAM or billing; its project IAM
+  conditions name exactly the roles the bootstrap grants, at most 10 per condition; the bootstrap root declares no
+  custom role and none of genesis's resources, and forgets exactly the ones genesis adopts.
+- The bootstrap guards (`check --root bootstrap`) refuse a plan that crosses that line (the review's reproductions).
+- bootstrap-genesis.yml refuses once genesis has run or a target is missing, its owner token never reaches the log, a
+  step summary or an output, and each job revokes it.
 """
 
 import importlib.util
@@ -60,6 +62,8 @@ def _genesis_addresses() -> set[str]:
                 continue
             if fe.group(1) == "{":
                 keys = _map_keys(body, "for_each")
+            elif fe.group(1).startswith("toset(["):
+                keys = re.findall(r'"([^"]+)"', body[body.index("toset([") : body.index("])")])
             else:
                 assert fe.group(1).startswith("local."), fe.group(1)
                 keys = _map_keys(locals_code, fe.group(1).removeprefix("local."))
@@ -80,21 +84,34 @@ def _imports() -> list[str]:
 # --- The expected change set --------------------------------------------------------------------------------------
 
 
-def test_the_expected_change_set_is_the_code_15_imports_and_26_creates():
+def _base(address: str) -> str:
+    return address.split("[")[0]
+
+
+def test_the_expected_change_set_is_the_code_27_imports_and_25_creates():
     expected = _expected()
-    assert len(expected) == len(set(expected))
-    imports = {a for act, a in expected if act == "import"}
-    creates = {a for act, a in expected if act == "create"}
-    assert {act for act, _ in expected} == {"import", "create"}  # no update, delete, forget or move, ever
-    assert imports == set(_imports()) and len(imports) == 15
-    assert creates == _genesis_addresses() - imports and len(creates) == 26
+    assert len({a for _, a in expected}) == len(expected)
+    by_action: dict[str, set[str]] = {}
+    for act, a in expected:
+        by_action.setdefault(act, set()).add(a)
+    # no delete, forget or move, ever; one replace, of a grant gaining a condition
+    assert set(by_action) == {"import", "import~update", "import+delete+create", "create"}
+    imports = by_action["import"] | by_action["import~update"] | by_action["import+delete+create"]
+    assert imports == set(_imports()) and len(imports) == 27
+    assert len(by_action["import"]) == 17
+    # only custom roles may change on import: genesis's definition replaces what the bootstrap set
+    assert {_base(a).split(".")[0] for a in by_action["import~update"]} == {"google_project_iam_custom_role"}
+    assert len(by_action["import~update"]) == 9
+    assert by_action["import+delete+create"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
+    creates = by_action["create"]
+    assert creates == _genesis_addresses() - imports and len(creates) == 25
     assert imports <= _genesis_addresses()
 
 
 def test_the_bootstrap_forgets_exactly_what_genesis_imports():
     removed = re.findall(r"^\s*from\s*=\s*(\S+)", _code(BOOTSTRAP / "moved_to_genesis.tf"), re.M)
-    assert sorted(removed) == sorted(_imports()) == sorted(guard.BOOTSTRAP_FORGET_ALLOWED)
-    assert _code(BOOTSTRAP / "moved_to_genesis.tf").count("destroy = false") == 15
+    assert sorted(removed) == sorted({_base(a) for a in _imports()}) == sorted(guard.BOOTSTRAP_FORGET_ALLOWED)
+    assert _code(BOOTSTRAP / "moved_to_genesis.tf").count("destroy = false") == len(removed) == 24
     for address in removed:  # gone from the bootstrap's code
         kind, name = address.split(".")
         assert not any(
@@ -125,6 +142,8 @@ IDENTITY_TYPES = {
 def test_the_bootstrap_declares_no_identity_bucket_or_billing_grant():
     kinds = {k for tf in BOOTSTRAP.glob("*.tf") for k, _, _ in RESOURCE.findall(_code(tf))}
     assert not kinds & IDENTITY_TYPES
+    # every custom role, and all IAM on service accounts, is genesis's
+    assert not kinds & {"google_project_iam_custom_role", "google_service_account_iam_member"}
     assert kinds <= guard.BOOTSTRAP_TYPES
     assert not list(BOOTSTRAP.glob("main.tf")) and not list(BOOTSTRAP.glob("outputs.tf"))
 
@@ -148,19 +167,14 @@ def test_the_bootstrap_apply_account_holds_only_these_grants():
         "google_project_iam_member.tf_boot_project_iam",
         "google_artifact_registry_repository_iam_member.tf_boot",
         "google_storage_bucket_iam_member.tf_boot",
-        "google_service_account_iam_member.tf_boot",
     }
     iam = _code(GENESIS / "iam.tf")
     project = re.search(r'resource "google_project_iam_member" "tf_boot" \{(.*?)^\}', iam, re.S | re.M).group(
         1
     )
-    assert sorted(re.findall(r'"(roles/[^"]+)"', project)) == [
-        "roles/browser",
-        "roles/iam.roleAdmin",
-        "roles/iam.securityReviewer",
-    ]
-    # Its resource IAM is on the five runtime accounts and three data buckets: never the state or plans bucket, a
-    # pipeline account, or a project-wide grant.
+    assert sorted(re.findall(r'"(roles/[^"]+)"', project)) == ["roles/browser", "roles/iam.securityReviewer"]
+    # Its resource IAM is on the image repository and three data buckets: never the state or plans bucket, a service
+    # account, or a project-wide grant. The apply account's actAs on the five runtime accounts is genesis's own.
     assert _map_keys(iam, "granted_buckets") == ["staging", "admin_state", "admin_snapshots"]
     buckets = re.search(r"granted_buckets\s*=\s*\{(.*?)\}", iam, re.S).group(1)
     assert "tfstate" not in buckets and "tf-plans" not in buckets
@@ -169,6 +183,10 @@ def test_the_bootstrap_apply_account_holds_only_these_grants():
         ["run", "ingest", "ingest-sched", "usage", "admin-run"]
     )
     assert "tf-" not in accounts and "deploy" not in accounts
+    acts_as = re.search(
+        r'resource "google_service_account_iam_member" "tf_apply_acts_as" \{(.*?)^\}', iam, re.S | re.M
+    ).group(1)
+    assert "local.apply_member" in acts_as and "local.runtime_accounts[each.value]" in acts_as
     # The state and plans access is conditioned to the bootstrap's own prefixes.
     for name in ("tf_boot_state", "tf_boot_plans", "tf_boot_plan_state", "tf_boot_plan_plans"):
         body = re.search(
@@ -178,51 +196,112 @@ def test_the_bootstrap_apply_account_holds_only_these_grants():
 
 
 FORBIDDEN_PERMISSIONS = re.compile(
-    r"^(iam\.workloadIdentityPool|iam\.serviceAccounts\.(create|delete|getAccessToken|actAs|signBlob|signJwt)$|"
-    r"iam\.serviceAccountKeys\.|billing\.|resourcemanager\.projects\.setIamPolicy$|storage\.objects\.)"
+    r"^(iam\.workloadIdentityPool|iam\.serviceAccounts\.|iam\.serviceAccountKeys\.|iam\.roles\.|billing\.|"
+    r"resourcemanager\.projects\.setIamPolicy$|storage\.objects\.)"
 )
 
 
-def test_no_custom_role_of_the_bootstrap_apply_account_touches_an_identity():
+def _custom_role_permissions(name: str) -> list[str]:
     iam = _code(GENESIS / "iam.tf")
-    role = re.search(
-        r'resource "google_project_iam_custom_role" "tf_boot_resource_iam" \{(.*?)^\}', iam, re.S | re.M
-    )
-    perms = re.findall(r'"([a-z]+\.[A-Za-z.]+)"', role.group(1).split("permissions", 1)[1])
-    assert perms and all(p.endswith(("getIamPolicy", "setIamPolicy")) for p in perms)
+    role = re.search(rf'resource "google_project_iam_custom_role" "{name}" \{{(.*?)^\}}', iam, re.S | re.M)
+    assert role, name
+    return re.findall(r'"([a-z]+\.[A-Za-z.]+)"', role.group(1).split("permissions", 1)[1])
+
+
+def test_no_custom_role_of_the_bootstrap_apply_account_touches_an_identity():
+    perms = _custom_role_permissions("tf_boot_resource_iam")
+    assert perms and all(p.endswith(("get", "getIamPolicy", "setIamPolicy")) for p in perms)
     assert not [p for p in perms if FORBIDDEN_PERMISSIONS.match(p)]
+    assert sorted(p.split(".")[0] for p in perms) == ["artifactregistry"] * 2 + ["storage"] * 2
+
+
+# Predefined roles that hold an iam.roles.* permission that creates, edits, deletes or undeletes a role
+# (https://cloud.google.com/iam/docs/roles-permissions/iam), and the basic roles.
+ROLE_EDITORS = {
+    "roles/owner",
+    "roles/editor",
+    "roles/iam.roleAdmin",
+    "roles/iam.organizationRoleAdmin",
+    "roles/iam.securityAdmin",
+}
+
+
+def test_the_bootstrap_apply_account_can_neither_create_nor_edit_a_role():
+    """The review's owner-escalation path: tf_boot holding roleAdmin could widen a role it may grant (or genesis's own)
+    to anything, then grant it. So no role and no permission of tf_boot's may touch iam.roles.*."""
+    iam = _code(GENESIS / "iam.tf")
+    held = set()
+    for _, _, body in _tf_boot_grants():
+        held |= set(re.findall(r'"(roles/[^"]+)"', body))
+    # projectIamAdmin (resourcemanager.projects.get/getIamPolicy/setIamPolicy, conditioned) and storage.objectAdmin (on
+    # its own state and plans prefixes) hold no iam.roles.* permission either.
+    assert held == {
+        "roles/browser",
+        "roles/iam.securityReviewer",
+        "roles/resourcemanager.projectIamAdmin",
+        "roles/storage.objectAdmin",
+    }
+    assert not held & ROLE_EDITORS
+    assert not [p for p in _custom_role_permissions("tf_boot_resource_iam") if p.startswith("iam.roles.")]
+    # what it may grant can't edit a role either: no listed role is a role editor, and no custom role it may grant
+    # holds an iam.roles.* permission
+    granted = set(re.findall(r'"(roles/[^"]+)"', re.search(r"bootstrap_project_roles = \{(.*?)^  \}", iam,
+                                                              re.S | re.M).group(1)))  # fmt: skip
+    assert not granted & ROLE_EDITORS
+    for name, _ in re.findall(r'resource "google_project_iam_custom_role" "(\w+)" \{()', iam):
+        assert not [p for p in _custom_role_permissions(name) if p.startswith("iam.roles.")], name
 
 
 def _bootstrap_project_roles() -> set[str]:
-    """Every role the bootstrap grants on the project: predefined roles by name, custom roles by id."""
+    """Every role the bootstrap grants on the project: predefined roles by name, genesis's custom roles by id."""
     code = _code(BOOTSTRAP / "iam.tf")
-    role_ids = dict(
-        re.findall(r'resource "google_project_iam_custom_role" "(\w+)" \{[^}]*?role_id\s*=\s*"(\w+)"', code)
-    )
     roles = set()
     for kind, _, body in RESOURCE.findall(code):
         if kind != "google_project_iam_member":
             continue
         roles |= set(re.findall(r'"(roles/[^"]+)"', body))
-        roles |= {
-            f"projects/coffee-data-tracker/roles/{role_ids[r]}"
-            for r in re.findall(r"custom_role\.(\w+)\.id", body)
-        }
+        roles |= {f"projects/coffee-data-tracker/roles/{r}" for r in re.findall(r'roles/(tf\w+)"', body)}
     return roles
 
 
-def test_the_project_iam_condition_is_exactly_the_roles_the_bootstrap_grants():
+def _condition_lists() -> dict[str, list[str]]:
+    """tf_boot's project IAM conditions: each binding's hasOnly() list, as Terraform renders it."""
     iam = _code(GENESIS / "iam.tf")
-    block = re.search(r"bootstrap_project_roles = concat\((.*?)^  \)", iam, re.S | re.M).group(1)
-    predefined = set(re.findall(r'"(roles/[^"]+)"', block))
-    custom = {f"projects/coffee-data-tracker/roles/{r}" for r in re.findall(r'"(tf\w+)"', block)}
-    assert predefined | custom == _bootstrap_project_roles()
+    block = re.search(r"bootstrap_project_roles = \{(.*?)^  \}", iam, re.S | re.M).group(1)
+    out = {}
+    for key, body in re.findall(r"^    (\w+) = \[(.*?)\]", block, re.S | re.M):
+        out[key] = [
+            r.replace("${var.project_id}", "coffee-data-tracker") for r in re.findall(r'"([^"]+)"', body)
+        ]
+    return out
+
+
+def test_the_project_iam_conditions_are_exactly_the_roles_the_bootstrap_grants():
+    lists = _condition_lists()
+    assert set(lists) == {"reads", "writes", "custom"}
+    every = [r for roles in lists.values() for r in roles]
+    assert len(every) == len(set(every))
+    assert set(every) == _bootstrap_project_roles()
     # And none of them is the account's own: it can't widen itself.
-    assert (
-        not {"roles/iam.roleAdmin", "roles/resourcemanager.projectIamAdmin", "roles/iam.securityAdmin"}
-        & predefined
+    assert not ({"roles/resourcemanager.projectIamAdmin"} | ROLE_EDITORS) & set(every)
+    iam = _code(GENESIS / "iam.tf")
+    binding = re.search(
+        r'resource "google_project_iam_member" "tf_boot_project_iam" \{(.*?)^\}', iam, re.S | re.M
     )
-    assert "modifiedGrantsByRole" in iam and ".hasOnly([" in iam
+    body = binding.group(1)
+    assert "for_each = local.bootstrap_project_roles" in body
+    assert 'role     = "roles/resourcemanager.projectIamAdmin"' in body
+    # one hasOnly() per condition, over that binding's list alone
+    assert body.count(".hasOnly(") == 1 and "for r in each.value" in body
+
+
+def test_no_condition_lists_more_than_10_roles():
+    """Google: at most 10 role names in one modifiedGrantsByRole hasOnly() list, string constants only
+    (https://cloud.google.com/iam/docs/setting-limits-on-granting-roles). A longer list fails at apply."""
+    for key, roles in _condition_lists().items():
+        assert 1 <= len(roles) <= 10, (key, len(roles))
+    too_many = {"x": [f"roles/r{i}" for i in range(11)]}
+    assert [k for k, v in too_many.items() if len(v) > 10] == ["x"]  # the check itself bites
 
 
 def test_the_bootstrap_identities_sign_in_only_from_their_own_workflows():
@@ -243,7 +322,8 @@ def test_the_bootstrap_identities_sign_in_only_from_their_own_workflows():
 
 
 def _plan(*changes: dict) -> dict:
-    return {"format_version": "1.2", "variables": {}, "resource_changes": list(changes)}
+    return {"format_version": "1.2", "variables": {"project_id": {"value": "coffee-data-tracker"}},
+            "resource_changes": list(changes)}  # fmt: skip
 
 
 def _rc(address: str, actions: list[str], after: dict | None = None, **extra) -> dict:
@@ -274,11 +354,8 @@ def test_the_first_bootstrap_run_after_genesis_passes():
             {"project": "coffee-data-tracker", "role": "roles/browser", "member": PLAN}),
         _rc('google_project_iam_member.admin_sql["client"]', ["create"],
             {"role": "roles/cloudsql.client", "member": APPLY.replace("tf-apply", "admin-run")}),
-        _rc('google_service_account_iam_member.tf_apply_acts_as["admin"]', ["create"],
-            {"service_account_id": SA.format("registry-coffee-admin-run"), "role": "roles/iam.serviceAccountUser",
-             "member": APPLY}),
-        _rc("google_project_iam_custom_role.tf_cloud_sql", ["update"],
-            {"role_id": "tfApplyCloudSql", "permissions": ["cloudsql.instances.get"]}),
+        _rc('google_project_iam_member.tf_apply_custom["cloud_sql"]', ["create"],
+            {"role": "projects/coffee-data-tracker/roles/tfApplyCloudSql", "member": APPLY}),
     )  # fmt: skip
     assert _failing(d) == {}
     out = guard.render(guard.load(json.dumps(d)), "bootstrap")
@@ -312,7 +389,7 @@ def test_the_first_bootstrap_run_after_genesis_passes():
          {"bootstrap-grants"}),
         (_rc("google_project_iam_custom_role.wide", ["update"],
              {"role_id": "tfApplySecrets", "permissions": ["resourcemanager.projects.setIamPolicy"]}),
-         {"bootstrap-grants"}),
+         {"genesis-boundary", "bootstrap-grants"}),
         (_rc("google_project_iam_custom_role.genesis", ["update"],
              {"role_id": "tfBootstrapResourceIam", "permissions": ["storage.buckets.get"]}),
          {"genesis-boundary"}),
@@ -330,7 +407,63 @@ def test_an_unknown_member_or_role_fails_closed():
     assert "bootstrap-grants" in _failing(_plan(rc))
     rc = _rc("google_project_iam_member.r", ["create"], {"role": None, "member": PLAN})
     rc["change"]["after_unknown"] = {"role": True}
-    assert "bootstrap-grants" in _failing(_plan(rc))  # no custom role is created in the same plan
+    assert "bootstrap-grants" in _failing(_plan(rc))
+
+
+# The review's reproductions (a crafted plan that passed all three guards before this change).
+PROBE_FOREIGN = _rc("google_project_iam_member.x", ["create"], {
+    "project": "coffee-data-tracker", "role": "roles/run.admin", "condition": [],
+    "member": "serviceAccount:registry-coffee-tf-apply@attacker-proj1.iam.gserviceaccount.com"})  # fmt: skip
+PROBE_WIDEN = _rc("google_project_iam_custom_role.tf_log_exclusions", ["update"], {
+    "role_id": "tfApplyLogExclusions",
+    "permissions": ["logging.exclusions.get", "storage.objects.get", "storage.objects.list",
+                    "storage.buckets.setIamPolicy"]})  # fmt: skip
+PROBE_WIDEN["change"]["before"] = {
+    "role_id": "tfApplyLogExclusions",
+    "permissions": ["logging.exclusions.get"],
+}
+
+
+def test_a_member_of_another_project_is_refused():
+    assert set(_failing(_plan(PROBE_FOREIGN))) == {"bootstrap-grants"}
+    same_name = dict(PROBE_FOREIGN, change=dict(PROBE_FOREIGN["change"], after=dict(
+        PROBE_FOREIGN["change"]["after"], member=APPLY)))  # fmt: skip
+    assert _failing(_plan(same_name)) == {}
+
+
+def test_a_custom_role_widened_with_sensitive_permissions_is_refused():
+    # genesis's roles can't change through the bootstrap at all, and the sensitive permissions are refused anyway
+    assert set(_failing(_plan(PROBE_WIDEN))) == {"genesis-boundary", "bootstrap-grants"}
+    for perm in ("storage.objects.get", "storage.buckets.setIamPolicy", "secretmanager.secrets.setIamPolicy",
+                 "run.services.setIamPolicy", "artifactregistry.repositories.setIamPolicy"):  # fmt: skip
+        assert guard.PERMISSION_DENY.match(perm), perm
+
+
+def test_a_role_unknown_at_plan_is_refused_even_beside_a_new_custom_role():
+    rc = _rc("google_project_iam_member.r", ["create"], {"role": None, "member": APPLY})
+    rc["change"]["after_unknown"] = {"role": True}
+    new_role = _rc("google_project_iam_custom_role.new", ["create"],
+                   {"role_id": "tfApplyNew", "permissions": ["run.jobs.get"]})  # fmt: skip
+    assert "bootstrap-grants" in _failing(_plan(rc, new_role))
+
+
+def test_the_whole_probe_fails_and_render_shows_which_permissions_change():
+    d = _plan(PROBE_FOREIGN, PROBE_WIDEN)
+    failing = _failing(d)
+    assert set(failing) == {"genesis-boundary", "bootstrap-grants"}
+    assert "google_project_iam_member.x" in failing["bootstrap-grants"]
+    out = guard.render(guard.load(json.dumps(d)), "bootstrap")
+    assert "(permissions +storage.buckets.setIamPolicy +storage.objects.get +storage.objects.list)" in out
+
+
+def test_errors_reads_bootstrap_addresses_with_a_slash():
+    log = 'Error: denied\n  with google_project_iam_member.tf_plan["roles/browser"],\n  on iam.tf line 3\n'
+    assert 'google_project_iam_member.tf_plan["roles/browser"]' in guard.errors_text(
+        "apply", log, {}, "bootstrap"
+    )
+    assert 'tf_plan["roles/browser"]' not in guard.errors_text(
+        "apply", log, {}
+    )  # the main root's stays strict
 
 
 def test_the_main_guard_still_refuses_role_keys_in_its_root():
@@ -342,11 +475,19 @@ def test_the_main_guard_still_refuses_role_keys_in_its_root():
 # --- expect: the genesis plan, exactly ----------------------------------------------------------------------------
 
 
-def _genesis_plan() -> list[dict]:
+FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]),
+             "import+delete+create": (True, ["delete", "create"]), "create": (False, ["create"])}  # fmt: skip
+
+
+def _genesis_plan(done: int = 0) -> list[dict]:
+    """The genesis plan as its first run makes it; the first `done` lines as already applied (no-op, not importing)."""
     out = []
-    for act, address in _expected():
-        rc = _rc(address, ["no-op"] if act == "import" else ["create"], {})
-        if act == "import":
+    for i, (act, address) in enumerate(_expected()):
+        importing, acts = FIRST_RUN[act]
+        if i < done:
+            importing, acts = False, ["no-op"]
+        rc = _rc(address, acts, {})
+        if importing:
             rc["change"]["importing"] = {"id": "x"}
         out.append(rc)
     return out
@@ -366,7 +507,27 @@ def _expect(changes: list[dict], tmp_path: Path) -> subprocess.CompletedProcess:
 def test_expect_passes_the_exact_genesis_plan(tmp_path):
     r = _expect(_genesis_plan(), tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout == "PASS expected-changes: exactly the 41 expected changes\n"
+    assert r.stdout == "PASS expected-changes: 52 expected, 52 to apply, 0 already in the state\n"
+
+
+def test_expect_resumes_after_a_partial_apply_and_says_when_nothing_is_left(tmp_path):
+    r = _expect(_genesis_plan(done=20), tmp_path)
+    assert r.returncode == 0 and r.stdout.endswith(": 52 expected, 32 to apply, 20 already in the state\n"), (
+        r.stdout
+    )
+    r = _expect(_genesis_plan(done=52), tmp_path)
+    assert r.returncode == 0 and ", 0 to apply," in r.stdout  # the workflow refuses this one
+
+
+def test_an_imported_role_may_stay_unchanged_but_never_be_replaced(tmp_path):
+    plan = _genesis_plan()
+    i = next(
+        n for n, rc in enumerate(plan) if rc["address"] == "google_project_iam_custom_role.tf_repository"
+    )
+    plan[i]["change"]["actions"] = ["no-op"]
+    assert _expect(plan, tmp_path).returncode == 0
+    plan[i]["change"]["actions"] = ["delete", "create"]
+    assert _expect(plan, tmp_path).returncode == 1
 
 
 def _with_data_read(changes):
@@ -381,6 +542,9 @@ def _with_data_read(changes):
         lambda c: (
             [dict(c[0], change=dict(c[0]["change"], actions=["update"]))] + c[1:]
         ),  # an import that changes
+        lambda c: (
+            c + [_rc("google_project_iam_custom_role.tf_other", ["update"], {})]
+        ),  # an update not listed
         lambda c: (
             c[:-1] + [dict(c[-1], change=dict(c[-1]["change"], actions=["delete", "create"]))]
         ),  # a replace
@@ -508,18 +672,62 @@ def test_genesis_refuses_once_the_marker_exists(tmp_path):
     assert _run(gate, tmp_path, {"ACTOR": "jtouleyrou"}).returncode == 1
 
 
-@pytest.mark.parametrize(("code", "rc", "said"), [("404", 0, "genesis can run"), ("200", 1, "genesis has run"),
-                                                  ("403", 1, "Couldn't tell"), ("500", 1, "Couldn't tell")])  # fmt: skip
-def test_genesis_refuses_once_the_bootstrap_apply_account_exists(tmp_path, code, rc, said):
-    absent = _steps(_wf("bootstrap-genesis.yml"), "plan")["The bootstrap apply account doesn't exist yet"][
-        "run"
-    ]
-    r = _run(absent, tmp_path, {"GOOGLE_OAUTH_ACCESS_TOKEN": FAKE_TOKEN}, curl_code=code)
-    assert r.returncode == rc and said in r.stdout, r.stdout + r.stderr
+PREFLIGHT = "The nine objects genesis grants on exist"
+
+
+@pytest.mark.parametrize(("code", "rc"), [("200", 0), ("404", 1), ("403", 1), ("500", 1)])
+def test_genesis_refuses_unless_the_nine_objects_it_grants_on_exist(tmp_path, code, rc):
+    preflight = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
+    r = _run(preflight, tmp_path, {"GOOGLE_OAUTH_ACCESS_TOKEN": FAKE_TOKEN}, curl_code=code)
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert r.stdout.count(f": {code}\n") == 9
+    if rc:
+        assert "missing or unreadable" in r.stdout and "Nothing was done" in r.stdout
     args = (tmp_path / "curl.args").read_text()
+    urls = [a for a in args.splitlines() if a.startswith("https://")]
+    assert len(urls) == 9
+    assert sum("/serviceAccounts/registry-coffee-" in u for u in urls) == 5
+    assert sum("/storage/v1/b/coffee-data-tracker-" in u for u in urls) == 3
+    assert sum("/repositories/registry-coffee" in u for u in urls) == 1
     assert FAKE_TOKEN not in args  # curl reads it from a header file, never its arguments
     assert FAKE_TOKEN not in r.stdout + r.stderr
     assert not list((tmp_path / "rt").glob("*.hdr"))  # the header file is gone
+
+
+def test_the_preflight_names_what_genesis_grants_on():
+    """The nine targets are the ones genesis's code grants on: the repository, granted_buckets, runtime_accounts."""
+    text = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
+    iam = _code(GENESIS / "iam.tf")
+    for suffix in re.findall(r'"\$\{var\.project_id\}-([a-z-]+)"', re.search(r"granted_buckets = \{(.*?)\}", iam,
+                                                                                re.S).group(1)):  # fmt: skip
+        assert suffix in text
+    accounts = re.search(r"runtime_accounts\s*=\s*\{(.*?)\} :", iam, re.S).group(1)
+    for suffix in re.findall(r'\}-([a-z-]+)"', accounts):
+        assert f" {suffix} " in f" {text.split('for a in ')[1].split(';')[0]} ", suffix
+    assert (
+        _steps(_wf("bootstrap-genesis.yml"), "apply")["The nine objects genesis grants on still exist"]["run"]
+        == text
+    )
+
+
+def test_genesis_refuses_a_plan_with_nothing_left_to_apply():
+    plan = _steps(_wf("bootstrap-genesis.yml"), "plan")[
+        "Plan, and check it is exactly the expected change set"
+    ]["run"]
+    assert "grep -q ', 0 to apply,' \"$RUNNER_TEMP/expect.txt\"" in plan
+    assert "genesis is done" in plan
+
+
+def test_each_job_revokes_the_token_whatever_happens():
+    wf = _wf("bootstrap-genesis.yml")
+    for job, name in (
+        ("plan", "Revoke the token (approval 2 needs a fresh one)"),
+        ("apply", "Revoke the token"),
+    ):
+        steps = wf["jobs"][job]["steps"]
+        assert steps[-1]["name"] == name and steps[-1]["if"] == "always()", job
+        assert "oauth2.googleapis.com/revoke" in steps[-1]["run"]
+    assert wf["env"]["MIN_TOKEN_SECONDS"] == "1200"
 
 
 def test_the_revoke_step_never_prints_the_token(tmp_path):
@@ -571,3 +779,19 @@ def test_no_owner_shell_script_applies_terraform():
     assert not (ROOT / "docs/ingestion/final-shell-run.sh").exists()
     for sh in [*ROOT.glob("scripts/*.sh"), *ROOT.glob("docs/**/*.sh")]:
         assert not re.search(r"\bterraform\b[^\n]*\bapply\b", sh.read_text()), sh
+
+
+def test_the_main_plan_account_writes_no_other_roots_plans():
+    """The main root's plan account saves plans in the plans bucket, but never under bootstrap/ or genesis/, where an
+    apply job would take its object for theirs."""
+    iam = _code(GENESIS / "iam.tf")
+    body = re.search(
+        r'resource "google_storage_bucket_iam_member" "tf_plan_plans" \{(.*?)^\}', iam, re.S | re.M
+    )
+    assert body and "expression = local.plan_plans_condition" in body.group(1)
+    cond = re.search(r'plan_plans_condition = "(.*)"', iam).group(1)
+    assert (
+        "!resource.name.startsWith(" in cond
+        and "/objects/bootstrap/')" in cond
+        and "/objects/genesis/')" in cond
+    )

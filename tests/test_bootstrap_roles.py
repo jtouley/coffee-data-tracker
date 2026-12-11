@@ -1,4 +1,4 @@
-"""The bootstrap's and genesis's custom roles hold exactly these permissions: a change to one is a change to what
+"""The pipeline's custom roles (all defined in genesis, granted by the bootstrap) hold exactly these permissions: a change to one is a change to what
 GitHub's plan or apply accounts may do, so it shows up here and in review, not only in a plan.
 
 The apply account reads (it holds no push, tag or delete permission) the image repository's images: Cloud Run
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src/terraform/bootstrap"
 IAM = ROOT / "iam.tf"
-GENESIS_IAM = ROOT.parent / "genesis/iam.tf"  # tfApplyPlanObject and tfBootstrapResourceIam
+GENESIS_IAM = ROOT.parent / "genesis/iam.tf"  # every custom role
 ROLE = re.compile(r'role_id\s*=\s*"(\w+)"[^}]*?permissions\s*=\s*\[([^\]]*)\]', re.S)
 RESOURCE = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}', re.M | re.S)
 
@@ -96,8 +96,7 @@ def test_every_custom_role_holds_exactly_its_permissions():
         "tfApplyRepository": sorted(REPOSITORY_READ + REPOSITORY_SETTINGS),
         "tfApplyPlanObject": ["storage.objects.delete", "storage.objects.get"],
         "tfBootstrapResourceIam": ["artifactregistry.repositories.getIamPolicy",
-                                   "artifactregistry.repositories.setIamPolicy", "iam.serviceAccounts.getIamPolicy",
-                                   "iam.serviceAccounts.setIamPolicy", "storage.buckets.getIamPolicy",
+                                   "artifactregistry.repositories.setIamPolicy", "storage.buckets.getIamPolicy",
                                    "storage.buckets.setIamPolicy"],
         "tfApplySecrets": ["secretmanager.secrets.create", "secretmanager.secrets.get",
                            "secretmanager.secrets.getIamPolicy", "secretmanager.secrets.list",
@@ -162,11 +161,11 @@ def test_each_account_has_exactly_one_artifact_registry_grant_on_the_one_reposit
     for body in (plan, apply):
         assert "repository = local.image_repository" in body
     assert 'role       = "roles/artifactregistry.reader"' in plan and "member     = local.plan_member" in plan
-    assert "role       = google_project_iam_custom_role.tf_repository.id" in apply
+    assert 'role       = "projects/${var.project_id}/roles/tfApplyRepository"' in apply
     assert "member     = local.apply_member" in apply
     # The repository role is bound nowhere else.
     code = "".join(tf.read_text() for tf in ROOT.glob("*.tf"))
-    assert code.count("google_project_iam_custom_role.tf_repository") == 1
+    assert code.count("roles/tfApplyRepository") == 1
 
 
 def _resource(kind: str, name: str) -> str:
@@ -184,11 +183,11 @@ def _main_code() -> str:
 def test_the_cloud_sql_roles_are_bound_once_each_to_their_account():
     plan = _resource("google_project_iam_member", "tf_plan_custom")
     apply = _resource("google_project_iam_member", "tf_apply_custom")
-    assert "cloud_sql      = google_project_iam_custom_role.tf_cloud_sql_reader.id" in plan
-    assert "cloud_sql        = google_project_iam_custom_role.tf_cloud_sql.id" in apply
+    assert 'cloud_sql      = "projects/${var.project_id}/roles/tfPlanCloudSql"' in plan
+    assert 'cloud_sql        = "projects/${var.project_id}/roles/tfApplyCloudSql"' in apply
     code = "".join(tf.read_text() for tf in ROOT.glob("*.tf"))
-    assert code.count("google_project_iam_custom_role.tf_cloud_sql.id") == 1
-    assert code.count("google_project_iam_custom_role.tf_cloud_sql_reader.id") == 1
+    assert code.count("roles/tfApplyCloudSql") == 1
+    assert code.count("roles/tfPlanCloudSql") == 1
 
 
 def test_the_apply_account_needs_no_cloud_sql_instance_create_while_main_has_one_instance():
@@ -212,8 +211,8 @@ def test_the_admin_buckets_are_the_main_roots_and_each_account_has_one_grant_on_
     plan = _resource("google_storage_bucket_iam_member", "tf_plan_admin_buckets")
     apply = _resource("google_storage_bucket_iam_member", "tf_apply_admin_buckets")
     for body, role, member in (
-        (plan, "google_project_iam_custom_role.tf_bucket_reader.id", "local.plan_member"),
-        (apply, "google_project_iam_custom_role.tf_bucket_admin.id", "local.apply_member"),
+        (plan, '"projects/${var.project_id}/roles/tfPlanBucketReader"', "local.plan_member"),
+        (apply, '"projects/${var.project_id}/roles/tfApplyBucketAdmin"', "local.apply_member"),
     ):
         assert "for_each = local.admin_buckets" in body and "bucket   = each.value" in body
         assert f"role     = {role}" in body and f"member   = {member}" in body
@@ -228,11 +227,19 @@ def test_no_bucket_create_while_the_main_root_creates_no_new_bucket():
 
 
 def test_the_apply_account_acts_as_the_admin_account_the_main_root_makes():
-    code = IAM.read_text()
+    """Genesis's grant (only genesis sets IAM on a service account)."""
+    code = GENESIS_IAM.read_text()
     assert 'admin            = "${var.service}-admin-run"' in code
     assert 'account_id   = "${var.service}-admin-run"' in _main_code()
-    body = _resource("google_service_account_iam_member", "tf_apply_acts_as")
-    assert 'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])' in body
+    body = re.search(
+        r'resource "google_service_account_iam_member" "tf_apply_acts_as" \{(.*?)^\}', code, re.S | re.M
+    )
+    assert (
+        'for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])'
+        in body.group(1)
+    )
+    assert 'role               = "roles/iam.serviceAccountUser"' in body.group(1)
+    assert "member             = local.apply_member" in body.group(1)
 
 
 def test_the_admins_cloud_sql_grants_are_what_admin_control_tf_promises():
@@ -308,23 +315,22 @@ NEVER_PERMISSION_PREFIXES = (
 
 
 def test_the_never_list():
-    # The bootstrap's roles, which the pipeline's accounts hold. Genesis's tfBootstrapResourceIam (IAM on five runtime
-    # accounts, for the bootstrap apply account only) is checked in tests/test_genesis.py.
-    roles = _roles(genesis=False)
+    # Every custom role (all genesis's): the pipeline's, and tfBootstrapResourceIam (IAM on the repository and three
+    # buckets, for the bootstrap apply account only; tests/test_genesis.py checks its boundary).
+    roles = _roles()
     held = sorted(p for perms in roles.values() for p in perms if p.startswith(NEVER_PERMISSION_PREFIXES))
     assert held == []
     assert not [p for perms in roles.values() for p in perms if "*" in p]
-    assert not {p for perms in roles.values() for p in perms if p.endswith(".delete")}
-    assert {p for perms in _roles().values() for p in perms if p.endswith(".delete")} == {
+    # the one delete: tfApplyPlanObject's, on a saved plan once applied
+    assert {p for perms in roles.values() for p in perms if p.endswith(".delete")} == {
         "storage.objects.delete"
     }
+    assert [r for r, perms in roles.items() if "storage.objects.delete" in perms] == ["tfApplyPlanObject"]
     code = "\n".join(b for _, _, b in _resources())
     assert not set(re.findall(r'"(roles/[\w.]+)"', code)) & NEVER_ROLES
-    # Service-account IAM: actAs only, by the apply account, on the main root's runtime accounts.
-    sa = [(n, b) for k, n, b in _resources() if k.startswith("google_service_account_iam")]
-    assert sorted(n for n, _ in sa) == ["tf_apply_acts_as"]  # the sign-in grants are genesis's
-    acts = dict(sa)["tf_apply_acts_as"]
-    assert 'role               = "roles/iam.serviceAccountUser"' in acts and "local.apply_member" in acts
+    # Service-account IAM: none in the bootstrap (the sign-in and actAs grants are genesis's).
+    assert not [n for k, n, _ in _resources() if k.startswith("google_service_account_iam")]
+    assert not [n for k, n, _ in _resources() if k == "google_project_iam_custom_role"]
     # Bucket grants name their bucket (no project-wide bucket role conditioned on a name prefix, as #198 had).
     buckets = {
         re.search(r"^\s*bucket\s*=\s*(\S+)", b, re.M).group(1)
