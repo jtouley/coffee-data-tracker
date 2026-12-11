@@ -4,7 +4,10 @@
 #   mapping; the usage collector's service and its IAM, and one log exclusion (usage.tf); the ingestion network
 #   (network, two subnets, router, two NATs, two static addresses); the staging bucket and its IAM; the Cloud Run jobs
 #   and their IAM; Cloud Scheduler jobs; a notification channel, alert policies (the log-based ones with a Logging
-#   notification rule underneath) and an uptime check; the billing budget; `data.google_project`.
+#   notification rule underneath) and an uptime check; the billing budget; `data.google_project`; and the admin's
+#   (admin.tf, admin_control.tf): its account, secrets, two buckets and their IAM, and a Cloud SQL instance, database
+#   and IAM user that already exist (made by the owner's break-glass apply), so the apply account updates them and
+#   never creates an instance or a bucket.
 # Specific roles throughout: no owner, editor, projectIamAdmin, workloadIdentityPoolAdmin, roleAdmin or
 # serviceAccountKeyAdmin. A missing permission fails closed, with a 403 that names it.
 #
@@ -14,16 +17,18 @@
 # account.
 #
 # What the apply account CAN do once an apply is approved, because the main root manages it: set IAM on the secrets (so
-# grant itself or anyone a secret's value), the image repository, the Cloud Run service and jobs, and the staging bucket
-# (so reach raw ingestion data); read the image repository's images, which Cloud Run needs from whoever deploys a job or
-# service (its role holds no push or delete permission itself, but its settings can set cleanup policies and its IAM can
-# grant write); run any image as the runtime, ingest or scheduler account, which hold secret access and the staging
-# bucket; and create log-based alert policies and notification channels of any type, so a policy whose label extractors
-# or documentation copy log fields could send them to a channel it creates (a webhook to an outside address, say): a
-# narrow, reviewable path for log content, not a sink, and the guard doesn't check channel types or extractors. The
-# approval, the guard and the checks in terraform-apply.yml are the gate on all of that, not these roles. The plan
-# account can read every resource's settings and IAM, and the state (the billing account id, the owner's email, the
-# egress IPs), from any same-repository pull request.
+# grant itself or anyone a secret's value), the image repository, the Cloud Run service and jobs, the staging bucket (so
+# reach raw ingestion data) and the admin's two buckets (so reach its sign-in records and snapshots); change any Cloud
+# SQL instance's settings (authorized networks, SSL mode, flags: the guard checks none of them) and create its databases
+# and users; read the image repository's images, which Cloud Run needs from whoever deploys a job or service (its role
+# holds no push or delete permission itself, but its settings can set cleanup policies and its IAM can grant write); run
+# any image as the runtime, ingest, scheduler, usage or admin account, which hold secret access, the staging bucket and
+# (the admin's) its Cloud SQL login; and create log-based alert policies and notification channels of any type, so a
+# policy whose label extractors or documentation copy log fields could send them to a channel it creates (a webhook to
+# an outside address, say): a narrow, reviewable path for log content, not a sink, and the guard doesn't check channel
+# types or extractors. The approval, the guard and the checks in terraform-apply.yml are the gate on all of that, not
+# these roles. The plan account can read every resource's settings and IAM, and the state (the billing account id, the
+# owner's email, the egress IPs), from any same-repository pull request.
 
 locals {
   plan_member  = "serviceAccount:${google_service_account.tf_plan.email}"
@@ -38,6 +43,7 @@ locals {
       ingest           = "${var.service}-ingest"
       ingest_scheduler = "${var.service}-ingest-sched"
       usage            = "${var.service}-usage"
+      admin            = "${var.service}-admin-run"
     } : k => "projects/${var.project_id}/serviceAccounts/${id}@${var.project_id}.iam.gserviceaccount.com"
   }
 
@@ -47,6 +53,15 @@ locals {
 
   image_repository = "projects/${var.project_id}/locations/${var.region}/repositories/${var.service}"
   staging_bucket   = "${var.project_id}-ingest-staging"
+
+  # The admin's two buckets (admin.tf, admin_control.tf), by the names the main root gives them, keyed by plain words.
+  admin_buckets = {
+    state     = "${var.project_id}-admin-state"
+    snapshots = "${var.project_id}-admin-snapshots"
+  }
+
+  # The admin's Cloud SQL instance (admin_control.tf), as IAM Conditions name it.
+  admin_instance = "projects/${var.project_id}/instances/${var.service}-admin"
 }
 
 # --- Custom roles: where a predefined role would give more than the root needs ---------------------------------------
@@ -162,6 +177,36 @@ resource "google_project_iam_custom_role" "tf_log_exclusions" {
   ]
 }
 
+# The admin's Cloud SQL instance, database and IAM user (admin_control.tf) exist already: update them, create the
+# database and user if they aren't in the state, and read all three for the apply job's drift plan. Exactly the calls
+# hashicorp/google 6.50.0 makes for those three types (instances.get also covers waiting on an operation; the user is
+# read through users.list), mapped to permissions by Cloud SQL's "IAM permissions" table. Not instances.create (the
+# instance exists), no delete, export, import, clone, connect, login or executeSql. Project-wide: Cloud SQL's IAM
+# Conditions don't support cloudsql.databases.* or cloudsql.users.* ("IAM Conditions", Limitations), and the project
+# has one instance.
+resource "google_project_iam_custom_role" "tf_cloud_sql" {
+  role_id = "tfApplyCloudSql"
+  title   = "Terraform apply: update Cloud SQL instances, databases and users"
+  permissions = [
+    "cloudsql.databases.create",
+    "cloudsql.databases.get",
+    "cloudsql.databases.update",
+    "cloudsql.instances.get",
+    "cloudsql.instances.update",
+    "cloudsql.users.create",
+    "cloudsql.users.list",
+    "cloudsql.users.update",
+  ]
+}
+
+# Read the same three for a plan: the refresh calls only these. Not roles/cloudsql.viewer, which also holds
+# cloudsql.backupRuns.export.
+resource "google_project_iam_custom_role" "tf_cloud_sql_reader" {
+  role_id     = "tfPlanCloudSql"
+  title       = "Terraform plan: read Cloud SQL instances, databases and users"
+  permissions = ["cloudsql.databases.get", "cloudsql.instances.get", "cloudsql.users.list"]
+}
+
 resource "google_project_iam_custom_role" "tf_log_exclusions_reader" {
   role_id     = "tfPlanLogExclusions"
   title       = "Terraform plan: read log exclusions"
@@ -192,6 +237,7 @@ resource "google_project_iam_member" "tf_plan" {
 resource "google_project_iam_member" "tf_plan_custom" {
   for_each = {
     log_exclusions = google_project_iam_custom_role.tf_log_exclusions_reader.id
+    cloud_sql      = google_project_iam_custom_role.tf_cloud_sql_reader.id
   }
   project = var.project_id
   role    = each.value
@@ -210,6 +256,15 @@ resource "google_storage_bucket_iam_member" "tf_plan_staging" {
   bucket = local.staging_bucket
   role   = google_project_iam_custom_role.tf_bucket_reader.id
   member = local.plan_member
+}
+
+# The admin's two buckets' settings, as for the staging bucket (their IAM through securityReviewer). Not their
+# objects: sign-in records and decision snapshots.
+resource "google_storage_bucket_iam_member" "tf_plan_admin_buckets" {
+  for_each = local.admin_buckets
+  bucket   = each.value
+  role     = google_project_iam_custom_role.tf_bucket_reader.id
+  member   = local.plan_member
 }
 
 # The monthly budget, read through the project: Google's budget docs give this project-scoped pair for a budget
@@ -270,6 +325,7 @@ resource "google_project_iam_member" "tf_apply_custom" {
     service_accounts = google_project_iam_custom_role.tf_service_accounts.id
     secrets          = google_project_iam_custom_role.tf_secrets.id
     log_exclusions   = google_project_iam_custom_role.tf_log_exclusions.id
+    cloud_sql        = google_project_iam_custom_role.tf_cloud_sql.id
   }
   project = var.project_id
   role    = each.value
@@ -290,12 +346,22 @@ resource "google_storage_bucket_iam_member" "tf_apply_staging" {
   member = local.apply_member
 }
 
+# The admin's two buckets' settings and IAM (the admin's and the ingest account's object grants), as for the staging
+# bucket: never their objects, and no storage.buckets.create (both exist).
+resource "google_storage_bucket_iam_member" "tf_apply_admin_buckets" {
+  for_each = local.admin_buckets
+  bucket   = each.value
+  role     = google_project_iam_custom_role.tf_bucket_admin.id
+  member   = local.apply_member
+}
+
 # actAs: the service runs as the runtime account, the jobs as the ingest account, the schedule calls them as the
-# scheduler account, the usage collector as its own. No other account, and never IAM on any account: deploy.tf's two
+# scheduler account, the usage collector as its own, the admin's service as the admin's (once admin_enabled is on: here
+# now, so turning it on needs no second bootstrap apply). No other account, and never IAM on any account: deploy.tf's two
 # account bindings (who may act as the deploy account, and the deploy account acting as the runtime one) stay changes
 # by hand, and the guard refuses them.
 resource "google_service_account_iam_member" "tf_apply_acts_as" {
-  for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage"])
+  for_each           = toset(["runtime", "ingest", "ingest_scheduler", "usage", "admin"])
   service_account_id = local.managed_account[each.value]
   role               = "roles/iam.serviceAccountUser"
   member             = local.apply_member
@@ -321,4 +387,22 @@ resource "google_storage_bucket_iam_member" "tf_apply_plans" {
   bucket = google_storage_bucket.tf_plans.name
   role   = google_project_iam_custom_role.tf_plan_object.id
   member = local.apply_member
+}
+
+# --- The admin's Cloud SQL grants: the owner's, here, not the pipeline's --------------------------------------------
+
+# What admin_control.tf says lives here: connect (roles/cloudsql.client) and log in as its IAM database user
+# (roles/cloudsql.instanceUser, which also holds instances.executeSql and executeSqlReadOnly), on the admin's instance
+# only. Cloud SQL has no instance-level IAM policy, so these are project grants with the instance condition from Cloud
+# SQL's "IAM Conditions" page; project IAM is never the pipeline's.
+resource "google_project_iam_member" "admin_sql" {
+  for_each = { client = "roles/cloudsql.client", instance_user = "roles/cloudsql.instanceUser" }
+  project  = var.project_id
+  role     = each.value
+  member   = "serviceAccount:${var.service}-admin-run@${var.project_id}.iam.gserviceaccount.com"
+  condition {
+    title       = "admin-instance-only"
+    description = "The admin's control-plane instance (admin_control.tf), nothing else."
+    expression  = "resource.name == '${local.admin_instance}' && resource.service == 'sqladmin.googleapis.com'"
+  }
 }
