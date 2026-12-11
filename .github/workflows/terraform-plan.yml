@@ -12,15 +12,20 @@
 #   TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default in variables.tf).
 # - This repository is public, and a plan, its JSON and Terraform's own messages can hold any variable in clear.
 #   Nothing Terraform prints reaches the log: every command's output goes to files in the runner's temp folder,
-#   which are deleted and never uploaded, and a failure prints only the guard script's `errors` summary (a fixed
-#   message, file:line, and addresses that pass its scrubber) and, as the apply job does, tf_error_reasons.py's
-#   allow-listed reason for each error (a denied permission's name, a reason from a fixed list). TF_LOG is unset. The comment is the guard script's
+#   which are deleted and never uploaded. A failed command, `terraform show` included, prints only the guard
+#   script's `errors` summary (a fixed message, file:line, and addresses that pass its scrubber) and, as the apply
+#   job does, tf_error_reasons.py's allow-listed reason for each error (a denied permission's name, a reason from a
+#   fixed list), which never decides the step's outcome. TF_LOG is unset. The comment is the guard script's
 #   `render`, which prints addresses and actions only and fails closed (no change list at all) if it can't scrub.
 # - The PR's plan is advisory (`-lock=false`). One plan at a time per pull request: a newer push cancels the older.
 name: terraform-plan
 on:
   pull_request:
-    paths: ["src/terraform/**", "scripts/tf_plan_guard.py", ".github/workflows/terraform-plan.yml"]
+    paths:
+      - "src/terraform/**"
+      - "scripts/tf_plan_guard.py"
+      - "scripts/tf_error_reasons.py"
+      - ".github/workflows/terraform-plan.yml"
 permissions: {}
 concurrency:
   group: terraform-plan-${{ github.event.pull_request.number }}
@@ -103,12 +108,15 @@ jobs:
           done
           logs="$RUNNER_TEMP/tf-logs"
           mkdir -p "$logs"
+          reasons() {  # the denied permission and a reason from a fixed list, by allow-list; never fails the step
+            python3 -I "$GITHUB_WORKSPACE/scripts/tf_error_reasons.py" --plan "$1" || true
+          }
           step() {  # step NAME args...: run one command with its output in files; on failure, the scrubbed summary
             local name=$1
             shift
             if ! terraform "$@" >"$logs/$name.log" 2>&1; then
               python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors "$name" "$logs/$name.log"
-              python3 -I "$GITHUB_WORKSPACE/scripts/tf_error_reasons.py" "$logs/$name.log"  # the denied permission, by allow-list
+              reasons "$logs/$name.log"
               echo "failed=$name" >> "$GITHUB_OUTPUT"
               rm -rf "$logs" "$RUNNER_TEMP/tfplan"
               exit 1
@@ -120,6 +128,7 @@ jobs:
           step plan plan -input=false -lock=false -no-color -var-file=ci.tfvars -out="$RUNNER_TEMP/tfplan"
           if ! terraform show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/plan.json" 2>"$logs/show.log"; then
             python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors show "$logs/show.log"
+            reasons "$logs/show.log"
             echo "failed=show" >> "$GITHUB_OUTPUT"
             rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/plan.json"
             exit 1
