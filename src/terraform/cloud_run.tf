@@ -70,10 +70,12 @@ resource "google_cloud_run_v2_service" "app" {
   }
 
   lifecycle {
-    # image, client, client_version: set by each deploy. scaling: the service-level block, which the API reports as
-    # zeros while the config leaves it unset (a perpetual `manual_instance_count 0 -> null` diff); template.scaling
-    # still holds the app's instance limits.
-    ignore_changes = [template[0].containers[0].image, client, client_version, scaling]
+    # image, revision, client, client_version: set by each deploy (its rollout names the revision, deploy.yml).
+    # Without revision here every deploy leaves a `template.revision -> null` diff, and applying it would roll out a
+    # revision the deploy never smoke-tested. scaling: the service-level block, which the API reports as zeros while
+    # the config leaves it unset (a perpetual `manual_instance_count 0 -> null` diff); template.scaling still holds
+    # the app's instance limits.
+    ignore_changes = [template[0].containers[0].image, template[0].revision, client, client_version, scaling]
   }
   depends_on = [google_secret_manager_secret_iam_member.runtime]
 }
