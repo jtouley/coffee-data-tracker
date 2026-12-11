@@ -1,0 +1,56 @@
+# Weekly Terraform drift check of the main root: alert, never apply (docs/app/RUNNING.md, "Drift alerts").
+#
+# This file holds no GCP access. The plan account's Workload Identity condition (src/terraform/bootstrap/main.tf,
+# `plan_runs`) accepts only terraform-plan.yml on a pull request and terraform-apply.yml on main, pushed or started by
+# hand (workflow_dispatch): never a `schedule` event, never another file. So on its schedule this starts
+# terraform-apply.yml with `drift_check` (a workflow_dispatch on main, which GitHub runs even when GITHUB_TOKEN starts
+# it), whose `drift` job plans as the plan account and whose `plan` and `apply` jobs don't run: nothing is saved for
+# an apply, no approval is asked for. It then waits for that run and fails if it fails, so the failure email (sent for
+# a scheduled run to whoever last changed its cron line) goes out on drift or on a failed check.
+name: terraform-drift
+on:
+  schedule:
+    - cron: "41 19 * * 4"  # Thursday 19:41 UTC: clear of the weekly pipeline (Monday and Tuesday UTC) and the 1st's
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: terraform-drift-schedule
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  start:
+    if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write  # start terraform-apply.yml's drift check and read its result; nothing else
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORKFLOW: terraform-apply.yml
+    steps:
+      - name: Start the drift check and wait for it
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          # The dispatch answers with the new run's id (200).
+          id=$(gh api -X POST "$api/workflows/$WORKFLOW/dispatches" --input - --jq '.workflow_run_id // empty' \
+            <<<'{"ref": "main", "inputs": {"drift_check": "true"}}')
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::The dispatch returned no run id."; exit 1; }
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          echo "Drift check: $url"
+          for _ in $(seq 1 110); do  # 55 minutes, inside the job's timeout
+            run=$(gh api "$api/runs/$id" --jq '[.status, (.conclusion // ""), (.event), (.head_branch), (.path)] | join(" ")')
+            read -r status conclusion event branch path <<<"$run"
+            if [ "$event $branch $path" != "workflow_dispatch main .github/workflows/$WORKFLOW" ]; then
+              echo "::error::Run $id isn't $WORKFLOW's drift check on main."; exit 1
+            fi
+            if [ "$status" = completed ]; then
+              echo "Drift check $conclusion: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+              [ "$conclusion" = success ] || { echo "::error::The drift check ended $conclusion: drift (see the terraform-drift issue) or a failed plan. $url"; exit 1; }
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::The drift check hasn't finished after 55 minutes: $url"
+          exit 1
