@@ -10,6 +10,9 @@ CI (terraform-plan.yml, and the apply workflow) and the owner's shell run the sa
                                                             # it can't be scrubbed (nothing is printed then)
     python3 -I scripts/tf_plan_guard.py errors STEP LOG    # a failed Terraform step's log, reduced to a fixed
                                                             # message, file:line and checked addresses; exit 0
+    python3 -I scripts/tf_plan_guard.py material PLAN.json # prints `material`, or `revision-only` when the plan's
+                                                            # one difference is the revision name a deploy set; exit
+                                                            # 0, or 2 if unreadable
 
 `-` reads the JSON from stdin. Standard library only, so no install step is needed.
 
@@ -598,6 +601,77 @@ def _what_changes(rc: dict, scrub: Scrubber) -> str:
     return f": {', '.join(shown[:8])}" + (f", +{len(shown) - 8}" if len(shown) > 8 else "") + more
 
 
+# The Cloud Run services each deploy rolls out with gcloud, which names a new revision. The config leaves
+# template.revision unset (so Cloud Run names each revision Terraform makes), so after a deploy every plan shows
+# `template.revision -> null` on them, and nothing else changed.
+DEPLOYED_SERVICES = {"google_cloud_run_v2_service.app", "google_cloud_run_v2_service.admin",
+                     "google_cloud_run_v2_service.admin[0]"}  # fmt: skip
+
+
+def _any_unknown(value) -> bool:
+    if value is True:
+        return True
+    if isinstance(value, dict):
+        return any(_any_unknown(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_any_unknown(v) for v in value)
+    return False
+
+
+def _without_revision(value):
+    """A copy of a service's values with each template's revision taken out, or None if the shape is unexpected."""
+    if not isinstance(value, dict) or not isinstance(value.get("template"), list):
+        return None
+    templates = []
+    for t in value["template"]:
+        if not isinstance(t, dict):
+            return None
+        templates.append({k: v for k, v in t.items() if k != "revision"})
+    return {**value, "template": templates}
+
+
+def revision_only(rc: dict) -> bool:
+    """True only for an in-place update of a deployed service whose one difference is template[*].revision going
+    from a name to null: same address, no move, import or module, no unknown value, nothing else in before and
+    after (sensitivity included)."""
+    change = rc.get("change") or {}
+    before, after = change.get("before"), change.get("after")
+    if (
+        rc.get("address") not in DEPLOYED_SERVICES
+        or rc.get("mode", "managed") != "managed"
+        or rc.get("type") != "google_cloud_run_v2_service"
+        or rc.get("module_address")
+        or moved(rc)
+        or importing(rc)
+        or actions(rc) != ["update"]
+        or _any_unknown(change.get("after_unknown"))
+        or not jq_equal(change.get("before_sensitive"), change.get("after_sensitive"))
+    ):
+        return False
+    b, a = _without_revision(before), _without_revision(after)
+    if b is None or a is None or len(before["template"]) != len(after["template"]) or not jq_equal(b, a):
+        return False
+    pairs = list(zip(before["template"], after["template"], strict=True))
+    revised = [
+        (x.get("revision"), y.get("revision"))
+        for x, y in pairs
+        if not jq_equal(x.get("revision"), y.get("revision"))
+    ]
+    return bool(revised) and all(isinstance(old, str) and new is None for old, new in revised)
+
+
+def material(plan: Plan) -> bool:
+    """Whether the plan changes anything that needs an approval. Not material only when every change is
+    revision_only and no output changes: then there is nothing to apply but a deploy's revision name."""
+    changed = [rc for rc in plan.changes if touched(rc)]
+    outputs = jq(plan.raw, "output_changes")
+    if isinstance(outputs, dict) and any(jq(v, "actions") != ["no-op"] for v in outputs.values()):
+        return True
+    if outputs is not None and not isinstance(outputs, dict):
+        raise Unreadable("output_changes has the wrong shape")
+    return not changed or not all(revision_only(rc) for rc in changed)
+
+
 def render(plan: Plan) -> str:
     scrub = plan.scrubber()
     changed = sorted((rc for rc in plan.changes if touched(rc)), key=lambda rc: rc["address"])
@@ -615,6 +689,11 @@ def render(plan: Plan) -> str:
         )
     if not changed:
         lines.append("No changes.")
+    elif not material(plan):
+        lines += [
+            "",
+            "Only the app's revision name (set by each deploy): nothing to approve. `terraform-apply` skips it.",
+        ]
     counts: dict[str, int] = {}
     for rc in changed:
         counts["+".join(actions(rc))] = counts.get("+".join(actions(rc)), 0) + 1
@@ -678,7 +757,7 @@ def main(argv: list[str]) -> int:
             log = ""
         sys.stdout.write(errors_text(argv[1], log, dict(os.environ)))
         return PASS
-    if len(argv) != 2 or argv[0] not in ("check", "render"):
+    if len(argv) != 2 or argv[0] not in ("check", "render", "material"):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return UNREADABLE
     command, path = argv
@@ -686,6 +765,9 @@ def main(argv: list[str]) -> int:
         plan = load(_read(path))
         if command == "render":
             sys.stdout.write(render(plan))
+            return PASS
+        if command == "material":
+            print("material" if material(plan) else "revision-only")
             return PASS
         out, failed = check_text(plan)
     except (OSError, Unreadable) as e:

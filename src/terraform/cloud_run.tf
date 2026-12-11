@@ -70,12 +70,15 @@ resource "google_cloud_run_v2_service" "app" {
   }
 
   lifecycle {
-    # image, revision, client, client_version: set by each deploy (its rollout names the revision, deploy.yml).
-    # Without revision here every deploy leaves a `template.revision -> null` diff, and applying it would roll out a
-    # revision the deploy never smoke-tested. scaling: the service-level block, which the API reports as zeros while
-    # the config leaves it unset (a perpetual `manual_instance_count 0 -> null` diff); template.scaling still holds
-    # the app's instance limits.
-    ignore_changes = [template[0].containers[0].image, template[0].revision, client, client_version, scaling]
+    # image, client, client_version: set by each deploy. scaling: the service-level block, which the API reports as
+    # zeros while the config leaves it unset (a perpetual `manual_instance_count 0 -> null` diff); template.scaling
+    # still holds the app's instance limits.
+    # template.revision is not ignored, on purpose: gcloud generates a revision name on each deploy and the config
+    # leaves it unset, so a plan after a deploy shows `template.revision -> null`. Applying that alone re-sends the
+    # same image and config. Ignoring it would make Terraform send the deploy's existing name with any later template
+    # change, which Cloud Run is expected to refuse (a revision's name is unique and a revision immutable). Instead
+    # terraform-apply skips a plan whose only change is that (`tf_plan_guard.py material`).
+    ignore_changes = [template[0].containers[0].image, client, client_version, scaling]
   }
   depends_on = [google_secret_manager_secret_iam_member.runtime]
 }

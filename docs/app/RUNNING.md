@@ -358,8 +358,10 @@ GitHub, and applies only after the owner's second account, `jtouleyrou`, approve
 2. **Merge.** `terraform-apply.yml` plans main again as the read-only account, with `src/terraform/ci.tfvars` and
    the `TF_VAR_*` repository secrets and variables. It runs the guard (`scripts/tf_plan_guard.py`), saves the plan
    to the private bucket `coffee-data-tracker-tf-plans`, and writes the change list, with IAM changes first, and the
-   plan's SHA-256 to the run's summary. Then it waits on the `terraform-apply` environment. No changes: the run
-   ends there. Start it as the main account, never as `jtouleyrou`.
+   plan's SHA-256 to the run's summary. Then it waits on the `terraform-apply` environment. No changes, or only
+   `template.revision -> null` on the app or admin service (the name gcloud gave the last deploy's revision;
+   `tf_plan_guard.py material`): the run ends there, with nothing to approve. Start it as the main account, never as
+   `jtouleyrou`.
 3. **Approve, signed in as `jtouleyrou`.** Open the run (Actions, terraform-apply) and read its summary: the IAM
    changes, then each resource with the attributes that change (names, never values). Read the commit's diff of
    `src/terraform/` too, and of `.github/workflows/terraform-*.yml` and `scripts/tf_plan_guard.py` if it touches
