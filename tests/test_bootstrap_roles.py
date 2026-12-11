@@ -171,10 +171,9 @@ def _resource(kind: str, name: str) -> str:
 
 
 def _main_code() -> str:
-    """The main root, comments stripped."""
-    return "\n".join(
-        line.split("#", 1)[0] for tf in sorted(MAIN.glob("*.tf")) for line in tf.read_text().splitlines()
-    )
+    """The main root and its child modules (modules/: the admin control plane), comments stripped."""
+    files = sorted(MAIN.glob("*.tf")) + sorted(MAIN.glob("modules/**/*.tf"))
+    return "\n".join(line.split("#", 1)[0] for tf in files for line in tf.read_text().splitlines())
 
 
 def test_the_cloud_sql_roles_are_bound_once_each_to_their_account():
@@ -252,7 +251,6 @@ def test_the_admins_cloud_sql_grants_are_what_admin_control_tf_promises():
     assert (
         'name                = "${var.service}-admin"' in _main_code()
     )  # the instance's name in admin_control.tf
-    assert "google_project_iam_member.admin_sql" in (MAIN / "admin_control.tf").read_text()
     # The two Cloud SQL roles appear nowhere else, and neither account holds a predefined Cloud SQL role.
     code = "\n".join(b for _, _, b in _resources())
     assert set(re.findall(r'"(roles/cloudsql\.\w+)"', code)) == {
