@@ -435,7 +435,7 @@ jobs:
     env:
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
     steps:
-      - name: Set up, or skip?
+      - name: Is the drift check set up?
         id: gate
         env:
           PLAN_PROVIDER: ${{ vars.GCP_TF_PLAN_PROVIDER }}

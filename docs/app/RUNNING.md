@@ -680,7 +680,8 @@ a pass.
 - To keep what `main` declares (undo the outside change, or apply what's pending): run `terraform-apply` from main
   and read its plan in the run's summary before `jtouleyrou` approves (Changing the infrastructure, above).
 - To keep what is in GCP: change `src/terraform/` to match in a PR, merge it, and approve the apply as usual.
-- Then run the drift check again by hand to close the issue, or let next week's run close it.
+- Then run the check again to close the issue (Actions, `terraform-drift`, Run workflow, from main: not
+  `terraform-apply` itself), or let next week's run close it.
 
 ### Deleting a person's data
 

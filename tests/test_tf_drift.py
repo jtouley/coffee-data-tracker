@@ -514,14 +514,15 @@ def test_a_missing_plan_variable_fails_the_drift_check(runner, missing):
 
 # --- terraform-drift.yml's step, with a stand-in gh that applies --jq with the real jq ------------------------------
 
-# The dispatch answers $FAKE_DISPATCH (a JSON body, or nothing for a 204). Each run poll answers the next line of
+# The dispatch answers $FAKE_DISPATCH (a JSON body, or nothing for a 204) when it asks for API version 2026-03-10, and
+# nothing otherwise, as GitHub does: the 2022-11-28 default answers 204. Each run poll answers the next line of
 # $FAKE_RUNS: a run object, or FAIL for a failed call. --jq is applied with jq -r, as gh does.
 SCHED_GH = r"""#!/bin/bash
 echo "gh $*" >> "$GH_LOG"
 filter=""; args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[$i]}" = --jq ] && filter="${args[$((i + 1))]}"; done
 case "$*" in
-  *dispatches*) cat >/dev/null; body="$FAKE_DISPATCH" ;;
+  *dispatches*) cat >/dev/null; body=""; [[ "$*" != *"X-GitHub-Api-Version: 2026-03-10"* ]] || body="$FAKE_DISPATCH" ;;
   *actions/runs/*)
     n=$(( $(cat "$COUNTER" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$COUNTER"
     body=$(sed -n "${n}p" "$FAKE_RUNS")
@@ -547,8 +548,10 @@ def sched(tmp_path):
     bindir.mkdir()
     (bindir / "gh").write_text(SCHED_GH)
     (bindir / "gh").chmod(0o755)
-    for name in ("cat", "sed", "tail", "jq", "bash", "sleep", "tee", "rm"):
-        (bindir / name).symlink_to(shutil.which(name))
+    for name in ("cat", "sed", "tail", "jq", "bash", "sleep", "tee", "rm", "timeout"):
+        found = shutil.which(name)
+        assert found, f"{name} is needed to run the scheduler's step"
+        (bindir / name).symlink_to(found)
     w = wf(SCHEDULE)["jobs"]["start"]
     env = {
         "PATH": str(bindir),
@@ -563,6 +566,8 @@ def sched(tmp_path):
         "WORKFLOW": w["env"]["WORKFLOW"],
         "POLLS": "5",
         "POLL_SECONDS": "0",
+        "DEADLINE_SECONDS": "600",
+        "CALL_SECONDS": "10",
     }
     (tmp_path / "summary").write_text("")
     return tmp_path, env, w["steps"][0]["run"]
@@ -572,12 +577,20 @@ def _sched(sched, runs: list[str], **env):
     tmp_path, base, script = sched
     (tmp_path / "runs").write_text("\n".join(runs) + "\n")
     r = run_script(script, {**base, **env})
-    return r, (tmp_path / "gh.log").read_text(), (tmp_path / "summary").read_text()
+    log = tmp_path / "gh.log"
+    return r, log.read_text() if log.exists() else "", (tmp_path / "summary").read_text()
 
 
 def test_the_scheduler_has_its_poll_settings():
     e = wf(SCHEDULE)["jobs"]["start"]["env"]
-    assert int(e["POLLS"]) * int(e["POLL_SECONDS"]) < wf(SCHEDULE)["jobs"]["start"]["timeout-minutes"] * 60
+    timeout = wf(SCHEDULE)["jobs"]["start"]["timeout-minutes"] * 60
+    poll, call = int(e["POLL_SECONDS"]), int(e["CALL_SECONDS"])
+    assert int(e["POLLS"]) * poll >= 50 * 60  # a clean run gets its full wait
+    # The last poll starts before the deadline; at worst it takes two timed-out calls, the retry's sleep and its own
+    # sleep. With the dispatch's call, that still ends inside the job's timeout.
+    assert int(e["DEADLINE_SECONDS"]) + 3 * call + 2 * poll < timeout
+    step = wf(SCHEDULE)["jobs"]["start"]["steps"][0]["run"]
+    assert step.count('timeout "$CALL_SECONDS" gh api') == 3  # every gh call is limited
 
 
 @pytest.mark.parametrize(
@@ -587,7 +600,7 @@ def test_the_scheduler_has_its_poll_settings():
         (
             "failure",
             1,
-            "The drift check failed: drift (see the open terraform-drift issue) or a plan that failed",
+            "The drift check failed: drift (see the open terraform-drift issue), or a plan or setup that failed",
         ),
         (
             "cancelled",
@@ -610,11 +623,22 @@ def test_the_scheduler_follows_the_run_to_its_end(sched, conclusion, rc, message
         assert "::error::" not in r.stdout
     dispatch = next(line for line in log.splitlines() if "dispatches" in line)
     assert "-X POST repos/owner/repo/actions/workflows/terraform-apply.yml/dispatches" in dispatch
+    assert "-H X-GitHub-Api-Version: 2026-03-10" in dispatch
+
+
+def test_without_the_newer_api_version_the_dispatch_returns_no_run_id(sched):
+    """Run 48903791080: gh's default API version answers the dispatch with a 204, no body, so no run id."""
+    tmp_path, env, script = sched
+    stripped = script.replace("-H 'X-GitHub-Api-Version: 2026-03-10' ", "")
+    assert stripped != script
+    r, log, _ = _sched((tmp_path, env, stripped), [_run_obj("completed", "success")])
+    assert r.returncode == 1 and "The dispatch returned no run id" in r.stdout
 
 
 def test_a_failed_poll_is_retried_once(sched):
     r, log, _ = _sched(sched, [_run_obj("queued"), "FAIL", _run_obj("completed", "success")])
     assert r.returncode == 0, r.stdout + r.stderr
+    assert log.count("actions/runs/4242") == 3  # the first poll, the failed one and its retry
 
 
 def test_two_failed_polls_in_a_row_are_not_a_result(sched):
@@ -633,9 +657,28 @@ def test_no_run_id_from_the_dispatch_fails(sched, dispatch):
     assert "actions/runs/" not in log  # nothing polled
 
 
+def test_a_failed_dispatch_says_so(sched):
+    tmp_path, env, script = sched
+    broken = script.replace('timeout "$CALL_SECONDS" gh api -X POST', "false && gh api -X POST", 1)
+    assert broken != script
+    r, log, _ = _sched((tmp_path, env, broken), [_run_obj("completed", "success")])
+    assert r.returncode == 1 and "The dispatch of terraform-apply.yml's drift check failed" in r.stdout
+    assert "actions/runs/" not in log
+
+
+def test_the_deadline_stops_polling(sched):
+    r, log, _ = _sched(sched, [_run_obj("queued")], DEADLINE_SECONDS="0")
+    assert r.returncode == 1 and "hasn't finished after 0 polls (" in r.stdout
+    assert "actions/runs/" not in log
+
+
 def test_a_run_that_never_finishes_times_out(sched):
     r, log, _ = _sched(sched, [_run_obj("queued")], POLLS="3")
-    assert r.returncode == 1 and "hasn't finished after 3 polls: its result is unknown" in r.stdout
+    assert (
+        r.returncode == 1
+        and "hasn't finished after 3 polls (" in r.stdout
+        and "its result is unknown" in r.stdout
+    )
     assert log.count("actions/runs/4242") == 3
 
 
