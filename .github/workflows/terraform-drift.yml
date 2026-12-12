@@ -42,7 +42,7 @@ jobs:
           id=$(timeout "$CALL_SECONDS" gh api -X POST "$api/workflows/$WORKFLOW/dispatches" \
             -H 'X-GitHub-Api-Version: 2026-03-10' --input - --jq '.workflow_run_id // empty' \
             <<<'{"ref": "main", "inputs": {"drift_check": "true"}}') || {
-            echo "::error::The dispatch of $WORKFLOW's drift check failed (gh's error is above): no check ran from here. Run terraform-drift again."
+            echo "::error::The dispatch of $WORKFLOW's drift check failed or timed out (gh's error is above): a check may still have started. Look under Actions, terraform-apply, before running terraform-drift again."
             exit 1
           }
           if ! [[ "$id" =~ ^[0-9]+$ ]]; then
