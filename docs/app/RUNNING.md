@@ -653,6 +653,35 @@ workflows read them back and refuse if any setting differs.
 Disabling is an emergency stop, not an apply. The genesis root manages these accounts and providers, so a later
 genesis change shows the disabled ones as drift: enable them again first, or make the disable part of that change.
 
+### Drift alerts
+
+**What triggers one.** Every Thursday at 19:41 UTC, `terraform-drift.yml` starts `terraform-apply.yml` with
+`drift_check` on (you can too: Actions → terraform-drift → Run workflow, or terraform-apply → Run workflow with "Drift
+check only" ticked). Its `drift` job plans `main` as the read-only plan account with `-detailed-exitcode`, the plan
+job's way. It never applies, never saves a plan for the apply job and never asks `jtouleyrou` for an approval: the
+`plan` and `apply` jobs don't run. Exit code 2 (changes) is drift, unless the only change is a deploy's revision name
+on the app or admin service (`tf_plan_guard.py`'s `material`, the same rule the plan job uses for "nothing to
+approve"): that counts as no drift. The scheduler is a separate file only because the plan account's sign-in condition
+(`src/terraform/genesis/main.tf`, `plan_runs`) accepts `terraform-apply.yml` on main when pushed or started by hand,
+and never a `schedule` event.
+
+**What the issue means.** On drift the run opens, or updates, the one open issue labelled `terraform-drift`, and
+fails, so GitHub's failure email goes out as well. The issue lists the guard's verdicts and each changed address with
+the names of the attributes that differ (never values, as in the PR plan comments). Either something changed outside
+Terraform (a console edit, a `gcloud` command), or `main` holds a Terraform change that hasn't been applied yet. The
+first check with no drift comments on the issue (saying so when only a revision name differed) and closes it. A failed plan also fails the run, but leaves the issue
+as it was: the run's log shows the guard's scrubbed summary and the allow-listed reasons. A check run while an apply is
+running, or while one waits for `jtouleyrou`'s approval, can report that apply's changes as drift: read the list
+against the pending run, and the next check after the apply clears it. A check that can't run (a missing `GCP_TF_PLAN_*`
+variable, a cancelled run, a run id the dispatch didn't return) fails `terraform-drift` with its own message, never as
+a pass.
+
+**How to respond.** Never fix drift by hand, and never apply outside CI.
+- To keep what `main` declares (undo the outside change, or apply what's pending): run `terraform-apply` from main
+  and read its plan in the run's summary before `jtouleyrou` approves (Changing the infrastructure, above).
+- To keep what is in GCP: change `src/terraform/` to match in a PR, merge it, and approve the apply as usual.
+- Then run the drift check again by hand to close the issue, or let next week's run close it.
+
 ### Deleting a person's data
 
 The privacy policy promises deletion within 30 days of a request.

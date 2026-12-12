@@ -11,6 +11,14 @@
 #   downloaded plan has the SHA-256 shown before the approval; the state hasn't changed since; the guard passes again;
 #   a fresh plan shows the same change set (no drift); and no weekly job is due or running. It applies that saved plan,
 #   never a fresh one, checks the jobs' image and deletes the plan.
+# - `drift` and `drift-issue`: the weekly drift check (terraform-drift.yml starts it, or run this workflow by hand with
+#   `drift_check`). It plans main as the read-only account with -detailed-exitcode, the plan job's way, and never
+#   applies, saves a plan for the apply job or asks for an approval: `plan` and `apply` don't run. On drift
+#   (scripts/tf_drift.py decides; a deploy's revision name alone isn't drift) `drift-issue` opens or updates the one
+#   `terraform-drift` issue with the guard's change list (addresses and attribute names, never values) and fails the
+#   run; with none it closes that issue.
+#   It runs here because the plan account's Workload Identity condition accepts only this file on main, pushed or
+#   started by hand (workflow_dispatch), and no `schedule` event (docs/app/RUNNING.md, "Drift alerts").
 # - The apply account's Workload Identity condition (src/terraform/genesis/main.tf) accepts only this file, on main,
 #   in a job of the `terraform-apply` environment.
 #
@@ -34,13 +42,19 @@ on:
       - "scripts/tf_error_reasons.py"
       - ".github/workflows/terraform-apply.yml"
   workflow_dispatch:
+    inputs:
+      drift_check:
+        description: "Drift check only: plan main, open or close the terraform-drift issue, never apply"
+        type: boolean
+        default: false
 permissions: {}
 # One at a time, never cancelled while running: a run waiting for its approval holds the group. GitHub keeps one
 # pending run behind it, the newest: a newer push replaces an older pending run (which never planned, so nothing is
 # lost; the newest commit's plan covers it). A run you won't approve: Reject it and the pending one goes ahead.
 # GitHub ends an unanswered one after 30 days.
+# A drift check has its own group, so it never takes a pending apply run's place in this one.
 concurrency:
-  group: terraform-apply
+  group: ${{ inputs.drift_check && 'terraform-drift' || 'terraform-apply' }}
   cancel-in-progress: false
 # bash -eo pipefail in every step: a failed command inside a pipeline fails the step.
 defaults:
@@ -54,9 +68,10 @@ env:
   APPROVER: jtouleyrou
   GUARD: scripts/tf_plan_guard.py
   REASONS: scripts/tf_error_reasons.py
+  DRIFT: scripts/tf_drift.py
 jobs:
   plan:
-    if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
+    if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main' && !inputs.drift_check
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -211,7 +226,7 @@ jobs:
 
   apply:
     needs: plan
-    if: needs.plan.outputs.changed == 'true'
+    if: needs.plan.outputs.changed == 'true' && !inputs.drift_check
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: terraform-apply  # waits here for the approval
@@ -403,3 +418,160 @@ jobs:
             if [ "$img" = "$pinned" ]; then echo "ok  $j"; else echo "::error::$j doesn't run the pinned image"; bad=1; fi
           done
           exit "$bad"
+
+  # --- The drift check: plan only, never apply (docs/app/RUNNING.md, "Drift alerts") -------------------------------
+  drift:
+    if: >-
+      github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
+      && github.event_name == 'workflow_dispatch' && inputs.drift_check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, the plan account
+    outputs:
+      verdict: ${{ steps.plan.outputs.verdict }}
+      body: ${{ steps.plan.outputs.body }}
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
+    steps:
+      - name: Set up, or skip?
+        id: gate
+        env:
+          PLAN_PROVIDER: ${{ vars.GCP_TF_PLAN_PROVIDER }}
+          PLAN_SA: ${{ vars.GCP_TF_PLAN_SA }}
+        run: |
+          missing=""
+          for v in PLAN_PROVIDER PLAN_SA; do [ -n "${!v}" ] || missing="$missing $v"; done
+          # An alarm that can't run must not pass: a missing variable fails the check, so its failure email goes out.
+          if [ -n "$missing" ]; then
+            echo "::error::The drift check can't run: set the repository variables first (missing:$missing)."
+            exit 1
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - if: steps.gate.outputs.run == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_TF_PLAN_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_PLAN_SA }}
+      - if: steps.gate.outputs.run == 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false  # the wrapper copies stdout into step outputs
+      - name: Plan main and judge the drift
+        id: plan
+        if: steps.gate.outputs.run == 'true'
+        env:
+          # The values not in ci.tfvars, as in the plan job; on this step only.
+          TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
+          TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
+          TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
+          TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
+          TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
+          TF_VAR_ingest_job_memory: ${{ vars.TF_VAR_INGEST_JOB_MEMORY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+          missing=""
+          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_schedule_enabled; do
+            [ -n "${!v}" ] || missing="$missing ${v^^}"
+          done
+          [ -z "$missing" ] || { echo "::error::Set these repository secrets or variables first:$missing"; exit 1; }
+          for v in TF_VAR_email TF_VAR_budget_usd TF_VAR_ingest_job_memory; do [ -n "${!v}" ] || unset "$v"; done
+          logs="$RUNNER_TEMP/tf-logs"; mkdir -p "$logs"
+          tidy() { rm -rf "$logs" "$RUNNER_TEMP/drift.tfplan" "$RUNNER_TEMP/drift.json" "$RUNNER_TEMP/drift.md"; }
+          fail() {  # the guard's fixed summary and the allow-listed reasons, never Terraform's own messages
+            python3 -I "$GUARD" errors "$1" "$logs/$1.log"
+            python3 -I "$REASONS" "$logs/$1.log" || true
+            tidy; echo "::error::The drift check couldn't plan main, so it can't say whether there is drift."; exit 1
+          }
+          terraform -chdir="$TF_ROOT" init -input=false -lockfile=readonly -no-color -backend-config="bucket=$TF_STATE_BUCKET" \
+            >"$logs/init.log" 2>&1 || fail init
+          # A plan file only for `terraform show -json`, on this runner: never uploaded, deleted below.
+          set +e
+          terraform -chdir="$TF_ROOT" plan -input=false -lock=false -no-color -detailed-exitcode -var-file=ci.tfvars \
+            -out="$RUNNER_TEMP/drift.tfplan" >"$logs/plan.log" 2>&1
+          rc=$?
+          set -e
+          # 0: no drift. 2: changes, judged below. 1 (or anything else): the plan failed.
+          [ "$rc" = 0 ] || [ "$rc" = 2 ] || fail plan
+          if [ "$rc" = 2 ]; then
+            terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/drift.tfplan" >"$RUNNER_TEMP/drift.json" \
+              2>"$logs/show.log" || fail show
+          fi
+          rm -f "$RUNNER_TEMP/drift.tfplan"
+          verdict=$(python3 -I "$DRIFT" verdict "$rc" "$RUNNER_TEMP/drift.json") \
+            || { tidy; echo "::error::Couldn't tell whether the plan is drift."; exit 1; }
+          if [ "$verdict" = drift ]; then
+            python3 -I "$DRIFT" issue "$RUNNER_TEMP/drift.json" "$RUN_URL" "$GITHUB_SHA" >"$RUNNER_TEMP/drift.md" \
+              || { tidy; echo "::error::Drift, but its change list couldn't be written."; exit 1; }
+            delim="drift-$(openssl rand -hex 16)"
+            { echo "body<<$delim"; cat "$RUNNER_TEMP/drift.md"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+            cat "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$verdict" = revision-only ]; then
+            echo "No drift: only a deploy's revision name on a Cloud Run service differs, which isn't drift." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No drift: main matches what is in GCP." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+          tidy
+
+  drift-issue:
+    needs: drift
+    if: contains(fromJSON('["drift", "revision-only", "none"]'), needs.drift.outputs.verdict)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write  # the one terraform-drift issue: open, update or close it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERDICT: ${{ needs.drift.outputs.verdict }}
+      BODY: ${{ needs.drift.outputs.body }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      LABEL: terraform-drift
+    steps:
+      - name: Open, update or close the drift issue
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          open=$(gh api "$api/issues?labels=$LABEL&state=open&per_page=100" \
+            --jq '[.[] | select(.pull_request == null) | .number] | min // empty')
+          if [ "$VERDICT" = none ] || [ "$VERDICT" = revision-only ]; then
+            if [ -n "$open" ]; then
+              why=""
+              [ "$VERDICT" = none ] || why=" (only a deploy's revision name on a Cloud Run service differs, which isn't drift)"
+              gh api -X POST "$api/issues/$open/comments" -f body="No drift as of $RUN_URL$why: closing." >/dev/null
+              gh api -X PATCH "$api/issues/$open" -f state=closed -f state_reason=completed >/dev/null
+              echo "No drift: closed #$open."
+            else
+              echo "No drift, and no drift issue open."
+            fi
+            exit 0
+          fi
+          [ "$VERDICT" = drift ] || { echo "::error::Unknown verdict."; exit 1; }
+          body="$RUNNER_TEMP/drift.md"
+          if [ -n "$BODY" ]; then
+            printf '%s\n' "$BODY" >"$body"
+          else  # GitHub drops an output it thinks holds a secret: say so, show nothing else
+            printf '%s\n' "<!-- terraform-drift -->" "## Terraform drift on main" "" \
+              "Drift found; its change list isn't shown here. Read it in the run's summary: $RUN_URL" >"$body"
+          fi
+          if [ -n "$open" ]; then
+            gh api -X PATCH "$api/issues/$open" -F body=@"$body" >/dev/null
+            gh api -X POST "$api/issues/$open/comments" -f body="Still drifting as of $RUN_URL (the list above is updated)." >/dev/null
+            n=$open
+          else
+            gh api "$api/labels/$LABEL" >/dev/null 2>&1 \
+              || gh api -X POST "$api/labels" -f name="$LABEL" -f color=d93f0b \
+                   -f description="Scheduled Terraform plan of main found drift" >/dev/null
+            n=$(gh api -X POST "$api/issues" -f title="Terraform drift on main" -F body=@"$body" \
+              -f "labels[]=$LABEL" --jq .number)
+          fi
+          rm -f "$body"
+          # Fails the run, so GitHub's failure email goes out too.
+          echo "::error::Terraform drift on main: see issue #$n. Nothing was applied."
+          exit 1
