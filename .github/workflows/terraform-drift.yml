@@ -29,17 +29,22 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       WORKFLOW: terraform-apply.yml
-      POLLS: "55"         # 55 polls 30 s apart, each retried at most once: at worst 55 minutes, inside the timeout
+      POLLS: "110"            # 110 polls 30 s apart: 55 minutes when every call answers at once
       POLL_SECONDS: "30"
+      DEADLINE_SECONDS: "3000"  # no new poll after 50 minutes: retries and slow calls can't run past the timeout
+      CALL_SECONDS: "30"        # each gh call's own limit
     steps:
       - name: Start the drift check and wait for it
         run: |
           api="repos/$GITHUB_REPOSITORY/actions"
           # The dispatch answers with the new run's id (200) only under REST API version 2026-03-10: gh's default,
           # 2022-11-28, answers 204 with no body. No id: the run may still start, but its result can't be followed.
-          id=$(gh api -X POST "$api/workflows/$WORKFLOW/dispatches" -H 'X-GitHub-Api-Version: 2026-03-10' \
-            --input - --jq '.workflow_run_id // empty' \
-            <<<'{"ref": "main", "inputs": {"drift_check": "true"}}')
+          id=$(timeout "$CALL_SECONDS" gh api -X POST "$api/workflows/$WORKFLOW/dispatches" \
+            -H 'X-GitHub-Api-Version: 2026-03-10' --input - --jq '.workflow_run_id // empty' \
+            <<<'{"ref": "main", "inputs": {"drift_check": "true"}}') || {
+            echo "::error::The dispatch of $WORKFLOW's drift check failed (gh's error is above): no check ran from here. Run terraform-drift again."
+            exit 1
+          }
           if ! [[ "$id" =~ ^[0-9]+$ ]]; then
             echo "::error::The dispatch returned no run id, so the drift check's result can't be followed. Look for it under Actions, terraform-apply."
             exit 1
@@ -49,9 +54,10 @@ jobs:
           # Fields joined by `|`, an empty conclusion as `-`: never whitespace, so `read` can't shift them.
           fields='[.status, (.conclusion // "-"), .event, .head_branch, .path] | map(. // "-" | tostring) | join("|")'
           poll() {  # one retry: a single failed call (a 5xx, a dropped connection) isn't a result
-            gh api "$api/runs/$id" --jq "$fields" || { sleep "$POLL_SECONDS"; gh api "$api/runs/$id" --jq "$fields"; }
+            timeout "$CALL_SECONDS" gh api "$api/runs/$id" --jq "$fields" ||
+              { sleep "$POLL_SECONDS"; timeout "$CALL_SECONDS" gh api "$api/runs/$id" --jq "$fields"; }
           }
-          for ((i = 1; i <= POLLS; i++)); do
+          for ((i = 1; i <= POLLS && SECONDS < DEADLINE_SECONDS; i++)); do
             run=$(poll) || { echo "::error::Couldn't read the drift check's run twice in a row: its result is unknown. $url"; exit 1; }
             IFS='|' read -r status conclusion event branch path <<<"$run"
             if [ "$event|$branch|$path" != "workflow_dispatch|main|.github/workflows/$WORKFLOW" ]; then
@@ -71,5 +77,5 @@ jobs:
             fi
             sleep "$POLL_SECONDS"
           done
-          echo "::error::The drift check hasn't finished after $POLLS polls: its result is unknown. $url"
+          echo "::error::The drift check hasn't finished after $((i - 1)) polls (${SECONDS}s): its result is unknown. $url"
           exit 1
