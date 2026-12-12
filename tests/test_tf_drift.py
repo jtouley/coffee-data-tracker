@@ -514,14 +514,15 @@ def test_a_missing_plan_variable_fails_the_drift_check(runner, missing):
 
 # --- terraform-drift.yml's step, with a stand-in gh that applies --jq with the real jq ------------------------------
 
-# The dispatch answers $FAKE_DISPATCH (a JSON body, or nothing for a 204). Each run poll answers the next line of
+# The dispatch answers $FAKE_DISPATCH (a JSON body, or nothing for a 204) when it asks for API version 2026-03-10, and
+# nothing otherwise, as GitHub does: the 2022-11-28 default answers 204. Each run poll answers the next line of
 # $FAKE_RUNS: a run object, or FAIL for a failed call. --jq is applied with jq -r, as gh does.
 SCHED_GH = r"""#!/bin/bash
 echo "gh $*" >> "$GH_LOG"
 filter=""; args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[$i]}" = --jq ] && filter="${args[$((i + 1))]}"; done
 case "$*" in
-  *dispatches*) cat >/dev/null; body="$FAKE_DISPATCH" ;;
+  *dispatches*) cat >/dev/null; body=""; [[ "$*" != *"X-GitHub-Api-Version: 2026-03-10"* ]] || body="$FAKE_DISPATCH" ;;
   *actions/runs/*)
     n=$(( $(cat "$COUNTER" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$COUNTER"
     body=$(sed -n "${n}p" "$FAKE_RUNS")
@@ -548,7 +549,9 @@ def sched(tmp_path):
     (bindir / "gh").write_text(SCHED_GH)
     (bindir / "gh").chmod(0o755)
     for name in ("cat", "sed", "tail", "jq", "bash", "sleep", "tee", "rm"):
-        (bindir / name).symlink_to(shutil.which(name))
+        found = shutil.which(name)
+        assert found, f"{name} is needed to run the scheduler's step"
+        (bindir / name).symlink_to(found)
     w = wf(SCHEDULE)["jobs"]["start"]
     env = {
         "PATH": str(bindir),
@@ -577,7 +580,10 @@ def _sched(sched, runs: list[str], **env):
 
 def test_the_scheduler_has_its_poll_settings():
     e = wf(SCHEDULE)["jobs"]["start"]["env"]
-    assert int(e["POLLS"]) * int(e["POLL_SECONDS"]) < wf(SCHEDULE)["jobs"]["start"]["timeout-minutes"] * 60
+    # Each poll can wait twice (its sleep and one retry's): the worst case still ends before the job's timeout.
+    assert (
+        2 * int(e["POLLS"]) * int(e["POLL_SECONDS"]) < wf(SCHEDULE)["jobs"]["start"]["timeout-minutes"] * 60
+    )
 
 
 @pytest.mark.parametrize(
@@ -587,7 +593,7 @@ def test_the_scheduler_has_its_poll_settings():
         (
             "failure",
             1,
-            "The drift check failed: drift (see the open terraform-drift issue) or a plan that failed",
+            "The drift check failed: drift (see the open terraform-drift issue), or a plan or setup that failed",
         ),
         (
             "cancelled",
@@ -610,11 +616,21 @@ def test_the_scheduler_follows_the_run_to_its_end(sched, conclusion, rc, message
         assert "::error::" not in r.stdout
     dispatch = next(line for line in log.splitlines() if "dispatches" in line)
     assert "-X POST repos/owner/repo/actions/workflows/terraform-apply.yml/dispatches" in dispatch
+    assert "-H X-GitHub-Api-Version: 2026-03-10" in dispatch
+
+
+def test_without_the_newer_api_version_the_dispatch_returns_no_run_id(sched):
+    """Run 48903791080: gh's default API version answers the dispatch with a 204, no body, so no run id."""
+    tmp_path, env, script = sched
+    r, log, _ = _sched((tmp_path, env, script.replace(" -H 'X-GitHub-Api-Version: 2026-03-10'", "")),
+                       [_run_obj("completed", "success")])  # fmt: skip
+    assert r.returncode == 1 and "The dispatch returned no run id" in r.stdout
 
 
 def test_a_failed_poll_is_retried_once(sched):
     r, log, _ = _sched(sched, [_run_obj("queued"), "FAIL", _run_obj("completed", "success")])
     assert r.returncode == 0, r.stdout + r.stderr
+    assert log.count("actions/runs/4242") == 3  # the first poll, the failed one and its retry
 
 
 def test_two_failed_polls_in_a_row_are_not_a_result(sched):
