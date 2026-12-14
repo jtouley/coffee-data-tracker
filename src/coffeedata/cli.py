@@ -684,8 +684,9 @@ def cmd_enrich_week(args: argparse.Namespace) -> None:
 
 def cmd_egress_check(args: argparse.Namespace) -> None:
     from . import control
+    from .lake import retry_transient
 
-    flags = control.egress_flags(Lake())
+    flags = retry_transient(control.egress_flags, Lake())
     _print({"flagged": flags})
     if flags:
         raise SystemExit(f"egress: {len(flags)} IP(s) refused on >8% of first contacts two runs in a row")

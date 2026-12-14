@@ -497,10 +497,10 @@ def merge(lake: Lake, day: str) -> dict:
 
 def _merge_week(lake: Lake, week: str, job: dict) -> dict:
     con = lake.connect()
-    landed = control.landed(lake, week)
+    landed = retry_transient(control.landed, lake, week)  # a publish may remove a staged row mid-read
     present = {c: partition(lake, c, week) for c in sorted(landed) if partition(lake, c, week).exists()}
     merged_before: set[str] = set()  # by an earlier merge this week
-    for r in control.rows(lake, week):
+    for r in retry_transient(control.rows, lake, week):
         if r["job"] == "merge" and r["status"] == "done":
             merged_before |= set(json.loads(r["detail"] or "{}").get("connectors", []))
     missing = sorted(set(CONNECTORS) - landed - merged_before)
