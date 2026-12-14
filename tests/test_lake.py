@@ -453,3 +453,71 @@ def test_latest_breaks_a_same_second_tie_by_file_name_not_read_order(lake):
     for _ in range(5):
         (row,) = lake.latest("ratings", "rating_id")
         assert row["rating"] == 2 and "filename" not in row
+
+
+STAGED_GONE = (
+    'IO Error: Cannot open file "/mnt/staging/job_manifests/run_date=2026-12-14/'
+    'attempt=20261214T151923-b314c6__running.parquet": No such file or directory'
+)  # crawl-shopify-fp9jf's log, 2026-12-14 15:20 UTC
+
+
+def test_a_staged_file_removed_mid_read_is_retried(monkeypatch):
+    """crawl-shopify's 15:17 resume (2026-12-14) failed in _finished: another job's publish removed a staged
+    job_manifests file between DuckDB's listing and its open. Read again, the folder is listed afresh."""
+    import duckdb
+
+    from coffeedata import lake as lake_mod
+
+    waits = []
+    monkeypatch.setattr(lake_mod.time, "sleep", waits.append)
+    calls = []
+
+    def racy():
+        calls.append(1)
+        if len(calls) == 1:
+            raise duckdb.IOException(STAGED_GONE)
+        return "rows"
+
+    assert lake_mod.vanished(duckdb.IOException(STAGED_GONE))
+    assert lake_mod.vanished(
+        duckdb.IOException('IO Error: Cannot open file "/mnt/staging/x.parquet": Stale file handle')
+    )
+    assert lake_mod.retry_transient(racy) == "rows" and waits == [lake_mod.RETRY_WAITS[0]]
+    # a remote file that isn't there, or a local one missing for another reason, is an answer: never retried
+    for msg in (
+        'IO Error: Cannot open file "hf://datasets/o/r/job_manifests/x.parquet": No such file or directory',
+        "IO Error: No such file or directory",
+        'IO Error: Cannot open file "/mnt/staging/x.parquet": Permission denied',
+    ):
+        assert not lake_mod.vanished(duckdb.IOException(msg)), msg
+        with pytest.raises(duckdb.IOException):
+            lake_mod.retry_transient(lambda m=msg: (_ for _ in ()).throw(duckdb.IOException(m)))
+
+
+def test_control_rows_survive_a_file_published_away_mid_read(tmp_path, monkeypatch):
+    """The real read: control.rows over a local lake, through retry_transient as _finished calls it, while a file
+    it listed is deleted before DuckDB opens it (once). The retry returns every attempt's row."""
+    import duckdb
+
+    from coffeedata import control
+    from coffeedata import lake as lake_mod
+
+    monkeypatch.setattr(lake_mod.time, "sleep", lambda s: None)
+    lake = Lake(str(tmp_path / "lake"))
+    a = control.start(lake, "crawl", "2026-12-14", "shopify")
+    b = control.start(lake, "crawl", "2026-12-14", "squarespace")
+    real_connect, raced = lake.connect, []
+
+    class Racy:
+        def __init__(self, con):
+            self.con = con
+
+        def execute(self, q, *args):
+            if not raced and "job_manifests" in q:
+                raced.append(1)
+                raise duckdb.IOException(STAGED_GONE)
+            return self.con.execute(q, *args)
+
+    monkeypatch.setattr(lake, "connect", lambda: Racy(real_connect()))
+    got = lake_mod.retry_transient(control.rows, lake, "2026-12-14")
+    assert raced and {r["attempt_id"] for r in got} == {a["attempt_id"], b["attempt_id"]}

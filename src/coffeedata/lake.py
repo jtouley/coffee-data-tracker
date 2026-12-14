@@ -1070,15 +1070,28 @@ def no_files(e: Exception) -> bool:
 
 
 # What a dropped connection to the remote lake looks like in DuckDB's httpfs error text (a NAT out of ports, a
-# connection reset, a timeout, a 5xx). A missing file or a 4xx is never transient.
+# connection reset, a timeout, a 5xx). A missing remote file or a 4xx is never transient.
 TRANSIENT_MARKERS = ("could not connect", "connection", "timed out", "timeout", "reset by peer", "http 5")
 RETRY_WAITS = (2.0, 6.0, 18.0)  # seconds before each retry of a remote read at a job's start
 
 
-def transient(e: Exception) -> bool:
-    """A remote read failed on the connection, not on the data: worth a short retry."""
+# A staged file that another job's publish removed between DuckDB's listing of the shared staging folder and its open
+# (Lake.publish deletes what it sent; /mnt/staging is one gcsfuse mount for every job). Run again, the read lists the
+# folder afresh and finds the row in the dataset. crawl-shopify's 15:17 resume failed so on 2026-12-14, in _finished.
+VANISHED_MARKERS = ("no such file or directory", "stale file handle")
+
+
+def vanished(e: Exception) -> bool:
+    """A read failed because a local file it had listed was gone when opened: never a remote (hf://) file."""
     msg = str(e).lower()
-    return not no_files(e) and any(m in msg for m in TRANSIENT_MARKERS)
+    return "cannot open file" in msg and "hf://" not in msg and any(m in msg for m in VANISHED_MARKERS)
+
+
+def transient(e: Exception) -> bool:
+    """A read failed on the connection, or on a staged file removed mid-read (`vanished`), not on the data: worth a
+    short retry."""
+    msg = str(e).lower()
+    return not no_files(e) and (vanished(e) or any(m in msg for m in TRANSIENT_MARKERS))
 
 
 def retry_transient(fn, *args, **kwargs):
