@@ -387,6 +387,50 @@ def test_other_accounts_and_grants_to_the_deploy_account_on_one_resource_pass():
     assert guard.guarded_accounts(plan(d)) == []
 
 
+APPLY_SA = "registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com"
+
+
+def _job_update(d: dict, before: dict, after: dict, rtype: str = "google_cloud_run_v2_job") -> dict:
+    d = _sa_change(d, f'{rtype}.ingest["build"]', rtype, after)
+    d["resource_changes"][-1]["change"] |= {"actions": ["update"], "before": before}
+    return d
+
+
+@pytest.mark.parametrize("rtype", ["google_cloud_run_v2_job", "google_cloud_run_v2_service"])
+def test_a_job_the_apply_account_last_changed_can_change_again(rtype):
+    """#301: Cloud Run records who last changed a job (creator, last_modifier: output only). The build job, last
+    changed by the pipeline's apply (#291), named the apply account there, and its image bump was refused."""
+    job = {"name": "build", "creator": APPLY_SA, "last_modifier": APPLY_SA,
+           "template": [{"template": [{"containers": [{"image": "ingest@sha256:old"}]}]}]}  # fmt: skip
+    new = job | {"template": [{"template": [{"containers": [{"image": "ingest@sha256:new"}]}]}]}
+    assert guard.guarded_accounts(plan(_job_update(doc("good"), job, new, rtype))) == []
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        lambda j: (
+            j | {"template": [{"template": [{"service_account": APPLY_SA}]}]}
+        ),  # it would run as the apply account
+        lambda j: j | {"labels": {"by": APPLY_SA}},  # a configurable field
+        lambda j: (
+            j | {"template": [{"template": [{"containers": [{"env": [{"last_modifier": APPLY_SA}]}]}]}]}
+        ),
+    ],
+)
+def test_the_apply_account_anywhere_but_the_output_only_fields_is_still_refused(where):
+    job = {"name": "build", "last_modifier": APPLY_SA}
+    d = _job_update(doc("good"), job, where(job))
+    assert guard.guarded_accounts(plan(d)) == ['google_cloud_run_v2_job.ingest["build"]']
+
+
+def test_only_cloud_runs_output_fields_are_dropped():
+    d = _sa_change(
+        doc("good"), "google_storage_bucket.x", "google_storage_bucket", {"last_modifier": APPLY_SA}
+    )
+    assert guard.guarded_accounts(plan(d)) == ["google_storage_bucket.x"]
+
+
 NETWORK = "projects/coffee-data-tracker/global/networks/registry-coffee-ingest"
 
 

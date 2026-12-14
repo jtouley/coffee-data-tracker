@@ -491,6 +491,23 @@ def _names(text: list[str], *accounts: str) -> bool:
     return any(f"{a}@" in s or s == a or s.endswith(f"/{a}") for s in text for a in accounts)
 
 
+# Output-only attributes that record who created or last changed a Cloud Run job or service: the provider fills them
+# from the caller, and no configuration can set them. After an apply they name the apply account itself, so reading
+# them would refuse every later change to that job (#301: the build job, which #291's apply last changed). Dropped,
+# at the resource's top level only, before the generic check below; every other attribute is still read.
+OUTPUT_ONLY_IDENTITY = {
+    "google_cloud_run_v2_job": ("creator", "last_modifier"),
+    "google_cloud_run_v2_service": ("creator", "last_modifier"),
+}
+
+
+def _without_output_identity(rtype: str, side):
+    drop = OUTPUT_ONLY_IDENTITY.get(rtype)
+    if not drop or not isinstance(side, dict):
+        return side
+    return {k: v for k, v in side.items() if k not in drop}
+
+
 def guarded_accounts(plan: Plan) -> list[str]:
     """No change to the deploy, plan or apply account itself, and no other resource naming the plan or apply account;
     no service account key for any account; no custom role, created, changed or granted; no grant of a role that
@@ -504,7 +521,7 @@ def guarded_accounts(plan: Plan) -> list[str]:
     for rc in plan.changes:
         if not (is_change(rc) or importing(rc)):
             continue
-        sides = [jq(rc, "change", "before"), jq(rc, "change", "after")]
+        sides = [_without_output_identity(rc["type"], jq(rc, "change", side)) for side in ("before", "after")]
         strings = _strings(sides)
         text = [s.casefold() for s in strings]
         rtype = rc["type"]
