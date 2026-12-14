@@ -1,3 +1,4 @@
+import errno
 import types
 from datetime import date
 
@@ -479,14 +480,20 @@ def test_a_staged_file_removed_mid_read_is_retried(monkeypatch):
         return "rows"
 
     assert lake_mod.vanished(duckdb.IOException(STAGED_GONE))
-    assert lake_mod.vanished(
-        duckdb.IOException('IO Error: Cannot open file "/mnt/staging/x.parquet": Stale file handle')
-    )
+    # removed after the open (gcsfuse's stale handle on the read), and the filesystem's own errors by type
+    for gone in (
+        duckdb.IOException('IO Error: Could not read from file "/mnt/staging/x.parquet": Stale file handle'),
+        duckdb.IOException('IO Error: Cannot open file "/mnt/staging/x.parquet": Stale file handle'),
+        FileNotFoundError(2, "No such file or directory", "/mnt/staging/x.parquet"),
+        OSError(errno.ESTALE, "Stale file handle", "/mnt/staging/x.parquet"),
+    ):
+        assert lake_mod.vanished(gone), gone
     assert lake_mod.retry_transient(racy) == "rows" and waits == [lake_mod.RETRY_WAITS[0]]
     # a remote file that isn't there, or a local one missing for another reason, is an answer: never retried
     for msg in (
         'IO Error: Cannot open file "hf://datasets/o/r/job_manifests/x.parquet": No such file or directory',
-        "IO Error: No such file or directory",
+        "IO Error: No such file or directory",  # names no file
+        'IO Error: Could not read from file "hf://datasets/o/r/x.parquet": Stale file handle',
         'IO Error: Cannot open file "/mnt/staging/x.parquet": Permission denied',
     ):
         assert not lake_mod.vanished(duckdb.IOException(msg)), msg
@@ -495,8 +502,9 @@ def test_a_staged_file_removed_mid_read_is_retried(monkeypatch):
 
 
 def test_control_rows_survive_a_file_published_away_mid_read(tmp_path, monkeypatch):
-    """The real read: control.rows over a local lake, through retry_transient as _finished calls it, while a file
-    it listed is deleted before DuckDB opens it (once). The retry returns every attempt's row."""
+    """The real read: control.rows through retry_transient, as _finished calls it, while a publish moves a file it
+    listed from staging to the dataset (a second folder standing in for the hf:// glob) before DuckDB opens it. The
+    retry lists both afresh and returns every attempt's row, the published one from the dataset."""
     import duckdb
 
     from coffeedata import control
@@ -506,6 +514,10 @@ def test_control_rows_survive_a_file_published_away_mid_read(tmp_path, monkeypat
     lake = Lake(str(tmp_path / "lake"))
     a = control.start(lake, "crawl", "2026-12-14", "shopify")
     b = control.start(lake, "crawl", "2026-12-14", "squarespace")
+    remote = tmp_path / "remote"
+    monkeypatch.setattr(
+        lake, "sources", lambda t: [str(lake.root / lake_mod.GLOBS[t]), str(remote / lake_mod.GLOBS[t])]
+    )
     real_connect, raced = lake.connect, []
 
     class Racy:
@@ -515,9 +527,16 @@ def test_control_rows_survive_a_file_published_away_mid_read(tmp_path, monkeypat
         def execute(self, q, *args):
             if not raced and "job_manifests" in q:
                 raced.append(1)
+                staged = next((lake.root / "job_manifests").rglob(f"attempt={a['attempt_id']}__*.parquet"))
+                sent = remote / staged.relative_to(lake.root)
+                sent.parent.mkdir(parents=True)
+                staged.replace(sent)  # sent, then removed from staging: what Lake.publish does
                 raise duckdb.IOException(STAGED_GONE)
             return self.con.execute(q, *args)
 
     monkeypatch.setattr(lake, "connect", lambda: Racy(real_connect()))
     got = lake_mod.retry_transient(control.rows, lake, "2026-12-14")
     assert raced and {r["attempt_id"] for r in got} == {a["attempt_id"], b["attempt_id"]}
+    assert not list(
+        (lake.root / "job_manifests").rglob(f"attempt={a['attempt_id']}__*")
+    )  # only in the dataset

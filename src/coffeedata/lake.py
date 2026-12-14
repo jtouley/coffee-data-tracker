@@ -55,6 +55,7 @@ checkpoint (each ingest chunk and each weekly step).
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import logging
@@ -1078,13 +1079,19 @@ RETRY_WAITS = (2.0, 6.0, 18.0)  # seconds before each retry of a remote read at 
 # A staged file that another job's publish removed between DuckDB's listing of the shared staging folder and its open
 # (Lake.publish deletes what it sent; /mnt/staging is one gcsfuse mount for every job). Run again, the read lists the
 # folder afresh and finds the row in the dataset. crawl-shopify's 15:17 resume failed so on 2026-12-14, in _finished.
-VANISHED_MARKERS = ("no such file or directory", "stale file handle")
+# Removed before the open, DuckDB can't open it ('Cannot open file "…": No such file or directory'); removed after,
+# gcsfuse answers the read with a stale handle ('Could not read from file "…": Stale file handle'), as rollup notes.
+# chain.retryable has its own, wider list for the chain's polls (it also waits through a 429).
+STAGED_GONE_MARKERS = ("no such file or directory", "stale file handle")
 
 
 def vanished(e: Exception) -> bool:
-    """A read failed because a local file it had listed was gone when opened: never a remote (hf://) file."""
+    """A read failed because a local file it had listed was gone or replaced by the time it was opened or read:
+    never a remote (hf://) file, and never an error that names no file."""
+    if isinstance(e, FileNotFoundError) or (isinstance(e, OSError) and e.errno == errno.ESTALE):
+        return "hf://" not in str(e)
     msg = str(e).lower()
-    return "cannot open file" in msg and "hf://" not in msg and any(m in msg for m in VANISHED_MARKERS)
+    return 'file "' in msg and "hf://" not in msg and any(m in msg for m in STAGED_GONE_MARKERS)
 
 
 def transient(e: Exception) -> bool:
