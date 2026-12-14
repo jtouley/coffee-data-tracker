@@ -407,21 +407,28 @@ def test_a_job_the_apply_account_last_changed_can_change_again(rtype):
 
 
 @pytest.mark.parametrize(
-    "where",
+    "rtype,where",
     [
-        lambda j: (
-            j | {"template": [{"template": [{"service_account": APPLY_SA}]}]}
-        ),  # it would run as the apply account
-        lambda j: j | {"labels": {"by": APPLY_SA}},  # a configurable field
-        lambda j: (
-            j | {"template": [{"template": [{"containers": [{"env": [{"last_modifier": APPLY_SA}]}]}]}]}
+        # it would run as the apply account: a job's run-as account, then a service's (one level up)
+        (
+            "google_cloud_run_v2_job",
+            lambda j: j | {"template": [{"template": [{"service_account": APPLY_SA}]}]},
+        ),
+        ("google_cloud_run_v2_service", lambda j: j | {"template": [{"service_account": APPLY_SA}]}),
+        ("google_cloud_run_v2_job", lambda j: j | {"labels": {"by": APPLY_SA}}),  # a configurable field
+        ("google_cloud_run_v2_service", lambda j: j | {"annotations": {"by": APPLY_SA}}),
+        (  # the same field name, nested: only the top-level one is output only
+            "google_cloud_run_v2_job",
+            lambda j: (
+                j | {"template": [{"template": [{"containers": [{"env": [{"last_modifier": APPLY_SA}]}]}]}]}
+            ),
         ),
     ],
 )
-def test_the_apply_account_anywhere_but_the_output_only_fields_is_still_refused(where):
+def test_the_apply_account_anywhere_but_the_output_only_fields_is_still_refused(rtype, where):
     job = {"name": "build", "last_modifier": APPLY_SA}
-    d = _job_update(doc("good"), job, where(job))
-    assert guard.guarded_accounts(plan(d)) == ['google_cloud_run_v2_job.ingest["build"]']
+    d = _job_update(doc("good"), job, where(job), rtype)
+    assert guard.guarded_accounts(plan(d)) == [f'{rtype}.ingest["build"]']
 
 
 def test_only_cloud_runs_output_fields_are_dropped():
