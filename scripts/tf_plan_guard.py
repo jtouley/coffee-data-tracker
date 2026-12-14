@@ -509,7 +509,8 @@ def _without_output_identity(rtype: str, side):
 
 
 def guarded_accounts(plan: Plan) -> list[str]:
-    """No change to the deploy, plan or apply account itself, and no other resource naming the plan or apply account;
+    """No change to the deploy, plan or apply account itself, and no other resource naming the plan or apply account
+    (Cloud Run jobs' and services' output-only creator and last_modifier excepted: OUTPUT_ONLY_IDENTITY);
     no service account key for any account; no custom role, created, changed or granted; no grant of a role that
     impersonates, makes keys or administers roles, on any resource, to anyone; no grant naming the plan or apply
     account; none naming the deploy account but its registry writer and service developer roles; no service account
