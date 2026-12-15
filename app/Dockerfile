@@ -2,9 +2,9 @@
 #   docker build -f app/Dockerfile --build-arg GIT_SHA="$(git rev-parse HEAD)" .
 # Nothing in it is specific to one host: the port comes from $PORT, secrets from the environment.
 # uv, as a named stage: Dependabot updates a pinned FROM, not a COPY --from=<image>.
-FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
-FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 COPY --from=uv /uv /usr/local/bin/uv
 
