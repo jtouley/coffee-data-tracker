@@ -49,6 +49,7 @@ resource "google_project_service" "apis" {
     "logging.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "youtube.googleapis.com", # YouTube Data API v3. Channel access requires a separate OAuth grant.
   ])
   service            = each.value
   disable_on_destroy = false
