@@ -659,3 +659,35 @@ def test_sign_out_says_it_ends_every_device_on_setup_and_the_terms_screen(lake, 
     assert "Signs you out on all your devices." in c.get("/setup").text
     r = c.post("/api/signout", headers=W)
     assert r.json() == {"ok": True, "everywhere": True}
+
+
+def test_public_registration(lake, users, monkeypatch):
+    body = dict(signup="public", username="coffeefan", password=PW, agree=True)
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    c = client(lake, users)
+    assert c.post("/api/join", headers=W, json=body).status_code == 403
+    owner(c)
+    c.cookies.clear()
+    monkeypatch.delenv("OPEN_SIGNUP")
+    assert client(lake, users).post("/api/join", headers=W, json=body).status_code == 403
+    assert 'name="code"' in c.get("/join").text
+    assert 'name="code"' not in c.get("/join?start=1").text
+    assert c.post("/api/join", headers=W, json=body | {"agree": False}).status_code == 400
+    assert c.post("/api/join", headers=W, json=body).status_code == 200
+    assert "Step 1 of 3" in c.get("/").text
+    assert accounts(users).by_name("coffeefan").role == "member"
+    for _ in range(3):
+        assert c.post("/api/join", headers=W, json=body).status_code == 400
+    assert c.post("/api/join", headers=W, json=body).status_code == 429
+
+
+def test_android_links(lake, users, monkeypatch):
+    c = client(lake, users)
+    url = "/.well-known/assetlinks.json"
+    monkeypatch.setenv("PLAY_SIGNING_SHA256", "invalid")
+    assert c.get(url).json() == []
+    fingerprint = ":".join(["AB"] * 32)
+    monkeypatch.setenv("PLAY_SIGNING_SHA256", fingerprint)
+    target = c.get(url).json()[0]["target"]
+    assert target["sha256_cert_fingerprints"] == [fingerprint]
+    assert target["package_name"] == "coffee.registry.app"

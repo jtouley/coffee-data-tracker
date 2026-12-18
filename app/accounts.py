@@ -1,4 +1,4 @@
-"""Accounts: invite-only sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
+"""Accounts: invite and optional public sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
 
 Users and invites live in their own private dataset (`Lake.users()`), one file per change, latest wins, loaded
 into memory at start. Passwords are HMAC-ed with a pepper (AUTH_PEPPER) and then hashed with Argon2id. There's no
@@ -946,6 +946,8 @@ class Accounts:
         agree: bool = False,
         email: str = "",
         marketing: bool | None = None,
+        *,
+        public_signup: bool = False,
     ) -> tuple[Account, tuple[str, str] | None]:
         """A new account from a join link, written with the invite marked used, its acceptance of the Terms (and
         marketing choice) and its email, if given, in one commit. Idempotent (spec §11): a retry with the same
@@ -955,6 +957,8 @@ class Accounts:
         if self.limiter.blocked(f"ip:{ip}", MAX_PER_IP, time.monotonic()):
             raise AccountError("Too many tries. Wait 15 minutes and try again.")
         with self.lock:
+            if public_signup and not code and not self.needs_owner:
+                return self._create_member(None, username, password, agree, email, marketing)
             hit = self._find(code)
             if not (hit and hit.kind == "join" and hit.used_by):
                 return self._join(code, username, password, ip, agree, email, marketing)
@@ -975,10 +979,24 @@ class Accounts:
         inv = self.lookup(code, ip)
         if inv.kind != "join":
             raise field_error("code", "c.kind", "That’s a reset code. Use it on the reset screen.")
+        return self._create_member(inv, username, password, agree, email, marketing)
+
+    def _create_member(
+        self,
+        inv: Invite | None,
+        username: str,
+        password: str,
+        agree: bool,
+        email: str,
+        marketing: bool | None,
+    ) -> tuple[Account, tuple[str, str] | None]:
+        """Caller holds the account lock through validation and commit."""
         errors = self._new_account_errors(username, password, agree, email)
         if errors:
             raise AccountError(errors=errors)
-        acct = Account(str(uuid.uuid4()), username, self._hash(password), invite_id=inv.invite_id)
+        acct = Account(
+            str(uuid.uuid4()), username, self._hash(password), invite_id=inv.invite_id if inv else None
+        )
         send = None
         contacts: tuple[tuple[Contact, datetime], ...] = ()
         if self.crypto and clean_email(email):
@@ -988,7 +1006,7 @@ class Accounts:
         self._commit(
             f"app: users {acct.user_id}",
             users=(self._stage(acct),),
-            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),),
+            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),) if inv else (),
             consents=(self._stage_consent(acct.user_id, "signup", offered),),
             contacts=contacts,
         )

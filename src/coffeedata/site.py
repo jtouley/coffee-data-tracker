@@ -170,7 +170,7 @@ APP = "https://app.registry.coffee"  # the shot-logging app; APP_URL overrides i
 # SET AT MERGE (#169): the day the usage-counting policy text goes live. This PR merges last, after the collector
 # (#167) is live with its log exclusion and the dbt PR (#170) is in; replace the date with that day when merging.
 # Every member is asked to accept the updated policy once (Accounts.needs_agree). Before: November 8, 2026 (#134).
-LEGAL_UPDATED = "November 19, 2026"
+LEGAL_UPDATED = "December 18, 2026" if os.getenv("OPEN_SIGNUP") == "1" else "November 19, 2026"
 # The crawler page's (bot.html) "Last updated" date: change it whenever that page changes.
 BOT_UPDATED = "November 2, 2026"
 FIRST_RUN = "2026-10-26"  # the first weekly run the public data covers (the start of temporalCoverage)
@@ -200,6 +200,7 @@ def links(public_export: str | None = None, site_url: str | None = None) -> dict
         "marketplace": f"{REPO}/blob/main/marketplace/README.md",
         "mcp": f"{REPO}#logging-shots",
         "add_roaster": f"{REPO}/issues/new?template=add-roaster.yml",
+        "signup": f"{app_url}/join?start=1" if os.getenv("OPEN_SIGNUP") == "1" else None,
         "signin": f"{app_url}/signin",
         "beta": f"mailto:{support_email()}?subject=registry.coffee%20beta%20invite",
     }

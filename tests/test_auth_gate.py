@@ -74,7 +74,7 @@ def test_every_route_is_public_by_name_or_refuses_anyone_signed_out(lake, users,
     found = routes(app)
     assert set(found) >= PUBLIC, f"PUBLIC names routes that don't exist: {PUBLIC - set(found)}"
     # Opening a route to everyone is a decision: change this list with PUBLIC, in the same review.
-    assert {p for _, p in PUBLIC} == {"/static/{path:path}", "/sw.js", "/manifest.webmanifest", "/robots.txt",
+    assert {p for _, p in PUBLIC} == {"/.well-known/assetlinks.json", "/static/{path:path}", "/sw.js", "/manifest.webmanifest", "/robots.txt",
                                       "/health", "/healthz", "/offline", "/signin", "/api/signin", "/join",
                                       "/api/invites/check", "/api/join", "/reset", "/api/reset",
                                       "/forgot", "/api/forgot", "/verify", "/api/verify"}  # fmt: skip

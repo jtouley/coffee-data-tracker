@@ -129,3 +129,15 @@ variable "usage_image" {
     error_message = "usage_image must be the app's image pinned by digest: <region>-docker.pkg.dev/<project>/<repository>/app@sha256:<64 hex>, from deploy.yml's run on main (its attest job signs it). A tag such as :latest is refused."
   }
 }
+
+variable "open_signup" {
+  type        = bool
+  default     = false
+  description = "Allow self-service member registration after owner setup."
+}
+
+variable "play_signing_sha256" {
+  type        = string
+  default     = ""
+  description = "Colon-separated SHA-256 fingerprint of the Play app signing certificate."
+}

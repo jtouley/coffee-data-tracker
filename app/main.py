@@ -173,7 +173,9 @@ def create_app(
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(g=views.g, ratio=views.ratio, shots_n=views.n_shots, asset=assets)
     # The public site's address and the beta-invite email, from the same settings the site is built with.
-    templates.env.globals.update(site=site_links())
+    site = site_links()
+    templates.env.globals.update(site=site)
+    signup_limits = Windows()
     templates.env.globals.update(rules=rules.for_page())  # the sign-up rules, for the page script (rules.py)
     templates.env.globals.update(email_on=email_on)
     templates.env.filters["referral"] = beacon.with_referral  # utm_source=registry.coffee on links to a store
@@ -279,6 +281,12 @@ def create_app(
     def page(request: Request, template: str, status: int = 200, **ctx: Any) -> HTMLResponse:
         ctx = (
             {
+                "self_service": bool(
+                    site["signup"]
+                    and sessions
+                    and not sessions.accounts.needs_owner
+                    and request.query_params.get("start") == "1"
+                ),
                 "me": None,
                 "theme": request.cookies.get("theme", "auto"),
                 "hand": request.cookies.get("hand", "right"),
@@ -371,6 +379,24 @@ def create_app(
             ],
         }
     )
+
+    @app.get("/.well-known/assetlinks.json")
+    def android_links() -> JSONResponse:
+        fingerprint = os.environ.get("PLAY_SIGNING_SHA256", "").strip().upper()
+        if not re.fullmatch(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}", fingerprint):
+            return JSONResponse([])
+        return JSONResponse(
+            [
+                {
+                    "relation": ["delegate_permission/common.handle_all_urls"],
+                    "target": {
+                        "namespace": "android_app",
+                        "package_name": "coffee.registry.app",
+                        "sha256_cert_fingerprints": [fingerprint],
+                    },
+                }
+            ]
+        )
 
     @app.get("/manifest.webmanifest")
     def web_manifest() -> Response:
@@ -611,6 +637,12 @@ def create_app(
     @app.post("/api/join", dependencies=[Depends(anyone)])
     def post_join(body: dict, request: Request) -> Response:
         s = accounts_only()
+        public = body.get("signup") == "public" and not body.get("code")
+        if public:
+            if not site["signup"] or s.accounts.needs_owner:
+                raise HTTPException(403, "Registration is closed. Use an invite or sign in.")
+            if not signup_limits.take({f"ip:{ip(request)}": (5, 900), "all": (100, 3600)}, time.monotonic()):
+                raise HTTPException(429, "Too many registration attempts. Try again later.")
         try:
             acct, link = s.accounts.join_sending(
                 str(body.get("code") or ""),
@@ -620,6 +652,7 @@ def create_app(
                 agree=body.get("agree") is True,
                 email=str(body.get("email") or "") if email_on else "",
                 marketing=body.get("marketing") is True,
+                public_signup=public,
             )
         except AccountError as e:
             raise HTTPException(e.status, e.detail) from None

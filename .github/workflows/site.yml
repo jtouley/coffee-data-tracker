@@ -52,6 +52,7 @@ jobs:
       # or s3://<bucket>/coffee-data/ (then also set AWS credentials as secrets).
       PUBLIC_EXPORT_URL: ${{ vars.PUBLIC_EXPORT_URL }}
       SITE_URL: ${{ vars.SITE_URL }}
+      OPEN_SIGNUP: ${{ vars.OPEN_SIGNUP }}
       APP_URL: ${{ vars.APP_URL }}
       GOVERNING_STATE: ${{ vars.GOVERNING_STATE }}
       SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
