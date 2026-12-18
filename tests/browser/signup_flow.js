@@ -329,6 +329,8 @@ function counting(page, path) {
       assert.match(await text(p, "[data-in-app]"), new RegExp(`Opening from ${name}\\?`));
       if (name === "Instagram") {
         await snap(p, "join-in-app");
+        // Chromium may grant clipboard writes on a click. Exercise the unavailable API deterministically.
+        await p.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: undefined }); });
         await p.getByRole("button", { name: "Copy link" }).click(); // no clipboard permission here
         await p.waitForSelector("[data-copy-fallback]:not([hidden])");
         assert.equal(await p.inputValue("[data-copy-fallback] input"), `${base}/join#${bannerCode}`);
