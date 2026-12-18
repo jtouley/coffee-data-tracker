@@ -25,7 +25,7 @@
   </form>
   {{ rules_json() }}
   {% else %}
-  <p class="body">Ask the person who invited you for a reset link. It works once, and signs you out everywhere else.</p>
+  <p class="body">{% if site.signup %}Contact support for a reset link.{% else %}Ask the person who invited you for a reset link.{% endif %} It works once, and signs you out everywhere else.</p>
   <div class="spacer"></div>
   <div class="dock">
     <a class="btn text" href="/reset">Have a reset link? Enter its code</a>

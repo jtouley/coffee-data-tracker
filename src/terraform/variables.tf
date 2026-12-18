@@ -140,4 +140,9 @@ variable "play_signing_sha256" {
   type        = string
   default     = ""
   description = "Colon-separated SHA-256 fingerprint of the Play app signing certificate."
+
+  validation {
+    condition     = var.play_signing_sha256 == "" || can(regex("^(?:[A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2}$", trimspace(var.play_signing_sha256)))
+    error_message = "play_signing_sha256 must be empty or 32 colon-separated hex octets (SHA-256 fingerprint)."
+  }
 }

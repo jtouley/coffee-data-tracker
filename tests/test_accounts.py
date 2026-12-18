@@ -665,6 +665,7 @@ def test_public_registration(lake, users, monkeypatch):
     body = dict(signup="public", username="coffeefan", password=PW, agree=True)
     monkeypatch.setenv("OPEN_SIGNUP", "1")
     c = client(lake, users)
+    assert "Continue without an invite" not in c.get("/join?start=1").text
     assert c.post("/api/join", headers=W, json=body).status_code == 403
     owner(c)
     c.cookies.clear()
@@ -675,19 +676,102 @@ def test_public_registration(lake, users, monkeypatch):
     assert c.post("/api/join", headers=W, json=body | {"agree": False}).status_code == 400
     assert c.post("/api/join", headers=W, json=body).status_code == 200
     assert "Step 1 of 3" in c.get("/").text
-    assert accounts(users).by_name("coffeefan").role == "member"
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    open_accounts = accounts(users)
+    member = open_accounts.by_name("coffeefan")
+    assert member.role == "member"
+    assert open_accounts.legal == "December 18, 2026"
+    assert open_accounts.consents[member.user_id][0].terms_version == "December 18, 2026"
+    assert not open_accounts.needs_agree(member.user_id)
+    monkeypatch.delenv("OPEN_SIGNUP")
+    closed_accounts = accounts(users)
+    assert closed_accounts.legal == "November 19, 2026"
+    assert closed_accounts.needs_agree(member.user_id)
     for _ in range(3):
         assert c.post("/api/join", headers=W, json=body).status_code == 400
     assert c.post("/api/join", headers=W, json=body).status_code == 429
+
+
+def test_public_signup_global_limit_and_needs_owner_in_accounts(users):
+    store = accounts(users)
+    with pytest.raises(AccountError) as exc:
+        store.join_sending("", "maya", PW, "192.0.2.1", agree=True, public_signup=True)
+    assert exc.value.status == 403
+    store.create_owner(CODE, "jtouley", PW, agree=True)
+    for i in range(101):
+        with pytest.raises(AccountError) as exc:
+            store.join_sending("", "maya", "short", f"192.0.2.{i}", agree=True, public_signup=True)
+        assert exc.value.status == (400 if i < 100 else 429)
+
+
+def test_public_signup_verify_email_leaves_reset_headroom(lake, users, monkeypatch):
+    from app import mail
+
+    class RecordingMailer:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, to, subject, text, html=""):
+            self.sent.append((to, subject))
+
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    monkeypatch.setenv("COFFEEDATA_PROXY_HOPS", "1")
+    monkeypatch.setattr(mail, "pad", lambda: None)
+    monkeypatch.setattr(mail, "PUBLIC_VERIFY_DAILY_CAP", 2)
+    inner = RecordingMailer()
+    capped = mail.Capped(inner, cap=3)
+    key = base64.urlsafe_b64encode(b"k" * 32).decode()
+    store = Accounts(users, "pepper-" + "p" * 16, "s" * 40, CODE, email_key=key)
+    store.create_owner(CODE, "jtouley", PW, agree=True)
+    c = TestClient(create_app(lake, Sessions(store), mailer=capped), base_url="https://app.example")
+    for i in range(3):
+        r = c.post(
+            "/api/join",
+            headers=W | {"X-Forwarded-For": f"198.51.100.{i}"},
+            json=dict(
+                signup="public", username=f"fan{i}", password=PW, agree=True, email=f"fan{i}@example.com"
+            ),
+        )
+        assert r.status_code == 200
+    assert len(inner.sent) == 2
+    assert mail.deliver(
+        capped,
+        "reset",
+        "owner@example.com",
+        "uid-owner",
+        username="jtouley",
+        link="https://app.example/reset#t",
+    )
+    assert len(inner.sent) == 3
+
+
+def test_recovery_copy_follows_open_signup(lake, users, monkeypatch):
+    def visible(html: str) -> str:
+        return re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S)
+
+    monkeypatch.delenv("OPEN_SIGNUP", raising=False)
+    closed = client(lake, users)
+    assert "Ask the person who invited you for a reset link." in visible(closed.get("/forgot").text)
+    assert "Ask the person who invited you for a reset link." in visible(closed.get("/reset").text)
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    opened = client(lake, users)
+    assert "Contact support for a reset link." in visible(opened.get("/forgot").text)
+    assert "person who invited you" not in visible(opened.get("/forgot").text)
+    assert "Contact support for a reset link." in visible(opened.get("/reset").text)
+    assert "person who invited you" not in visible(opened.get("/reset").text)
 
 
 def test_android_links(lake, users, monkeypatch):
     c = client(lake, users)
     url = "/.well-known/assetlinks.json"
     monkeypatch.setenv("PLAY_SIGNING_SHA256", "invalid")
-    assert c.get(url).json() == []
+    r_bad = c.get(url)
+    assert r_bad.json() == []
+    assert r_bad.headers["cache-control"] == "public, max-age=300"
     fingerprint = ":".join(["AB"] * 32)
     monkeypatch.setenv("PLAY_SIGNING_SHA256", fingerprint)
-    target = c.get(url).json()[0]["target"]
+    r_ok = c.get(url)
+    target = r_ok.json()[0]["target"]
+    assert r_ok.headers["cache-control"] == "public, max-age=300"
     assert target["sha256_cert_fingerprints"] == [fingerprint]
     assert target["package_name"] == "coffee.registry.app"

@@ -175,7 +175,6 @@ def create_app(
     # The public site's address and the beta-invite email, from the same settings the site is built with.
     site = site_links()
     templates.env.globals.update(site=site)
-    signup_limits = Windows()
     templates.env.globals.update(rules=rules.for_page())  # the sign-up rules, for the page script (rules.py)
     templates.env.globals.update(email_on=email_on)
     templates.env.filters["referral"] = beacon.with_referral  # utm_source=registry.coffee on links to a store
@@ -279,14 +278,11 @@ def create_app(
             return UTC
 
     def page(request: Request, template: str, status: int = 200, **ctx: Any) -> HTMLResponse:
+        can_signup = bool(site["signup"] and sessions and not sessions.accounts.needs_owner)
         ctx = (
             {
-                "self_service": bool(
-                    site["signup"]
-                    and sessions
-                    and not sessions.accounts.needs_owner
-                    and request.query_params.get("start") == "1"
-                ),
+                "can_signup": can_signup,
+                "self_service": bool(can_signup and request.query_params.get("start") == "1"),
                 "me": None,
                 "theme": request.cookies.get("theme", "auto"),
                 "hand": request.cookies.get("hand", "right"),
@@ -382,9 +378,12 @@ def create_app(
 
     @app.get("/.well-known/assetlinks.json")
     def android_links() -> JSONResponse:
+        headers = {"Cache-Control": "public, max-age=300"}
         fingerprint = os.environ.get("PLAY_SIGNING_SHA256", "").strip().upper()
         if not re.fullmatch(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}", fingerprint):
-            return JSONResponse([])
+            if fingerprint:
+                log.warning("PLAY_SIGNING_SHA256 is malformed; serving empty assetlinks.json")
+            return JSONResponse([], headers=headers)
         return JSONResponse(
             [
                 {
@@ -395,7 +394,8 @@ def create_app(
                         "sha256_cert_fingerprints": [fingerprint],
                     },
                 }
-            ]
+            ],
+            headers=headers,
         )
 
     @app.get("/manifest.webmanifest")
@@ -638,11 +638,8 @@ def create_app(
     def post_join(body: dict, request: Request) -> Response:
         s = accounts_only()
         public = body.get("signup") == "public" and not body.get("code")
-        if public:
-            if not site["signup"] or s.accounts.needs_owner:
-                raise HTTPException(403, "Registration is closed. Use an invite or sign in.")
-            if not signup_limits.take({f"ip:{ip(request)}": (5, 900), "all": (100, 3600)}, time.monotonic()):
-                raise HTTPException(429, "Too many registration attempts. Try again later.")
+        if public and not site["signup"]:
+            raise HTTPException(403, "Registration is closed. Use an invite or sign in.")
         try:
             acct, link = s.accounts.join_sending(
                 str(body.get("code") or ""),
@@ -657,7 +654,18 @@ def create_app(
         except AccountError as e:
             raise HTTPException(e.status, e.detail) from None
         # One reply whether or not a link went (review M2): an address verified on another account gets none.
-        send_verify(acct.user_id, link, asked=bool(email_on and str(body.get("email") or "").strip()))
+        # Public signups share a smaller daily verify cap so they cannot starve password resets out of DAILY_CAP.
+        verify_link = link
+        if (
+            public
+            and verify_link
+            and not s.accounts.windows.take(
+                {"verify:public": (mail.PUBLIC_VERIFY_DAILY_CAP, 86400.0)}, time.monotonic()
+            )
+        ):
+            log.warning("public signup verification email skipped: daily public cap reached")
+            verify_link = None
+        send_verify(acct.user_id, verify_link, asked=bool(email_on and str(body.get("email") or "").strip()))
         response = JSONResponse({"ok": True})
         s.set_cookie(response, acct)
         return response

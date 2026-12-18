@@ -166,11 +166,18 @@ def _hbar_wide(rows: list[tuple[str, float, str]], unit: str, label: str, width:
 
 REPO = "https://github.com/jtouley/coffee-data-tracker"
 APP = "https://app.registry.coffee"  # the shot-logging app; APP_URL overrides it for a fork or staging
+
+
 # The legal pages' "Last updated" date: change it whenever privacy.html or terms.html changes, not on every build.
 # SET AT MERGE (#169): the day the usage-counting policy text goes live. This PR merges last, after the collector
 # (#167) is live with its log exclusion and the dbt PR (#170) is in; replace the date with that day when merging.
 # Every member is asked to accept the updated policy once (Accounts.needs_agree). Before: November 8, 2026 (#134).
-LEGAL_UPDATED = "December 18, 2026" if os.getenv("OPEN_SIGNUP") == "1" else "November 19, 2026"
+def legal_updated() -> str:
+    """The legal pages' "Last updated" date for the active signup mode, read dynamically so env changes apply."""
+    return "December 18, 2026" if os.getenv("OPEN_SIGNUP") == "1" else "November 19, 2026"
+
+
+LEGAL_UPDATED = legal_updated()
 # The crawler page's (bot.html) "Last updated" date: change it whenever that page changes.
 BOT_UPDATED = "November 2, 2026"
 FIRST_RUN = "2026-10-26"  # the first weekly run the public data covers (the start of temporalCoverage)
@@ -568,9 +575,10 @@ def build(db: Path, out: Path) -> Path:
     )
     (out / "index.html").write_text(with_csp(landing, collector))
     copy_static(out)
+    updated = legal_updated()
     legal = {
         "links": links(),
-        "updated": LEGAL_UPDATED,
+        "updated": updated,
         "contact": support_email(),
         "governing_state": os.environ.get("GOVERNING_STATE") or "Michigan",
     }
@@ -629,7 +637,7 @@ def build(db: Path, out: Path) -> Path:
     (out / ".well-known").mkdir(exist_ok=True)
     (out / ".well-known" / "security.txt").write_text(security_txt(site, generated))
     day = f"{generated:%Y-%m-%d}"
-    legal_day = f"{datetime.strptime(LEGAL_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
+    legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
     (out / "sitemap.xml").write_text(
         sitemap_xml(

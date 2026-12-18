@@ -10,9 +10,12 @@ upload because Play uses it as the permanent identifier.
 1. Bootstrap the owner first. Keep the default invite gate until ready to accept
    public registrations. Check that the server sees distinct client addresses
    behind the production proxy. Limits are five attempts per address in 15
-   minutes and 100 total per hour, per process. Cold starts reset these counters.
-   Monitor signups, mail and storage. Public registration exposes username
-   availability and permits members without verified email.
+   minutes and 100 total per hour, per process. Public-signup verification
+   emails are capped separately at 60 per 24 hours so at least 30 of the 90
+   daily sends stay available for password resets and account alerts. Cold
+   starts reset these counters. Monitor signups, mail and storage. Public
+   registration exposes username availability and permits members without
+   verified email.
 2. Set Terraform `open_signup=true` for the app and the GitHub repository
    variable `OPEN_SIGNUP=1` for site builds. Coordinate deployment of the app
    and site, including the updated legal pages and acceptance date. For local

@@ -34,6 +34,8 @@ TEMPLATES = Path(__file__).parent / "templates" / "email"
 RESEND_URL = "https://api.resend.com/emails"
 SENDER = "registry.coffee <hello@send.registry.coffee>"  # EMAIL_FROM overrides it
 DAILY_CAP = 90  # under Resend's free 100 a day, with room for a manual test
+# Out of DAILY_CAP, reserve 30 sends/day for password resets, account alerts and invited signups.
+PUBLIC_VERIFY_DAILY_CAP = 60
 
 
 class Mailer(Protocol):

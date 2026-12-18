@@ -31,7 +31,7 @@
       <a class="btn text" href="/signin">Already have an account? Sign in</a>
       {% if not site.signup %}
       <a class="btn text small" href="{{ site.beta }}">No invite? Ask for one</a>
-      {% elif not self_service %}
+      {% elif can_signup and not self_service %}
       <a class="btn text" href="/join?start=1">Continue without an invite</a>
       {% endif %}
     </div>
