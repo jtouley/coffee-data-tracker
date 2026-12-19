@@ -23,7 +23,7 @@ from pathlib import Path
 from jinja2 import Environment, PackageLoader, select_autoescape
 from markupsafe import Markup
 
-from . import beacon, public
+from . import beacon, public, research
 from .discover import STATE_NAMES, US_STATES
 from .http import USER_AGENT
 
@@ -182,7 +182,7 @@ LEGAL_UPDATED = legal_updated()
 BOT_UPDATED = "November 2, 2026"
 FIRST_RUN = "2026-10-26"  # the first weekly run the public data covers (the start of temporalCoverage)
 CREATOR = {"@type": "Person", "name": "Jason Touleyrou", "url": "https://github.com/jtouley"}
-PAGES = ("", "catalog/", "privacy/", "terms/", "bot/")  # every page the site writes, for sitemap.xml
+PAGES = ("", "catalog/", "privacy/", "terms/", "bot/")  # permanent pages, plus eligible reports at build time
 
 
 def links(public_export: str | None = None, site_url: str | None = None) -> dict[str, str | None]:
@@ -369,7 +369,10 @@ def sitemap_xml(site: str, lastmod: dict[str, str]) -> str:
         f"  <url><loc>{escape(site + '/' + page)}</loc>"
         + (f"<lastmod>{lastmod[page]}</lastmod>" if page in lastmod else "")
         + "</url>\n"
-        for page in PAGES
+        for page in (
+            *PAGES,
+            *(f"research/{slug}/" for slug in research.SLUGS if f"research/{slug}/" in lastmod),
+        )
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -409,6 +412,46 @@ def _jsonable(v: object) -> object:
     if isinstance(v, list):
         return [_jsonable(x) for x in v]
     return str(v)
+
+
+def write_research(out: Path, release: dict, catalog: list[dict], link: dict) -> dict[str, str]:
+    """Only allowlisted reports may be rendered or linked. No research index or menu entry."""
+    day = release.get("release_run_date") or ""
+    pages = research.reports(catalog) if day and release.get("release_build_id") else {}
+    dates = {}
+    template = environment().get_template("research.html")
+    for slug in research.SLUGS:
+        path = f"research/{slug}/"
+        destination = out / path / "index.html"
+        if slug not in pages:
+            destination.unlink(missing_ok=True)
+            continue
+        report = pages[slug]
+        url = f"{link['site']}/{path}"
+        metadata = jsonld_script(
+            {
+                "@context": "https://schema.org",
+                "@type": "Article",
+                "headline": report["heading"],
+                "description": report["summary"],
+                "url": url,
+                "dateModified": day,
+                "author": {"@type": "Organization", "name": "registry.coffee", "url": link["site"]},
+                "isBasedOn": f"{link['site']}/catalog/catalog.json",
+            }
+        )
+        html = template.render(
+            report=report,
+            day=day,
+            url=url,
+            site=link["site"],
+            related={k: v["title"] for k, v in pages.items() if k != slug},
+            jsonld=metadata,
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(with_csp(html))
+        dates[path] = day
+    return dates
 
 
 def build(db: Path, out: Path) -> Path:
@@ -640,9 +683,18 @@ def build(db: Path, out: Path) -> Path:
     day = f"{generated:%Y-%m-%d}"
     legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
+    reports = write_research(out, release, catalog, link)
     (out / "sitemap.xml").write_text(
         sitemap_xml(
-            site, {"": day, "catalog/": day, "privacy/": legal_day, "terms/": legal_day, "bot/": bot_day}
+            site,
+            {
+                "": day,
+                "catalog/": day,
+                "privacy/": legal_day,
+                "terms/": legal_day,
+                "bot/": bot_day,
+                **reports,
+            },
         )
     )
     return out / "index.html"
