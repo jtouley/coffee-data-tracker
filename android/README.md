@@ -44,7 +44,7 @@ upload because Play uses it as the permanent identifier.
 4. Supply screenshots, feature graphic, icon, support details, content rating,
    reviewer access, testing requirements and accurate Data safety disclosures.
    Review stored shots, photos, account details, email and usage collection.
-   Verify https://registry.coffee/privacy/ and its #delete-account section.
+   Verify https://registry.coffee/privacy/ and https://registry.coffee/delete-account/.
    Confirm the deletion request process meets Play requirements before submission.
 
 ## Draft listing
@@ -56,3 +56,46 @@ Log espresso shots, track your grinder settings and dial in each bag.
 Keep a record of your espresso at the machine. Add your grinder and basket,
 find your coffee, then log each shot. Review past shots by bag so you can
 pick up where you left off. An account is required.
+
+## GitHub releases
+
+The [Android workflow](../.github/workflows/android.yml) runs on launcher PRs
+and changes on main. Download the android-test artifact within 14 days.
+Install registry-debug.apk on a test device only. It is debug signed and may
+show a browser bar. Uninstall before installing the Play build since the
+certificates differ. Never upload the debug APK or registry-unsigned.aab.
+
+1. Finish Play identity, device and contact checks. Confirm the package name,
+   create the app and choose the store language, price and countries. The
+   proposed settings are English (US), free, Food & Drink. See [Play preparation](play/README.md).
+2. In GitHub create a protected environment named play-upload restricted to main
+   with required reviewer approval. Generate an upload key with Android Studio
+   on a trusted device, or use the existing upload key if already registered.
+   Keep an encrypted backup. Set environment secrets PLAY_UPLOAD_KEYSTORE_BASE64
+   (base64 of the binary keystore), PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD and
+   PLAY_KEY_PASSWORD. Never send a key in chat or commit one.
+3. Run Android on main with version_code 1 (or a higher unused integer),
+   sign enabled and internal_draft disabled. Download the play-upload artifact
+   within 7 days. Check the SHA-256 file and use **registry-upload.aab** for
+   the first manual Play upload. Enable Play App Signing. Back up the public
+   signing certificate separately from the private upload key.
+4. Set repository variable PLAY_SIGNING_SHA256 to the Play app signing SHA-256
+   fingerprint. OPEN_SIGNUP=1 controls both the site and infrastructure.
+   Unset keeps registration invite-only. Variable changes alone do not deploy.
+   Run the Terraform apply workflow on main, inspect the plan and approve it.
+   Rebuild the site after the app is ready. Confirm the public registration
+   status and matching legal dates on the site and app. Check the domain link
+   on the Play-installed build with
+   `adb shell pm get-app-links coffee.registry.app`. Expect app.registry.coffee
+   to be verified. Do not trust a public debug certificate.
+5. For later builds only, optionally enable Android Publisher API in Google
+   Cloud. Grant a dedicated service account access to this one Play app and
+   permission to release to testing tracks only. Configure Workload Identity
+   Federation restricted to this repository, main, the Android workflow and
+   the protected play-internal environment. Store PLAY_WIF_PROVIDER and
+   PLAY_SERVICE_ACCOUNT as environment variables there. Require approval.
+   Run Android with a higher version code, sign and internal_draft enabled.
+   The job preserves completed internal releases and refuses pending releases.
+   Avoid concurrent Play Console edits. Inspect the draft in Play Console,
+   confirm its scope, then release to testers there. No production upload
+   is automated.

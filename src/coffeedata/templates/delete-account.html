@@ -1,0 +1,24 @@
+{% extends "_legal.html" %}
+{% block title %}Request account deletion{% endblock %}
+{% block slug %}delete-account{% endblock %}
+{% block body %}
+<div class="summary">
+  <p><strong>Delete your registry.coffee account and its data.</strong> You can request this
+    even if you’ve uninstalled the app or can’t sign in.</p>
+  <p><a class="btn primary" href="mailto:{{ contact }}?subject=Delete%20my%20registry.coffee%20account&amp;body=Please%20delete%20my%20account%20and%20data.%0AUsername%3A%20">Open email request</a></p>
+  <p>Add your username and send the email. If your email app doesn’t open,
+    write to <strong>{{ contact }}</strong> with the subject “Delete my registry.coffee account”.</p>
+</div>
+<h2>Confirming it’s you</h2>
+<p>Use the email address on your account if you added one. We may ask you to verify ownership
+  before proceeding. Never send a password, reset code or photo ID.</p>
+<h2>What gets deleted</h2>
+<p>We remove your account and associated records within <strong>30 days</strong>, including
+  your email address, shots, equipment, bags, notes and uploaded photos.
+  Send a request for a copy first if you want to keep your log.</p>
+<h2>What may remain</h2>
+<p>Backup and version history copies may remain temporarily, except for your email address.
+  Cloud request logs normally expire after about 30 days. We permanently retain usage counts,
+  including searches and shortened IP addresses, which we can’t link back to your account.</p>
+<p>See the <a href="../privacy/">Privacy Policy</a> for more about storage and your rights.</p>
+{% endblock %}
