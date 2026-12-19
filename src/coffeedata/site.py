@@ -416,7 +416,7 @@ def _jsonable(v: object) -> object:
 
 def write_research(out: Path, release: dict, catalog: list[dict], link: dict) -> dict[str, str]:
     """Only allowlisted reports may be rendered or linked. No research index or menu entry."""
-    day = release.get("release_run_date")
+    day = release.get("release_run_date") or ""
     pages = research.reports(catalog) if day and release.get("release_build_id") else {}
     dates = {}
     template = environment().get_template("research.html")

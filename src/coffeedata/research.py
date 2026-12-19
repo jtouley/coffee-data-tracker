@@ -49,7 +49,7 @@ def reports(catalog: list[dict]) -> dict[str, dict]:
 
     low, middle, high = quantiles(prices["all"], n=4, method="inclusive")
     double = middle * 18 / 100
-    pages = {
+    pages: dict[str, dict] = {
         INDEX: dict(
             title="Coffee price index",
             heading="What does specialty coffee cost?",
