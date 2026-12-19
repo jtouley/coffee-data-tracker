@@ -226,15 +226,15 @@ footer p { margin: 0 0 8px; max-width: 46em; }
 <section class="beta" aria-labelledby="app">
   <div class="panel split">
     <div>
-      <p class="k">Invite-only beta</p>
+      <p class="k">{{ "Shot log" if links.signup else "Invite-only beta" }}</p>
       <h3 id="app" class="serif">Log your shots at the machine</h3>
     </div>
     <div>
       <p>A private app for dialing in espresso: log each shot as you pull it and see how every bag dials in.
         Your shots stay yours. Nothing you log appears on this site.</p>
       <div class="cta">
-        <a class="btn primary" href="{{ links.beta }}">Request a beta invite</a>
-        <a class="signin" href="{{ links.signin }}">Have an invite? Sign in →</a>
+        <a class="btn primary" href="{{ links.signup or links.beta }}">{{ "Create account" if links.signup else "Request a beta invite" }}</a>
+        <a class="signin" href="{{ links.signin }}">{% if not links.signup %}Have an invite? {% endif %}Sign in →</a>
       </div>
     </div>
   </div>

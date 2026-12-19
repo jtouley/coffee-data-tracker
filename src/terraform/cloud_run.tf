@@ -31,6 +31,14 @@ resource "google_cloud_run_v2_service" "app" {
         startup_cpu_boost = true
       }
       env {
+        name  = "PLAY_SIGNING_SHA256"
+        value = var.play_signing_sha256
+      }
+      env {
+        name  = "OPEN_SIGNUP"
+        value = var.open_signup ? "1" : "0"
+      }
+      env {
         name  = "GOOGLE_CLOUD_PROJECT"
         value = var.project_id # for the trace field in the JSON logs
       }

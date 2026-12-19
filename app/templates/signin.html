@@ -39,9 +39,12 @@
       <button class="btn primary" type="submit">{{ "Create account" if owner_setup else "Sign in" }}</button>
       {{ status_line() }}
       {% if not owner_setup %}
-      <a class="btn text" href="/join">Have an invite? Create an account</a>
+      {% if site.signup %}<a class="btn text" href="/join?start=1">Create account</a>{% endif %}
+      <a class="btn text" href="/join">{{ "Use an invite code" if site.signup else "Have an invite? Create an account" }}</a>
       <a class="btn text" href="/forgot">Forgot your password?</a>
+      {% if not site.signup %}
       <a class="btn text small" href="{{ site.beta }}">No invite? Ask for one</a>
+      {% endif %}
       {% endif %}
     </div>
     {{ legal() }}

@@ -173,7 +173,8 @@ def create_app(
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(g=views.g, ratio=views.ratio, shots_n=views.n_shots, asset=assets)
     # The public site's address and the beta-invite email, from the same settings the site is built with.
-    templates.env.globals.update(site=site_links())
+    site = site_links()
+    templates.env.globals.update(site=site)
     templates.env.globals.update(rules=rules.for_page())  # the sign-up rules, for the page script (rules.py)
     templates.env.globals.update(email_on=email_on)
     templates.env.filters["referral"] = beacon.with_referral  # utm_source=registry.coffee on links to a store
@@ -277,8 +278,11 @@ def create_app(
             return UTC
 
     def page(request: Request, template: str, status: int = 200, **ctx: Any) -> HTMLResponse:
+        can_signup = bool(site["signup"] and sessions and not sessions.accounts.needs_owner)
         ctx = (
             {
+                "can_signup": can_signup,
+                "self_service": bool(can_signup and request.query_params.get("start") == "1"),
                 "me": None,
                 "theme": request.cookies.get("theme", "auto"),
                 "hand": request.cookies.get("hand", "right"),
@@ -371,6 +375,28 @@ def create_app(
             ],
         }
     )
+
+    @app.get("/.well-known/assetlinks.json")
+    def android_links() -> JSONResponse:
+        headers = {"Cache-Control": "public, max-age=300"}
+        fingerprint = os.environ.get("PLAY_SIGNING_SHA256", "").strip().upper()
+        if not re.fullmatch(r"(?:[A-F0-9]{2}:){31}[A-F0-9]{2}", fingerprint):
+            if fingerprint:
+                log.warning("PLAY_SIGNING_SHA256 is malformed; serving empty assetlinks.json")
+            return JSONResponse([], headers=headers)
+        return JSONResponse(
+            [
+                {
+                    "relation": ["delegate_permission/common.handle_all_urls"],
+                    "target": {
+                        "namespace": "android_app",
+                        "package_name": "coffee.registry.app",
+                        "sha256_cert_fingerprints": [fingerprint],
+                    },
+                }
+            ],
+            headers=headers,
+        )
 
     @app.get("/manifest.webmanifest")
     def web_manifest() -> Response:
@@ -572,9 +598,31 @@ def create_app(
             return
         if link:
             address, token = link
-            acct = accounts_only().accounts.get(user_id)
-            mail.deliver(mailer, "verify", address, user_id, link=f"{app_url}/verify#{token}",
-                         notices_only=bool(acct and acct.role == "owner"))  # fmt: skip
+            accounts = accounts_only().accounts
+            acct = accounts.get(user_id)
+            # Apply the same budget on signup, email changes and resends, even after signup closes.
+            public = acct is not None and acct.role == "member" and acct.invite_id is None
+            now = time.monotonic()
+            if public and not accounts.windows.take(
+                {"verify:public": (mail.PUBLIC_VERIFY_DAILY_CAP, 86400)}, now
+            ):
+                mail.log.warning(
+                    "email not sent: public verification limit reached",
+                    extra={"fields": {"kind": "verify", "user_id": user_id}},
+                )
+                if asked:
+                    mail.pad()
+                return
+            sent = mail.deliver(
+                mailer,
+                "verify",
+                address,
+                user_id,
+                link=f"{app_url}/verify#{token}",
+                notices_only=bool(acct and acct.role == "owner"),
+            )
+            if public and not sent:
+                accounts.windows.refund("verify:public", now)
         elif asked:
             mail.pad()
 
@@ -611,6 +659,9 @@ def create_app(
     @app.post("/api/join", dependencies=[Depends(anyone)])
     def post_join(body: dict, request: Request) -> Response:
         s = accounts_only()
+        public = body.get("signup") == "public" and not body.get("code")
+        if public and not site["signup"]:
+            raise HTTPException(403, "Registration is closed. Use an invite or sign in.")
         try:
             acct, link = s.accounts.join_sending(
                 str(body.get("code") or ""),
@@ -620,6 +671,7 @@ def create_app(
                 agree=body.get("agree") is True,
                 email=str(body.get("email") or "") if email_on else "",
                 marketing=body.get("marketing") is True,
+                public_signup=public,
             )
         except AccountError as e:
             raise HTTPException(e.status, e.detail) from None
@@ -684,7 +736,10 @@ def create_app(
         finally:
             await asyncio.sleep(max(0.0, app.state.forgot_floor - (time.monotonic() - started)))
         if answer == "no_email":
-            raise HTTPException(400, [rules.error("f.no_email")])
+            message = None
+            if site["signup"] or (acct and acct.role == "member" and acct.invite_id is None):
+                message = f"This account has no verified email. Contact {site['support']} for a reset link."
+            raise HTTPException(400, [rules.error("f.no_email", message)])
         return {"ok": True}
 
     @app.get("/verify", response_class=HTMLResponse)

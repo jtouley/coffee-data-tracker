@@ -2009,7 +2009,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const prompt = document.querySelector("[data-email-prompt]");
   if (prompt) emailPrompt(prompt);
   const join = document.getElementById("join");
-  if (join) joinCode(join);
+  if (join?.querySelector("#code")) joinCode(join);
   const reset = document.getElementById("reset");
   if (reset) {
     codeFromLink(reset, "reset-code");
@@ -2036,3 +2036,17 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 addEventListener("online", flush);
+
+const installButton = document.querySelector("[data-install]");
+if (installButton) {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installButton.hidden = false;
+    installButton.onclick = async () => {
+      installButton.hidden = true;
+      installButton.onclick = null;
+      await event.prompt();
+    };
+  });
+  window.addEventListener("appinstalled", () => { installButton.hidden = true; });
+}

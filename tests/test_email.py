@@ -1304,3 +1304,58 @@ def test_the_owner_never_resets_by_email(app, owner, outbox, accounts, monkeypat
         client(app).post("/api/reset", json={"code": token, "password": NEW_PW}, headers=W).status_code == 400
     )
     assert "Add an email so you can reset" not in owner.get("/").text  # no nudge for the owner either
+
+
+def test_public_verification_budget_covers_add_and_resend(lake, accounts, owner, outbox, monkeypatch):
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    monkeypatch.setattr(mail, "PUBLIC_VERIFY_DAILY_CAP", 1)
+    pads = []
+    monkeypatch.setattr(mail, "pad", lambda: pads.append(True))
+    app = create_app(lake, Sessions(accounts), mailer=outbox)
+    first, second = client(app), client(app)
+    body = dict(signup="public", password=MAYA_PW, agree=True)
+    assert first.post(
+        "/api/join", headers=W, json=dict(body, username="maya", email="maya@example.com")
+    ).is_success
+    assert second.post("/api/join", headers=W, json=dict(body, username="sam")).is_success
+    assert len(outbox.sent) == 1
+    for c, name, path, data in (
+        (first, "maya", "/api/email/resend", {}),
+        (second, "sam", "/api/email", {"current": MAYA_PW, "email": "sam@example.com"}),
+    ):
+        headers = W | {"X-Expected-User": accounts.by_name(name).user_id}
+        assert c.post(path, headers=headers, json=data).is_success
+    assert len(outbox.sent) == 1 and len(pads) == 2
+    join(app, owner, username="invited", email="invited@example.com")
+    assert len(outbox.sent) == 2 and outbox.sent[-1].to == "invited@example.com"
+
+
+def test_failed_public_verification_refunds_slot(lake, accounts, owner, outbox, monkeypatch):
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    monkeypatch.setattr(mail, "PUBLIC_VERIFY_DAILY_CAP", 1)
+    c = client(create_app(lake, Sessions(accounts), mailer=outbox))
+    body = dict(signup="public", username="maya", password=MAYA_PW, agree=True, email="maya@example.com")
+    with monkeypatch.context() as patch:
+        patch.setattr(mail, "deliver", lambda *a, **kw: False)
+        assert c.post("/api/join", headers=W, json=body).is_success
+    headers = W | {"X-Expected-User": accounts.by_name("maya").user_id}
+    assert c.post("/api/email/resend", headers=headers).is_success
+    assert len(outbox.sent) == 1
+
+
+def test_public_recovery_points_to_support_even_after_closing_signup(
+    lake, accounts, owner, outbox, monkeypatch
+):
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    monkeypatch.setenv("SUPPORT_EMAIL", "help@example.org")
+    c = client(create_app(lake, Sessions(accounts), mailer=outbox))
+    body = dict(signup="public", username="maya", password=MAYA_PW, agree=True)
+    assert c.post("/api/join", headers=W, json=body).is_success
+    for path in ("/forgot", "/reset"):
+        assert "mailto:help@example.org" in c.get(path).text
+    for flag in ("1", "0"):
+        monkeypatch.setenv("OPEN_SIGNUP", flag)
+        app = create_app(lake, Sessions(accounts), mailer=outbox)
+        app.state.forgot_floor = 0
+        response = forgot(app, "maya")
+        assert "help@example.org" in response.text and "invited you" not in response.text

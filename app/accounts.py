@@ -1,4 +1,4 @@
-"""Accounts: invite-only sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
+"""Accounts: invite and optional public sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
 
 Users and invites live in their own private dataset (`Lake.users()`), one file per change, latest wins, loaded
 into memory at start. Passwords are HMAC-ed with a pepper (AUTH_PEPPER) and then hashed with Argon2id. There's no
@@ -229,6 +229,7 @@ TOO_MANY_LINKS = "You’ve asked for 3 links in the last hour. Try again in an h
 # Email recovery's limits (spec §4): per address (by its keyed hash) and per IP, per hour; and verify links per
 # account per hour. Counted before any lookup, whether or not an account matches.
 FORGOT_PER_EMAIL, FORGOT_PER_IP, LINKS_PER_ACCOUNT, HOUR = 3, 10, 3, 3600.0
+SIGNUP_PER_IP, SIGNUP_PER_HOUR = 5, 100  # public-signup attempts per IP (in LOCKOUT) and globally (in HOUR)
 NO_EMAIL_PER_HOUR = (
     20  # "no verified email" answers an hour, from everyone: the most a scan can confirm per hour
 )
@@ -381,9 +382,9 @@ class Accounts:
         self.reset_issued: dict[str, int] = {}  # user id -> when the newest emailed link was made (in memory)
         self.setup_code = setup_code or None
         if legal_version is None:
-            from coffeedata.site import LEGAL_UPDATED
+            from coffeedata.site import legal_updated
 
-            legal_version = LEGAL_UPDATED
+            legal_version = legal_updated()
         self.legal = legal_version  # the Terms' and the Privacy Policy's "Last updated" (they share one date)
         self.lock = threading.Lock()
         self.limiter = Limiter()
@@ -775,10 +776,10 @@ class Accounts:
     # --- the Terms and Privacy Policy --------------------------------------------------------------------
 
     def needs_agree(self, user_id: str) -> bool:
-        """Whether the account last accepted an older Terms and Privacy Policy than the current ones."""
+        """Whether the account last accepted a different Terms and Privacy Policy version than the current one."""
         hit = self.consents.get(user_id)
         version = hit[0].terms_version if hit else TERMS_BEFORE_RECORDS
-        return legal_date(version) < legal_date(self.legal)
+        return legal_date(version) != legal_date(self.legal)
 
     def accept(self, user_id: str) -> None:
         with self.lock:
@@ -946,14 +947,40 @@ class Accounts:
         agree: bool = False,
         email: str = "",
         marketing: bool | None = None,
+        *,
+        public_signup: bool = False,
     ) -> tuple[Account, tuple[str, str] | None]:
-        """A new account from a join link, written with the invite marked used, its acceptance of the Terms (and
-        marketing choice) and its email, if given, in one commit. Idempotent (spec §11): a retry with the same
-        code, username and password, after a reply that never reached the phone, signs that account in instead of
-        failing. Also returns the (address, token) of a verify link to send, if there is one."""
+        """A new account from a join link (or self-service when `public_signup=True` and `code` is empty), written
+        with the invite marked used, its acceptance of the Terms (and marketing choice) and its email, if given, in
+        one commit. Invite joins are idempotent (spec §11): a retry with the same code, username and password, after
+        a reply that never reached the phone, signs that account in instead of failing. Public signups are not
+        idempotent (there is no invite code). Also returns the (address, token) of a verify link to send, if there
+        is one."""
         username = clean_username(username)
-        if self.limiter.blocked(f"ip:{ip}", MAX_PER_IP, time.monotonic()):
+        now = time.monotonic()
+        if self.limiter.blocked(f"ip:{ip}", MAX_PER_IP, now):
             raise AccountError("Too many tries. Wait 15 minutes and try again.")
+        if public_signup and not code:
+            if self.needs_owner:
+                raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+            if not self.windows.take(
+                {f"signup:ip:{ip}": (SIGNUP_PER_IP, LOCKOUT), "signup:all": (SIGNUP_PER_HOUR, HOUR)}, now
+            ):
+                raise AccountError("Too many registration attempts. Try again later.", status=429)
+            with self.lock:
+                if self.needs_owner:
+                    raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+                errors = self._new_account_errors(username, password, agree, email)
+                if errors:
+                    raise AccountError(errors=errors)
+            # Hash outside self.lock so unauthenticated signups don't block other account mutations.
+            pw_hash = self._hash(password)
+            with self.lock:
+                if self.needs_owner:
+                    raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+                return self._create_member(
+                    None, username, password, agree, email, marketing, password_hash=pw_hash
+                )
         with self.lock:
             hit = self._find(code)
             if not (hit and hit.kind == "join" and hit.used_by):
@@ -975,10 +1002,29 @@ class Accounts:
         inv = self.lookup(code, ip)
         if inv.kind != "join":
             raise field_error("code", "c.kind", "That’s a reset code. Use it on the reset screen.")
+        return self._create_member(inv, username, password, agree, email, marketing)
+
+    def _create_member(
+        self,
+        inv: Invite | None,
+        username: str,
+        password: str,
+        agree: bool,
+        email: str,
+        marketing: bool | None,
+        *,
+        password_hash: str | None = None,
+    ) -> tuple[Account, tuple[str, str] | None]:
+        """Caller holds the account lock through validation and commit."""
         errors = self._new_account_errors(username, password, agree, email)
         if errors:
             raise AccountError(errors=errors)
-        acct = Account(str(uuid.uuid4()), username, self._hash(password), invite_id=inv.invite_id)
+        acct = Account(
+            str(uuid.uuid4()),
+            username,
+            password_hash if password_hash is not None else self._hash(password),
+            invite_id=inv.invite_id if inv else None,
+        )
         send = None
         contacts: tuple[tuple[Contact, datetime], ...] = ()
         if self.crypto and clean_email(email):
@@ -988,7 +1034,7 @@ class Accounts:
         self._commit(
             f"app: users {acct.user_id}",
             users=(self._stage(acct),),
-            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),),
+            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),) if inv else (),
             consents=(self._stage_consent(acct.user_id, "signup", offered),),
             contacts=contacts,
         )

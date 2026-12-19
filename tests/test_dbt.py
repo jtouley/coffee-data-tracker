@@ -1972,3 +1972,17 @@ def test_bag_weights_are_read_again_from_the_stored_text(lake, tmp_path):
     }
     raw = dict(con.execute("select product_id, [v.grams for v in variants] from stg_snapshots").fetchall())
     assert raw["A"] == [None, None] and raw["C"] == [907, 454] and raw["E"] == [340]
+
+
+def test_landing_signup_follows_registration_mode(monkeypatch):
+    from coffeedata import site
+
+    monkeypatch.setenv("APP_URL", "https://app.example.org/")
+    monkeypatch.delenv("OPEN_SIGNUP", raising=False)
+    assert site.legal_updated() == "November 19, 2026"
+    assert "Request a beta invite" in _landing()
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    assert site.legal_updated() == "December 18, 2026"
+    html = _landing()
+    assert 'href="https://app.example.org/join?start=1">Create account' in html
+    assert "Invite-only beta" not in html
