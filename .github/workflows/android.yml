@@ -1,0 +1,50 @@
+name: Android
+on:
+  pull_request:
+    paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
+  push:
+    branches: [main, codex/play-release]
+    paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Unused positive Play version code
+        required: true
+        type: string
+      sign:
+        description: Sign the upload bundle using the play-upload environment on main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and lint Android launcher
+        working-directory: android
+        env:
+          CODE: ${{ inputs.version_code || '1' }}
+        run: |
+          set -eu
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( CODE <= 2100000000 )) || exit 1
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+          ./gradlew --no-daemon -PplayVersionCode="$CODE" lintRelease bundleRelease assembleDebug
+          mkdir -p ../packages
+          cp build/outputs/bundle/release/*.aab ../packages/registry-unsigned.aab
+          cp build/outputs/apk/debug/*.apk ../packages/registry-debug.apk
+          unzip -tq ../packages/registry-unsigned.aab
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: android-test
+          path: packages/
+          if-no-files-found: error
+          retention-days: 14
