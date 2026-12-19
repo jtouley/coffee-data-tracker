@@ -676,6 +676,7 @@ def test_public_registration(lake, users, monkeypatch):
     assert c.post("/api/join", headers=W, json=body | {"agree": False}).status_code == 400
     assert c.post("/api/join", headers=W, json=body).status_code == 200
     assert "Step 1 of 3" in c.get("/").text
+    assert "/delete-account/" in c.get("/setup").text
     monkeypatch.setenv("OPEN_SIGNUP", "1")
     open_accounts = accounts(users)
     member = open_accounts.by_name("coffeefan")

@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
   push:
-    branches: [main, codex/play-release]
+    branches: [main]
     paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
   workflow_dispatch:
     inputs:
@@ -13,6 +13,10 @@ on:
         type: string
       sign:
         description: Sign the upload bundle using the play-upload environment on main
+        type: boolean
+        default: false
+      internal_draft:
+        description: Also upload a signed bundle as a Play internal testing draft
         type: boolean
         default: false
 
@@ -31,8 +35,11 @@ jobs:
         working-directory: android
         env:
           CODE: ${{ inputs.version_code || '1' }}
+          DRAFT: ${{ inputs.internal_draft }}
+          SIGN: ${{ inputs.sign }}
         run: |
           set -eu
+          if [[ "$DRAFT" == true && "$SIGN" != true ]]; then exit 1; fi
           [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( CODE <= 2100000000 )) || exit 1
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
@@ -81,3 +88,35 @@ jobs:
           path: registry-upload.aab*
           if-no-files-found: error
           retention-days: 7
+
+  internal:
+    needs: sign
+    if: github.event_name == 'workflow_dispatch' && inputs.internal_draft && inputs.sign && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: play-internal
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: play-internal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: play-upload
+      - run: sha256sum --check registry-upload.aab.sha256
+      - id: play
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Create internal testing draft
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+          CODE: ${{ inputs.version_code }}
+        run: bash android/internal-draft.sh
