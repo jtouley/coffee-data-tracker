@@ -598,9 +598,31 @@ def create_app(
             return
         if link:
             address, token = link
-            acct = accounts_only().accounts.get(user_id)
-            mail.deliver(mailer, "verify", address, user_id, link=f"{app_url}/verify#{token}",
-                         notices_only=bool(acct and acct.role == "owner"))  # fmt: skip
+            accounts = accounts_only().accounts
+            acct = accounts.get(user_id)
+            # Apply the same budget on signup, email changes and resends, even after signup closes.
+            public = acct is not None and acct.role == "member" and acct.invite_id is None
+            now = time.monotonic()
+            if public and not accounts.windows.take(
+                {"verify:public": (mail.PUBLIC_VERIFY_DAILY_CAP, 86400)}, now
+            ):
+                mail.log.warning(
+                    "email not sent: public verification limit reached",
+                    extra={"fields": {"kind": "verify", "user_id": user_id}},
+                )
+                if asked:
+                    mail.pad()
+                return
+            sent = mail.deliver(
+                mailer,
+                "verify",
+                address,
+                user_id,
+                link=f"{app_url}/verify#{token}",
+                notices_only=bool(acct and acct.role == "owner"),
+            )
+            if public and not sent:
+                accounts.windows.refund("verify:public", now)
         elif asked:
             mail.pad()
 
@@ -654,18 +676,7 @@ def create_app(
         except AccountError as e:
             raise HTTPException(e.status, e.detail) from None
         # One reply whether or not a link went (review M2): an address verified on another account gets none.
-        # Public signups share a smaller daily verify cap so they cannot starve password resets out of DAILY_CAP.
-        verify_link = link
-        if (
-            public
-            and verify_link
-            and not s.accounts.windows.take(
-                {"verify:public": (mail.PUBLIC_VERIFY_DAILY_CAP, 86400.0)}, time.monotonic()
-            )
-        ):
-            log.warning("public signup verification email skipped: daily public cap reached")
-            verify_link = None
-        send_verify(acct.user_id, verify_link, asked=bool(email_on and str(body.get("email") or "").strip()))
+        send_verify(acct.user_id, link, asked=bool(email_on and str(body.get("email") or "").strip()))
         response = JSONResponse({"ok": True})
         s.set_cookie(response, acct)
         return response
@@ -725,7 +736,10 @@ def create_app(
         finally:
             await asyncio.sleep(max(0.0, app.state.forgot_floor - (time.monotonic() - started)))
         if answer == "no_email":
-            raise HTTPException(400, [rules.error("f.no_email")])
+            message = None
+            if site["signup"] or (acct and acct.role == "member" and acct.invite_id is None):
+                message = f"This account has no verified email. Contact {site['support']} for a reset link."
+            raise HTTPException(400, [rules.error("f.no_email", message)])
         return {"ok": True}
 
     @app.get("/verify", response_class=HTMLResponse)

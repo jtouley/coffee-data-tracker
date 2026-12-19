@@ -209,6 +209,7 @@ def links(public_export: str | None = None, site_url: str | None = None) -> dict
         "add_roaster": f"{REPO}/issues/new?template=add-roaster.yml",
         "signup": f"{app_url}/join?start=1" if os.getenv("OPEN_SIGNUP") == "1" else None,
         "signin": f"{app_url}/signin",
+        "support": support_email(),
         "beta": f"mailto:{support_email()}?subject=registry.coffee%20beta%20invite",
     }
 
