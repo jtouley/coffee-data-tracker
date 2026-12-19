@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ report.title }} · registry.coffee</title>
+<link rel="canonical" href="{{ url }}">
+<meta name="description" content="{{ report.summary }} Catalog snapshot for {{ day }}.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ report.heading }}">
+<meta property="og:description" content="{{ report.summary }} Catalog snapshot for {{ day }}.">
+<meta property="og:url" content="{{ url }}">
+<meta property="og:image" content="{{ site }}/mark-1024.png">
+{% with root="../../" %}{% include "_icons.html" %}{% endwith %}
+{{ jsonld }}
+<style>
+{% include "_brand.css" %}
+body { max-width: 840px; margin: auto; padding: 0 5% 3rem; box-sizing: content-box; }
+header, footer, .result, .dose { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+header, footer { justify-content: space-between; padding: 1.25rem 0; font-size: .9rem; color: var(--text-secondary); }
+header { border-bottom: 1px solid var(--border); }
+footer { border-top: 1px solid var(--border); margin-top: 2rem; }
+.kicker { text-transform: uppercase; letter-spacing: .15em; color: var(--accent); font-weight: 700; font-size: .75rem; margin-top: 3rem; }
+h1 { font-size: clamp(2.3rem, 6vw, 4rem); line-height: 1.05; font-weight: 500; letter-spacing: -.04em; margin: .75rem 0 2rem; text-wrap: balance; }
+.result { gap: 1rem 3rem; }
+.result p { flex: 1 1 18rem; font-size: 1.18rem; margin: 0; }
+.figure { color: var(--accent); font-size: 4rem; display: block; line-height: 1; }
+figure { margin: 2rem 0; background: var(--surface-1); padding: clamp(1rem, 3vw, 2rem); border: 1px solid var(--border); border-radius: 12px; }
+figcaption, h2 { font-size: 1.15rem; font-weight: 600; }
+.row { margin-top: 1rem; display: grid; grid-template-columns: 8rem 1fr auto; align-items: center; gap: 1rem; font-variant-numeric: tabular-nums; }
+.track { background: var(--grid); }
+.track, .track span { height: .8rem; display: block; border-radius: 3px; }
+.track span { background: var(--accent); }
+p { color: var(--text-secondary); }
+figure p, .dose { font-size: .9rem; margin: 1.5rem 0 0; }
+input { accent-color: var(--accent); flex: 1; min-width: 6rem; }
+a { text-underline-offset: .2em; }
+@media (max-width: 520px) {
+  .row { grid-template-columns: 1fr auto; gap: .4rem; }
+  .track { grid-row: 2; grid-column: 1 / -1; }
+  .kicker { margin-top: 2rem; }
+}
+</style>
+</head>
+<body>
+<header><span class="mark-word">registry<span class="dot">.</span>coffee</span><time datetime="{{ day }}">{{ day }}</time></header>
+<main>
+<div class="kicker">Catalog research</div>
+<h1 class="serif">{{ report.heading }}</h1>
+<div class="result">
+  <div><span class="figure serif">{{ report.figure }}</span>{{ report.unit }}</div>
+  <p>{{ report.summary }}</p>
+</div>
+<figure>
+  <figcaption>{{ report.chart }}</figcaption>
+  {% for label, value, width in report.bars %}
+  <div class="row">
+    <span>{{ label }}</span>
+    <span class="track" aria-hidden="true"><span style="width:{{ width }}%"></span></span>
+    <strong>{{ value }}</strong>
+  </div>
+  {% endfor %}
+  {% if report.mills is defined %}
+  <div id="calculator" hidden>
+    <div class="dose">
+      <label for="grams">Your dose</label>
+      <input type="range" id="grams" min="7" max="25" value="18" data-mills="{{ report.mills }}">
+      <output for="grams" id="cost"></output>
+    </div>
+  </div>
+  <script>
+    const dose = document.getElementById('grams');
+    const dollars = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+    function estimate() {
+      const grams = dose.valueAsNumber;
+      dose.setAttribute('aria-valuetext', grams + ' grams');
+      document.getElementById('cost').value = grams + ' g · ' + dollars.format(Math.round(grams * Number(dose.dataset.mills) / 1000) / 100);
+    }
+    dose.addEventListener('input', estimate);
+    estimate();
+    document.getElementById('calculator').hidden = false;
+  </script>
+  {% endif %}
+  <p>{{ report.sample }}.</p>
+</figure>
+<h2>How we calculated this</h2>
+<p>Each in-stock listing in the <a href="../../catalog/">coffee catalog</a> with an available retail price counts once. We use the lowest price per 100 g in US dollars across eligible bags weighing 150 g to 2.5 kg. A roaster with more coffees contributes more observations.</p>
+<p>{{ report.detail }}</p>
+</main>
+{% if related %}
+<footer>
+  <strong>More research</strong>
+  {% for key, title in related.items() %}<a href="../{{ key }}/">{{ title }}</a>{% endfor %}
+</footer>
+{% endif %}
+</body>
+</html>

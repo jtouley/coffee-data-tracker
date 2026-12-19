@@ -27,6 +27,7 @@ on:
     paths:
       - "src/coffeedata/templates/**"
       - "src/coffeedata/site.py"
+      - "src/coffeedata/research.py"
       - "src/coffeedata/beacon.py"
       - "config/usage.toml"
       - "src/coffeedata/public.py"
