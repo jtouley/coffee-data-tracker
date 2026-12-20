@@ -1410,6 +1410,48 @@ def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
     assert re.search(r"WARN 1 origin_countries_are_mapped", log), "the unmapped spelling must warn"
 
 
+def test_dim_coffee_shows_one_spelling_per_origin_region(lake, tmp_path):
+    """Spellings of one region that differ only in case, spacing, hyphens or accents show as one, within one origin
+    country (the release on 2026-12-14 had "Sul de Minas", "Sul De Minas" and "Sul-de-Minas", "HueHueTenango" and
+    "Huehuetenango", "Tarrazu" and "Tarrazú"): the spelling most coffees carry, a tie to more accents, then fewer
+    capitals. Never across countries. Claude's captured region stays in stg_enrichments.
+    public_origin_regions_are_distinct fails the build when public_coffee shows two."""
+    rid = "onyxcoffeelab.com"
+    probe(lake, "2026-10-18", rid)
+    regions = {"S1": ("Brazil", "Sul de Minas"), "S2": ("Brazil", "Sul de Minas"), "S3": ("Brazil", "Sul De Minas"),
+               "S4": ("Brazil", "Sul-de-Minas"), "T1": ("Costa Rica", "Tarrazu"), "T2": ("Costa Rica", "Tarrazú"),
+               "M1": ("Guatemala", "Sierra De Las Minas"), "M2": ("Guatemala", "Sierra de Las Minas"),
+               "B1": ("Honduras", "Santa Barbara"), "B2": ("Colombia", "Santa Bárbara"),
+               "B3": ("Colombia, Honduras", "Santa barbara")}  # fmt: skip
+    run(lake, "2026-10-19", rid, [product(k) for k in regions])
+    lake.write_partition("enrichments", "2026-10-19", "llm1", [
+        {"extracted_at": datetime(2026, 10, 19, 12, tzinfo=UTC), "roaster_id": rid, "product_id": pid,
+         "body_hash": f"b{pid}", "method": "llm", "needs_llm": False, "origin_country": country,
+         "origin_region": region, "process": "washed", "is_blend": False}
+        for pid, (country, region) in regions.items()
+    ])  # fmt: skip
+    con = build(lake, tmp_path)
+    got = dict(con.execute("select product_id, origin_region from dim_coffee").fetchall())
+    assert got == {"S1": "Sul de Minas", "S2": "Sul de Minas", "S3": "Sul de Minas", "S4": "Sul de Minas",
+                   "T1": "Tarrazú", "T2": "Tarrazú",  # a tie: the one with accents
+                   "M1": "Sierra de Las Minas", "M2": "Sierra de Las Minas",  # a tie: fewer capitals
+                   # three countries (no country is one of its own): three spellings
+                   "B1": "Santa Barbara", "B2": "Santa Bárbara", "B3": "Santa barbara"}  # fmt: skip
+    assert con.execute("select count(distinct origin_region) from public_coffee").fetchone() == (6,)
+    raw = {r[0] for r in con.execute("select origin_region from stg_enrichments").fetchall()}
+    # The captured value stays.
+    assert {"Sul De Minas", "Sul-de-Minas", "Tarrazu", "Sierra De Las Minas"} <= raw
+    con.close()
+
+    # Two spellings of one region in one country's public rows fail the build.
+    db = duckdb.connect(str(tmp_path / "coffee.duckdb"))
+    db.execute(f"update public_coffee set origin_region = 'SUL DE MINAS' where coffee_id = '{rid}:S1'")
+    db.close()
+    r = run_dbt(lake, tmp_path, "test", "--select", "public_origin_regions_are_distinct")
+    assert r.returncode != 0, r.stdout[-3000:]
+    assert re.search(r"FAIL 1 public_origin_regions_are_distinct", r.stdout), r.stdout[-3000:]
+
+
 def _export(con, table, tmp_path):
     """A release table as a parquet file, as a release in the lake holds it."""
     path = tmp_path / "release" / f"{table}.parquet"

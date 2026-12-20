@@ -804,7 +804,10 @@ models:
       - name: origin_region
         description: >-
           The region within the origin country (Claude's extraction where there is one, else the rules), or else the
-          sub-national place the captured origin names (Hawaii in "Hawaii, Usa").
+          sub-national place the captured origin names (Hawaii in "Hawaii, Usa"). One spelling per region within an
+          origin country: spellings that differ only in case, spacing, hyphens or accents show as the one most of
+          their coffees carry ("Sul De Minas" and "Sul-de-Minas" as "Sul de Minas"); the captured value stays in
+          stg_enrichments and stg_products.
       - name: producer
         description: "Farm, washing station or producer."
       - name: varietals
@@ -1080,7 +1083,7 @@ models:
         description: "The origin country's ISO 3166-1 alpha-2 code (e.g. 'ET', 'TZ', 'VN'); null exactly when origin_country is."
         data_type: varchar
       - name: origin_region
-        description: "Origin region."
+        description: "Origin region, one spelling per region within an origin country (spellings that differ only in case, spacing, hyphens or accents show as one)."
         data_type: varchar
       - name: process
         description: "washed, natural, honey, anaerobic or other."
