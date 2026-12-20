@@ -288,6 +288,14 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1�
   (`public_states_are_usps`, `public_cities_are_clean`, `roaster_countries_are_iso`). On the 2026-12-14 release:
   1,766 roasters' and 43,203 coffees' state change, 35 roasters' city (eval/locations/README.md). public-catalog
   contract 3.3.0 (two quality rules added; no column, type or enum changed).
+- **One spelling per origin region.** The release of 2026-12-14 showed one region in several spellings within one
+  origin country ("Sul de Minas", "Sul De Minas" and "Sul-de-Minas"; "HueHueTenango"; "Tarrazu" and "Tarrazú").
+  dim_coffee now shows one spelling per region within an origin country, matched by case, spacing, hyphens and
+  accents (macro `origin_region_key`): the spelling with the most accents (Tarrazú, not Tarrazu), then the one most
+  of the region's coffees carry, then a place name's capitalisation, then fewer capitals. Never across countries;
+  the captured value stays in stg_products and stg_enrichments. An error-severity gate holds it
+  (`public_origin_regions_are_distinct`). On that release: 35 regions, 36 spellings and 109 coffees changed
+  (eval/origin/README.md). public-catalog contract 3.4.0 (a quality rule added; no column, type or enum changed).
 - **unrivaledcoffee.com's seed platform is `shopify?`, not `other`.** An audit of the 71 generic stores that failed on
   2026-11-16 (each store's robots.txt and home page, read once under robots.txt, through the probe's own markers)
   found it now serves Shopify's robots.txt and theme. `shopify?` still maps to the generic connector, so no product's

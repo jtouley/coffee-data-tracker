@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.3.0
+version: 3.4.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -157,7 +157,8 @@ schema:
   - name: origin_region
     logicalType: string
     physicalType: varchar
-    description: Origin region.
+    description: Origin region, one spelling per region within an origin country (spellings that differ only in
+      case, spacing, hyphens or accents show as one).
   - name: process
     logicalType: string
     physicalType: varchar
@@ -376,6 +377,13 @@ schema:
     dimension: conformity
     severity: error
     description: Each mapped spelling's alpha-3 code and short name are ISO 3166-1's for its alpha-2 code.
+  - type: custom
+    engine: dbt
+    implementation: tests/public_origin_regions_are_distinct.sql
+    dimension: consistency
+    severity: error
+    description: Within one origin country, no two origin_region values differ only in case, spacing, hyphens or
+      accents ("Sul de Minas" and "Sul De Minas"); dim_coffee shows the one with the most accents.
 - name: public_roaster
   physicalName: public_roaster
   physicalType: table
