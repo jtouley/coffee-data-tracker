@@ -43,3 +43,11 @@ bitly.com,shortener,bit.ly resolves here (2026-11-09: bit.ly and gmcoff.ee)
 bit.ly,shortener,
 tinyurl.com,shortener,
 foodeist.com,directory,"restaurant listing pages on t2-food.com, food74.com and others resolve here (2026-11-09)"
+kairoscoffeeroaster.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to pgslotauto.game, a gambling site (0 products in every fetch; the crawl's off-site guard refused it 2026-12-14; same final host 2026-12-07)"
+beanmeuproastery.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to dailyposnesia.com, an unrelated site (0 products in every fetch; off-site guard 2026-12-14; same final host 2026-12-07)"
+wildroastcafe.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to hotelcolon.com.ec, a hotel (0 products in every fetch; off-site guard 2026-12-14; same final host 2026-12-07)"
+beckscoffeelc.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to restaurant-lebalaou.com, an unrelated restaurant (0 products in every fetch; off-site guard 2026-12-14; same final host 2026-12-07)"
+falloncoffee.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to dootsieskitchen.com, an unrelated site (0 products in every fetch; off-site guard 2026-12-14; same final host 2026-12-07)"
+tryhardcoffee.com,not_a_roaster,"The domain no longer serves the roaster: it redirects to playpodplayspace.com, a play space (0 products in every fetch; off-site guard 2026-12-14; same final host 2026-12-07)"
+usatoday.com,not_a_roaster,"A newspaper's listing pages (10best.usatoday.com), which Overture lists as Stauf's Coffee Roasters' website (0 products in every fetch; crawl 2026-12-14 triage)"
+share.google,not_a_roaster,"Google's share-link shortener, which Overture lists as a roaster's website (0 products in every fetch; crawl 2026-12-14 triage)"

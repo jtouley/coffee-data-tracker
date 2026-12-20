@@ -165,6 +165,35 @@ def test_kaldi_com_and_galveston_are_not_roasters():
     assert not registry.not_a_roaster_site("kaldiscoffee.com")
 
 
+@pytest.mark.parametrize(
+    "host",
+    [
+        "kairoscoffeeroaster.com",
+        "beanmeuproastery.com",
+        "wildroastcafe.com",
+        "beckscoffeelc.com",
+        "falloncoffee.com",
+        "tryhardcoffee.com",
+        "10best.usatoday.com",
+        "share.google",
+    ],
+)
+def test_the_2026_12_14_triages_dead_and_listing_hosts_are_not_roasters(host):
+    """Six roaster domains that now redirect to unrelated sites (the crawl's off-site guard refused each on 2026-12-14),
+    a newspaper's listing page and Google's share-link host: none is a storefront, so none is crawled."""
+    assert registry.not_a_roaster_site(host) and not registry.is_storefront_host(host)
+
+
+def test_a_real_roaster_beside_the_2026_12_14_hosts_is_still_a_storefront():
+    for host in (
+        "thewildroaster.com",
+        "wildroastcoffeeco.com",
+        "coastalcoffeeroasters.com",
+        "usatodaycoffee.com",
+    ):
+        assert registry.is_storefront_host(host)
+
+
 # --- A: a request with no HTTP response says why ---------------------------------------------------------------------
 
 
