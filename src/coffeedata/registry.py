@@ -132,7 +132,7 @@ added as (
 shared_hosts as (select host, kind from read_csv('{shared_hosts}', header = true, all_varchar = true)),
 roasters as (
     select coalesce(s.roaster_id, a.roaster_id) as roaster_id, coalesce(a.name, s.name) as name,
-           coalesce(a.city, s.city) as city, coalesce(a.state, s.state) as state,
+           coalesce(a.city, s.city) as city, {usps_state} as state,
            coalesce(s.locations, a.locations, 1) as locations,
            coalesce(a.opted_out, false) or coalesce(s.opted_out, false) as opted_out,
            s.final_host as seed_host, s.platform as seed_platform, s.last_probed as seed_probed,
@@ -282,6 +282,8 @@ def state_sql(
             else ""
         ),
         canonical=alias_macros().roaster_canonical("base", "shared_hosts"),
+        # the USPS code, as dbt's stg_registry writes it (Overture's older records say US-MI)
+        usps_state=alias_macros().usps_state("coalesce(a.state, s.state)", "coalesce(s.country, 'US')"),
     )
 
 

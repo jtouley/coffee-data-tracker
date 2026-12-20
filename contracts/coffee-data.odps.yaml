@@ -4,7 +4,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.2.0
+version: 3.3.0
 status: active
 domain: coffee
 description:
@@ -73,7 +73,7 @@ outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
     type: tables
-    version: 3.2.0
+    version: 3.3.0
     contractId: coffee-data-public-catalog
 customProperties:
   - property: license
@@ -222,6 +222,20 @@ customProperties:
           (tests/public_values_have_open_provenance.sql, error), no table, column, type or enum changed, so Snowflake
           needs no migrate. No published value changed on the release of 2026-11-09, whose registry had no discovery
           rows.
+      - topic: roaster locations cleaned before serving
+        decided: "2026-12-20"
+        outcome: >-
+          The site's State filter showed Michigan with 4 roasters while public_roaster had 52: 1,766 of the 1,900
+          public roasters carried Overture's ISO 3166-2 form (US-MI) and 134 the seed's USPS code (MI), and the filter
+          knew only the codes. stg_registry now writes a US roaster's state as its USPS code (seeds/usps_states.csv)
+          and cleans its city once before it is served: whitespace, a trailing state, one-case text, and the Census
+          Gazetteer's spelling of the place in the roaster's state (seeds/us_places.csv, public domain), never a
+          place in another state; no fuzzy matching. The values as picked stay in the private stg_registry
+          (state_raw, city_raw). public-catalog contract 3.3.0, a minor version: two quality rules added
+          (tests/public_states_are_usps.sql, tests/public_cities_are_clean.sql, error), and state, roaster_state and
+          city values now match their descriptions (the 2026-12-14 release: 1,766 roasters' and 43,203 coffees'
+          state, 35 roasters' city); no table, column, type or enum changed, so Snowflake needs no migrate.
+          Measured in eval/locations.
 team:
   name: registry.coffee
   members:
