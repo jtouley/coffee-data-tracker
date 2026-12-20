@@ -144,8 +144,8 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
   - `near_duplicate_roasters`, `price_per_100g_outliers`, `public_tables_reconcile` and
     `release_changes_explained` (all warn only, measured in `eval/dq`): one catalog listed under two roaster_ids; a
     price per 100 g far from coffees of the same origin and process (robust z of its log, below −3 or above 6);
-    totals that two public tables state separately (roaster counts, the listed total, a price event's roaster, a
-    price event with no coffee row that isn't a reclassified product); and every row this build adds, removes or
+    totals that two public tables state separately (roaster counts and the listed total; a price event's roaster
+    against its coffee's is an error of its own, `public_price_event_roaster_is_its_coffees`); and every row this build adds, removes or
     changes against the served release with a reason (`release_changes`, run after the gate as a report so it
     can never fail a build; the build prints the counts per reason as `release notes:` and records them in
     `builds` as `kind = 'release_change'`);

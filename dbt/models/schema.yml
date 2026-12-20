@@ -1020,7 +1020,12 @@ models:
         description: "The roaster's normalized domain."
         data_type: varchar
         constraints: [{type: not_null}]
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Holds by construction (public_coffee joins public_roaster), so a failure is a bug.
+          - relationships:
+              name: public_coffee_roaster_is_public
+              arguments: {to: ref('public_roaster'), field: roaster_id}
       - name: roaster_name
         description: "Roaster name."
         data_type: varchar
@@ -1198,7 +1203,14 @@ models:
         description: "The roaster (public_roaster.roaster_id)."
         data_type: varchar
         constraints: [{type: not_null}]
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Holds by construction (coffee_id is roaster_id:product_id, and the event's roaster_id comes from the same
+          # snapshot), so a failure is a bug, e.g. a coffee_id remapped to its canonical store without its roaster_id.
+          # That it is the coffee's own roaster is tests/public_price_event_roaster_is_its_coffees.sql (error).
+          - relationships:
+              name: public_price_event_roaster_is_public
+              arguments: {to: ref('public_roaster'), field: roaster_id}
       - name: variant_id
         description: "The store's own id for one bag size of the coffee (its Shopify or WooCommerce \"variant\" id), so price changes to the 10 oz and the 2 lb bag are told apart. A store fact, not personal data."
         data_type: varchar
