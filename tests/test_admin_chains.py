@@ -184,7 +184,8 @@ def test_release_compares_with_the_seed_until_a_snapshot_carries_chain_flags(tmp
     assert "farmerbros.com becomes not a chain; peets.com goes back to its store count" in release
     d = post(c, "/api/drafts", {"key": "k3"}).json()
     doc = json.loads((tmp_path / "snapshots" / decisions.key(d["snapshot_id"])).read_text())
-    assert doc["version"] == decisions.CHAINS_VERSION
+    # the admin's drafts carry confirmed moves too (none here), so they are version 3: chains with moves
+    assert doc["version"] == decisions.MOVES_VERSION and doc["moves"] == []
     assert decisions.chain_flags(doc) == [
         {"roaster_id": "cariboucoffee.com", "chain": True}, {"roaster_id": "cleaneatz.com", "chain": True},
         {"roaster_id": "coffeebean.com", "chain": True}, {"roaster_id": "farmerbros.com", "chain": False}]  # fmt: skip

@@ -498,6 +498,62 @@ class ControlPlane:
         with self.tx() as cur:
             return self._chain(cur, roaster_ids)
 
+    # --- confirmed moves (POST /api/roasters/{roaster_id}/move) --------------------------------------------------
+
+    def set_move(self, actor: str, key: str, roaster_id: str, action: str, host: str | None, reason: str,
+                 seen: str | None) -> dict:  # fmt: skip
+        """Confirm a cross-domain move (`confirm`: the crawl may follow the roaster's redirect to `host`, a host key),
+        or take a confirmation back (`undo`: the move is held again unless grandfathered), from the confirmation the
+        page or script saw (`seen`: the confirmed host, or "none"; a change since is a Conflict). The caller checks
+        the roaster and the host (writes.set_move). Takes effect once a draft carrying it is published (the
+        snapshot's `moves`). Idempotent on `key`; one audit row per change."""
+        reason = _reason(reason)
+        if not ID_ROASTER.fullmatch(roaster_id or ""):
+            raise ValueError("bad roaster id")
+        if action not in ("confirm", "undo"):
+            raise ValueError("the move action is confirm or undo")
+        if action == "confirm" and not ID_ROASTER.fullmatch(host or ""):
+            raise ValueError("bad host")
+        with self.once(key) as (cur, first):
+            if first is not None:
+                return first
+            cur.execute("select pg_advisory_xact_lock(hashtext(%s))", ("move:" + roaster_id,))
+            now = self._moves(cur, [roaster_id]).get(roaster_id, {}).get("host")
+            if seen is not None and (now or "none") != seen:
+                raise Conflict("The move's confirmation changed after this page loaded (another tab?). Reload the "
+                               "page to see it, then choose again.")  # fmt: skip
+            if action == "confirm" and now == host:
+                raise ValueError(f"{roaster_id}'s move to {host} is confirmed already")
+            if action == "undo" and now is None:
+                raise ValueError(f"{roaster_id} has no confirmed move to take back")
+            cur.execute("insert into control.move_confirmations (roaster_id, action, host, reason, actor) "
+                        "values (%s, %s, %s, %s, %s)",
+                        (roaster_id, action, host if action == "confirm" else None, reason, actor))  # fmt: skip
+            out = {"ok": True, "roaster_id": roaster_id, "action": action,
+                   "host": host if action == "confirm" else None}  # fmt: skip
+            self.audit(cur, actor, "move", roaster_id, "ok", out | {"reason": reason, "was": now})
+            self.remember(cur, key, out)
+            return out
+
+    @staticmethod
+    def _moves(cur, roaster_ids: list[str] | None = None) -> dict[str, dict]:
+        """Each roaster's confirmed move in effect (its latest row, unless that row takes it back)."""
+        cur.execute(
+            "select roaster_id, host, reason, actor, at from (select distinct on (roaster_id) * "
+            "from control.move_confirmations "
+            + ("where roaster_id = any(%s) " if roaster_ids is not None else "")
+            + "order by roaster_id, id desc) latest where action = 'confirm' order by roaster_id",
+            (roaster_ids,) if roaster_ids is not None else (),
+        )
+        return {r[0]: dict(zip(("roaster_id", "host", "reason", "actor", "at"), r, strict=True))
+                for r in cur.fetchall()}  # fmt: skip
+
+    def confirmed_moves(self, roaster_ids: list[str] | None = None) -> dict[str, dict]:
+        """The confirmed moves in effect: roaster_id -> {host, reason, actor, at}. A roaster with none whose host is
+        off its own site is held unless its products were read under that host."""
+        with self.tx() as cur:
+            return self._moves(cur, roaster_ids)
+
     # --- keyword filters (the Filters page) ---------------------------------------------------------------------
 
     def change_filter(self, actor: str, key: str, event: str, phrase: str, field: str, reason: str,

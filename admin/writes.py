@@ -668,6 +668,50 @@ class Writes:
         written(action="chain_flag", subject=roaster_id, outcome="ok", chain=flag)
         return out
 
+    # --- confirmed moves (a roaster's redirect to another domain) --------------------------------------------------
+
+    async def set_move(self, actor: str, key: str, roaster_id: str, body: dict) -> dict:
+        """Confirm that a registry roaster's move to another domain is the same business (`action` confirm, with the
+        `host` it moved to), or take a confirmation back (`undo`). A reason is required; `seen` is the confirmed host
+        the page or script saw ("none" for none), so a change made since is a Conflict. The crawl follows the move
+        once a draft carrying it is published (the snapshot's `moves`)."""
+        from coffeedata.registry import host_key, is_storefront_host, normalize_domain
+
+        await self.ready()
+        action = body.get("action")
+        if action not in ("confirm", "undo"):
+            raise ValueError("action is confirm or undo")
+        seen = body.get("seen")
+        if not isinstance(seen, str) or not seen:
+            raise ValueError(
+                "Reload the page and choose again: the request didn't say which confirmation it saw"
+            )
+        host = None
+        if action == "confirm":
+            host = host_key(str(body.get("host") or ""))
+            rid = normalize_domain(roaster_id)
+            if not host or not is_storefront_host(host):
+                raise ValueError("The host isn't a store's domain (a social, listing or platform page, an address, "
+                                 "or a host only the importers job may fetch): it can't be confirmed")  # fmt: skip
+            if host == rid or host.endswith("." + rid):
+                raise ValueError(
+                    f"{host} is on {roaster_id}'s own site: the crawl uses it without a confirmation"
+                )
+        # A registry roaster only: a move of any other domain would decide nothing, and ride in every snapshot.
+        served = await self.read(queries.served)
+        known = await self.read(queries.registry_ids, served["build_id"]) if served else None
+        if known is None:
+            raise ValueError("The served release's registry can't be read now, so no move can be checked: "
+                             "try again shortly")  # fmt: skip
+        if roaster_id not in known:
+            raise ValueError(
+                f"{roaster_id} isn't in the served release's registry, so its move can't be confirmed"
+            )
+        out = await asyncio.to_thread(self.control.set_move, actor, key, roaster_id, action, host,
+                                      reason_of(body.get("reason")), seen)  # fmt: skip
+        written(action="move", subject=roaster_id, outcome="ok", move=action, host=host)
+        return out
+
     # --- the source list's flags ---------------------------------------------------------------------------------
 
     async def flag_sources(self, actor: str, key: str, body: dict) -> dict:
@@ -710,6 +754,8 @@ class Writes:
             asyncio.to_thread(self.control.keyword_filters),
             asyncio.to_thread(self.control.chain_flags),
         )
+        # Apart from the gather: past six awaitables its result is untyped
+        move_rows: dict[str, dict] = await asyncio.to_thread(self.control.confirmed_moves)
         seed_chains: dict[str, bool] = await asyncio.to_thread(self.control.seed_chains)
         if served is None:
             served = await self.read(queries.served)
@@ -766,7 +812,12 @@ class Writes:
         chains_changed = [{"roaster_id": r, "flag": "clear" if r not in chains else
                            ("chain" if chains[r] else "not_chain")}
                           for r in sorted(set(chains) | set(was_chains)) if chains.get(r) != was_chains.get(r)]  # fmt: skip
-        mine = (now, now_settings, set(off), sources, dropped, prefilter, chains)
+        # The confirmed moves, against the served snapshot's (none before held moves existed).
+        moves = {r: m["host"] for r, m in move_rows.items()}
+        was_moves = {m["roaster_id"]: m["host"] for m in snap.confirmed_moves(served_doc)}
+        moves_changed = [{"roaster_id": r, "host": moves.get(r)} for r in sorted(set(moves) | set(was_moves))
+                         if moves.get(r) != was_moves.get(r)]  # fmt: skip
+        mine = (now, now_settings, set(off), sources, dropped, prefilter, chains, moves)
         # The latest draft still to review (not discarded or published), if it builds exactly these decisions on the
         # served release: no second draft for the same thing.
         drafted = None
@@ -779,7 +830,8 @@ class Writes:
             if got and ({(x["subject_kind"], x["subject"], x["action"]) for x in got["decisions"]},
                         snap.settings_of(got), snap.crawl_off(got), snap.source_roasters(got),
                         snap.not_roasters(got), snap.prefilter(got),
-                        {c["roaster_id"]: c["chain"] for c in snap.chain_flags(got) or []}) == mine:  # fmt: skip
+                        {c["roaster_id"]: c["chain"] for c in snap.chain_flags(got) or []},
+                        {m["roaster_id"]: m["host"] for m in snap.confirmed_moves(got)}) == mine:  # fmt: skip
                 drafted = d["draft_id"]
             break
         return {"effective": effective, "added": len(now - before), "removed": len(before - now),
@@ -789,6 +841,8 @@ class Writes:
                 "prefilter": [x.as_dict() for x in prefilter], "prefilter_changed": prefilter_changed,
                 "chains": [{"roaster_id": r, "chain": c} for r, c in sorted(chains.items())],
                 "chains_changed": chains_changed,
+                "moves": [{"roaster_id": r, "host": h} for r, h in sorted(moves.items())],
+                "moves_changed": moves_changed,
                 "served": served, "served_snapshot": pinned and pinned["snapshot_id"], "drafted": drafted}  # fmt: skip
 
     async def build_draft(self, actor: str, key: str, override: str | None = None) -> dict:
@@ -796,13 +850,13 @@ class Writes:
         if p["sources_error"]:
             raise registry.Refused([p["sources_error"]])
         if not (p["added"] or p["removed"] or p["settings_changed"] or p["crawl_changed"] or p["sources_changed"]
-                or p["prefilter_changed"] or p["chains_changed"]):  # fmt: skip
+                or p["prefilter_changed"] or p["chains_changed"] or p["moves_changed"]):  # fmt: skip
             raise ValueError("Nothing to build: the decisions, rule settings, keyword filters, crawl, source and chain "
-                             "flags are the served release's")  # fmt: skip
+                             "flags and confirmed moves are the served release's")  # fmt: skip
         sid, did = new_id("s").lower(), new_id("draft").lower()
         doc = snap.snapshot(sid, self.now().strftime("%Y-%m-%dT%H:%M:%SZ"), p["effective"], p["settings"],
                             [{"roaster_id": r, "crawl": False} for r in p["crawl_off"]], p["sources"],
-                            p["not_roasters"], p["prefilter"], p["chains"])  # fmt: skip
+                            p["not_roasters"], p["prefilter"], p["chains"], p["moves"])  # fmt: skip
         digest = snap.digest(doc)
         baseline = (p["served"] or {}).get("build_id")
         action = registry.ACTIONS["draft"]

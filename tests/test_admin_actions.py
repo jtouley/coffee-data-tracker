@@ -136,13 +136,15 @@ def test_migrations_apply_once_and_every_table_is_append_only(pg_url):
         "0004_sources.sql",
         "0005_prefilter.sql",
         "0006_chains.sql",
+        "0007_moves.sql",
     ]
     assert cp.migrate() == []  # every instance runs it at start: idempotent
     cp.audit_now("owner", "decide", "x", "ok")
     for sql in ("update control.audit set actor = 'x'", "delete from control.audit", "truncate control.audit",
                 "delete from control.decisions", "delete from control.rule_settings", "delete from control.source_flags",
                 "update control.roaster_state set crawl = true", "delete from control.keyword_filters",
-                "update control.prefilter_reviews set mark = 'x'"):  # fmt: skip
+                "update control.prefilter_reviews set mark = 'x'", "delete from control.move_confirmations",
+                "update control.chain_flags set flag = 'x'"):  # fmt: skip
         with pytest.raises(Exception, match="append-only"), cp.tx() as cur:
             cur.execute(sql)
     assert len(cp.audit_log()[0]) == 1
@@ -187,9 +189,9 @@ def test_every_write_is_refused_signed_out_and_cross_site(tmp_path, lake, pg_url
         r for r in app.routes if "POST" in getattr(r, "methods", set()) and not r.path.startswith("/api/auth")
     ]
     # plan, start, cancel, decide, undo, draft, publish, discard, roll back, evaluation, settings check and save,
-    # crawl flag, chain flag, source flags and their undo, keyword filters' preview, save, undo and review, and Classify
-    # these (plan, start)
-    assert len(writes) == 22
+    # crawl flag, chain flag, confirmed move, source flags and their undo, keyword filters' preview, save, undo and
+    # review, and Classify these (plan, start)
+    assert len(writes) == 23
     anon = TestClient(app, base_url=ORIGIN)
     for r in writes:
         url = r.path.replace("{action}", "merge").replace("{run_id}", "r").replace("{target}", "d")

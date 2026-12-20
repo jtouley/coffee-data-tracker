@@ -485,6 +485,25 @@ state scrolls sideways at 390 px.
   role and name; `details` is native and keyboard-reachable), `ux-writing` (pending wording, plurals),
   `no-ai-design-slop` (no badge or colour added), `responsive-design` (phone meta line carries the same word).
 
+## Confirmed moves (an API route, no page yet)
+
+**Who and what.** The owner, when a roaster's home page now redirects to another domain: **is that new domain the
+same business?** The crawl holds such a move (status `moved_unconfirmed`, rule #102 in docs/RULES.md) unless it was
+confirmed or products were already read there, so a domain someone took over is never adopted.
+
+- **One control-plane decision, as for the other flags.** `controlplane.set_move` (confirm or undo, a reason, the
+  `seen` host for a stale page's Conflict, an idempotency key), one append-only row in `control.move_confirmations`
+  (migration `0007_moves.sql`) and one audit row (`move`) per change; `writes.set_move` checks the roaster is in the
+  served registry and that the host is a store's domain and not on the roaster's own site.
+- **The route:** `POST /api/roasters/{roaster_id}/move`, body `{key, action: confirm | undo, host, seen, reason}`,
+  behind the same sign-in and same-origin checks as every write. No page drives it yet; the triage list is the build's
+  warn test `moved_unconfirmed_roasters` (docs/ingestion/RUNBOOK.md, section 10).
+- **Release** counts "N confirmed moves not in it" and Decisions names each ("coastalcoffeecollective.com is crawled
+  at roomservicecoffee.com", or "…'s confirmation is taken back"). A draft carries them in the snapshot's `moves`
+  (version 3), which the build passes to dbt as `confirmed_moves`.
+- **Not here:** a takeover is the existing Not a roaster flag on Sources; a rebrand to a listed roaster stays
+  `alias_of` in `config/roasters.csv`.
+
 ## The whole-admin design review's round
 
 A review of every page at 390 px and desktop, light and dark (one High, eleven Mediums). What changed:

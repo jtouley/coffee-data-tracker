@@ -1,0 +1,122 @@
+[
+ {
+  "key": "1acoffee.com",
+  "label": "unsure",
+  "why": "The target is a bakery with an unrelated name and no stored products, so a successor cafe and an unrelated food business are equally possible."
+ },
+ {
+  "key": "81301coffee.com",
+  "label": "same",
+  "why": "Coffee under the target sold by a roaster that is not in the registry, with nothing pointing to another business, fits the guide's rebrand case."
+ },
+ {
+  "key": "bearflagcoffee.com",
+  "label": "not",
+  "why": "The target is a link-page service host, not the business's own store, and the listed name does not match it either."
+ },
+ {
+  "key": "buzzcoffeeroaster.com",
+  "label": "not",
+  "why": "The target is a restaurant of a different trade, its name has no tie to the roaster and no products were stored."
+ },
+ {
+  "key": "coastalcoffeeroasting.com",
+  "label": "unsure",
+  "why": "The target has a different coffee name and its fetch stored no products, so a rebrand, an acquisition or an unrelated roaster cannot be told apart."
+ },
+ {
+  "key": "falloncoffee.com",
+  "label": "not",
+  "why": "The target is a kitchen or food business with no tie to the roaster's name and no stored products."
+ },
+ {
+  "key": "greendragonroasters.com",
+  "label": "same",
+  "why": "Coffee under the target sold by a roaster that is not in the registry, with nothing pointing elsewhere, matches the guide's rebrand example."
+ },
+ {
+  "key": "heart2heartcoffee.com",
+  "label": "unsure",
+  "why": "The target is a food host with an unrelated name and no stored products, so a successor cafe and a takeover are equally possible."
+ },
+ {
+  "key": "highgroundscoffeeroasters.com",
+  "label": "not",
+  "why": "The target is a brewery, a different trade, with no tie to the roaster's name and no stored products."
+ },
+ {
+  "key": "javamasters.com",
+  "label": "same",
+  "why": "The target host shares the roaster domain's distinctive word almost exactly, which the guide counts as evidence for same."
+ },
+ {
+  "key": "leavenworthcaferoasters.com",
+  "label": "unsure",
+  "why": "The target host's name gives no clue to its trade and no products were stored, so the data cannot decide."
+ },
+ {
+  "key": "lit610.com",
+  "label": "same",
+  "why": "Coffee, tea and brewing gear under the target, with nothing pointing to another business, fit a rebrand of this roastery."
+ },
+ {
+  "key": "longhorncoffee.net",
+  "label": "unsure",
+  "why": "Coffee sits under a trademarked brand with outside distributors, which could be the roastery's own brand or an unrelated national brand."
+ },
+ {
+  "key": "mainstreetcoffee.co",
+  "label": "same",
+  "why": "The target's products are coffee blends and drinks, and nothing points to another business, which fits a rebrand."
+ },
+ {
+  "key": "oceancoffee.com",
+  "label": "not",
+  "why": "The target is a different roaster already in the registry, and no product carries on the old roaster's name or coffees."
+ },
+ {
+  "key": "piercebroscoffee.com",
+  "label": "same",
+  "why": "A coffee roaster's products are under the target and nothing points elsewhere, which matches the guide's rebrand example."
+ },
+ {
+  "key": "ritualgroundsroasting.com",
+  "label": "same",
+  "why": "Coffee under the target, with merchandise naming the roaster's own region and nothing pointing elsewhere, fits a rebrand or successor."
+ },
+ {
+  "key": "shotgunhouseroasters.com",
+  "label": "same",
+  "why": "A roaster outside the registry sells coffee under the target and nothing points to another business, which matches the rebrand case."
+ },
+ {
+  "key": "silvercupcoffeeroasters.com",
+  "label": "same",
+  "why": "A roaster outside the registry sells coffee under the target and nothing points to another business, which matches the rebrand case."
+ },
+ {
+  "key": "skipstonecoffee.com",
+  "label": "unsure",
+  "why": "Mostly merchandise is stored under the target, with no clear roasted coffee, so it cannot be tied to the roaster."
+ },
+ {
+  "key": "sondercoffeeco.com",
+  "label": "same",
+  "why": "Only coffee is stored under the target, no product names another vendor, and nothing points elsewhere, which fits a rebrand."
+ },
+ {
+  "key": "thecafeconnection.com",
+  "label": "unsure",
+  "why": "The target is a large multi-vendor coffee and tea store that could be the parent roastery behind this cafe or an unrelated big brand."
+ },
+ {
+  "key": "vanroycoffee.com",
+  "label": "not",
+  "why": "The target is a kombucha brand, a different trade, with no name tie and no stored products."
+ },
+ {
+  "key": "whitecanecoffee.com",
+  "label": "same",
+  "why": "Coffee under the target, a product named for the roaster's own region and nothing pointing elsewhere fit a rebrand."
+ }
+]

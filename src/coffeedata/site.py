@@ -45,6 +45,7 @@ STATUS_LABELS = {
     "pending": "Not read yet",
     "alias": "Same shop as another roaster listed here",
     "unreachable": "Site down, or no shop we can read",
+    "moved_unconfirmed": "Site moved to another domain, not read until checked",
     "opted_out": "Opted out",
 }
 

@@ -78,6 +78,20 @@ models:
           The record's whole source may feed the public tables (macros/roaster_alias.sql is_open_record_source:
           overture, overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only starts
           like an open one (manual-osm-import), several sources at once (overture+osm) and anything else.
+  - name: stg_roaster_read_hosts
+    description: >-
+      One row per roaster and host its products were read under (the host key of each stored product's url, from
+      every snapshot). A cross-domain move to one of these hosts is grandfathered: int_roaster_state crawls it
+      without a confirmation (macros/roaster_alias.sql, move_held; registry.STATE_SQL renders the same rule).
+    data_tests:
+      - grain:
+          arguments: {columns: [roaster_id, host]}
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [not_null]
+      - name: host
+        description: "A host its products were read under, as a host key (macro host_key)."
   - name: stg_roaster_seed
     description: >-
       One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters

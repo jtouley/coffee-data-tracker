@@ -48,6 +48,13 @@ last_ok as (
     select * from {{ ref('int_fetches') }} where status = 'ok'
     qualify row_number() over (partition by roaster_id order by fetched_at desc, batch_id desc) = 1
 ),
+-- A cross-domain move is held until confirmed (macros/roaster_alias.sql, move_held): the hosts each roaster's
+-- products were read under, and the owner's confirmed moves (var confirmed_moves: the build's snapshot's `moves`,
+-- which `coffeedata build` passes; none: every cross-domain move not grandfathered is held).
+read_hosts as (select * from {{ ref('stg_roaster_read_hosts') }}),
+confirmed_moves as (
+    {{ confirmed_moves(var('confirmed_moves', [])) }}
+),
 base as (
 select
     r.roaster_id, r.roaster_name, r.city, r.state, r.country, r.locations,
@@ -62,6 +69,9 @@ select
     lo.run_date as last_ok_run, rc.last_fetch,
     case
         when r.opted_out then 'opted_out'
+        -- a redirect to another domain, not confirmed: never crawled until the owner confirms it
+        when {{ move_held('r.roaster_id', 'coalesce(g.final_host, r.seed_host, r.roaster_id)', 'read_hosts',
+                          'confirmed_moves') }} then 'moved_unconfirmed'
         when rc.attempts >= {{ var('max_failures') }} and rc.errors = rc.attempts
              and (lp.probed_at is null or lp.probed_at < rc.last_fetch or lp.status <> 'ok') then 'unreachable'
         when coalesce(g.platform, r.seed_platform) is null

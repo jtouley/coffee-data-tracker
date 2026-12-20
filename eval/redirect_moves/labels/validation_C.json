@@ -1,0 +1,27 @@
+[
+ {
+  "key": "biffscoffee.com",
+  "label": "not",
+  "why": "The target is a pizza restaurant with no tie to the roaster's name and no stored products."
+ },
+ {
+  "key": "dancing-house.poi.place",
+  "label": "not",
+  "why": "The target is a page on a platform host with no stored products, not the business's own store."
+ },
+ {
+  "key": "elliottmurreycoffee.com",
+  "label": "not",
+  "why": "The target is a different roaster already in the registry, and no product ties it to the listed roaster."
+ },
+ {
+  "key": "empirecoffeeny.com",
+  "label": "unsure",
+  "why": "The target shares only a common word with the roaster and no products were stored, so a holding company and an unrelated firm are equally possible."
+ },
+ {
+  "key": "summitsedgecoffee.com",
+  "label": "unsure",
+  "why": "The target is an office-coffee distributor reselling other brands, which could be a parent of the roaster or unrelated."
+ }
+]

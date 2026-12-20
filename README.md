@@ -140,7 +140,8 @@ shots, opted-out roasters and roasters known only from OpenStreetMap. Details:
 - **The app is a first version.** It has no screen to edit or finish a bag.
 - **No hosted dataset.** You create and run your own lake; this repo doesn't link to a published copy.
 - **Coverage depends on the stores.** Sites that block bots or publish no machine-readable catalog show up as
-  `unreachable`, `no_catalog` or `no_coffee` in `dim_roaster`.
+  `unreachable`, `no_catalog` or `no_coffee` in `dim_roaster`; a site that now redirects to another domain no one
+  has confirmed is `moved_unconfirmed`, and isn't read until it is.
 - **Attributes are a best guess,** by rules or by Claude. The roaster's own listing is authoritative.
 - **Marketplace listings** on Snowflake and Databricks need their own accounts and reviews. See
   [`marketplace/README.md`](marketplace/README.md).

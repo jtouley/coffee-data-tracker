@@ -379,6 +379,12 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Security
 
+- Crawler: a roaster whose home page redirects to another domain is no longer crawled there automatically (three
+  taken-over domains on 2026-12-14 were adopted that way). The new host is used if it is on the roaster's own site,
+  if the owner confirmed the move in the admin (`POST /api/roasters/{roaster_id}/move`, confirm or undo, audited;
+  the draft's snapshot carries it as `moves`, version 3), or if products were already read under it; otherwise the
+  roaster is `moved_unconfirmed`, out of the crawl, and listed by the warn test `moved_unconfirmed_roasters`
+  (RUNBOOK section 10, rule #102, eval/redirect_moves). Python and dbt decide it with the same macro.
 - Crawler (the 2026-11-21 review, F1, F2, F7, F8; `coffeedata/netguard.py`): it connects only to globally routable
   addresses, every redirect hop checked and each connection made to the address it vetted, and never to an IP
   literal (the registry refuses them too). A robots.txt that redirects off the host's own site is robots.txt

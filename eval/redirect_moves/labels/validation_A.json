@@ -1,0 +1,187 @@
+[
+ {
+  "key": "bergeronroasters.com",
+  "label": "same",
+  "why": "Platform store matching the roaster's name with coffee."
+ },
+ {
+  "key": "berresbakerycafe.com",
+  "label": "same",
+  "why": "Target host carries the roaster's distinctive name."
+ },
+ {
+  "key": "beyondcoffee.biz",
+  "label": "same",
+  "why": "Target shares the name and sells the brand's coffee."
+ },
+ {
+  "key": "biffscoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated pizza restaurant with no products."
+ },
+ {
+  "key": "bosqueroasters.com",
+  "label": "same",
+  "why": "Target spells out the roaster's name and sells coffee and tea."
+ },
+ {
+  "key": "brand.page",
+  "label": "not",
+  "why": "Target is a design platform's home page."
+ },
+ {
+  "key": "bridgetunnel.coffee",
+  "label": "same",
+  "why": "Target abbreviates the roaster's name and sells its coffee."
+ },
+ {
+  "key": "chazzanocoffee.com",
+  "label": "same",
+  "why": "Platform store matching the roaster's name with coffee."
+ },
+ {
+  "key": "dancing-house.poi.place",
+  "label": "not",
+  "why": "Target is a listing platform page, not the business's own store."
+ },
+ {
+  "key": "denimcoffeecompany.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "departmentcoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated mechanic business."
+ },
+ {
+  "key": "elliottmurreycoffee.com",
+  "label": "unsure",
+  "why": "Target is a differently named registry roaster; no tie shown."
+ },
+ {
+  "key": "empirecoffeeny.com",
+  "label": "unsure",
+  "why": "Target shares one word but no products stored; could be unrelated."
+ },
+ {
+  "key": "grinderscoffeeshop.com",
+  "label": "not",
+  "why": "Target is a same-named business in another state."
+ },
+ {
+  "key": "harrahsnkc.com",
+  "label": "not",
+  "why": "Target is a casino company site."
+ },
+ {
+  "key": "highfalutin.coffee",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "hikersbrewcoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "indabacoffee.com",
+  "label": "same",
+  "why": "Target spells out the roaster's name and vendor matches."
+ },
+ {
+  "key": "ironsideroasting.com",
+  "label": "same",
+  "why": "Vendor under the target names the roaster jointly with a cafe."
+ },
+ {
+  "key": "laddercoffeespokane.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "maineroasters.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "mthoodroasters.com",
+  "label": "same",
+  "why": "Target is the same name on another TLD."
+ },
+ {
+  "key": "nomadnectarcoffeeroasters.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "oldworldcoffee.co",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "plantationcoffee.com",
+  "label": "not",
+  "why": "Target is a domain-sale marketplace."
+ },
+ {
+  "key": "revecoffeeroasters.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "revel77coffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "roastedinthevillage.com",
+  "label": "not",
+  "why": "Target is an unrelated medical practice."
+ },
+ {
+  "key": "roastofficecoffee.com",
+  "label": "not",
+  "why": "Target is an acupuncture clinic."
+ },
+ {
+  "key": "scottbroscoffee.com",
+  "label": "same",
+  "why": "Target spells out the roaster's name and sells coffee."
+ },
+ {
+  "key": "summitsedgecoffee.com",
+  "label": "unsure",
+  "why": "Office coffee supply store under a different name; no tie shown."
+ },
+ {
+  "key": "troubadourcoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "u-roast-em.com",
+  "label": "same",
+  "why": "Target sells green and roasted coffee named for the roaster's local area."
+ },
+ {
+  "key": "vigilanthoperoasting.com",
+  "label": "same",
+  "why": "Target is the registry roaster named in the roaster's own host."
+ },
+ {
+  "key": "virtuecoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated shop."
+ },
+ {
+  "key": "walterscoffeeroastery.com",
+  "label": "not",
+  "why": "Target is an unrelated gym."
+ },
+ {
+  "key": "youtu.be",
+  "label": "not",
+  "why": "Target is a video platform's home page."
+ }
+]

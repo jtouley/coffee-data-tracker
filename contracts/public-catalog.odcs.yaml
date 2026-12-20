@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.2.0
+version: 3.3.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -429,6 +429,7 @@ schema:
     description: Derived from probe and fetch history.
     enum:
     - value: opted_out
+    - value: moved_unconfirmed
     - value: unreachable
     - value: pending
     - value: active

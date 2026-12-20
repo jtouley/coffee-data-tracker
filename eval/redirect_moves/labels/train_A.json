@@ -1,0 +1,687 @@
+[
+ {
+  "key": "1acoffee.com",
+  "label": "unsure",
+  "why": "Bakery host shares no name with the roaster and no products were stored; rebrand or takeover equally plausible."
+ },
+ {
+  "key": "81301coffee.com",
+  "label": "unsure",
+  "why": "Coffee under the target but vendor is a different roaster name; no tie to show rebrand versus another business."
+ },
+ {
+  "key": "actualbrewing.com",
+  "label": "not",
+  "why": "Target is a domain-sale marketplace."
+ },
+ {
+  "key": "afterdarkroasting.com",
+  "label": "same",
+  "why": "Target host extends the roaster's name and coffee there carries the roaster's name as vendor."
+ },
+ {
+  "key": "altruisticjoe.com",
+  "label": "not",
+  "why": "Target is an expired-domain listing site."
+ },
+ {
+  "key": "ascensioncoffee.com",
+  "label": "same",
+  "why": "Target is the registry roaster of the same name with coffee under it."
+ },
+ {
+  "key": "aviatorcoffeeroasters.com",
+  "label": "same",
+  "why": "Target is a blog subdomain carrying the roaster's exact name."
+ },
+ {
+  "key": "bagelsbrews.coffee",
+  "label": "not",
+  "why": "Target is an expired-domain listing site."
+ },
+ {
+  "key": "baysidecoffeeshop.com",
+  "label": "not",
+  "why": "Unrelated host with no products, and an unrelated other host; looks like a lapsed domain."
+ },
+ {
+  "key": "beanandbeancoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "bearflagcoffee.com",
+  "label": "not",
+  "why": "Target is a link-page service, not the business's own store, and name differs."
+ },
+ {
+  "key": "bigbangcoffeeroasters.com",
+  "label": "not",
+  "why": "Unrelated host name with no coffee products stored."
+ },
+ {
+  "key": "bio.site",
+  "label": "not",
+  "why": "Target is the link-in-bio platform's own home page."
+ },
+ {
+  "key": "blindtigercafe.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "bluemindroasting.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and coffee products overlap the roaster's own."
+ },
+ {
+  "key": "bonitoroaster.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches the roaster."
+ },
+ {
+  "key": "boxcarcoffeeroasters.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and carries coffee."
+ },
+ {
+  "key": "broadcastcoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "brucrewcoffee.com",
+  "label": "not",
+  "why": "Target is an expired-domain listing site."
+ },
+ {
+  "key": "buzzcoffeeroaster.com",
+  "label": "not",
+  "why": "Target is an unrelated restaurant with no coffee products stored."
+ },
+ {
+  "key": "caffemedici.com",
+  "label": "same",
+  "why": "Target is the registry roaster whose name matches the roaster's with coffee under it."
+ },
+ {
+  "key": "calibercoffeeinc.com",
+  "label": "not",
+  "why": "Target is a domain-sale marketplace."
+ },
+ {
+  "key": "cbrccoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive regional name and sells coffee under a matching roaster vendor."
+ },
+ {
+  "key": "choco-pronto.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches the roaster."
+ },
+ {
+  "key": "citybean.com",
+  "label": "same",
+  "why": "Target extends the roaster's name and sells coffee."
+ },
+ {
+  "key": "coastalcoffeecollective.com",
+  "label": "same",
+  "why": "Coffee under the target with vendor matching the roaster's name; nothing points elsewhere."
+ },
+ {
+  "key": "coastalcoffeeroasting.com",
+  "label": "unsure",
+  "why": "Target is a differently named coffee business with no products stored; acquisition or unrelated both possible."
+ },
+ {
+  "key": "coffeeoutthere.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches the roaster."
+ },
+ {
+  "key": "coffeetree.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "coffeetreeroasterslatrobe.com",
+  "label": "not",
+  "why": "Target is a local-business directory."
+ },
+ {
+  "key": "colectivocoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "combatcoffeeroasters.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches the roaster."
+ },
+ {
+  "key": "coppercanyoncoffeeroasters.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches the roaster."
+ },
+ {
+  "key": "cowabungaweb.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "creeksidecoffeesedona.com",
+  "label": "not",
+  "why": "Target is a domain drop-catching service."
+ },
+ {
+  "key": "cxtcoffee.com",
+  "label": "same",
+  "why": "Target is the registry roaster with the same abbreviated name and cafe menu items."
+ },
+ {
+  "key": "discocoffeebeans.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee equipment and coffee."
+ },
+ {
+  "key": "drcroasters.com",
+  "label": "same",
+  "why": "Target spells out the roaster's initials and sells coffee."
+ },
+ {
+  "key": "drumcoffeemt.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee under the roaster's brand."
+ },
+ {
+  "key": "eastcoasttradingco.com",
+  "label": "same",
+  "why": "Target abbreviates the roaster's name and vendor matches."
+ },
+ {
+  "key": "ecodelightcoffee.com",
+  "label": "same",
+  "why": "Target host carries the roaster's distinctive name."
+ },
+ {
+  "key": "empireespresso.coffee",
+  "label": "same",
+  "why": "Target host spells out the roaster's full name."
+ },
+ {
+  "key": "eshop.mokshacoffeeroasting.com",
+  "label": "same",
+  "why": "Target is the main domain of the roaster's own shop subdomain, selling coffee."
+ },
+ {
+  "key": "falloncoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated food business with no products stored."
+ },
+ {
+  "key": "fausthausrc.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "fivewattcoffee.com",
+  "label": "not",
+  "why": "Unrelated host with no products stored; looks like a lapsed domain."
+ },
+ {
+  "key": "florandseed.com",
+  "label": "same",
+  "why": "Target extends the roaster's name and vendor matches."
+ },
+ {
+  "key": "frothymonkeyroasting.co",
+  "label": "same",
+  "why": "Target is the registry roaster of the same brand with coffee under it."
+ },
+ {
+  "key": "georgiacoffeeroasters.com",
+  "label": "same",
+  "why": "Target host matches the roaster's listed name."
+ },
+ {
+  "key": "ggroasting.com",
+  "label": "same",
+  "why": "Target is the registry roaster of the same name with coffee under it."
+ },
+ {
+  "key": "gmcoff.ee",
+  "label": "not",
+  "why": "Target is a link-shortener platform."
+ },
+ {
+  "key": "gracestreetcoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "greendragonroasters.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named roaster; no evidence of rebrand or ownership link."
+ },
+ {
+  "key": "greenmountaincoffee.com",
+  "label": "same",
+  "why": "Target is the known parent company that sells this brand's coffee."
+ },
+ {
+  "key": "heart2heartcoffee.com",
+  "label": "not",
+  "why": "Unrelated host with no products stored."
+ },
+ {
+  "key": "heavehocoffeeco.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "helbachscoffee.com",
+  "label": "not",
+  "why": "Target is a law firm."
+ },
+ {
+  "key": "highgroundscoffeeroasters.com",
+  "label": "unsure",
+  "why": "Target is a brewery with no products stored; a sister business or a lapsed domain both possible."
+ },
+ {
+  "key": "hondurascoffeecompany.com",
+  "label": "not",
+  "why": "Target is an unrelated media company with no products."
+ },
+ {
+  "key": "hypnocoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated platform host with no products."
+ },
+ {
+  "key": "intelligentsiacoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee under it."
+ },
+ {
+  "key": "irvingfarm.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "javaboulevard.com",
+  "label": "same",
+  "why": "Target is the registry roaster matching the roaster's listed name."
+ },
+ {
+  "key": "javamasters.com",
+  "label": "unsure",
+  "why": "Near-identical host with no products stored; could be the business or a typo squatter."
+ },
+ {
+  "key": "jonescoffee.com",
+  "label": "same",
+  "why": "Target host matches the roaster's listed name and sells coffee."
+ },
+ {
+  "key": "kaibar.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "kairoscoffeeroaster.com",
+  "label": "not",
+  "why": "Target is a gambling site on a .game TLD."
+ },
+ {
+  "key": "keuriggreenmountain.com",
+  "label": "same",
+  "why": "Target is the corporate successor of the brand named in the host."
+ },
+ {
+  "key": "kickapoocoffee.com",
+  "label": "same",
+  "why": "Target is a same-town registry roaster with coffee and nothing pointing elsewhere, consistent with a rebrand."
+ },
+ {
+  "key": "kyotochestnuts.com",
+  "label": "same",
+  "why": "Target is a platform store matching the business's name and products."
+ },
+ {
+  "key": "lacabra.dk",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "leavenworthcaferoasters.com",
+  "label": "unsure",
+  "why": "Unrelated host with no products stored; rebrand or takeover equally plausible."
+ },
+ {
+  "key": "lionheadcoffee.com",
+  "label": "not",
+  "why": "Target is a domain-sale marketplace."
+ },
+ {
+  "key": "lit610.com",
+  "label": "same",
+  "why": "Coffee under a target named for a local landmark of the roaster's town, consistent with a rebrand."
+ },
+ {
+  "key": "longhorncoffee.net",
+  "label": "unsure",
+  "why": "Coffee under a differently named brand with no tie to the roaster."
+ },
+ {
+  "key": "mailchi.mp",
+  "label": "not",
+  "why": "Target is the email-marketing platform's own home page."
+ },
+ {
+  "key": "mainstreetcoffee.co",
+  "label": "unsure",
+  "why": "Coffee under a differently named business with no tie shown."
+ },
+ {
+  "key": "martincoffeeroasters.com",
+  "label": "same",
+  "why": "Target host shares the roaster's name and carries cafe and market food items."
+ },
+ {
+  "key": "midwestcoffeecompany.com",
+  "label": "same",
+  "why": "Target is a platform store matching the business's name with coffee."
+ },
+ {
+  "key": "millicoffeeroasters.com",
+  "label": "not",
+  "why": "Unrelated foreign-looking host with no products."
+ },
+ {
+  "key": "mountainmamaroasters.com",
+  "label": "not",
+  "why": "Target is a coffee business named for a place in another state."
+ },
+ {
+  "key": "newheightscoffeeroasters.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "oceancoffee.com",
+  "label": "unsure",
+  "why": "Target is a different same-state registry roaster; acquisition possible but not shown."
+ },
+ {
+  "key": "old-canal.com",
+  "label": "same",
+  "why": "Target spells out the roaster's name and vendor matches."
+ },
+ {
+  "key": "pacificcoffeeroastingcompany.food74.com",
+  "label": "not",
+  "why": "Target is a food listing aggregator, not the business's own store."
+ },
+ {
+  "key": "passengercoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "peakcoffeeroasters.com",
+  "label": "not",
+  "why": "Target is an unrelated organization with no products."
+ },
+ {
+  "key": "picachocoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "piercebroscoffee.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named brand; no tie to the roaster in the data."
+ },
+ {
+  "key": "porchculturecoffee.com",
+  "label": "same",
+  "why": "Target abbreviates the roaster's name and its products reference the roaster's town."
+ },
+ {
+  "key": "portolacoffeelab.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with cafe items under it."
+ },
+ {
+  "key": "prairiefalconcoffeeroasters.com",
+  "label": "same",
+  "why": "Products under the target carry the roaster's name, same island."
+ },
+ {
+  "key": "pumphousecoffeeroasters.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "qualiacoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "radiantcoffeeco.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "radroastingcompany.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells coffee."
+ },
+ {
+  "key": "raggededgerc.com",
+  "label": "not",
+  "why": "Unrelated host with no products stored."
+ },
+ {
+  "key": "ravensbrew.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells the brand's coffee."
+ },
+ {
+  "key": "reconstructioncoffee.com",
+  "label": "not",
+  "why": "Target is a domain-sale marketplace."
+ },
+ {
+  "key": "reprisecoffee.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee."
+ },
+ {
+  "key": "rescueroasts.com",
+  "label": "same",
+  "why": "Some coffee under the target carries the roaster's name as vendor."
+ },
+ {
+  "key": "ritualgroundsroasting.com",
+  "label": "unsure",
+  "why": "Coffee under a different regional brand with no tie to the roaster shown."
+ },
+ {
+  "key": "roastcoachcoffee.com",
+  "label": "not",
+  "why": "Target is an expired-domain listing site."
+ },
+ {
+  "key": "roastdgeneralstore.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and sells cafe items."
+ },
+ {
+  "key": "rockfordroastingcompany.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster."
+ },
+ {
+  "key": "salterbroscoffee.com",
+  "label": "same",
+  "why": "Target host matches the roaster's listed name and sells coffee."
+ },
+ {
+  "key": "seattlecoffeeworks.com",
+  "label": "same",
+  "why": "Target is the registry roaster matching the roaster's listed name."
+ },
+ {
+  "key": "shoptheroastery.com",
+  "label": "same",
+  "why": "Target host and vendor match the roaster's name and city."
+ },
+ {
+  "key": "shotgunhouseroasters.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named roaster; no tie shown."
+ },
+ {
+  "key": "silvercupcoffeeroasters.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named roaster in another listing; no tie shown."
+ },
+ {
+  "key": "skipstonecoffee.com",
+  "label": "unsure",
+  "why": "Merch and coffee under a differently named business; no tie shown."
+ },
+ {
+  "key": "skyroasted.com",
+  "label": "same",
+  "why": "Target extends the roaster's name and products carry it."
+ },
+ {
+  "key": "sondercoffeeco.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named business; no tie shown."
+ },
+ {
+  "key": "sparrowscoffee.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "stiverscoffee.biz",
+  "label": "same",
+  "why": "Target host matches the roaster's name and vendor matches."
+ },
+ {
+  "key": "sunroastcoffeellc.com",
+  "label": "same",
+  "why": "Target host matches the roaster's name and vendor matches."
+ },
+ {
+  "key": "sunshineorganiccoffeeroasters.com",
+  "label": "same",
+  "why": "Target is the registry roaster of the same name with matching vendor."
+ },
+ {
+  "key": "takeiteasyroasters.com",
+  "label": "same",
+  "why": "Target shares a word and the city with the roaster and sells coffee."
+ },
+ {
+  "key": "tapdancerscoffee.com",
+  "label": "not",
+  "why": "Target is a fencing contractor with no products."
+ },
+ {
+  "key": "teatownalabama.com",
+  "label": "not",
+  "why": "Target is a gambling-style domain."
+ },
+ {
+  "key": "thebestcoffee.com",
+  "label": "same",
+  "why": "Target is the registry roaster matching the roaster's listed name."
+ },
+ {
+  "key": "thecafeconnection.com",
+  "label": "unsure",
+  "why": "Large coffee and tea store under a different name; no tie to the roaster shown."
+ },
+ {
+  "key": "theroasthousergv.com",
+  "label": "not",
+  "why": "Target is a dental practice."
+ },
+ {
+  "key": "tryhardcoffee.com",
+  "label": "not",
+  "why": "Target is an unrelated play space."
+ },
+ {
+  "key": "uncommongroundsllc.com",
+  "label": "same",
+  "why": "Target extends the roaster's name and vendor matches."
+ },
+ {
+  "key": "unionroasters.co",
+  "label": "same",
+  "why": "Target is the same name on another TLD with matching vendor."
+ },
+ {
+  "key": "upcafe.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and vendor matches."
+ },
+ {
+  "key": "valiantcoffee.com",
+  "label": "not",
+  "why": "Target is a gambling-style domain."
+ },
+ {
+  "key": "valparaisocoffee.com",
+  "label": "not",
+  "why": "Target is an expired-domain listing site."
+ },
+ {
+  "key": "vanroycoffee.com",
+  "label": "unsure",
+  "why": "Target is a kombucha brand with no products; sister business or takeover both possible."
+ },
+ {
+  "key": "vervecoffeeroasters.com",
+  "label": "same",
+  "why": "Target is the same-named registry roaster with coffee."
+ },
+ {
+  "key": "villamyriam.com",
+  "label": "same",
+  "why": "Target host abbreviates the brand named in the roaster's own host."
+ },
+ {
+  "key": "wellcoffeehouse.com",
+  "label": "same",
+  "why": "Target shares the distinctive name and carries coffee bar supplies."
+ },
+ {
+  "key": "whitecanecoffee.com",
+  "label": "unsure",
+  "why": "Coffee under a differently named business; no tie shown."
+ },
+ {
+  "key": "womcoffee.com",
+  "label": "same",
+  "why": "Target spells out the roaster's abbreviated name and vendor matches."
+ },
+ {
+  "key": "ygyi.com",
+  "label": "same",
+  "why": "Target is the parent company abbreviated in the roaster's host."
+ },
+ {
+  "key": "zencafecoffee.com",
+  "label": "not",
+  "why": "Target is a gambling-style foreign domain."
+ }
+]

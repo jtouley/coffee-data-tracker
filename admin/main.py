@@ -1108,6 +1108,11 @@ def create_app(
     async def crawl_flag(request: Request, roaster_id: str):
         return await write(request, lambda a, k, b: on().set_crawl(a, k, roaster_id, b))
 
+    @app.post("/api/roasters/{roaster_id}/move")
+    async def move(request: Request, roaster_id: str):
+        """Confirm a held cross-domain move (action confirm, host), or take a confirmation back (action undo)."""
+        return await write(request, lambda a, k, b: on().set_move(a, k, roaster_id, b))
+
     @app.post("/api/drafts")
     async def draft(request: Request):
         return await write(request, lambda a, k, b: on().build_draft(a, k, b.get("override") or None))

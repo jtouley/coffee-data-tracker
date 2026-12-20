@@ -61,6 +61,9 @@ from .ratelimit import (
 log = logging.getLogger(__name__)
 
 INGESTABLE = {"pending", "active", "no_coffee", "no_catalog"}
+# A roaster whose home page redirects to another domain the owner hasn't confirmed (registry.STATE_SQL, macro
+# move_held): never asked, not even by a one-off pull, so nothing is read from a domain someone else may now own.
+HELD = "moved_unconfirmed"
 CHUNK = 200  # roasters per written and published batch: a crash loses at most one chunk
 DEFERRED_ROUNDS = 2  # after the main pass, rate-limited or timed-out roasters are retried this many times
 # A deferred round's retries are spread over this many seconds (a Retry-After is typically 60), so parked stores
@@ -414,7 +417,13 @@ def select_states(
                     s.roaster.roaster_id,
                     s.canonical_roaster_id,
                 )
-        return [s for s in found if s.status != "alias"], mode
+            elif s.status == HELD:
+                log.warning(
+                    "%s moved to %s, another domain the owner hasn't confirmed: not crawled",
+                    s.roaster.roaster_id,
+                    s.roaster.host,
+                )
+        return [s for s in found if s.status not in ("alias", HELD)], mode
     done, tried = retry_transient(_done_and_tried, lake, run_date)
     # Draw a sample from a population that doesn't change as the run progresses, so re-running the same
     # command picks the same roasters (and then skips the ones already done).
@@ -443,9 +452,9 @@ def crawl_off(lake: Lake, doc: object = registry.UNREAD) -> set[str]:
 
 
 def _in_pool(s: registry.RoasterState) -> bool:
-    """A roaster a crawl may ask at all: it has a platform, hasn't opted out and isn't an alias (another roaster_id
-    serves its store), even when it was already tried this run."""
-    return bool(s.roaster.platform) and s.status not in ("opted_out", "alias")
+    """A roaster a crawl may ask at all: it has a platform, hasn't opted out, isn't an alias (another roaster_id
+    serves its store) and isn't held at a domain it moved to (HELD), even when it was already tried this run."""
+    return bool(s.roaster.platform) and s.status not in ("opted_out", "alias", HELD)
 
 
 def crawlable(s: registry.RoasterState, tried: set[str] | frozenset[str]) -> bool:

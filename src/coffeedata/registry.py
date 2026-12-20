@@ -206,6 +206,14 @@ last_ok as (
     select * from fetches where status = 'ok'
     qualify row_number() over (partition by roaster_id order by fetched_at desc, batch_id desc) = 1
 ),
+-- A cross-domain move is held until confirmed (macro move_held): the hosts each roaster's products were read under,
+-- and the owner's confirmed moves (the served snapshot's `moves`).
+read_hosts as (
+{read_hosts}
+),
+confirmed_moves as (
+{confirmed_moves}
+),
 base as (
 select
     r.roaster_id, r.name, r.city, r.state, r.locations, r.opted_out, r.sources, r.country, r.alias_of,
@@ -217,6 +225,8 @@ select
     coalesce(fr.failed_runs, 0) as failed_runs,
     case
         when r.opted_out then 'opted_out'
+        -- a redirect to another domain, not confirmed: never crawled until the owner confirms it (as dbt decides)
+        when {move_held} then 'moved_unconfirmed'
         when rc.attempts >= {k} and rc.errors = rc.attempts
              and (lp.probed_at is null or lp.probed_at < rc.last_fetch or lp.status <> 'ok') then 'unreachable'
         when coalesce(g.platform, r.seed_platform) is null
@@ -253,12 +263,16 @@ join canonical c using (roaster_id)
 
 
 def state_sql(
-    lake: Lake, sources: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
+    lake: Lake,
+    sources: list[str] | None = None,
+    dropped: frozenset[str] | set[str] = frozenset(),
+    moves: list[dict] | tuple[dict, ...] = (),
 ) -> str:
     """STATE_SQL over the lake. `sources`: places of the source list (`candidates`) the published snapshot flags as
     roasters (flagged_sources): the registry includes them, as if discovery had added them, so the probe and the
     crawl pick them up. Any other place of the source list is never probed or crawled. `dropped`: roaster_ids the
-    snapshot flags not a roaster, left out before the stores are decided."""
+    snapshot flags not a roaster, left out before the stores are decided. `moves`: the owner's confirmed
+    cross-domain moves ({roaster_id, host}: decisions.confirmed_moves), which the crawl may follow."""
     registry = lake.scan("registry")
     if sources:
         listed = ", ".join(f"'{_sql_str(d)}'" for d in sources)
@@ -268,6 +282,7 @@ def state_sql(
                     f"from {lake.scan('candidates')} c where roaster_id in ({listed}) "
                     f"and not exists (select 1 from {registry} r where r.roaster_id = c.roaster_id "
                     f"and r.source is not distinct from c.source))")  # fmt: skip
+    macros = alias_macros()
     return STATE_SQL.format(
         registry=registry,
         probes=lake.scan("probes"),
@@ -281,7 +296,15 @@ def state_sql(
             if dropped
             else ""
         ),
-        canonical=alias_macros().roaster_canonical("base", "shared_hosts"),
+        canonical=macros.roaster_canonical("base", "shared_hosts"),
+        read_hosts=macros.read_hosts(lake.scan("snapshots")),
+        confirmed_moves=macros.confirmed_moves(list(moves)),
+        move_held=macros.move_held(
+            "r.roaster_id",
+            "coalesce(g.final_host, r.seed_host, r.roaster_id)",
+            "read_hosts",
+            "confirmed_moves",
+        ),
     )
 
 
@@ -381,9 +404,14 @@ def current(lake: Lake, seed: Path | None = None, also: list[str] | tuple[str, .
     it is each crawl job's first read of the hf:// lake. `also`: places of the source list to include as if flagged
     (the admin's Pull now crawls a place the owner flagged before a draft of it is published). `dropped`: more
     roaster_ids to leave out as not roasters, beside the snapshot's flags."""
+    from . import decisions
+
+    doc = read_served(lake) if doc is UNREAD else doc
     added, flagged = source_flags(lake, doc)
     added = added + [d for d in also if d not in added]
-    return retry_transient(_current, lake, seed or SEED, added, flagged | set(dropped))
+    # an unreadable snapshot (False) confirms no move: a confirmed move is held for that run, never one unconfirmed
+    moves = decisions.confirmed_moves(doc) if isinstance(doc, dict) else []
+    return retry_transient(_current, lake, seed or SEED, added, flagged | set(dropped), moves)
 
 
 def source_flags(lake: Lake, doc: object = UNREAD) -> tuple[list[str], set[str]]:
@@ -400,11 +428,15 @@ def source_flags(lake: Lake, doc: object = UNREAD) -> tuple[list[str], set[str]]
 
 
 def _current(
-    lake: Lake, seed: Path, added: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
+    lake: Lake,
+    seed: Path,
+    added: list[str] | None = None,
+    dropped: frozenset[str] | set[str] = frozenset(),
+    moves: list[dict] | tuple[dict, ...] = (),
 ) -> list[RoasterState]:
     con = connect_for_state(lake)
     # the owner's not-a-roaster flags are dropped in the SQL, before the stores are decided (never probed or crawled)
-    cur = con.execute(state_sql(lake, added, dropped) + " order by roaster_id", [str(seed)])
+    cur = con.execute(state_sql(lake, added, dropped, moves) + " order by roaster_id", [str(seed)])
     cols = [d[0] for d in cur.description]
     out = []
     from .http import schedule_only_host

@@ -599,6 +599,17 @@ unit_tests:
       businesses on their own domains) are not aliases.
     model: int_roaster_state
     given:
+      - input: ref('stg_roaster_read_hosts')  # each ok fetch read its products at the store's host (#102: a move read before is grandfathered)
+        rows:
+          - {roaster_id: jonescoffee.com, host: jonescoffeeroasters.com}
+          - {roaster_id: jonescoffeeroasters.com, host: jonescoffeeroasters.com}
+          - {roaster_id: thebestcoffee.com, host: jonescoffeeroasters.com}
+          - {roaster_id: kickapoocoffee.com, host: wonderstate.com}
+          - {roaster_id: wonderstate.com, host: wonderstate.com}
+          - {roaster_id: silvercupcoffeeroasters.com, host: unionroasters.com}
+          - {roaster_id: unionroasters.co, host: unionroasters.com}
+          - {roaster_id: bluechipcoffeeroaster.com, host: bluechipcoffeeroaster.com}
+          - {roaster_id: piatanoirroast.com, host: piatanoirroast.com}
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
       - input: ref('shared_hosts')
@@ -660,9 +671,16 @@ unit_tests:
       (10-26), so it keeps the store and its history. Parked domains (expireddomains.com, a shared host) never group,
       whatever their status. A hand-checked alias_of (a rebrand that doesn't redirect) decides over the host. An
       OSM-only id equal to the key never hides a publishable one (L2). A seed-only id (first_added null: the oldest)
-      is canonical before one the lake added later (L1).
+      is canonical before one the lake added later (L1). Status follows #102: an id whose host is off its own site and
+      was never read there (the parked ids, bean-and-co.com, roastertwo.com) is moved_unconfirmed; grouping is unchanged.
     model: int_roaster_state
     given:
+      - input: ref('stg_roaster_read_hosts')  # the fetches with products read them at the store's host; the parked and never-read ids read nothing (#102)
+        rows:
+          - {roaster_id: thecafeconnection.com, host: coffeemasters.shop}
+          - {roaster_id: coffeemasters.shop, host: coffeemasters.shop}
+          - {roaster_id: oldname.com, host: oldname.com}
+          - {roaster_id: newname.com, host: newname.com}
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
       - input: ref('shared_hosts')
@@ -705,14 +723,14 @@ unit_tests:
       rows:
         - {roaster_id: thecafeconnection.com, status: active, canonical_roaster_id: thecafeconnection.com}
         - {roaster_id: coffeemasters.shop, status: alias, canonical_roaster_id: thecafeconnection.com}
-        - {roaster_id: altruisticjoe.com, status: no_catalog, canonical_roaster_id: altruisticjoe.com}
-        - {roaster_id: timbertowncoffee.com, status: no_catalog, canonical_roaster_id: timbertowncoffee.com}
+        - {roaster_id: altruisticjoe.com, status: moved_unconfirmed, canonical_roaster_id: altruisticjoe.com}
+        - {roaster_id: timbertowncoffee.com, status: moved_unconfirmed, canonical_roaster_id: timbertowncoffee.com}
         - {roaster_id: oldname.com, status: alias, canonical_roaster_id: newname.com}
         - {roaster_id: newname.com, status: active, canonical_roaster_id: newname.com}
         - {roaster_id: osmonly.com, status: alias, canonical_roaster_id: bean-and-co.com}
-        - {roaster_id: bean-and-co.com, status: pending, canonical_roaster_id: bean-and-co.com}
+        - {roaster_id: bean-and-co.com, status: moved_unconfirmed, canonical_roaster_id: bean-and-co.com}
         - {roaster_id: roasterone.com, status: alias, canonical_roaster_id: roastertwo.com}
-        - {roaster_id: roastertwo.com, status: pending, canonical_roaster_id: roastertwo.com}
+        - {roaster_id: roastertwo.com, status: moved_unconfirmed, canonical_roaster_id: roastertwo.com}
 
   - name: a_store_keeps_its_aliases_through_an_outage
     description: >-
@@ -724,6 +742,12 @@ unit_tests:
       read a catalog and magnumcoffee.com never did (no_catalog): the store's id is the one that read it.
     model: int_roaster_state
     given:
+      - input: ref('stg_roaster_read_hosts')  # each ok fetch with products read them at the store's host (#102)
+        rows:
+          - {roaster_id: wonderstate.com, host: wonderstate.com}
+          - {roaster_id: kickapoocoffee.com, host: wonderstate.com}
+          - {roaster_id: vervecoffee.com, host: vervecoffee.com}
+          - {roaster_id: javaboulevard.com, host: magnumcoffee.com}
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
       - input: ref('shared_hosts')
@@ -1192,6 +1216,8 @@ unit_tests:
       count reads roastery places only), and a roaster the count calls a chain that isn't one.
     model: int_roaster_state
     given:
+      - input: ref('stg_roaster_read_hosts')  # no host read: a move off the roaster's own site is held (#102)
+        rows: []
       - input: ref('shared_hosts')
         rows: []
       - input: ref('chain_overrides')
@@ -1232,6 +1258,8 @@ unit_tests:
           - {roaster_id: one.com, chain: true}
           - {roaster_id: notachain.com, chain: false}
     given:
+      - input: ref('stg_roaster_read_hosts')  # no host read: a move off the roaster's own site is held (#102)
+        rows: []
       - input: ref('shared_hosts')
         rows: []
       - input: ref('chain_overrides')
@@ -1267,6 +1295,8 @@ unit_tests:
       vars:
         chain_flags: []
     given:
+      - input: ref('stg_roaster_read_hosts')  # no host read: a move off the roaster's own site is held (#102)
+        rows: []
       - input: ref('shared_hosts')
         rows: []
       - input: ref('chain_overrides')

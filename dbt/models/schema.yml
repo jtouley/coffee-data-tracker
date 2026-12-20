@@ -204,17 +204,17 @@ models:
         description: "A chain: more than chain_store_threshold (20) stores (stg_registry.locations), unless seeds/chain_overrides.csv says otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of every public output."
         data_tests: [not_null]
       - name: host
-        description: "The store's host: the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it."
+        description: "The store's host: the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it. Off the roaster's own site and not confirmed or grandfathered: the roaster is held (status moved_unconfirmed) and this is the host it moved to."
       - name: first_catalog_run
         description: "The first run that read a catalog (an ok fetch with products); null: never. History, so it only ever moves earlier: the canonical id's sticky rank."
       - name: crawl_status
-        description: "The status from history alone, before aliases (dim_roaster.status's values but alias)."
+        description: "The status from history alone, before aliases (dim_roaster.status's values but alias). moved_unconfirmed: its home page redirects to another domain that the owner hasn't confirmed and its products were never read under (macros/roaster_alias.sql, move_held): never crawled until confirmed."
         data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog]}}
+          - accepted_values: {arguments: {values: [opted_out, moved_unconfirmed, unreachable, pending, active, no_coffee, no_catalog]}}
       - name: status
         description: "crawl_status, or alias when another roaster_id serves the same store (an opted-out id keeps opted_out)."
         data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog, alias]}}
+          - accepted_values: {arguments: {values: [opted_out, moved_unconfirmed, unreachable, pending, active, no_coffee, no_catalog, alias]}}
       - name: canonical_roaster_id
         description: "The one roaster_id its store is crawled and published under (macros/roaster_alias.sql); roaster_id itself when it is its store's."
         data_tests: [not_null]
@@ -927,7 +927,7 @@ models:
           decides the same), has no coffee in dim_coffee and is never public. The site's coverage table counts
           aliases on a row of their own.
         data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog, alias]}}
+          - accepted_values: {arguments: {values: [opted_out, moved_unconfirmed, unreachable, pending, active, no_coffee, no_catalog, alias]}}
       - name: canonical_roaster_id
         description: >-
           The one roaster_id its store is crawled and published under (int_roaster_state; the rule and its order
@@ -1152,7 +1152,7 @@ models:
         description: "Derived from probe and fetch history."
         data_type: varchar
         data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog]}}
+          - accepted_values: {arguments: {values: [opted_out, moved_unconfirmed, unreachable, pending, active, no_coffee, no_catalog]}}
       - name: coffees_listed
         description: "Coffees in its current catalog (listed, not archived)."
         data_type: bigint

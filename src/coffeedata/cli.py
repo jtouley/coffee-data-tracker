@@ -992,6 +992,9 @@ def _build(
     # its seed. A snapshot from before chain flags carries none, and dbt keeps reading the seed.
     if (chains := decisions.chain_flags(snap)) is not None:
         extra["chain_flags"] = chains
+    # The owner's confirmed cross-domain moves: int_roaster_state crawls those hosts, as the crawl does with the
+    # served snapshot's (registry.current). None: every move that isn't grandfathered is held.
+    extra["confirmed_moves"] = decisions.confirmed_moves(snap)
     # The keyword filters: this build's (its snapshot's) and the served build's, so eval_prefilter can tell what a
     # change moves. A build without --snapshot already applies the served snapshot, so it is its own baseline. A
     # draft reads the served one; if that can't be read (a lake error, a bad snapshot), there is no baseline and

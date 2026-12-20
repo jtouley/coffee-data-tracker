@@ -1,6 +1,7 @@
-{#- One store, one roaster_id: the rule, written once. dbt calls these macros (int_roaster_state, the host tests) and the
-    crawl's registry.STATE_SQL renders this same file with jinja2 (registry.alias_macros), so the crawl skips exactly
-    what dbt calls an alias. Plain SQL only: no ref(), var() or other dbt context in here.
+{#- One store, one roaster_id, and which host it is crawled at: the rules, written once. dbt calls these macros
+    (int_roaster_state, the host tests) and the crawl's registry.STATE_SQL renders this same file with jinja2
+    (registry.alias_macros), so the crawl skips exactly what dbt calls an alias or a held move. Plain SQL only:
+    no ref(), var() or other dbt context in here.
     tests/test_registry.py checks that the SQL host key equals registry.host_key; tests/test_dbt.py checks that
     Python and dbt give every roaster the same status and canonical id. -#}
 
@@ -9,6 +10,48 @@
     jonescoffeeroasters.com are one key. -#}
 {% macro host_key(host) -%}
 regexp_replace(trim(split_part(split_part(split_part(regexp_replace(lower(trim({{ host }})), '^[a-z]+://', ''), '/', 1), '?', 1), ':', 1), '.'), '^(www\d?|locations|shop|store)\.', '')
+{%- endmacro %}
+
+{#- A host on the roaster's own site: its key is the roaster's key, or under it (www.r.com, shop.r.com and
+    r.com are on r.com's site; r.co, r.com.evil.net and other.com are not). netguard.on_site's rule, over host keys.
+    tests/test_registry.py checks the two agree. -#}
+{% macro on_own_site(host, roaster_id) -%}
+({{ host_key(host) }} = {{ host_key(roaster_id) }} or ends_with({{ host_key(host) }}, '.' || {{ host_key(roaster_id) }}))
+{%- endmacro %}
+
+{#- Each host a roaster's products were read under (roaster_id, host key), from every stored product's url: the
+    crawl writes a product's url on the host it read (the Shopify and Squarespace adapters build it from the host;
+    WooCommerce's permalink and a generic page are the store's own). `snapshots` is the raw table (dbt's
+    base_snapshots, the crawl's lake.scan('snapshots')), so both sides read the same rows. -#}
+{% macro read_hosts(snapshots) -%}
+select distinct roaster_id, {{ host_key('url') }} as host
+from {{ snapshots }}
+where roaster_id is not null and nullif(url, '') is not null
+{%- endmacro %}
+
+{#- The owner's confirmed moves (the admin's POST /api/roasters/{roaster_id}/move, carried by the decisions snapshot
+    as `moves`: [{roaster_id, host}]) as a relation. dbt passes var confirmed_moves, the crawl the served snapshot's
+    list (decisions.confirmed_moves); none: no row. -#}
+{% macro confirmed_moves(moves) -%}
+select null::varchar as roaster_id, null::varchar as host where false
+{%- for m in moves %}
+union all select '{{ m.roaster_id | replace("'", "''") }}', '{{ m.host | replace("'", "''") }}'
+{%- endfor %}
+{%- endmacro %}
+
+{#- A cross-domain move held until it is confirmed: the roaster's host is off its own site (on_own_site), and neither
+    the owner confirmed that host for it (`confirmed`, macro confirmed_moves) nor were its products ever read under
+    that host (`read`, macro read_hosts: grandfathered, the store the crawl already published from). A redirect to
+    another domain is never adopted on the redirect's word alone: a lapsed domain bought by a stranger redirects too
+    (2026-12-14: kairoscoffeeroaster.com to a gambling site). A held roaster is never crawled (status
+    moved_unconfirmed); it is still probed, so a probe back on its own site frees it. -#}
+{% macro move_held(roaster_id, host, read, confirmed) -%}
+(not {{ on_own_site(host, roaster_id) }}
+     and not exists (select 1 from {{ confirmed }} cm
+                     where cm.roaster_id = {{ roaster_id }} and {{ host_key('cm.host') }} = {{ host_key(host) }})
+     and not exists (select 1 from {{ read }} rh
+                     where rh.roaster_id = {{ roaster_id }}
+                       and (rh.host = {{ host_key(host) }} or ends_with(rh.host, '.' || {{ host_key(host) }}))))
 {%- endmacro %}
 
 {#- The key is, or is under, a host many unrelated domains resolve to (config/shared_hosts.csv: social and ordering

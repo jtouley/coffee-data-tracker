@@ -368,6 +368,64 @@ def test_one_store_is_one_roaster_in_python_dbt_and_the_public_tables(lake, tmp_
     assert con.execute("select count(*) from public_coffee where roaster_id = ?", [main]).fetchone() == (2,)
 
 
+def test_python_and_dbt_agree_on_held_confirmed_and_grandfathered_moves(lake, tmp_path):
+    """eval/redirect_moves: a roaster whose home page redirects off its own site is crawled there only if the owner
+    confirmed the host (the snapshot's `moves`: dbt var confirmed_moves, registry.current's served doc) or its
+    products were already read under it (grandfathered); otherwise it is held, moved_unconfirmed, in the crawl's
+    state and in dbt alike, and moved_unconfirmed_roasters warns with the host it moved to. A held roaster's coffees,
+    read at its own site, stay public with its status."""
+    from datetime import UTC, datetime
+
+    from coffeedata import decisions
+
+    hijacked, confirmed, grandfathered, www = ("kairoscoffeeroaster.com", "coastalcoffeecollective.com",
+                                               "oldbrand.com", "plainroaster.com")  # fmt: skip
+    lake.write(
+        "registry",
+        "registry/source=overture/moves.parquet",
+        [{"added_at": datetime(2026, 10, 1, tzinfo=UTC), "source": "overture", "roaster_id": r, "name": r}
+         for r in (hijacked, confirmed, grandfathered, www)],
+    )  # fmt: skip
+
+    def at_host(host, pid):
+        return product(pid) | {"url": f"https://{host}/products/h{pid}"}
+
+    run(lake, "2026-11-02", hijacked, [at_host(hijacked, "K")])
+    run(lake, "2026-11-02", confirmed, [at_host(confirmed, "C")])
+    run(lake, "2026-11-02", grandfathered, [at_host("www.newbrand.com", "G")])
+    run(lake, "2026-11-02", www, [at_host(www, "W")])
+    probe(lake, "2026-11-03", hijacked, final_host="pgslotauto.game")
+    probe(lake, "2026-11-03", confirmed, final_host="www.roomservicecoffee.com")
+    probe(lake, "2026-11-03", grandfathered, final_host="newbrand.com")
+    probe(lake, "2026-11-03", www, final_host="www.plainroaster.com")
+    moves = [{"roaster_id": confirmed, "host": "roomservicecoffee.com"}]
+    doc = decisions.snapshot("s1", "2026-11-03T00:00:00Z", [], chains=[], moves=moves)
+    con = build(lake, tmp_path, confirmed_moves=moves)
+    dbt = {
+        r[0]: r[1:] for r in con.execute("select roaster_id, status, host from int_roaster_state").fetchall()
+    }
+    py = {s.roaster.roaster_id: (s.status, s.roaster.host)
+          for s in registry.current(lake, FIX / "roasters.csv", doc=doc)}  # fmt: skip
+    assert dbt == py
+    assert py[hijacked] == ("moved_unconfirmed", "pgslotauto.game")
+    assert py[confirmed] == ("active", "www.roomservicecoffee.com")
+    assert py[grandfathered] == ("active", "newbrand.com")
+    assert py[www] == ("active", "www.plainroaster.com")
+    assert con.execute("select status from public_roaster where roaster_id = ?", [hijacked]).fetchone() == (
+        "moved_unconfirmed",
+    )
+    con.close()
+    # The same lake built without the confirmation (the served snapshot from before it): held in both, and listed.
+    r = build(lake, tmp_path, check=False)
+    assert r.returncode == 0 and re.search(r"WARN 2 moved_unconfirmed_roasters", r.stdout), r.stdout[-3000:]
+    con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
+    rows = con.execute("select roaster_id, moved_to from main_dbt_test__audit.moved_unconfirmed_roasters "
+                       "order by roaster_id").fetchall()  # fmt: skip
+    assert rows == [(confirmed, "www.roomservicecoffee.com"), (hijacked, "pgslotauto.game")]
+    py = {s.roaster.roaster_id: s.status for s in registry.current(lake, FIX / "roasters.csv", doc=None)}
+    assert dict(con.execute("select roaster_id, status from int_roaster_state").fetchall()) == py
+
+
 def test_a_store_keeps_its_alias_through_an_outage_a_week_without_coffee_and_an_opt_out(lake, tmp_path):
     """Review of #137 (H1, M7): grouping never reads the crawl status, so the canonical id going unreachable, then
     reading no coffee, then opting out never makes its alias a store of its own again. Each time the build passes

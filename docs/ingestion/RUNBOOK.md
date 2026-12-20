@@ -776,10 +776,11 @@ says "the last two that passed"; the code does the former). Read `new_passed`, `
 | anything else (prices, uniqueness, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
 
 `suspect_runs_need_review`, `build_metrics_in_band`, `adapter_volume_in_band`, `near_duplicate_roasters`,
-`price_per_100g_outliers`, `public_tables_reconcile` and `release_changes_explained` are warnings
-(`severity='warn'`) and never fail the gate, so none appears in `failing`. The last four keep their rows in the
+`price_per_100g_outliers`, `public_tables_reconcile`, `release_changes_explained` and `moved_unconfirmed_roasters`
+are warnings (`severity='warn'`) and never fail the gate, so none appears in `failing`. The last five keep their rows in the
 build's database (`store_failures`, schema `main_dbt_test__audit`); the build's `release notes:` lines say what the
-release changes against the served one, per reason. A `near_duplicate_roasters` row is a pair the host can't link (a
+release changes against the served one, per reason. A `moved_unconfirmed_roasters` row is a held move: see
+section 10. A `near_duplicate_roasters` row is a pair the host can't link (a
 rebrand whose old domain doesn't redirect): once checked by hand, set the old id's `alias_of` in
 `config/roasters.csv` to the id that stays. If unrelated roasters resolve to one host (a new parking, for-sale,
 shortener or directory site makes them aliases of each other), add the host to `dbt/seeds/shared_hosts.csv`: such a
@@ -1612,6 +1613,42 @@ is version 2, and the older image refuses it ("not a decisions snapshot (version
 build ever runs without the published flags); recover by deploying the current pipeline image, not by editing the
 snapshot. Keep #146's dbt in the same image: a pipeline image with #149 but without #146 passes the var to a dbt that
 ignores it, which the version gate can't see.
+
+## 10. Held moves (`moved_unconfirmed`): a redirect to another domain
+
+A roaster whose home page redirects to another domain (the probe's `final_host`, or a seed host off its own site) is
+crawled at that domain only if the owner confirmed it, or the crawl already read products under it. Otherwise its
+status is `moved_unconfirmed`: it leaves the crawl pool (weekly, retry, fetch-health), nothing is fetched from the new
+domain, and the warn test `moved_unconfirmed_roasters` lists it with the domain (`moved_to`), its platform and its
+last good run. A move within the roaster's own site (`www.`, `shop.`, another subdomain) is used as before. This is
+how a taken-over domain (a lapsed roaster domain now redirecting to a casino or a parked page) is never adopted:
+rule #102 in docs/RULES.md, measured in eval/redirect_moves.
+
+The probe still asks a held roaster's home page every 28 days, so a domain that comes back to its own site frees it
+with no action.
+
+Triage each row by looking at the new domain yourself (never from an agent: agents don't fetch roaster sites):
+- **The same business moved** (a rebrand, a new store domain): confirm it in the admin. The route is
+  `POST /api/roasters/{roaster_id}/move`, body `{"key": <idempotency key>, "action": "confirm", "host": <the new
+  domain>, "seen": <the roaster's current confirmed host, or "none">, "reason": <why, 3 to 500 characters>}`. It
+  refuses a host on the roaster's own site (nothing to confirm), a host that isn't a store's domain (a platform,
+  shortener or directory) and a roaster outside the served registry. Then build a draft on Release ("1 confirmed
+  move not in it") and publish it: the next crawl reads the roaster at the new domain.
+- **A rebrand to a roaster already listed** under its own id: set the old id's `alias_of` in `config/roasters.csv`,
+  as for `near_duplicate_roasters` above.
+- **Someone took the domain over** (gambling, parking, for-sale, an unrelated business): flag the roaster
+  **not a roaster** on the admin's Sources page, so it and its coffees leave the registry. Don't add the domain to
+  `dbt/seeds/shared_hosts.csv`: that seed is for hosts that would group unrelated roasters.
+- **Can't tell**: leave it held. Held costs a week of that roaster's coverage, not a wrong store.
+
+To take a confirmation back: the same route with `"action": "undo"` (and `"seen"` the confirmed host), then a
+draft. Every confirm and undo is one row in `control.move_confirmations` and one audit row.
+
+**Deploy order.** The confirmed moves reach the build in the draft's snapshot (`moves`, dbt var
+`confirmed_moves`), which makes every admin draft **version 3**. An older pipeline image refuses it ("not a
+decisions snapshot (version 1 or 2)"), as section 9 describes for version 2: ship the pipeline image first, pin its digest,
+apply, then the admin image (its first start applies migration `0007_moves.sql`). A rollback of the pipeline image
+alone, once a version 3 snapshot is published, stops the weekly build until the current image is back.
 
 ## Cost
 

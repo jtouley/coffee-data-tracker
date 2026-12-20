@@ -7,7 +7,9 @@ the digest (fail closed: a snapshot that is missing, changed or malformed stops 
 stg_decisions, through var decisions_path), and records it in its own builds rows (kind snapshot), so the weekly
 build applies the served build's decisions from the lake alone, with no bucket and no database.
 
-A snapshot also carries the rule settings (coffeedata.rules) and the roasters whose crawl flag is off, when the
+A snapshot also carries the owner's confirmed cross-domain moves (`moves`, version 3): a roaster whose home page
+redirects to another domain is crawled there only once the owner confirms it (registry.STATE_SQL, dbt
+int_roaster_state: macro move_held). A snapshot also carries the rule settings (coffeedata.rules) and the roasters whose crawl flag is off, when the
 admin set them: the build reads its rules from it (no `settings`: rules.DEFAULTS), and a scheduled crawl skips
 the served snapshot's crawl-off roasters (ingest.select_states). Its `prefilter` is the owner's keyword filters
 (classify.KeywordFilter): the build extends classify.excluded with them (dbt stg_prefilter, through var
@@ -37,10 +39,16 @@ VERSION = 1
 # ("not a decisions snapshot (version 1)") and the draft build fails, rather than building with the seed and recording
 # the snapshot, chains included, as applied. Deploy the pipeline image first, then the admin (docs/admin/README.md).
 CHAINS_VERSION = 2
+# A snapshot carrying confirmed moves (`moves`, and chains with them) is version 3, for the same reason: an image from
+# before held moves would build without them and record the snapshot as applied.
+MOVES_VERSION = 3
+VERSIONS = (VERSION, CHAINS_VERSION, MOVES_VERSION)
 SUBJECTS = ("coffee_id", "input_hash")
 ACTIONS = ("include", "exclude")
 SNAPSHOT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+# A confirmed move's roaster id and host: lower-case domains (they are rendered into the crawl's and dbt's SQL).
+MOVE_ID = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}")
 # A decision's fields in a snapshot; only subject_kind, subject and action reach dbt.
 # coffee_ids: for a decision by version, every coffee sharing it (the admin's export resolves them; export-labels
 # checks each against the held-out sets). evidence_hash: the store and the flags' evidence the decision was made on
@@ -63,12 +71,14 @@ def check(doc: object) -> list[dict]:
     roasters, when present, must be readable by this code."""
     if (
         not isinstance(doc, dict)
-        or doc.get("version") not in (VERSION, CHAINS_VERSION)
+        or doc.get("version") not in VERSIONS
         or not isinstance(doc.get("decisions"), list)
     ):
-        raise SnapshotError("not a decisions snapshot (version 1 or 2)")
-    if ("chains" in doc) != (doc["version"] == CHAINS_VERSION):
-        raise SnapshotError("a snapshot carries chains exactly when it is version 2")
+        raise SnapshotError("not a decisions snapshot (version 1, 2 or 3)")
+    if ("chains" in doc) != (doc["version"] >= CHAINS_VERSION):
+        raise SnapshotError("a snapshot carries chains exactly when it is version 2 or 3")
+    if ("moves" in doc) != (doc["version"] == MOVES_VERSION):
+        raise SnapshotError("a snapshot carries moves exactly when it is version 3")
     if "settings" in doc:
         try:
             rules.check(doc["settings"], strict=False)
@@ -98,6 +108,18 @@ def check(doc: object) -> list[dict]:
         or len({c["roaster_id"] for c in chains_}) != len(chains_)
     ):
         raise SnapshotError("chains must be a list of {roaster_id, chain}, one per roaster")
+    moves_ = doc.get("moves", [])
+    if (
+        not isinstance(moves_, list)
+        or not all(
+            isinstance(m, dict)
+            and set(m) == {"roaster_id", "host"}
+            and all(isinstance(m[f], str) and MOVE_ID.fullmatch(m[f]) for f in ("roaster_id", "host"))
+            for m in moves_
+        )
+        or len({m["roaster_id"] for m in moves_}) != len(moves_)
+    ):
+        raise SnapshotError("moves must be a list of {roaster_id, host} domains, one per roaster")
     for k in ("sources", "not_roasters"):
         listed = doc.get(k, [])
         if not isinstance(listed, list) or not all(isinstance(r, str) and r for r in listed):
@@ -120,14 +142,16 @@ def check(doc: object) -> list[dict]:
 def snapshot(snapshot_id: str, created_at: str, decisions: Iterable[dict], settings: dict | None = None,
              roasters: Iterable[dict] = (), sources: Iterable[str] = (),
              not_roasters: Iterable[str] = (), keyword_filters: Iterable[dict] = (),
-             chains: Iterable[dict] | None = None) -> dict:  # fmt: skip
+             chains: Iterable[dict] | None = None, moves: Iterable[dict] | None = None) -> dict:  # fmt: skip
     """A snapshot document. `decisions` are effective decisions (one per subject); `settings` the rule settings
     version to build with (left out: the defaults); `roasters` each roaster's current crawl flag where it was set;
     `sources` the source-list places the owner flagged as roasters (the registry adds them: registry.current);
     `not_roasters` the registry's roasters the owner flagged not a roaster (the registry drops them);
     `keyword_filters` the owner's keyword filters ({phrase, field}; left out when there are none); `chains` the
     owner's chain flags ({roaster_id, chain}: over the store count, either way), kept even when empty, since an
-    empty list means "no override", not "the seed's" (None: left out, as before chain flags existed)."""
+    empty list means "no override", not "the seed's" (None: left out, as before chain flags existed); `moves` the
+    owner's confirmed cross-domain moves ({roaster_id, host}: the crawl may follow that redirect), kept even when
+    empty, with chains (None: left out, as before held moves existed)."""
     if not SNAPSHOT_ID.fullmatch(snapshot_id):
         raise ValueError("bad snapshot id")
     doc = {"version": VERSION, "snapshot_id": snapshot_id, "created_at": created_at,
@@ -149,6 +173,12 @@ def snapshot(snapshot_id: str, created_at: str, decisions: Iterable[dict], setti
         doc["version"] = CHAINS_VERSION
         doc["chains"] = sorted(({"roaster_id": c.get("roaster_id"), "chain": c.get("chain")} for c in chains),
                                key=lambda c: str(c["roaster_id"]))  # fmt: skip
+    if moves is not None:
+        if chains is None:
+            raise ValueError("a snapshot with moves carries chains too (version 3)")
+        doc["version"] = MOVES_VERSION
+        doc["moves"] = sorted(({"roaster_id": m.get("roaster_id"), "host": m.get("host")} for m in moves),
+                              key=lambda m: str(m["roaster_id"]))  # fmt: skip
     check(doc)
     return doc
 
@@ -159,6 +189,12 @@ def chain_flags(doc: dict | None) -> list[dict] | None:
     if not doc or "chains" not in doc:
         return None
     return [dict(c) for c in doc["chains"]]
+
+
+def confirmed_moves(doc: dict | None) -> list[dict]:
+    """The cross-domain moves a snapshot confirms ([{roaster_id, host}]: the crawl and dbt's var confirmed_moves);
+    none for a snapshot from before held moves, or no snapshot, so every cross-domain move is held."""
+    return [dict(m) for m in (doc or {}).get("moves", [])]
 
 
 def prefilter(doc: dict | None) -> tuple[classify.KeywordFilter, ...]:
