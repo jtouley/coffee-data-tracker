@@ -145,10 +145,16 @@ class Legacy(NamedTuple):
     """A product's identity from before the store was read from /products.json: the product id the generic adapter
     stored it under (its page's JSON-LD productID or sku, else a hash of its URL), and whether its variant ids were
     their offers' positions (0, 1, 2...: the page's offers carried no sku) rather than generic's rule (sku, else
-    position)."""
+    position). variants: how many variants that row stored (None: unknown).
+
+    A positional id says nothing about which variant it was, only where its offer stood on the page. When the page
+    stored a different number of variants than /products.json lists (an AggregateOffer stored as one variant `0`, a
+    theme that prints only the variants in stock), positions can't be matched, so those variants take Shopify's ids
+    (legacy_variant_ids): a new series, never another bag's price under the old id."""
 
     product_id: str
     positional: bool
+    variants: int | None = None
 
 
 # A store crawled page by page (the generic adapter) that is now read from /products.json (platform `shopify?`, or a
@@ -175,6 +181,17 @@ def generic_variant_ids(variants: list[dict], positional: bool = False) -> list[
     return out
 
 
+def legacy_variant_ids(variants: list[dict], legacy: Legacy) -> list[str]:
+    """The ids a moved product's variants keep (generic_variant_ids), or Shopify's own where positions can't be
+    matched: the page stored another number of variants than /products.json lists, and some id would be a position
+    (the offers carried no sku, or a variant has none). Abstaining starts a new series; guessing would put one bag's
+    price under another's id."""
+    positions = legacy.positional or any(not v.get("sku") for v in variants)
+    if positions and legacy.variants is not None and legacy.variants != len(variants):
+        return [str(v["id"]) for v in variants]
+    return generic_variant_ids(variants, legacy.positional)
+
+
 def parse_product(
     p: dict, roaster: Roaster, currency: str | None = None, identity: Identity | None = None
 ) -> CatalogItem:
@@ -186,7 +203,7 @@ def parse_product(
         tags = [t.strip() for t in tags.split(",") if t.strip()]
     raw = [v for v in p.get("variants") or [] if isinstance(v, dict)]
     legacy = (identity or {}).get(identity_key(str(p.get("handle") or "")))
-    vids = generic_variant_ids(raw, legacy.positional) if legacy else [str(v["id"]) for v in raw]
+    vids = legacy_variant_ids(raw, legacy) if legacy else [str(v["id"]) for v in raw]
     variants = []
     for v, vid in zip(raw, vids, strict=True):
         title = " ".join(str(v.get(k) or "") for k in ("title", "option1", "option2", "option3"))
@@ -228,15 +245,18 @@ def fetch(
     resume: dict | None = None,
     known_products: int | None = None,
     identity: Identity | None = None,
+    query_robots: bool = False,
 ) -> list[CatalogItem]:
     """The whole catalog. A storefront the probe saw only by its markers (platform `shopify?`) that doesn't serve
     /products.json (404, 410, or not a catalog) is read from its sitemap and product pages instead (adapters.generic),
     through the same client: Shopify's budget and IP. A block, a challenge or a deadline is the answer, never a
-    reason to read the pages. identity: as parse_product."""
+    reason to read the pages. identity: as parse_product. query_robots: robots.txt is read against each request as
+    sent, query included (PoliteClient.disallowed), for a store this path is new to: a `shopify?` store, or a generic
+    one whose sitemap index is Shopify's (adapters.generic)."""
     if roaster.platform != "shopify?":
-        return _fetch(client, roaster, resume, known_products, identity)
+        return _fetch(client, roaster, resume, known_products, identity, query_robots)
     try:
-        items = _fetch(client, roaster, resume, known_products, identity)
+        items = _fetch(client, roaster, resume, known_products, identity, query_robots=True)
     except FetchError as e:
         if not not_served(e):
             raise
@@ -261,11 +281,17 @@ def _fetch(
     resume: dict | None = None,
     known_products: int | None = None,
     identity: Identity | None = None,
+    query_robots: bool = False,
 ) -> list[CatalogItem]:
     """The whole catalog from /products.json. resume: {"page": n, "items": [...]} continues a catalog that was blocked on page n.
     known_products: the store's product count at its latest ok fetch, which lets a short page end the catalog."""
     items: dict[str, CatalogItem] = {i.product_id: i for i in (resume or {}).get("items", [])}
     for page in count((resume or {}).get("page", 1)):
+        # A rule on the query (`Disallow: /*?*`, `/*page=`) is honoured before the request is sent, never after.
+        if query_robots and (
+            refused := client.disallowed(f"https://{roaster.host}/products.json", limit=PAGE_LIMIT, page=page)
+        ):
+            raise refused
         try:
             data, r = client.fetch_json_response(
                 f"https://{roaster.host}/products.json", limit=PAGE_LIMIT, page=page

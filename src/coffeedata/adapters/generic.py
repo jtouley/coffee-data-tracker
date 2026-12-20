@@ -187,7 +187,12 @@ def _shopify_catalog(
 
     try:
         items = shopify.fetch(
-            client, roaster, resume=resume, known_products=known_products, identity=identity
+            client,
+            roaster,
+            resume=resume,
+            known_products=known_products,
+            identity=identity,
+            query_robots=True,
         )
     except FetchError as e:
         if not shopify.not_served(e):

@@ -74,8 +74,10 @@ SHOPIFY_HOSTED_CONCURRENCY = 4
 # challenging edge, so its limiter and the screen's keep treating a challenge as before. Below give_up_after (900 s);
 # the pause also restarts the give-up clock, so it never makes the limiter give up and fail the waiting stores.
 CHALLENGE_PAUSE = 840.0
-# The platforms whose limiter pauses on a challenge (ingest.run's default; each Connector's challenge_pause).
-CHALLENGE_PAUSES = {"shopify": CHALLENGE_PAUSE}
+# The platforms whose limiter pauses on a challenge (ingest.run's default; each Connector's challenge_pause). The
+# Shopify-hosted stores the generic job reads from /products.json (SHOPIFY_HOSTED) sit behind the same Shopify edge,
+# from the generic job's IP: their limiter pauses the same way in every job (ingest.run adds it to a connector's own).
+CHALLENGE_PAUSES = {"shopify": CHALLENGE_PAUSE, SHOPIFY_HOSTED: CHALLENGE_PAUSE}
 
 
 class RateLimited(FetchError):

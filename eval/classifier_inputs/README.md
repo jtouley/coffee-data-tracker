@@ -223,6 +223,10 @@ it. Both are written after the scores are computed and before they are printed; 
 Products whose `is_coffee` changed since this evaluation (2026-11-20): **0**.
 - #179 and #182 as measured here: 0 (identical output on the stored lake). Their effect after a crawl is unmeasured
   and is not counted as 0: up to 681 and 133 products change inputs.
+- #179's review after `main` merged in (2026-12-20): 0 more. Its fixes touch which requests are sent (robots.txt on
+  the query, the Shopify-hosted challenge pause), when a short /products.json page may end a catalog, and the variant
+  ids of moved products whose positions can't be matched (identity, not inputs); none changes what the classifier
+  reads. The 681 above still stand, unmeasured until the staging crawl.
 
 ## SHA256SUMS
 

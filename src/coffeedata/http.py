@@ -1360,6 +1360,19 @@ class PoliteClient:
             url = target
         raise AssertionError("unreachable")
 
+    def disallowed(self, url: str, **params: str | int | float | bool | None) -> Blocked | None:
+        """The Blocked a request for `url` with `params` would meet if robots.txt were read against the URL as it is
+        sent, query included (a rule such as `Disallow: /*?*` or `/*page=`), or None when robots.txt allows it.
+        _follow checks the URL before its params are added (issue #180); a caller whose path is new to a store
+        checks here first, so a rule on the query is honoured for it."""
+        sent = str(self._client.build_request("GET", url, params=params or None).url)
+        if self._allowed(sent):
+            return None
+        blocked = SiteDisallowed(sent) if self._disallows_site(sent) else Blocked(sent)
+        if (rules := self._robots.get(urlparse(sent).netloc)) is not None:
+            blocked.robots_status = rules.refused_with
+        return blocked
+
     def get(self, url: str, **params: str | int | float | bool | None) -> httpx.Response:
         r = self._follow(url, params or None)
         if r.status_code in RETRY_STATUSES:
