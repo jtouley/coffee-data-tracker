@@ -47,6 +47,12 @@ variable "bootstrap_environment" {
   default     = "bootstrap-apply"
 }
 
+variable "play_sign_environment" {
+  description = "The GitHub environment android.yml's sign job runs in: only that job's token may sign in as the Play signing account (play.tf)."
+  type        = string
+  default     = "play-upload"
+}
+
 variable "state_bucket" {
   description = "The GCS bucket that holds every root's state (main under registry-coffee/, the bootstrap under registry-coffee-bootstrap/, this root under registry-coffee-genesis/)."
   type        = string

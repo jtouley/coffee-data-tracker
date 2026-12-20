@@ -379,6 +379,16 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Security
 
+- The Google Play upload key is made and kept in Secret Manager, never on a laptop, in chat, in a GitHub secret or
+  in Terraform's state. The main root adds the empty secret `play-upload-keystore`, which holds one JSON version
+  `{keystore_b64, alias, password}`, and two accounts with grants on that secret only (`src/terraform/play.tf`):
+  `registry-coffee-play-keygen` (secretVersionAdder and viewer) and `registry-coffee-play-sign` (secretAccessor).
+  Genesis gives each its own workload identity pool (`src/terraform/genesis/play.tf`), not the deploy account's.
+  keygen accepts only `play-upload-key.yml` on main, dispatched. sign accepts only `android.yml`'s sign job on main,
+  dispatched, in the `play-upload` environment. The new Play upload key workflow generates the key once (PKCS12,
+  RSA 4096, alias `upload`), refuses when a version exists and prints only the upload certificate's fingerprint.
+  android.yml's sign job reads the key from the secret and no longer reads PLAY_UPLOAD_KEYSTORE_BASE64,
+  PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD or PLAY_KEY_PASSWORD (android/README.md, "GitHub releases").
 - Crawler (the 2026-11-21 review, F1, F2, F7, F8; `coffeedata/netguard.py`): it connects only to globally routable
   addresses, every redirect hop checked and each connection made to the address it vetted, and never to an IP
   literal (the registry refuses them too). A robots.txt that redirects off the host's own site is robots.txt
