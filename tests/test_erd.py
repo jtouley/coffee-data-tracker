@@ -182,3 +182,95 @@ def test_main_erd_shows_the_real_shape() -> None:
     assert "`roaster_id \\|\\| ':' \\|\\| product_id`" in text
     for name, _ in erd.INVARIANTS:
         assert f"[`{name}`](../dbt/tests/{name}.sql)" in text
+
+
+def _edit(root: Path, old: str, new: str) -> None:
+    schema = root / "dbt/models/marts/_m.yml"
+    text = schema.read_text()
+    assert old in text
+    schema.write_text(text.replace(old, new))
+
+
+def test_nullable_grain_columns_are_marked_and_optional(tiny: Path) -> None:
+    _edit(tiny, "columns: [child_id, line]}", "columns: [child_id, line], nullable: [line]}")
+    _edit(
+        tiny,
+        "      - name: other_id\n",
+        "      - name: line\n        data_tests:\n          - relationships:\n"
+        "              arguments: {to: ref('parent'), field: parent_id}\n      - name: other_id\n",
+    )
+    entities = erd.load(tiny)
+    assert not entities["child"].columns["line"].not_null
+    assert entities["child"].columns["child_id"].not_null
+    text = "\n".join(_render(tiny))
+    assert 'untyped line PK, FK "nullable; to parent.parent_id"' in text
+    assert 'parent |o--o{ child : "line"' in text
+    assert "nullable: line" in erd.key_text(entities["child"])
+
+
+def test_grain_severity_is_read(tiny: Path) -> None:
+    _edit(
+        tiny,
+        "columns: [child_id, line]}\n",
+        "columns: [child_id, line]}\n          config: {severity: warn}\n",
+    )
+    rows = erd._declared_tests(erd.load(tiny), ["child"])
+    assert any("`grain` | warn |" in r for r in rows), rows
+
+
+def test_every_relationships_test_on_a_column_is_kept(tiny: Path) -> None:
+    _edit(
+        tiny,
+        "              arguments: {to: ref('parent'), field: parent_id}\n      - name: other_id\n",
+        "              arguments: {to: ref('parent'), field: parent_id}\n"
+        "          - relationships:\n              arguments: {to: ref('other'), field: other_key}\n"
+        "      - name: other_id\n",
+    )
+    (tiny / "dbt/models/marts/other.sql").write_text("select 1\n")
+    entities = erd.load(tiny)
+    lines, outside = erd.diagram(entities, ["child", "parent"], keys_only=False)
+    text = "\n".join(lines)
+    assert 'parent ||--o{ child : "parent_id"' in text
+    assert outside == ["`child.parent_id` -> `other.other_key` (error)"]
+    rows = erd._declared_tests(entities, ["child"])
+    assert sum("`relationships`" in r for r in rows) == 2
+
+
+def test_layer_of_a_root_model_and_an_unknown_folder(tiny: Path) -> None:
+    (tiny / "dbt/models/at_root.sql").write_text("select 1\n")
+    assert erd.load(tiny)["at_root"].layer == "unknown"
+    assert "## unknown" in erd.render_internal(erd.load(tiny))
+    (tiny / "dbt/models/newfolder").mkdir()
+    (tiny / "dbt/models/newfolder/stray.sql").write_text("select 1\n")
+    with pytest.raises(SystemExit, match="newfolder"):
+        erd.load(tiny)
+
+
+def test_plain_struct_is_one_to_one(tiny: Path) -> None:
+    _edit(
+        tiny,
+        "      - name: items\n",
+        '      - name: shape\n        data_type: struct("w" integer)\n      - name: items\n',
+    )
+    text = "\n".join(_render(tiny))
+    assert 'child ||--|| child__shape : "nested in shape"' in text
+    assert 'child ||--o{ child__items : "nested in items"' in text
+
+
+def test_hook_runs_on_seed_changes() -> None:
+    import yaml
+
+    config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())
+    hooks = [h for r in config["repos"] for h in r["hooks"] if h["id"] == "erd"]
+    assert len(hooks) == 1
+    assert re.search(hooks[0]["files"], "dbt/seeds/iso_3166_1.csv")
+
+
+def test_severity_after_nested_parentheses(tmp_path: Path) -> None:
+    (tmp_path / "dbt/tests").mkdir(parents=True)
+    (tmp_path / "dbt/tests/t.sql").write_text(
+        "{{ config(enabled=var('x', true), severity='warn') }}\nselect 1\n"
+    )
+    (tmp_path / "dbt/tests/u.sql").write_text("select 1\n")
+    assert erd._test_severity(tmp_path, "t") == "warn"
+    assert erd._test_severity(tmp_path, "u") == "error"

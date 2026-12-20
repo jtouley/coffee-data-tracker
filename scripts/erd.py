@@ -184,7 +184,7 @@ HOW_TO_READ = (
 )
 
 _REF = re.compile(r"""ref\(\s*['"](\w+)['"]\s*\)""")
-_SEVERITY = re.compile(r"""config\([^)]*severity\s*=\s*['"](\w+)['"]""")
+_SEVERITY = re.compile(r"""severity\s*=\s*['"](\w+)['"]""")
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -195,8 +195,9 @@ class Column:
     description: str = ""
     not_null: bool = False
     unique: bool = False
-    fk: tuple[str, str, str] | None = None  # (parent model, parent column, severity)
+    fks: list[tuple[str, str, str]] = field(default_factory=list)  # (parent model, parent column, severity)
     nested: list[tuple[str, str]] | None = None  # a struct's fields: (name, type)
+    nested_list: bool = False  # a list of structs (one-to-many), not a single struct (one-to-one)
     declared: bool = True  # listed in the YAML, not only in a grain test
 
 
@@ -208,6 +209,10 @@ class Entity:
     description: str = ""
     columns: dict[str, Column] = field(default_factory=dict)
     grain: list[str] = field(default_factory=list)
+    grain_nullable: list[str] = field(
+        default_factory=list
+    )  # the grain test's `nullable`: key parts that may be null
+    grain_severity: str = "error"
     contract_pk: list[str] = field(default_factory=list)
     documented: bool = False
 
@@ -283,10 +288,24 @@ def _test_name_args(t: object) -> tuple[str, dict]:
     return "", {}
 
 
+def _model_layer(path: Path, root: Path) -> str:
+    """A model's layer: its first folder under dbt/models/, `unknown` at the root; a folder not in LAYERS fails,
+    so a new layer can't drop out of both files unnoticed."""
+    parts = path.relative_to(root / MODELS).parts
+    if len(parts) == 1:
+        return "unknown"
+    if parts[0] not in LAYERS:
+        raise SystemExit(
+            f"erd: {path.relative_to(root).as_posix()} is in dbt/models/{parts[0]}/, not a layer scripts/erd.py "
+            f"knows ({', '.join(LAYERS)}); add it to LAYERS"
+        )
+    return parts[0]
+
+
 def _layer(name: str, root: Path) -> str:
     for p in sorted((root / MODELS).rglob(f"{name}.*")):
         if p.suffix in (".sql", ".py"):
-            return p.relative_to(root / MODELS).parts[0]
+            return _model_layer(p, root)
     if (root / SEEDS / f"{name}.csv").exists():
         return "seeds"
     return "unknown"
@@ -307,9 +326,11 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                 e.description = e.description or " ".join(str(node.get("description") or "").split())
                 for t in _tests(node):
                     tname, args = _test_name_args(t)
-                    if tname == "grain":
-                        cols = (args.get("arguments") or args).get("columns") or []
-                        e.grain = e.grain or [str(c) for c in cols]
+                    if tname == "grain" and not e.grain:
+                        a = args.get("arguments") or args
+                        e.grain = [str(c) for c in a.get("columns") or []]
+                        e.grain_nullable = [str(c) for c in a.get("nullable") or []]
+                        e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
                 for cnode in node.get("columns") or []:
                     c = e.col(cnode["name"])
                     c.declared = True
@@ -318,6 +339,7 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                     if dt:
                         c.type = dt
                         c.nested = struct_fields(dt)
+                        c.nested_list = c.nested is not None and " ".join(dt.split()).endswith("[]")
                     for con in cnode.get("constraints") or []:
                         if isinstance(con, dict) and con.get("type") == "not_null":
                             c.not_null = True
@@ -332,13 +354,18 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                             m = _REF.search(str(a.get("to", "")))
                             if m:
                                 sev = str((args.get("config") or {}).get("severity") or "error")
-                                c.fk = (m.group(1), str(a.get("field")), sev)
+                                c.fks.append((m.group(1), str(a.get("field")), sev))
     for path in sorted((root / MODELS).rglob("*")):
         if path.suffix in (".sql", ".py") and path.stem not in entities:
-            entities[path.stem] = Entity(path.stem, path.relative_to(root / MODELS).parts[0])
+            entities[path.stem] = Entity(path.stem, _model_layer(path, root))
+        elif path.suffix in (".sql", ".py"):
+            _model_layer(path, root)
     for e in entities.values():
         for g in e.grain:
-            e.col(g).not_null = True
+            if g in e.grain_nullable:
+                e.col(g)
+            else:
+                e.col(g).not_null = True
     _apply_contract(entities, root)
     return entities
 
@@ -388,6 +415,8 @@ def key_text(e: Entity) -> str:
     parts = []
     if e.grain:
         parts.append("grain test: " + ", ".join(e.grain))
+        if e.grain_nullable:
+            parts.append("nullable: " + ", ".join(e.grain_nullable))
     if e.contract_pk:
         parts.append("contract primaryKey: " + ", ".join(e.contract_pk))
     uniques = sorted(c.name for c in e.columns.values() if c.unique)
@@ -407,33 +436,35 @@ def diagram(entities: dict[str, Entity], names: list[str], *, keys_only: bool) -
         pk = set(e.pk)
         attrs: list[str] = []
         nested: list[tuple[str, list[tuple[str, str]]]] = []
+        lists = {c.name for c in e.columns.values() if c.nested_list}
         for c in e.columns.values():
-            is_key = c.name in pk or c.unique or c.fk is not None
+            is_key = c.name in pk or c.unique or bool(c.fks)
             if keys_only and not (is_key or c.name.endswith("_id") or c.nested):
                 continue
             flags = [
                 f
                 for f, on in (
                     ("PK", c.name in pk),
-                    ("FK", c.fk is not None),
+                    ("FK", bool(c.fks)),
                     ("UK", c.unique and c.name not in pk),
                 )
                 if on
             ]
             notes = []
+            if c.name in e.grain_nullable:
+                notes.append("nullable")
             if c.nested:
                 notes.append(f"nested: {_nested_name(name, c.name)}")
                 nested.append((c.name, c.nested))
-            if c.fk:
-                notes.append(f"to {c.fk[0]}.{c.fk[1]}" + (" (warn)" if c.fk[2] != "error" else ""))
+            for parent, pcol, sev in c.fks:
+                notes.append(f"to {parent}.{pcol}" + ("" if sev == "error" else f" ({sev})"))
             attr = f"        {mermaid_type(c.type)} {_check_name(c.name)}"
             if flags:
                 attr += " " + ", ".join(flags)
             if notes:
                 attr += ' "' + "; ".join(notes) + '"'
             attrs.append(attr)
-            if c.fk:
-                parent, pcol, sev = c.fk
+            for parent, pcol, sev in c.fks:
                 label = c.name + ("" if sev == "error" else f" ({sev})")
                 left = "||" if c.not_null else "|o"
                 if parent in shown:
@@ -448,7 +479,8 @@ def diagram(entities: dict[str, Entity], names: list[str], *, keys_only: bool) -
             for fname, ftype in fields:
                 lines.append(f'        {mermaid_type(ftype)} {_check_name(fname)} "nested"')
             lines.append("    }")
-            rel_lines.append(f'    {name} ||--o{{ {nname} : "nested in {col}"')
+            many = "o{" if col in lists else "||"
+            rel_lines.append(f'    {name} ||--{many} {nname} : "nested in {col}"')
     lines += sorted(rel_lines)
     lines.append("```")
     return lines, sorted(outside)
@@ -462,7 +494,7 @@ def missing_relationships(entities: dict[str, Entity], names: list[str]) -> list
         e = entities[name]
         pk = e.pk
         for c in e.columns.values():
-            if not c.name.endswith("_id") or c.fk is not None:
+            if not c.name.endswith("_id") or c.fks:
                 continue
             if pk == [c.name]:
                 continue
@@ -487,8 +519,20 @@ def _test_severity(root: Path, name: str) -> str:
         raise SystemExit(
             f"erd: invariant test {path.relative_to(root)} does not exist; update scripts/erd.py"
         )
-    m = _SEVERITY.search(path.read_text())
-    return m.group(1) if m else "error"
+    return _config_severity(path.read_text())
+
+
+def _config_severity(sql: str) -> str:
+    """The severity a `config(...)` call sets, reading to its matching parenthesis (nested calls included)."""
+    for start in (m.end() for m in re.finditer(r"\bconfig\(", sql)):
+        depth, end = 1, start
+        while end < len(sql) and depth:
+            depth += {"(": 1, ")": -1}.get(sql[end], 0)
+            end += 1
+        m = _SEVERITY.search(sql[start:end])
+        if m:
+            return m.group(1)
+    return "error"
 
 
 def _check_derived(root: Path) -> None:
@@ -517,13 +561,12 @@ def _declared_tests(entities: dict[str, Entity], names: list[str]) -> list[str]:
         e = entities[n]
         if e.grain:
             rows.append(
-                f"| `{n}` has one row per ({', '.join(e.grain)}) | `grain` | error | {_link(e.yaml_path)} |"
+                f"| `{n}` has one row per ({', '.join(e.grain)}) | `grain` | {e.grain_severity} | {_link(e.yaml_path)} |"
             )
         for c in e.columns.values():
-            if c.fk:
+            for parent, pcol, sev in c.fks:
                 rows.append(
-                    f"| `{n}.{c.name}` is a `{c.fk[0]}.{c.fk[1]}` | `relationships` | {c.fk[2]} | "
-                    f"{_link(e.yaml_path)} |"
+                    f"| `{n}.{c.name}` is a `{parent}.{pcol}` | `relationships` | {sev} | {_link(e.yaml_path)} |"
                 )
     return sorted(rows)
 

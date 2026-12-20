@@ -32,9 +32,9 @@ erDiagram
     }
     mart_dial_in {
         untyped user_id PK
-        untyped grinder_id PK
+        untyped grinder_id PK "nullable"
         untyped grain PK
-        untyped key PK
+        untyped key PK "nullable"
     }
     mart_flags {
         untyped rule PK
@@ -75,7 +75,7 @@ erDiagram
 | `mart_build_profile` | marts | Not stated in the model's description. | unique: metric | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `mart_crawl_slo` | marts | One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | grain test: run_date, platform | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `mart_crawl_slo_profile` | marts | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique: metric | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
-| `mart_dial_in` | marts | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | grain test: user_id, grinder_id, grain, key | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
+| `mart_dial_in` | marts | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | grain test: user_id, grinder_id, grain, key; nullable: grinder_id, key | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
 | `mart_flags` | marts | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | grain test: rule, coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `mart_market` | marts | One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes. | grain test: origin_country, process | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `mart_new_arrivals` | marts | One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster's latest counted run, when the roaster has an earlier run and the store published the coffee since that run (or doesn't say when). | unique: coffee_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
@@ -264,13 +264,13 @@ erDiagram
     }
     stg_registry_records {
         untyped roaster_id PK
-        untyped source PK
-        untyped added_at PK
-        untyped name PK
-        untyped city PK
-        untyped state PK
-        untyped locations PK
-        untyped opted_out PK
+        untyped source PK "nullable"
+        untyped added_at PK "nullable"
+        untyped name PK "nullable"
+        untyped city PK "nullable"
+        untyped state PK "nullable"
+        untyped locations PK "nullable"
+        untyped opted_out PK "nullable"
     }
     stg_roaster_seed {
         untyped roaster_id PK
@@ -354,7 +354,7 @@ erDiagram
 | `stg_product_inputs` | staging | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_products` | staging | Not stated in the model's description. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_registry` | staging | One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by discovery or by hand (stg_registry_records, the newest record per roaster). | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
-| `stg_registry_records` | staging | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | grain test: roaster_id, source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
+| `stg_registry_records` | staging | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | grain test: roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_roaster_seed` | staging | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters stg_registry starts from, empty text read as null. | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_run_manifests` | staging | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | grain test: manifest_id, roaster_id | [dbt/models/staging/generated/_generated__models.yml](../dbt/models/staging/generated/_generated__models.yml) |
 | `stg_run_overrides` | staging | One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the append-only raw run_overrides. | grain test: roaster_id, run_date | [dbt/models/staging/generated/_generated__models.yml](../dbt/models/staging/generated/_generated__models.yml) |

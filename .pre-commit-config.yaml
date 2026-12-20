@@ -57,5 +57,5 @@ repos:
         name: docs/ERD.md is what scripts/erd.py writes (make erd)
         entry: uv run python scripts/erd.py --write
         language: system
-        files: ^(dbt/models/|dbt/tests/|dbt/macros/canonical_coffee_id\.sql|dbt/staging\.yml|contracts/|scripts/erd\.py|src/coffeedata/adapters/generic\.py|docs/ERD)
+        files: ^(dbt/models/|dbt/seeds/|dbt/tests/|dbt/macros/canonical_coffee_id\.sql|dbt/staging\.yml|contracts/|scripts/erd\.py|src/coffeedata/adapters/generic\.py|docs/ERD)
         pass_filenames: false
