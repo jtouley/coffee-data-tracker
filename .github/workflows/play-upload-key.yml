@@ -1,0 +1,117 @@
+# Play upload key: makes the Google Play upload key once, inside this job, and stores it as the only version of the
+# Secret Manager secret play-upload-keystore (src/terraform/play.tf). The key never exists on a laptop, in chat, in
+# Terraform's state, in a GitHub secret or in this log. android.yml's sign job reads it from there (android/README.md).
+#
+# - Run by hand from main only (workflow_dispatch). Any other ref is refused before anything signs in, and Google
+#   refuses the token anyway: the play-keygen account's provider accepts only this file on main, dispatched
+#   (src/terraform/genesis/play.tf).
+# - Signs in as registry-coffee-play-keygen, which may add versions to that one secret and read its metadata, never a
+#   value. The provider and account are derived from GCP_TF_PLAN_PROVIDER's project number and fixed ids, as
+#   bootstrap-apply.yml does: no repository variable of its own.
+# - Refuses when the secret already holds a version that isn't destroyed (enabled or disabled): Play accepts one
+#   upload key, and replacing it is a Play Console request, not a re-run of this workflow.
+# - keytool from the runner's Java 17: PKCS12, RSA 4096, alias `upload`, valid 10000 days, one random 32-byte
+#   password (openssl, hex) for the store and the key. The payload is JSON {"keystore_b64", "alias", "password"}.
+# - Prints only the upload certificate's SHA-256 fingerprint (public: Play Console shows it under App integrity), to
+#   compare with Play Console after the first upload. The password is masked, nothing else secret is ever printed,
+#   and every file is in a 0600 folder under the runner's temp folder, shredded when the step ends.
+name: Play upload key
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: play-upload-key
+  cancel-in-progress: false
+jobs:
+  keygen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, as registry-coffee-play-keygen
+    env:
+      PROJECT: coffee-data-tracker
+      SECRET: play-upload-keystore
+    steps:
+      - name: Main only; derive the provider and account
+        id: gate
+        env:
+          PLAN_PROVIDER: ${{ vars.GCP_TF_PLAN_PROVIDER }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "::error::Run this from main by hand (Actions, Play upload key, Run workflow, branch main). Nothing was done."
+            exit 1
+          fi
+          number=${PLAN_PROVIDER#projects/}; number=${number%%/*}
+          [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::GCP_TF_PLAN_PROVIDER isn't set: run genesis first (docs/app/RUNNING.md). Nothing was done."; exit 1; }
+          {
+            echo "provider=projects/$number/locations/global/workloadIdentityPools/github-play-keygen/providers/github"
+            echo "account=registry-coffee-play-keygen@$PROJECT.iam.gserviceaccount.com"
+          } >> "$GITHUB_OUTPUT"
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: ${{ steps.gate.outputs.provider }}
+          service_account: ${{ steps.gate.outputs.account }}
+          token_format: access_token
+          create_credentials_file: false
+      - name: Generate the upload key and store it as the secret's only version
+        env:
+          TOKEN: ${{ steps.gcp.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit  # a failure inside $(...) stops the step too
+          umask 077
+          work=$(mktemp -d "$RUNNER_TEMP/playkey.XXXXXX")
+          cleanup() { find "$work" -type f -exec shred -u {} + 2>/dev/null || true; rm -rf "$work"; }
+          trap cleanup EXIT
+          printf 'Authorization: Bearer %s\n' "$TOKEN" > "$work/auth.hdr"  # curl reads it: no token in any argument
+          unset TOKEN
+          api="https://secretmanager.googleapis.com/v1/projects/$PROJECT/secrets/$SECRET"
+          live() {
+            curl -sS --fail --max-time 60 -H @"$work/auth.hdr" -o "$work/versions.json" "$api/versions?pageSize=100"
+            jq -e 'has("nextPageToken") | not' "$work/versions.json" > /dev/null
+            jq -er '[.versions[]? | select(.state != "DESTROYED")] | length' "$work/versions.json"
+          }
+          n=$(live)
+          if [ "$n" != 0 ]; then
+            echo "::error::$SECRET already holds $n version(s) that aren't destroyed: the upload key exists. Nothing was done."
+            exit 1
+          fi
+
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          STORE_PASS=$(openssl rand -hex 32)
+          echo "::add-mask::$STORE_PASS"
+          export STORE_PASS
+          key="$work/upload.p12"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$key" -alias upload \
+            -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=registry.coffee upload key, O=registry.coffee" \
+            -storepass:env STORE_PASS -keypass:env STORE_PASS > /dev/null 2>&1
+          fingerprint=$(keytool -list -v -storetype PKCS12 -keystore "$key" -alias upload -storepass:env STORE_PASS \
+            | sed -n 's/^[[:space:]]*SHA256: \([0-9A-F:]*\)[[:space:]]*$/\1/p' | head -n 1)
+          [[ "$fingerprint" =~ ^([0-9A-F]{2}:){31}[0-9A-F]{2}$ ]] || { echo "::error::Couldn't read the new certificate's fingerprint. Nothing was stored."; exit 1; }
+
+          # The payload goes to Secret Manager over stdin: JSON, then base64 for the API's payload.data. The password
+          # comes from the environment (env.STORE_PASS), never an argument.
+          base64 -w0 "$key" \
+            | jq -Rnc '{keystore_b64: input, alias: "upload", password: env.STORE_PASS}' \
+            | base64 -w0 \
+            | jq -Rc '{payload: {data: .}}' \
+            | curl -sS --fail --max-time 60 -H @"$work/auth.hdr" -H 'Content-Type: application/json' \
+                --data-binary @- -o "$work/added.json" "$api:addVersion"
+          unset STORE_PASS
+          jq -e '.state == "ENABLED"' "$work/added.json" > /dev/null
+          n=$(live)
+          if [ "$n" != 1 ]; then
+            echo "::error::$SECRET now holds $n live versions: another run added one too. Destroy all but the first in Secret Manager before signing."
+            exit 1
+          fi
+          {
+            echo "Upload key stored as the only version of $SECRET."
+            echo
+            echo "Upload certificate SHA-256 (public): $fingerprint"
+            echo
+            echo "After the first upload, Play Console shows the same value under Test and release, App integrity, Upload key certificate."
+          } | tee -a "$GITHUB_STEP_SUMMARY"

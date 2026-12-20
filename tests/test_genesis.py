@@ -1,7 +1,7 @@
 """The genesis root and the bootstrap's CI route (docs/app/RUNNING.md, "Changing the bootstrap" and "Genesis").
 
 - The genesis plan lies within src/terraform/genesis/expected-changes.txt: 27 imports (17 unchanged, 9 custom roles
-  updated in place, 1 grant replaced) and 25 creates, read here from the code; `tf_plan_guard.py expect` refuses
+  updated in place, 1 grant replaced) and 31 creates (6 of them the Play upload key's sign-ins), read here from the code; `tf_plan_guard.py expect` refuses
   anything else, and lets a run after a partial apply finish the rest.
 - The boundary: the bootstrap apply account (tf_boot) holds nothing that creates or edits a role, changes an identity,
   a pool or provider, any service account's IAM, the state or plans buckets' IAM or billing; its project IAM
@@ -88,7 +88,7 @@ def _base(address: str) -> str:
     return address.split("[")[0]
 
 
-def test_the_expected_change_set_is_the_code_27_imports_and_25_creates():
+def test_the_expected_change_set_is_the_code_27_imports_and_31_creates():
     expected = _expected()
     assert len({a for _, a in expected}) == len(expected)
     by_action: dict[str, set[str]] = {}
@@ -104,7 +104,7 @@ def test_the_expected_change_set_is_the_code_27_imports_and_25_creates():
     assert len(by_action["import~update"]) == 9
     assert by_action["import+create+delete"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
     creates = by_action["create"]
-    assert creates == _genesis_addresses() - imports and len(creates) == 25
+    assert creates == _genesis_addresses() - imports and len(creates) == 31
     assert imports <= _genesis_addresses()
 
 
@@ -507,15 +507,15 @@ def _expect(changes: list[dict], tmp_path: Path) -> subprocess.CompletedProcess:
 def test_expect_passes_the_exact_genesis_plan(tmp_path):
     r = _expect(_genesis_plan(), tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout == "PASS expected-changes: 52 expected, 52 to apply, 0 already in the state\n"
+    assert r.stdout == "PASS expected-changes: 58 expected, 58 to apply, 0 already in the state\n"
 
 
 def test_expect_resumes_after_a_partial_apply_and_says_when_nothing_is_left(tmp_path):
     r = _expect(_genesis_plan(done=20), tmp_path)
-    assert r.returncode == 0 and r.stdout.endswith(": 52 expected, 32 to apply, 20 already in the state\n"), (
+    assert r.returncode == 0 and r.stdout.endswith(": 58 expected, 38 to apply, 20 already in the state\n"), (
         r.stdout
     )
-    r = _expect(_genesis_plan(done=52), tmp_path)
+    r = _expect(_genesis_plan(done=58), tmp_path)
     assert r.returncode == 0 and ", 0 to apply," in r.stdout  # the workflow refuses this one
 
 
@@ -672,21 +672,21 @@ def test_genesis_refuses_once_the_marker_exists(tmp_path):
     assert _run(gate, tmp_path, {"ACTOR": "jtouleyrou"}).returncode == 1
 
 
-PREFLIGHT = "The nine objects genesis grants on exist"
+PREFLIGHT = "The eleven objects genesis grants on exist"
 
 
 @pytest.mark.parametrize(("code", "rc"), [("200", 0), ("404", 1), ("403", 1), ("500", 1)])
-def test_genesis_refuses_unless_the_nine_objects_it_grants_on_exist(tmp_path, code, rc):
+def test_genesis_refuses_unless_the_eleven_objects_it_grants_on_exist(tmp_path, code, rc):
     preflight = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
     r = _run(preflight, tmp_path, {"GOOGLE_OAUTH_ACCESS_TOKEN": FAKE_TOKEN}, curl_code=code)
     assert r.returncode == rc, r.stdout + r.stderr
-    assert r.stdout.count(f": {code}\n") == 9
+    assert r.stdout.count(f": {code}\n") == 11
     if rc:
         assert "missing or unreadable" in r.stdout and "Nothing was done" in r.stdout
     args = (tmp_path / "curl.args").read_text()
     urls = [a for a in args.splitlines() if a.startswith("https://")]
-    assert len(urls) == 9
-    assert sum("/serviceAccounts/registry-coffee-" in u for u in urls) == 5
+    assert len(urls) == 11
+    assert sum("/serviceAccounts/registry-coffee-" in u for u in urls) == 7
     assert sum("/storage/v1/b/coffee-data-tracker-" in u for u in urls) == 3
     assert sum("/repositories/registry-coffee" in u for u in urls) == 1
     assert FAKE_TOKEN not in args  # curl reads it from a header file, never its arguments
@@ -695,7 +695,8 @@ def test_genesis_refuses_unless_the_nine_objects_it_grants_on_exist(tmp_path, co
 
 
 def test_the_preflight_names_what_genesis_grants_on():
-    """The nine targets are the ones genesis's code grants on: the repository, granted_buckets, runtime_accounts."""
+    """The eleven targets are the ones genesis's code grants on: the repository, granted_buckets, runtime_accounts and
+    play_accounts."""
     text = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
     iam = _code(GENESIS / "iam.tf")
     for suffix in re.findall(r'"\$\{var\.project_id\}-([a-z-]+)"', re.search(r"granted_buckets = \{(.*?)\}", iam,
@@ -704,8 +705,15 @@ def test_the_preflight_names_what_genesis_grants_on():
     accounts = re.search(r"runtime_accounts\s*=\s*\{(.*?)\} :", iam, re.S).group(1)
     for suffix in re.findall(r'\}-([a-z-]+)"', accounts):
         assert f" {suffix} " in f" {text.split('for a in ')[1].split(';')[0]} ", suffix
+    play = re.search(r"play_accounts\s*=\s*\{(.*?)\}\n", _code(GENESIS / "play.tf"), re.S).group(1)
+    play_suffixes = re.findall(r"\{var\.service\}-([a-z-]+)@", play)
+    assert sorted(play_suffixes) == ["play-keygen", "play-sign"]
+    for suffix in play_suffixes:
+        assert f" {suffix} " in f" {text.split('for a in ')[1].split(';')[0]} ", suffix
     assert (
-        _steps(_wf("bootstrap-genesis.yml"), "apply")["The nine objects genesis grants on still exist"]["run"]
+        _steps(_wf("bootstrap-genesis.yml"), "apply")["The eleven objects genesis grants on still exist"][
+            "run"
+        ]
         == text
     )
 

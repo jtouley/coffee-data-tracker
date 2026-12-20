@@ -1034,7 +1034,7 @@ models:
         description: "Roaster name."
         data_type: varchar
       - name: roaster_state
-        description: "US state code of the roaster, where known."
+        description: "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known."
         data_type: varchar
       - name: coffee_name
         description: "The coffee's name as the roaster lists it, cleaned of markup."
@@ -1153,10 +1153,12 @@ models:
         description: "Roaster name."
         data_type: varchar
       - name: city
-        description: "City."
+        description: >-
+          The roaster's city, spelled as the Census Bureau's Gazetteer spells that place in the roaster's state when it
+          lists one (St. Louis, Mount Pleasant); otherwise as the source gave it, tidied. Null where unknown.
         data_type: varchar
       - name: state
-        description: "US state code."
+        description: "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known."
         data_type: varchar
       - name: platform
         description: "Store platform (shopify, woocommerce, squarespace, square_online, generic)."
@@ -1379,6 +1381,50 @@ seeds:
         data_tests: [unique, not_null]
       - name: iso_short_name
         data_tests: [unique, not_null]
+  - name: usps_states
+    description: >-
+      The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the "US-"):
+      the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each
+      name and kind. stg_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql
+      fails a build that publishes any other. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the
+      site's State filter) are a subset: tests/test_registry.py checks it.
+    config:
+      column_types: {code: varchar, name: varchar, kind: varchar}
+    columns:
+      - name: code
+        data_tests: [unique, not_null]
+      - name: name
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [state, district, territory]}}
+  - name: us_places
+    description: >-
+      Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the
+      50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description
+      ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a
+      consolidated government ("Nashville-Davidson") are rows of their own. stg_registry matches a roaster's city
+      against it within the roaster's state (macros/clean_city.sql). Written by scripts/us_places_seed.py.
+    config:
+      meta:
+        source: >-
+          U.S. Census Bureau, 2024 Gazetteer Files, places (national):
+          https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
+          (sha256 cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06)
+        licence: "Public domain: a work of the US Government (17 U.S.C. 105)"
+      column_types: {state: varchar, name: varchar}
+    data_tests:
+      - grain:
+          arguments: {columns: [state, name]}
+    columns:
+      - name: state
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('usps_states'), field: code}
+      - name: name
+        data_tests: [not_null]
   - name: origin_display_name
     description: >-
       The common name for an origin country whose ISO 3166-1 short name is a formal one: int_origin_country.display_name

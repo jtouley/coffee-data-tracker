@@ -274,6 +274,15 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1‚
 
 ### Fixed
 
+- Roaster states and cities are cleaned before they are served. The site's State filter showed Michigan with 4
+  roasters while the release had 52: discovery wrote Overture's ISO 3166-2 form (`US-MI`) and the seed the USPS
+  code (`MI`), and the filter knew only the code. stg_registry now writes a US roaster's state as its USPS code
+  (macro `usps_state`; discovery writes the code too, `discover.usps_state`), and tidies its city and spells it as
+  the Census Gazetteer spells that place in the roaster's state (macro `clean_cities`, seed `us_places`, public
+  domain): "Saint Louis" and "St Louis" are St. Louis, WACO is Waco. Three error-severity gates hold it
+  (`public_states_are_usps`, `public_cities_are_clean`, `roaster_countries_are_iso`). On the 2026-12-14 release:
+  1,766 roasters' and 43,203 coffees' state change, 35 roasters' city (eval/locations/README.md). public-catalog
+  contract 3.3.0 (two quality rules added; no column, type or enum changed).
 - **One spelling per origin region.** The release of 2026-12-14 showed one region in several spellings within one
   origin country ("Sul de Minas", "Sul De Minas" and "Sul-de-Minas"; "HueHueTenango"; "Tarrazu" and "Tarraz√∫").
   dim_coffee now shows one spelling per region within an origin country, matched by case, spacing, hyphens and
@@ -281,7 +290,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1‚
   of the region's coffees carry, then a place name's capitalisation, then fewer capitals. Never across countries;
   the captured value stays in stg_products and stg_enrichments. An error-severity gate holds it
   (`public_origin_regions_are_distinct`). On that release: 35 regions, 36 spellings and 109 coffees changed
-  (eval/origin/README.md). public-catalog contract 3.3.0 (a quality rule added; no column, type or enum changed).
+  (eval/origin/README.md). public-catalog contract 3.4.0 (a quality rule added; no column, type or enum changed).
 - **unrivaledcoffee.com's seed platform is `shopify?`, not `other`.** An audit of the 71 generic stores that failed on
   2026-11-16 (each store's robots.txt and home page, read once under robots.txt, through the probe's own markers)
   found it now serves Shopify's robots.txt and theme. `shopify?` still maps to the generic connector, so no product's
@@ -387,6 +396,16 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1‚
 
 ### Security
 
+- The Google Play upload key is made and kept in Secret Manager, never on a laptop, in chat, in a GitHub secret or
+  in Terraform's state. The main root adds the empty secret `play-upload-keystore`, which holds one JSON version
+  `{keystore_b64, alias, password}`, and two accounts with grants on that secret only (`src/terraform/play.tf`):
+  `registry-coffee-play-keygen` (secretVersionAdder and viewer) and `registry-coffee-play-sign` (secretAccessor).
+  Genesis gives each its own workload identity pool (`src/terraform/genesis/play.tf`), not the deploy account's.
+  keygen accepts only `play-upload-key.yml` on main, dispatched. sign accepts only `android.yml`'s sign job on main,
+  dispatched, in the `play-upload` environment. The new Play upload key workflow generates the key once (PKCS12,
+  RSA 4096, alias `upload`), refuses when a version exists and prints only the upload certificate's fingerprint.
+  android.yml's sign job reads the key from the secret and no longer reads PLAY_UPLOAD_KEYSTORE_BASE64,
+  PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD or PLAY_KEY_PASSWORD (android/README.md, "GitHub releases").
 - Crawler (the 2026-11-21 review, F1, F2, F7, F8; `coffeedata/netguard.py`): it connects only to globally routable
   addresses, every redirect hop checked and each connection made to the address it vetted, and never to an IP
   literal (the registry refuses them too). A robots.txt that redirects off the host's own site is robots.txt
