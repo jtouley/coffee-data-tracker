@@ -773,7 +773,7 @@ says "the last two that passed"; the code does the former). Read `new_passed`, `
 | `run_is_complete`, `run_ok_rate`, `adapter_ok_rate` | **c** |
 | `verdicts_cover_catalog` | §5.5: the build had no verdict model, or the verdicts backfill isn't collected yet |
 | `latest_run_is_fresh` | only possible if last week's run is missing too (on Tuesday last week's Monday still counts as fresh, §5.2). Fix **this** week's merge (§5.2, or **c** for `$WEEK`): once `$WEEK` is merged, this test passes. **Never crawl a past week** (c) |
-| anything else (prices, uniqueness, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
+| anything else (prices, uniqueness, relationships, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
 
 `suspect_runs_need_review`, `build_metrics_in_band`, `adapter_volume_in_band`, `near_duplicate_roasters`,
 `price_per_100g_outliers`, `public_tables_reconcile` and `release_changes_explained` are warnings
