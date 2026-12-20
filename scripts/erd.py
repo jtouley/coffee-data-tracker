@@ -532,6 +532,15 @@ def diagram(
     rel_lines: list[str] = []
     outside: list[str] = []
     fk_cols = {(e.child, e.child_col) for e in edges if e.child in shown and e.parent in shown}
+    drawn_fks = {(e.child, e.child_col, e.parent, e.parent_col) for e in edges}
+    for name in names:
+        for c in (entities.get(name) or Entity(name, "unknown")).columns.values():
+            for parent, pcol, _ in c.fks:
+                if parent in shown and (name, c.name, parent, pcol) not in drawn_fks:
+                    raise SystemExit(
+                        f"erd: {name}.{c.name} -> {parent}.{pcol} is a relationships test dbterd didn't draw "
+                        "(its test_relationship algorithm needs 'relationships' in the test's name)"
+                    )
     for edge in edges:
         if edge.child in shown and edge.parent in shown:
             sev = _severity(entities, edge)

@@ -215,17 +215,23 @@ def test_derived_keys_and_invariant_tests_are_checked(tmp_path: Path, monkeypatc
     shutil.copy(ROOT / "src/coffeedata/adapters/generic.py", tmp_path / "src/coffeedata/adapters/generic.py")
     entities = erd.load(tmp_path)
     tables = {n: erd.Table(n, [("x", "varchar")]) for n in erd.MAIN}
-    text = erd.render_main(entities, tables, [], tmp_path)
+    edges = [  # the declared edges, as dbterd would draw them
+        erd.Edge(n, c.name, parent, pcol)
+        for n, e in entities.items()
+        for c in e.columns.values()
+        for parent, pcol, _ in c.fks
+    ]
+    text = erd.render_main(entities, tables, edges, tmp_path)
     assert text.count("| `variant_id` |") == 1  # one row, both files that make it
     for name, _ in erd.INVARIANTS:
         assert f"[`{name}`](../dbt/tests/{name}.sql)" in text
     (tmp_path / "dbt/tests/run_is_complete.sql").unlink()
     with pytest.raises(SystemExit, match="run_is_complete"):
-        erd.render_main(entities, tables, [], tmp_path)
+        erd.render_main(entities, tables, edges, tmp_path)
     stg = tmp_path / "dbt/models/staging/stg_snapshots.sql"
     stg.write_text(stg.read_text().replace("v.variant_id || '#' || (i - 1)", "v.variant_id"))
     with pytest.raises(SystemExit, match="stg_snapshots"):
-        erd.render_main(entities, tables, [], tmp_path)
+        erd.render_main(entities, tables, edges, tmp_path)
 
 
 def test_committed_main_erd_shows_the_real_shape() -> None:
@@ -300,6 +306,14 @@ def test_a_unique_foreign_key_is_one_to_one(tiny: Path) -> None:
     entities["child"].col("parent_id").not_null = False
     lines, _ = erd.diagram(entities, tables, edges, ["child", "parent"], keys_only=False)
     assert 'parent |o--o| child : "parent_id"' in "\n".join(lines)
+
+
+def test_a_declared_edge_dbterd_left_out_fails(tiny: Path) -> None:
+    """A relationships test dbterd doesn't draw (e.g. a custom name without 'relationships') stops generation."""
+    entities = erd.load(tiny)
+    tables, edges = erd.parse_dbterd(_DBTERD)
+    with pytest.raises(SystemExit, match="didn't draw"):
+        erd.diagram(entities, tables, [], ["child", "parent"], keys_only=False)
 
 
 def test_edges_to_entities_outside_are_listed(tiny: Path) -> None:

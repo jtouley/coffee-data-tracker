@@ -27,7 +27,7 @@ roaster key to join on.
 erDiagram
     public_coffee {
         varchar coffee_id PK
-        varchar roaster_id
+        varchar roaster_id FK "to public_roaster.roaster_id"
         varchar coffee_name
         boolean is_listed
         boolean in_stock
@@ -57,7 +57,7 @@ erDiagram
     public_price_event {
         date run_date PK
         varchar coffee_id PK, FK "to public_coffee.coffee_id"
-        varchar roaster_id
+        varchar roaster_id FK "to public_roaster.roaster_id"
         varchar variant_id PK
         varchar event PK
         double price_usd
@@ -173,6 +173,8 @@ erDiagram
     dim_coffee ||--o{ fct_price_event : "coffee_id"
     dim_equipment |o--o{ fct_shot : "grinder_id (warn)"
     public_coffee ||--o{ public_price_event : "coffee_id"
+    public_roaster ||--o{ public_coffee : "roaster_id"
+    public_roaster ||--o{ public_price_event : "roaster_id"
 ```
 
 ## Entities
