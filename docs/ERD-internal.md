@@ -411,7 +411,7 @@ erDiagram
 | `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | grain test (warn, not a key): roaster_id, probed_at | [dbt/models/staging/generated/_generated__models.yml](../dbt/models/staging/generated/_generated__models.yml) |
 | `stg_product_inputs` | staging | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_products` | staging | 24 | Not stated in the model's description. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `stg_registry` | staging | 14 | One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by discovery or by hand (stg_registry_records, the newest record per roaster). | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
+| `stg_registry` | staging | 17 | One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by discovery or by hand (stg_registry_records, the newest record per roaster). | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | grain test (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_roaster_seed` | staging | 12 | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters stg_registry starts from, empty text read as null. | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_run_manifests` | staging | 8 | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | grain test (warn, not a key): manifest_id, roaster_id | [dbt/models/staging/generated/_generated__models.yml](../dbt/models/staging/generated/_generated__models.yml) |
@@ -630,7 +630,7 @@ erDiagram
 | `base_candidates` | base | 11 | One row per record in the lake's candidates files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
 | `base_enrichments` | base | 17 | One row per record in the lake's enrichments files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
 | `base_equipment` | base | 14 | One row per record in the lake's equipment files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
-| `base_fetches` | base | 21 | One row per record in the lake's fetches files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
+| `base_fetches` | base | 22 | One row per record in the lake's fetches files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
 | `base_probes` | base | 9 | One row per record in the lake's probes files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
 | `base_registry` | base | 11 | One row per record in the lake's registry files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
 | `base_run_manifests` | base | 9 | One row per record in the lake's run_manifests files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
@@ -710,7 +710,16 @@ erDiagram
     shared_hosts {
         varchar host PK
     }
+    us_places {
+        varchar state PK, FK "to usps_states.code"
+        varchar name PK
+    }
+    usps_states {
+        varchar code UK
+        varchar name UK
+    }
     iso_3166_1 ||--|| origin_display_name : "alpha2"
+    usps_states ||--o{ us_places : "state"
 ```
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
@@ -721,6 +730,8 @@ erDiagram
 | `origin_country_iso` | seeds | 6 | Not stated in the model's description. | none tested | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `origin_display_name` | seeds | 2 | Not stated in the model's description. | unique: alpha2, display_name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `shared_hosts` | seeds | 3 | Not stated in the model's description. | unique: host | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `us_places` | seeds | 2 | Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government ("Nashville-Davidson") are rows of their own. | grain test: state, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `usps_states` | seeds | 3 | Not stated in the model's description. | unique: code, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 
 `*_id` columns without a relationships test:
 

@@ -278,6 +278,15 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- Roaster states and cities are cleaned before they are served. The site's State filter showed Michigan with 4
+  roasters while the release had 52: discovery wrote Overture's ISO 3166-2 form (`US-MI`) and the seed the USPS
+  code (`MI`), and the filter knew only the code. stg_registry now writes a US roaster's state as its USPS code
+  (macro `usps_state`; discovery writes the code too, `discover.usps_state`), and tidies its city and spells it as
+  the Census Gazetteer spells that place in the roaster's state (macro `clean_cities`, seed `us_places`, public
+  domain): "Saint Louis" and "St Louis" are St. Louis, WACO is Waco. Three error-severity gates hold it
+  (`public_states_are_usps`, `public_cities_are_clean`, `roaster_countries_are_iso`). On the 2026-12-14 release:
+  1,766 roasters' and 43,203 coffees' state change, 35 roasters' city (eval/locations/README.md). public-catalog
+  contract 3.3.0 (two quality rules added; no column, type or enum changed).
 - **unrivaledcoffee.com's seed platform is `shopify?`, not `other`.** An audit of the 71 generic stores that failed on
   2026-11-16 (each store's robots.txt and home page, read once under robots.txt, through the probe's own markers)
   found it now serves Shopify's robots.txt and theme. `shopify?` still maps to the generic connector, so no product's
