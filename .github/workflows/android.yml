@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       sign:
-        description: Sign the upload bundle using the play-upload environment on main
+        description: Sign the upload bundle with the upload key in Secret Manager (main only)
         type: boolean
         default: false
       internal_draft:
@@ -56,28 +56,69 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Signs with the upload key in Secret Manager (play-upload-keystore, made once by play-upload-key.yml), read as
+  # registry-coffee-play-sign. That account's provider accepts only this file on main, dispatched, in a job running
+  # in the play-upload environment, which is this one (src/terraform/genesis/play.tf). The environment is kept to tell
+  # this job's token from the internal job's; it holds no secrets, and the gate is the owner's dispatch from main.
   sign:
     if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main'
     needs: bundle
     environment: play-upload
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, as registry-coffee-play-sign
+    env:
+      PROJECT: coffee-data-tracker
+      SECRET: play-upload-keystore
     steps:
+      - name: Derive the provider and account
+        id: gate
+        env:
+          PLAN_PROVIDER: ${{ vars.GCP_TF_PLAN_PROVIDER }}
+        run: |
+          set -euo pipefail
+          number=${PLAN_PROVIDER#projects/}; number=${number%%/*}
+          [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::GCP_TF_PLAN_PROVIDER isn't set: run genesis first (docs/app/RUNNING.md)."; exit 1; }
+          {
+            echo "provider=projects/$number/locations/global/workloadIdentityPools/github-play-sign/providers/github"
+            echo "account=registry-coffee-play-sign@$PROJECT.iam.gserviceaccount.com"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: android-test
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ steps.gate.outputs.provider }}
+          service_account: ${{ steps.gate.outputs.account }}
+          token_format: access_token
+          create_credentials_file: false
       - name: Sign with the upload key
         env:
-          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.PLAY_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.PLAY_KEY_PASSWORD }}
-          ALIAS: ${{ secrets.PLAY_UPLOAD_ALIAS }}
+          TOKEN: ${{ steps.gcp.outputs.access_token }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
           umask 077
-          key="$RUNNER_TEMP/upload.jks"
-          trap 'rm -f "$key"' EXIT
-          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          work=$(mktemp -d "$RUNNER_TEMP/sign.XXXXXX")
+          cleanup() { find "$work" -type f -exec shred -u {} + 2>/dev/null || true; rm -rf "$work"; }
+          trap cleanup EXIT
+          printf 'Authorization: Bearer %s\n' "$TOKEN" > "$work/auth.hdr"  # curl reads it: no token in any argument
+          unset TOKEN
+          curl -sS --fail --max-time 60 -H @"$work/auth.hdr" -o "$work/version.json" \
+            "https://secretmanager.googleapis.com/v1/projects/$PROJECT/secrets/$SECRET/versions/latest:access"
+          jq -er '.payload.data' "$work/version.json" | base64 -d > "$work/payload.json"
+          STORE_PASS=$(jq -er '.password' "$work/payload.json")
+          echo "::add-mask::$STORE_PASS"
+          KEY_PASS="$STORE_PASS"
+          ALIAS=$(jq -er '.alias' "$work/payload.json")
+          [[ "$ALIAS" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::The stored alias isn't a plain name."; exit 1; }
+          export STORE_PASS KEY_PASS
+          key="$work/upload.p12"
+          jq -er '.keystore_b64' "$work/payload.json" | base64 -d > "$key"
+          shred -u "$work/version.json" "$work/payload.json"
           jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS \
             -signedjar registry-upload.aab registry-unsigned.aab "$ALIAS"
           jarsigner -verify -keystore "$key" -storepass:env STORE_PASS registry-upload.aab "$ALIAS" | grep 'jar verified'

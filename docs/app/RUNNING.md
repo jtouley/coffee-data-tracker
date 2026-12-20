@@ -565,7 +565,7 @@ else (the guard refuses any member but the three pipeline accounts). Read the su
 **Genesis** (`src/terraform/genesis/`, `.github/workflows/bootstrap-genesis.yml`): the one run that sets up the root
 of trust in CI. It replaces the owner's shell applies of the bootstrap.
 - **What it does, exactly** (`src/terraform/genesis/expected-changes.txt`; the run refuses anything outside it):
-  **52 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced, new grant first) and 25 created; nothing else deleted
+  **58 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced, new grant first) and 31 created; nothing else deleted
   or forgotten.**
   - Imported unchanged (made by the bootstrap from a shell): the plan and apply accounts, their pools, providers and
     sign-in grants, the plans bucket, their state grants, the apply account's billing grant, and its `actAs` grants on
@@ -579,11 +579,16 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
     pools, providers and sign-in grants; their bootstrap-state and `bootstrap/` plans grants; the apply account's two
     read roles and three conditional `projectIamAdmin` bindings; the roles `tfBootstrapResourceIam`, `tfPlanCloudSql`
     and `tfApplyCloudSql`; `tfBootstrapResourceIam` on the repository and three buckets; the apply account's `actAs`
-    on the admin account.
-  - What it grants on must exist first (the run checks all nine and refuses otherwise): the image repository, the
-    staging bucket and the five runtime accounts (`registry-coffee-run`, `-ingest`, `-ingest-sched`, `-usage`,
-    `-admin-run`), all made by the main root's `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`,
-    neither behind a flag), and the two admin buckets, made by the owner's break-glass apply of the admin control
+    on the admin account; and the Play upload key's sign-ins (`src/terraform/genesis/play.tf`): pools
+    `github-play-keygen` and `github-play-sign`, their providers, and their grants on `registry-coffee-play-keygen`
+    and `registry-coffee-play-sign`. keygen accepts only `play-upload-key.yml` on main, dispatched; sign only
+    `android.yml` on main, dispatched, in its sign job (environment `play-upload`). Both pin the repository and owner
+    ids, a GitHub-hosted runner, and `workflow_ref` and `job_workflow_ref` to that file (android/README.md).
+  - What it grants on must exist first (the run checks all eleven and refuses otherwise): the image repository, the
+    staging bucket, the five runtime accounts (`registry-coffee-run`, `-ingest`, `-ingest-sched`, `-usage`,
+    `-admin-run`) and the two Play accounts (`-play-keygen`, `-play-sign`), all made by the main root's
+    `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`, the Play accounts in `play.tf`, none behind
+    a flag), and the two admin buckets, made by the owner's break-glass apply of the admin control
     plane. If one is missing, run the main root's apply first; genesis never creates them.
 - **Before it** (the owner, once, as settings, not applies):
   1. Merge the PR that adds it.
@@ -603,7 +608,7 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   the same way (step 3; revoking the first may have signed Cloud Shell's `gcloud` out, so run `gcloud auth login`
   first if `print-access-token` asks for it), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
   apply refuses with under twenty minutes left. To stop: reject approval 2 and set nothing; no live token remains.
-  The apply job checks the environment, two approvals, that `APPLIED` is absent, the nine targets, the plan's hash,
+  The apply job checks the environment, two approvals, that `APPLIED` is absent, the eleven targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
 - **If the apply fails part way:** Terraform keeps what it finished in the genesis state. Fix the cause (a PR if it is

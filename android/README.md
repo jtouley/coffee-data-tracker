@@ -28,9 +28,10 @@ upload because Play uses it as the permanent identifier.
 ## Internal testing and release
 
 1. Use JDK 17 or 21, Android SDK platform 36 and Android build tools. Set
-   ANDROID_HOME and run `./gradlew lintRelease bundleRelease` from this folder.
-   Sign the release bundle under build/outputs/bundle/release with your upload
-   key using Android Studio or jarsigner. Keep keys and passwords outside Git.
+   ANDROID_HOME and run `./gradlew lintRelease bundleRelease` from this folder
+   to check a build locally. Never sign a Play upload locally: the upload key
+   exists only in Secret Manager, and only the Android workflow signs with it
+   (GitHub releases, below).
 2. Create the Play Console app, enable Play App Signing and upload to internal
    testing. Copy the **app signing** certificate SHA-256 fingerprint (colon
    separated, distinct from the upload certificate) into Terraform
@@ -68,19 +69,42 @@ certificates differ. Never upload the debug APK or registry-unsigned.aab.
 1. Finish Play identity, device and contact checks. Confirm the package name,
    create the app and choose the store language, price and countries. The
    proposed settings are English (US), free, Food & Drink. See [Play preparation](play/README.md).
-2. In GitHub create a protected environment named play-upload restricted to main
-   with required reviewer approval. Generate an upload key with Android Studio
-   on a trusted device, or use the existing upload key if already registered.
-   Keep an encrypted backup. Set environment secrets PLAY_UPLOAD_KEYSTORE_BASE64
-   (base64 of the binary keystore), PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD and
-   PLAY_KEY_PASSWORD. Never send a key in chat or commit one.
+2. Make the upload key, in Google Cloud only. It is never on a laptop, in chat,
+   in a GitHub secret or in Terraform's state.
+   1. Merge, then approve the Terraform apply workflow's plan on main. It
+      creates the empty secret `play-upload-keystore` and the accounts
+      `registry-coffee-play-keygen` and `registry-coffee-play-sign`
+      ([src/terraform/play.tf](../src/terraform/play.tf)). Each one has a grant on
+      that secret only.
+   2. Run genesis (docs/app/RUNNING.md, "Genesis"). Among its expected changes
+      are the two accounts' sign-ins
+      ([src/terraform/genesis/play.tf](../src/terraform/genesis/play.tf)). The
+      keygen account accepts only the Play upload key workflow on main, run by
+      hand. The signing account accepts only the Android workflow's sign job on
+      main, run by hand. No repository variable is needed: both workflows derive
+      their provider from `GCP_TF_PLAN_PROVIDER`.
+   3. Run **Play upload key** from main once (Actions, Play upload key, Run
+      workflow). It generates a PKCS12 key (RSA 4096, alias `upload`, valid
+      10000 days, random password) and stores it as the secret's only version.
+      Its summary shows the upload certificate's SHA-256 fingerprint, which is
+      public. Keep that value. The workflow refuses to run again once a version
+      exists. Replacing a lost or leaked upload key is a Play Console request
+      (App integrity, Request upload key reset), not a re-run.
 3. Run Android on main with version_code 1 (or a higher unused integer),
-   sign enabled and internal_draft disabled. Download the play-upload artifact
-   within 7 days. Check the SHA-256 file and use **registry-upload.aab** for
-   the first manual Play upload. Enable Play App Signing. Back up the public
-   signing certificate separately from the private upload key.
-4. Set repository variable PLAY_SIGNING_SHA256 to the Play app signing SHA-256
-   fingerprint. OPEN_SIGNUP=1 controls both the site and infrastructure.
+   sign enabled and internal_draft disabled. The sign job reads the key from
+   Secret Manager and runs in the play-upload environment. That environment
+   holds no secrets: its name lets only this job sign in. Download the
+   play-upload artifact within 7 days. Check the SHA-256 file and use
+   **registry-upload.aab** for the first manual Play upload. Enable Play App
+   Signing. In Play Console, under Test and release, App integrity, check that
+   the upload key certificate's SHA-256 matches the fingerprint from step 2.
+   If the old PLAY_UPLOAD_KEYSTORE_BASE64, PLAY_UPLOAD_ALIAS,
+   PLAY_STORE_PASSWORD and PLAY_KEY_PASSWORD secrets were set in the play-upload
+   environment, delete them. Nothing reads them now.
+4. Set repository variable PLAY_SIGNING_SHA256 to the Play **app signing**
+   SHA-256 fingerprint. This is App integrity, App signing key certificate, which
+   is distinct from the upload key's. OPEN_SIGNUP=1 controls both the site and
+   infrastructure.
    Unset keeps registration invite-only. Variable changes alone do not deploy.
    Run the Terraform apply workflow on main, inspect the plan and approve it.
    Rebuild the site after the app is ready. Confirm the public registration
