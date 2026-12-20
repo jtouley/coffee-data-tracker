@@ -1,0 +1,204 @@
+# The bootstrap root's plan on pull requests that touch src/terraform/bootstrap: fmt, init, validate, plan, the
+# bootstrap guards (scripts/tf_plan_guard.py check --root bootstrap), then one PR comment, updated in place, with the
+# guard verdicts and the addresses that change. Read-only: it never applies. bootstrap-apply.yml plans again on main
+# and applies only after jtouleyrou approves (docs/app/RUNNING.md, "Changing the infrastructure").
+#
+# - Signs in as the bootstrap plan account (src/terraform/genesis: registry-coffee-tf-boot-plan, pool
+#   github-tf-boot-plan). It can read the bootstrap root's state and nothing else in the cloud, so the plan is made
+#   from the state alone (-refresh=false): it shows what the code changes, not drift. bootstrap-apply.yml's apply job
+#   checks drift with a refreshed plan before it applies.
+# - Its provider and account are derived from the GCP_TF_PLAN_PROVIDER and GCP_TF_PLAN_SA repository variables (the
+#   same project, fixed pool and account ids): no repository variable of its own. Until genesis has run
+#   (src/terraform/genesis/APPLIED exists) it skips and the comment says so.
+# - The repository is public: nothing Terraform prints reaches the log (terraform-plan.yml's pattern: output to
+#   files in the runner's temp folder, deleted, never uploaded; a failure prints only the guard's scrubbed `errors`).
+name: bootstrap-plan
+on:
+  pull_request:
+    paths: ["src/terraform/bootstrap/**", "scripts/tf_plan_guard.py", ".github/workflows/bootstrap-plan.yml"]
+permissions: {}
+concurrency:
+  group: bootstrap-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      why: ${{ steps.gate.outputs.why }}
+      provider: ${{ steps.gate.outputs.provider }}
+      account: ${{ steps.gate.outputs.account }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: src/terraform/genesis
+      - name: Sign in, or skip?
+        id: gate
+        env:
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          PLAN_PROVIDER: ${{ vars.GCP_TF_PLAN_PROVIDER }}
+          PLAN_SA: ${{ vars.GCP_TF_PLAN_SA }}
+        run: |
+          skip() { echo "::notice::$1"; { echo "run=false"; echo "why=$2"; } >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$FORK" != "true" ] || skip "Pull request from a fork: no sign-in and no plan." fork
+          [ -f src/terraform/genesis/APPLIED ] || skip "No plan: genesis hasn't run (src/terraform/genesis/APPLIED)." genesis
+          # projects/<number>/locations/global/workloadIdentityPools/github-tf-plan/providers/github
+          number=${PLAN_PROVIDER#projects/}; number=${number%%/*}
+          if ! [[ "$number" =~ ^[0-9]+$ && "$PLAN_SA" =~ ^registry-coffee-tf-plan@[a-z0-9-]+\.iam\.gserviceaccount\.com$ ]]; then
+            skip "No plan: GCP_TF_PLAN_PROVIDER and GCP_TF_PLAN_SA aren't set as genesis outputs them." variables
+          fi
+          {
+            echo "run=true"
+            echo "provider=projects/$number/locations/global/workloadIdentityPools/github-tf-boot-plan/providers/github"
+            echo "account=registry-coffee-tf-boot-plan@${PLAN_SA#*@}"
+          } >> "$GITHUB_OUTPUT"
+
+  plan:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # Workload Identity Federation, as the bootstrap plan account
+    outputs:
+      failed: ${{ steps.terraform.outputs.failed }}
+      guards: ${{ steps.guards.outputs.result }}
+      comment: ${{ steps.guards.outputs.comment }}
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      TF_ROOT: src/terraform/bootstrap
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
+        with:
+          workload_identity_provider: ${{ needs.gate.outputs.provider }}
+          service_account: ${{ needs.gate.outputs.account }}
+      - name: Terraform (output kept off the log)
+        id: terraform
+        env:
+          BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
+        run: |
+          unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
+          logs="$RUNNER_TEMP/tf-logs"
+          mkdir -p "$logs"
+          step() {
+            local name=$1
+            shift
+            if ! terraform -chdir="$TF_ROOT" "$@" >"$logs/$name.log" 2>&1; then
+              python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors --root bootstrap "$name" "$logs/$name.log"
+              echo "failed=$name" >> "$GITHUB_OUTPUT"
+              rm -rf "$logs" "$RUNNER_TEMP/tfplan"
+              exit 1
+            fi
+          }
+          step fmt fmt -check -recursive
+          step init init -input=false -lockfile=readonly -no-color -backend-config="bucket=$BUCKET"
+          step validate validate -no-color
+          # From the state alone: the plan account reads nothing else.
+          step plan plan -input=false -lock=false -refresh=false -no-color -out="$RUNNER_TEMP/tfplan"
+          if ! terraform -chdir="$TF_ROOT" show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/plan.json" 2>"$logs/show.log"; then
+            python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors --root bootstrap show "$logs/show.log"
+            echo "failed=show" >> "$GITHUB_OUTPUT"
+            rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/plan.json"
+            exit 1
+          fi
+          rm -rf "$logs" "$RUNNER_TEMP/tfplan"
+          echo "Planned. Terraform's output is not shown: the change list is in the step summary and the PR comment."
+      - name: Guards and change list
+        id: guards
+        run: |
+          guard="python3 -I scripts/tf_plan_guard.py"
+          if ! $guard render --root bootstrap "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md"; then
+            echo "result=error" >> "$GITHUB_OUTPUT"
+            echo "::error::Couldn't read the plan, or make a change list that is safe to show. Nothing from the plan is shown."
+            exit 1
+          fi
+          rc=0
+          $guard check --root bootstrap "$RUNNER_TEMP/plan.json" || rc=$?
+          case "$rc" in 0) result=pass ;; 1) result=fail ;; *) result=error ;; esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          [ "$result" != "error" ] || { echo "::error::Couldn't read the plan. Nothing from the plan is shown."; exit 1; }
+          cat "$RUNNER_TEMP/plan.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "comment=$(base64 -w0 "$RUNNER_TEMP/plan.md")" >> "$GITHUB_OUTPUT"
+          if [ "$result" = "fail" ]; then
+            echo "::error::The plan breaks a bootstrap guard (above). bootstrap-apply would refuse it."
+            exit 1
+          fi
+      - name: Delete the plan
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/plan.md" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/tf-logs"
+
+  comment:
+    # No Terraform, no cloud identity: it posts what the plan job rendered, on every run.
+    needs: [gate, plan]
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the bootstrap plan comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.plan.result }}
+          WHY: ${{ needs.gate.outputs.why }}
+          FAILED: ${{ needs.plan.outputs.failed }}
+          GUARDS: ${{ needs.plan.outputs.guards }}
+          COMMENT_B64: ${{ needs.plan.outputs.comment }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- bootstrap-plan -->'
+          body="$RUNNER_TEMP/body.md"
+          case "$RESULT/$GUARDS" in
+            skipped/*)
+              case "$WHY" in
+                genesis) status="**No plan**: genesis hasn't run yet (docs/app/RUNNING.md, \"Genesis\")." ;;
+                *) status="**No plan**: the plan identity isn't set up (repository variables GCP_TF_PLAN_PROVIDER and GCP_TF_PLAN_SA)." ;;
+              esac ;;
+            cancelled/*) status="**Cancelled**: a newer push replaces this run." ;;
+            */pass) status="Bootstrap guards: **pass**." ;;
+            */fail) status="Bootstrap guards: **FAIL**. bootstrap-apply would refuse this plan." ;;
+            */error) status="**Errored**: the plan couldn't be read or scrubbed, so no change list is shown." ;;
+            *)
+              case "$FAILED" in
+                fmt|init|validate|plan|show) status="**The plan errored** at \`terraform $FAILED\`: no change list. Terraform's messages are kept off this public page." ;;
+                *) status="**The plan errored** before Terraform ran (sign-in or setup). See the run." ;;
+              esac ;;
+          esac
+          {
+            echo "$marker"
+            echo "## Bootstrap plan"
+            echo
+            echo "PR head \`$HEAD_SHA\`, planned from the bootstrap state without a refresh. [Run]($RUN_URL)."
+            echo
+            echo "$status"
+            echo
+            if [ -n "$COMMENT_B64" ]; then
+              base64 -d <<< "$COMMENT_B64"
+              echo
+            fi
+            echo "_Advisory: bootstrap-apply plans again on main, checks drift and waits for the approval._"
+          } > "$body"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$body" >/dev/null
+          fi

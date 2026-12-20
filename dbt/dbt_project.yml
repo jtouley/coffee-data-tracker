@@ -27,6 +27,10 @@ vars:
   # Claude's verdicts to use (verdict.py); empty means the rules alone. The build passes the configured ones.
   verdict_model: ""
   verdict_definition: ""
+  # Claude's decisions on the roaster screen's undecided places (screen_verdict.py) to show in screen_scores; empty
+  # shows none. The build passes the configured model and the prompt's version.
+  screen_verdict_model: ""
+  screen_verdict_definition: ""
   # verdicts_cover_catalog: with require_verdicts (what `coffeedata build` passes, unless rules only is explicitly
   # allowed: --allow-rules-only or COFFEEDATA_ALLOW_RULES_ONLY=1), the build fails without a verdict model, or when
   # fewer than min_verdict_share of listed coffees are classified_by claude. Off here, for dbt run by hand and the
@@ -140,6 +144,19 @@ vars:
   # 3166-1 short name. Display only: origin_country and origin_country_code stay ISO's in every table. The owner's
   # one switch; `coffeedata build` (the weekly run) and the site, which reads the served release, both follow it.
   origin_names: common
+  # The source-list places (candidates) the build's snapshot flags as roasters: stg_registry adds them (cli._build).
+  source_roasters: []
+  # The registry roasters the build's snapshot flags not a roaster: stg_registry drops them (cli._build).
+  not_roasters: []
+  # The rule settings (coffeedata.rules.dbt_var: the flag_* models and readiness in int_catalog_decided).
+  # `coffeedata build` always passes them, from the build's snapshot or rules.DEFAULTS; these are those defaults,
+  # for dbt run by hand and the unit tests (tests/test_flags.py checks they match).
+  rules:
+    rules:
+      verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
+      shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
+      non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts]}, polarity: {"": supports}}
+    readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
 
 models:
   coffeedata:
@@ -151,13 +168,11 @@ models:
       stg_snapshots: {+materialized: table}
       stg_run_quality: {+materialized: table}
       stg_runs: {+materialized: table}
-      stg_run_overrides: {+materialized: table}
       stg_registry: {+materialized: table}
       # Read by stg_registry and by the gate public_values_have_open_provenance: one read of the lake and the seed
       # per build, so the gate checks the same records the pick used.
       stg_registry_records: {+materialized: table}
       stg_roaster_seed: {+materialized: table}
-      stg_bags: {+materialized: table}
     intermediate:
       # Results more than one model reads, computed once.
       +materialized: table

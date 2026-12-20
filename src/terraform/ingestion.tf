@@ -20,7 +20,7 @@ variable "ingest_image" {
   default     = ""
   validation {
     condition     = can(regex("^[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$", var.ingest_image))
-    error_message = "ingest_image must be pinned by digest: <region>-docker.pkg.dev/<project>/<repository>/ingest@sha256:<64 hex>, in terraform.tfvars or with -var. Get the digest for main's commit with docs/ingestion/verified-ingest-image.sh (docs/ingestion/RUNBOOK.md section 1). A tag such as :latest is refused."
+    error_message = "ingest_image must be pinned by digest: <region>-docker.pkg.dev/<project>/<repository>/ingest@sha256:<64 hex>, in src/terraform/ci.tfvars (the one source; -var by hand overrides it for one plan). Get the digest for main's commit with docs/ingestion/verified-ingest-image.sh (docs/ingestion/RUNBOOK.md section 1). A tag such as :latest is refused."
   }
 }
 
@@ -40,6 +40,20 @@ variable "verdict_model" {
   validation {
     condition     = trimspace(var.verdict_model) != ""
     error_message = "verdict_model is required (e.g. \"claude-haiku-5-5\" in terraform.tfvars): without it the build job's classify and its verdict gate fail."
+  }
+}
+
+# One value for every job that calls Claude: the screen-verdicts job asks with it and the build job shows the decisions
+# stored under it (screen_scores), so the two can never drift apart. Its default is the code's (screen_verdict.py
+# DEFAULT_MODEL; tests/test_screen_verdict.py holds them equal).
+variable "screen_verdict_model" {
+  description = "COFFEEDATA_SCREEN_VERDICT_MODEL for the jobs that call Claude: the model the screen-verdicts job asks about the roaster screen's undecided places, and whose decisions the build shows in screen_scores."
+  type        = string
+  nullable    = false
+  default     = "claude-haiku-5-5"
+  validation {
+    condition     = trimspace(var.screen_verdict_model) != ""
+    error_message = "screen_verdict_model can't be empty: the job and the build must name the same model."
   }
 }
 
@@ -116,6 +130,17 @@ locals {
       args    = ["rc=0; coffeedata probe --stale-days 28 --deadline-min 100 || rc=1; coffeedata publish --message \"probe\" || rc=1; exit $rc"]
       egress  = "default", claude = false, memory = "2Gi", retries = 1
     }
+    # Claude's decisions on the roaster screen's undecided places (screen_verdict.py): collect what finished, then send
+    # what is pending, at most COFFEEDATA_SCREEN_VERDICT_WEEKLY_CAP requests a week (default 1,000), and publish the
+    # rows. Its model is var.screen_verdict_model, set on the build job too (claude = true). Unscheduled: it has nothing
+    # to decide until the screen job runs (the design's PR 4), and its schedule comes with the screen's. A batch it
+    # can't read back, or failed results, are named and fail the execution, which emails the owner; nothing it writes
+    # reaches the build's release.
+    "screen-verdicts" = {
+      command = ["sh", "-c"]
+      args    = ["rc=0; coffeedata screen-verdicts || rc=1; coffeedata publish --message \"screen-verdicts\" || rc=1; exit $rc"]
+      egress  = "default", claude = true, memory = "2Gi", retries = 0
+    }
     "crawl-shopify"                = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 0 }
     "crawl-shopify-default-egress" = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "default", claude = false, memory = "2Gi", retries = 0 }
     "crawl-retry"                  = { command = ["coffeedata"], args = ["crawl-retry", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 0 }
@@ -162,6 +187,21 @@ locals {
       args    = ["rc=0; coffeedata classify --wait 45 || rc=1; coffeedata build || rc=1; coffeedata publish --message \"weekly build\" || rc=1; coffeedata egress-check || rc=1; exit $rc"]
       egress  = "default", claude = true, memory = "8Gi", retries = 0
     }
+    # The admin's Publish and Roll back (admin_control.tf): serve a recorded build and upload the lake. Never
+    # scheduled; started only with the admin's argument override (publish-release --build ... --action ...). Its own
+    # arguments only print the help. Retries 0: a failed serve is started again by the owner, and serving the same
+    # build again is idempotent.
+    "publish" = { command = ["coffeedata"], args = ["publish-release", "--help"], egress = "default", claude = false, memory = "4Gi", retries = 0 }
+    # The admin's Pull now (admin/jobs.py `pull`): probe the places the owner flagged, then a counted crawl of each
+    # storefront found, on its connector, then publish the probes. Never scheduled; started only with the admin's
+    # override (`coffeedata pull --only ...`); its own arguments print the help. It leaves from WooCommerce's and
+    # generic's NAT IP (SiteGround answers the default egress with a challenge), and a few stores asked once don't
+    # touch Shopify's IP budget. Retries 0: the owner starts it again.
+    "pull" = {
+      command = ["sh", "-c"]
+      args    = ["coffeedata pull --help"]
+      egress  = "woo_generic", claude = false, memory = "2Gi", retries = 0
+    }
   }
 
   # B's slots, anchored at the weekly baseline (Monday 09:17 UTC, as .github/workflows/weekly.yml): every connector's
@@ -172,6 +212,12 @@ locals {
   # failed, came back empty or short (re-fetch is off); Tuesday merge,
   # enrichment, build. The release is stamped Monday and published
   # Tuesday, at most 8 days old (contracts/public-catalog.odcs.yaml, max_run_age_days).
+  # Jobs that read the admin's decisions snapshots (a draft build: build --draft --snapshot), mounted read-only, while
+  # the control plane is on (admin_control.tf). Off, the build job has no mount and no COFFEEDATA_SNAPSHOTS: the
+  # weekly build reads the served build's snapshot from the lake (coffeedata cli._snapshot), and only a draft build,
+  # which only the admin starts, needs the folder (it fails closed without it).
+  snapshot_jobs = var.admin_control_plane ? toset(["build"]) : toset([])
+
   ingest_schedule = {
     "discover"                   = { job = "discover", cron = "17 3 1 * *" } # the 1st of each month
     "probe"                      = { job = "probe", cron = "17 7 * * 1" }
@@ -431,6 +477,17 @@ resource "google_cloud_run_v2_job" "ingest" {
         }
       }
 
+      dynamic "volumes" {
+        for_each = contains(local.snapshot_jobs, each.key) ? module.admin_control[*].snapshots_bucket : []
+        content {
+          name = "snapshots"
+          gcs {
+            bucket    = volumes.value
+            read_only = true
+          }
+        }
+      }
+
       containers {
         image   = var.ingest_image
         command = each.value.command
@@ -444,6 +501,20 @@ resource "google_cloud_run_v2_job" "ingest" {
         volume_mounts {
           name       = "staging"
           mount_path = local.staging
+        }
+        dynamic "volume_mounts" {
+          for_each = contains(local.snapshot_jobs, each.key) ? ["/mnt/snapshots"] : []
+          content {
+            name       = "snapshots"
+            mount_path = volume_mounts.value
+          }
+        }
+        dynamic "env" {
+          for_each = contains(local.snapshot_jobs, each.key) ? ["/mnt/snapshots"] : []
+          content {
+            name  = "COFFEEDATA_SNAPSHOTS" # coffeedata.decisions reads snapshots/<id>.json here
+            value = env.value
+          }
         }
         env {
           name  = "COFFEEDATA_STAGING"
@@ -472,6 +543,13 @@ resource "google_cloud_run_v2_job" "ingest" {
           for_each = each.value.claude ? [var.verdict_model] : []
           content {
             name  = "COFFEEDATA_VERDICT_MODEL"
+            value = env.value
+          }
+        }
+        dynamic "env" {
+          for_each = each.value.claude ? [var.screen_verdict_model] : []
+          content {
+            name  = "COFFEEDATA_SCREEN_VERDICT_MODEL"
             value = env.value
           }
         }
@@ -538,6 +616,7 @@ resource "google_cloud_run_v2_job" "ingest" {
     google_storage_bucket_iam_member.ingest_staging,
     google_compute_router_nat.shopify_egress,
     google_compute_router_nat.woo_generic_egress,
+    module.admin_control, # the ingest account's read of the snapshots, while the control plane is on
   ]
 }
 

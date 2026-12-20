@@ -101,5 +101,5 @@ from listed, this_run
 union all
 select 'accepted_volume_change', {{ 1 if var('accept_volume_change') else 0 }}::double
 union all
-select 'accepted_overrides', count(*)::double from {{ lake('run_overrides') }}
+select 'accepted_overrides', count(*)::double from {{ ref('base_run_overrides') }}
 where roaster_id is not null and action = 'accept'

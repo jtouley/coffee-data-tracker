@@ -280,10 +280,18 @@ def test_python_and_dbt_agree_on_roaster_status(lake, tmp_path):
     for d in ("2026-10-19", "2026-10-26", "2026-11-02"):
         run(lake, d, c, None)
     probe(lake, "2026-11-03", a, status="unreachable")
+    probe(lake, "2026-11-04", b, status="http_430", platform="")  # a pause: not counted as probed, in either
+    probe(lake, "2026-11-05", b, status="pause_503", platform="")  # a 5xx that asked us to wait: the same
     con = build(lake, tmp_path)
     dbt_status = dict(con.execute("select roaster_id, status from dim_roaster").fetchall())
-    py_status = {s.roaster.roaster_id: s.status for s in registry.current(lake, FIX / "roasters.csv")}
+    current = registry.current(lake, FIX / "roasters.csv")
+    py_status = {s.roaster.roaster_id: s.status for s in current}
     assert dbt_status == py_status
+    # the pauses are skipped alike: the last probe is the one before them, in Python and in dbt
+    py_probed = {s.roaster.roaster_id: s.last_probed for s in current}
+    sql = "select roaster_id, cast(last_probed as varchar) from int_roaster_state"
+    dbt_probed = dict(con.execute(sql).fetchall())
+    assert dbt_probed[b] == py_probed[b] and py_probed[b] not in ("2026-11-04", "2026-11-05")
     assert (py_status[a], py_status[b], py_status[c]) == ("active", "no_coffee", "unreachable")
 
 
@@ -665,6 +673,21 @@ def test_only_old_shot_files_still_build(lake, tmp_path):
     ]
 
 
+def test_load_shots_and_stg_shots_keep_the_same_shots(lake, tmp_path):
+    """The app's reader (shots.load_shots) and dbt (stg_shots) agree on which shots stand: a null deleted retracts
+    nothing in either, a true one retracts in both."""
+    from coffeedata.shots import load_shots
+
+    from .lakehelp import old_shot
+
+    old_shot(lake, "plain", "2026-10-20", coffee_freetext="x")
+    old_shot(lake, "null_deleted", "2026-10-20", coffee_freetext="x", deleted=None)
+    old_shot(lake, "retracted", "2026-10-20", coffee_freetext="x", deleted=True)
+    con = build(lake, tmp_path)
+    in_dbt = sorted(r[0] for r in con.execute("select shot_id from stg_shots").fetchall())
+    assert in_dbt == sorted(s.shot_id for s in load_shots(lake)) == ["null_deleted", "plain"]
+
+
 def test_site_has_no_shots(lake, tmp_path):
     from coffeedata import site
 
@@ -690,13 +713,19 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
     probe(lake, "2026-10-11", "onyxcoffeelab.com")
     run(lake, "2026-10-12", "onyxcoffeelab.com", [product("A")])
     evil = product("E") | {"url": "javascript:alert(1)"}
-    run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A", price=22.0), product("B"), evil])
+    blend = product("H", title="House Blend Coffee")
+    run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A", price=22.0), product("B"), evil, blend])
     con = build(lake, tmp_path)
     # The unsafe link is dropped in the model, so the public tables, exports and MCP server never see it.
     assert con.execute("select url from dim_coffee where title = 'Coffee E Roast'").fetchone() == (None,)
     assert con.execute(
         "select count(*) from public_coffee where coffee_name = 'Coffee E Roast'"
     ).fetchone() == (0,)
+    # what the process chart's note counts as left out (single origins only)
+    left = con.execute(
+        f"select count(*) filter (where is_blend), count(*) filter (where not is_blend and origin_country is null) "
+        f"from dim_coffee where {site.LISTED} and in_stock"
+    ).fetchone()
     con.close()
 
     out = tmp_path / "site"
@@ -707,6 +736,16 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
     assert "hf://datasets/someone/us-coffee-market/data/public_coffee.parquet" in landing
     assert "Coffee B Roast" in landing  # a new arrival
     assert 'href="../"' in (out / "catalog" / "index.html").read_text()
+    # the process chart's note counts what it leaves out: here one blend and the coffees with no origin
+    assert left == (1, 3), left  # A, B and E have no origin
+    assert (
+        "leaves out 1 blend and 3 coffees with no known origin that are in stock"
+        in (out / "catalog" / "index.html").read_text()
+    )
+    deletion = (out / "delete-account" / "index.html").read_text()
+    assert "Open email request" in deletion and "30 days" in deletion
+    assert f"mailto:{site.support_email()}?subject=Delete" in deletion
+    assert "Content-Security-Policy" in deletion
     # The favicon on every page, served from the site root; the old inline bean is gone.
     for page in ("", "catalog/", "privacy/", "terms/", "bot/"):
         root = "../" if page else ""
@@ -716,6 +755,15 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
         assert "data:image/svg+xml" not in html
     for f in ("favicon.svg", "favicon-64.png", "apple-touch-icon.png", "mark-1024.png"):
         assert (out / f).read_bytes() == (site.STATIC / f).read_bytes()
+    # RFC 9116's place for it, kept in the Pages artifact by include-hidden-files (tests/test_workflow_secrets.py).
+    assert "Contact: https://github.com/" in (out / ".well-known" / "security.txt").read_text()
+    # include-hidden-files ships every dot entry, so the only ones are security.txt and its folder.
+    dots = sorted(
+        str(p.relative_to(out))
+        for p in out.rglob("*")
+        if any(x.startswith(".") for x in p.relative_to(out).parts)
+    )
+    assert dots == [".well-known", ".well-known/security.txt"]
     # The app's beta: sign in and request an invite from the launch page and the catalog; requests are an email,
     # since the static site collects nothing.
     for html in (landing, (out / "catalog" / "index.html").read_text()):
@@ -1077,16 +1125,113 @@ def test_states_are_the_fifty():
     assert len(site.STATES) == 50 and "DC" not in site.STATES and "PR" not in site.STATES
 
 
+def test_a_screen_written_twice_keeps_one_row_and_the_build_passes(lake, tmp_path):
+    """#208's review (H1): a flush retried after a partial write wrote one screen twice, under two batches, and the
+    build then failed three unique tests (stg_screens, int_screen_features, int_screen_home), so the release wasn't
+    served. Raw can't be rewritten, so stg_screens keeps the first copy."""
+    run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
+    at = datetime(2026, 12, 2, 7, tzinfo=UTC)
+    row = {"run_date": at.date(), "screen_id": "s1", "screened_at": at, "roaster_id": "made-up.test", "state": "MI",
+           "status": "ok", "platform": "other", "page_full": False, "page_timeout": False, "home_text": "Hello"}  # fmt: skip
+    for batch in ("20261202T070000-aaaaaa", "20261202T071000-bbbbbb"):
+        lake.write_partition("screens", "2026-12-02", batch, [row | {"batch_id": batch}])
+    con = build(lake, tmp_path)
+    kept = con.execute("select count(*), min(batch_id) from stg_screens").fetchone()
+    assert kept == (1, "20261202T070000-aaaaaa")
+    assert con.execute("select count(*) from screen_scores").fetchone() == (1,)
+
+
+def test_screen_scores_shows_claudes_decision_and_never_applies_it(lake, tmp_path):
+    """screen_verdict.py: Claude's decision on an undecided place reaches screen_scores (verdict, verdict_reason,
+    verdict_model) for the configured model and prompt version only, and the tier stays the rules' (Suggested stays
+    off until the design's sealed evaluation)."""
+    run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
+    at = datetime(2026, 12, 2, 7, tzinfo=UTC)
+    lake.write_partition("screens", "2026-12-02", "20261202T070000-aaaaaa", [
+        {"run_date": at.date(), "batch_id": "20261202T070000-aaaaaa", "screen_id": "s1", "screened_at": at,
+         "roaster_id": "made-up.test", "state": "MI", "status": "ok", "platform": "shopify", "page_full": False,
+         "page_timeout": False, "home_text": "Hello"}])  # fmt: skip
+    lake.write_partition("screen_products", "2026-12-02", "20261202T070000-aaaaaa", [
+        {"screen_id": "s1", "roaster_id": "made-up.test", "product_id": "1", "title": "House Blend Coffee",
+         "vendor": "made-up", "product_type": "Coffee", "tags": [], "variants": [{"title": "12 oz", "grams": 340,
+         "price": 18.0, "currency": "USD", "available": True}]}])  # fmt: skip
+    verdict = {"decided_at": at, "screen_id": "s1", "roaster_id": "made-up.test", "evidence_hash": "e",
+               "label": "roaster_online", "reason": "Its own bags."}  # fmt: skip
+    lake.write_partition("screen_verdicts", "2026-12-02", "v1", [
+        verdict | {"model": "m", "definition": "d1"},
+        verdict | {"model": "m", "definition": "d0", "label": "not_roaster", "reason": "An older prompt."}])  # fmt: skip
+    con = build(lake, tmp_path, screen_verdict_model="m", screen_verdict_definition="d1")
+    row = con.execute(
+        "select tier, decided_by, verdict_model, verdict, verdict_reason from screen_scores"
+    ).fetchone()
+    assert row == ("review", "rules", "m", "roaster_online", "Its own bags.")
+    con.close()
+    con = build(lake, tmp_path)  # no model configured: no decision shown
+    assert con.execute("select verdict, verdict_model from screen_scores").fetchone() == (None, None)
+
+
 def test_dbt_unit_tests(lake, tmp_path):
     """dbt's unit tests (dbt/models/unit_tests.yml): the suspect-run rule, each kind of price event, tag decoding, the
     partial and challenged runs the fetch-health check reads, the dial-in and verdict tie rules, one canonical roaster
-    per store. They read hand-written rows, but dbt reads the column types of their inputs from built tables, so a
-    small lake is built first."""
+    per store, product_decisions' latest record, the guard and readiness (int_catalog_decided), and the roaster
+    screen's features and latest screen. They read
+    hand-written rows, but dbt reads the column types of their inputs from built tables, so a small lake is built
+    first."""
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=35 " in r.stdout
+    assert "PASS=45 " in r.stdout
+
+
+def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
+    """A snapshot's keyword filter (var prefilter_path, written by decisions.write_prefilter) excludes a product the
+    rules call coffee, names itself in the reason, and eval_prefilter counts it as newly excluded; a filter the
+    served build already had is not new. The build reads no database: an admin database URL that can't be reached
+    changes nothing."""
+    from coffeedata import decisions
+
+    monkeypatch.setenv("ADMIN_DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+    run(lake, "2026-10-19", "onyxcoffeelab.com",
+        [product("A", title="Ethiopia Apron Roast"), product("B", title="Kenya Roast"),
+         product("C", title="Linen Bag Roast")])  # fmt: skip
+    now = {"prefilter": [{"phrase": "apron", "field": "title"}, {"phrase": "linen", "field": "title"}]}
+    was = {"prefilter": [{"phrase": "linen", "field": "title"}]}
+    path = decisions.write_prefilter(now, was, tmp_path / "prefilter.parquet")
+    con = build(lake, tmp_path, prefilter_path=str(path))
+    got = dict(con.execute("select title, reason from product_decisions").fetchall())
+    assert got["Ethiopia Apron Roast"] == "excluded:keyword:title:apron"
+    assert (
+        got["Linen Bag Roast"] == "excluded:keyword:title:linen"
+        and got["Kenya Roast"] != got["Linen Bag Roast"]
+    )
+    assert {r[0] for r in con.execute("select title from dim_coffee").fetchall()} == {"Kenya Roast"}
+    summary = con.execute("select products, claude_coffee, claude_not_coffee, no_verdict from eval_prefilter_summary "
+                          "where direction = 'excluded'").fetchone()  # fmt: skip
+    assert summary == (
+        1,
+        0,
+        0,
+        1,
+    )  # only the new filter's product; no verdicts in this lake: not seen by Claude
+    assert con.execute("select direction, title, prefilter, claude from eval_prefilter").fetchall() == [
+        ("excluded", "Ethiopia Apron Roast", "keyword:title:apron", "no_verdict")]  # fmt: skip
+    # removing the served "linen" gives "Linen Bag Roast" back, as coffee by the rules
+    path = decisions.write_prefilter({"prefilter": []}, was, tmp_path / "prefilter.parquet")
+    con.close()
+    con = build(lake, tmp_path, prefilter_path=str(path))
+    assert con.execute("select direction, title, is_coffee_after from eval_prefilter").fetchall() == [
+        ("restored", "Linen Bag Roast", True)]  # fmt: skip
+    assert con.execute("select products, back_in_catalog from eval_prefilter_summary where direction = 'restored'"
+                       ).fetchone() == (1, 1)  # fmt: skip
+    con.close()
+    # no file: no filters, and the summary still says so
+    con = build(lake, tmp_path)
+    assert con.execute(
+        "select count(*) from product_decisions where reason like 'excluded:keyword:%'"
+    ).fetchone() == (0,)
+    assert con.execute("select direction, products from eval_prefilter_summary order by 1").fetchall() == [
+        ("excluded", 0), ("restored", 0)]  # fmt: skip
 
 
 def test_public_files_are_written_in_key_order(lake, tmp_path):
@@ -1320,8 +1465,8 @@ def test_wholesale_twins_stay_in_the_data_but_out_of_what_people_browse(lake, tm
     assert shots.match_coffee("Onyx Ethiopia Guji", lake)[0] == f"{rid}:GUJI"
     monkeypatch.setenv("COFFEEDATA_LAKE", str(lake.root))
     search = getattr(mcp_server.search_coffees, "fn", mcp_server.search_coffees)
-    assert sorted(r["title"] for r in search()) == ["Colombia Supremo", "Ethiopia Guji"]
-    assert {r["title"]: r["is_wholesale"] for r in search(include_wholesale=True)} == {
+    assert sorted(r["title"] for r in search()["coffees"]) == ["Colombia Supremo", "Ethiopia Guji"]
+    assert {r["title"]: r["is_wholesale"] for r in search(include_wholesale=True)["coffees"]} == {
         "Colombia Supremo": False,
         "Ethiopia Guji": False,
         "Wholesale - 5LB Ethiopia Guji": True,
@@ -1546,8 +1691,8 @@ def _manifest_nodes(lake, tmp_path, name: str, **extra_vars) -> dict:
 
 def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
     """A gate test that reads its model only when a build var is set still declares it (-- depends_on), so dbt's
-    graph (lineage, --select model+, the build order) is the same with and without the build's vars. Only
-    run_manifest_mode_values has no model: it reads raw."""
+    graph (lineage, --select model+, the build order) is the same with and without the build's vars. Every gate
+    test has a model: run_manifest_mode_values, which reads raw, reads it through base_run_manifests."""
 
     def parents(name, **extra_vars) -> dict[str, list[str]]:
         nodes = _manifest_nodes(lake, tmp_path, name, **extra_vars)
@@ -1558,9 +1703,11 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
         }
 
     plain = parents("plain")
-    assert [t for t, p in plain.items() if not p] == ["run_manifest_mode_values"]
+    assert [t for t, p in plain.items() if not p] == []
+    assert plain["run_manifest_mode_values"] == ["model.coffeedata.base_run_manifests"]
     assert plain["run_ok_rate"] == ["model.coffeedata.run_completeness"]
     assert plain["build_metrics_in_band"] == [
+        "model.coffeedata.base_builds",
         "model.coffeedata.mart_build_profile",
         "model.coffeedata.stg_builds",
     ]
@@ -1572,9 +1719,13 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
 def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
     """docs/dbt/CONVENTION.md, sections 5 and 7, held for the next model too: every model of the public project has
     a description and a grain test, either `grain` on the model or `unique` and `not_null` on one of its columns,
-    and no uniqueness test builds its key with || (a null part passes it)."""
+    and no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
+    coffeedata.dbt_codegen) are the exception: they mirror append-only raw, one row per raw record, so they claim
+    no key, and staging, which reads them, carries each table's grain test."""
     nodes = _manifest_nodes(lake, tmp_path, "parse")
-    models = {uid: n["name"] for uid, n in nodes.items() if n["resource_type"] == "model"}
+    base = {uid for uid, n in nodes.items() if n["resource_type"] == "model" and n["fqn"][1:2] == ["base"]}
+    assert len(base) >= 18 and all(nodes[uid]["name"].startswith("base_") for uid in base)
+    models = {uid: n["name"] for uid, n in nodes.items() if n["resource_type"] == "model" and uid not in base}
     grain, single, joined = set(), {}, []
     for n in nodes.values():
         test = (n.get("test_metadata") or {}).get("name")
@@ -1825,3 +1976,17 @@ def test_bag_weights_are_read_again_from_the_stored_text(lake, tmp_path):
     }
     raw = dict(con.execute("select product_id, [v.grams for v in variants] from stg_snapshots").fetchall())
     assert raw["A"] == [None, None] and raw["C"] == [907, 454] and raw["E"] == [340]
+
+
+def test_landing_signup_follows_registration_mode(monkeypatch):
+    from coffeedata import site
+
+    monkeypatch.setenv("APP_URL", "https://app.example.org/")
+    monkeypatch.delenv("OPEN_SIGNUP", raising=False)
+    assert site.legal_updated() == "November 19, 2026"
+    assert "Request a beta invite" in _landing()
+    monkeypatch.setenv("OPEN_SIGNUP", "1")
+    assert site.legal_updated() == "December 18, 2026"
+    html = _landing()
+    assert 'href="https://app.example.org/join?start=1">Create account' in html
+    assert "Invite-only beta" not in html

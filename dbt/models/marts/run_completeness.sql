@@ -24,7 +24,7 @@ with run as (
     select max(run_date) as run_date from (
         select run_date from {{ ref('int_roaster_runs') }}
         union all
-        select run_date from {{ lake('run_manifests') }} where roaster_id is not null
+        select run_date from {{ ref('base_run_manifests') }} where roaster_id is not null
     )
     {% endif %}
 ),
@@ -38,7 +38,7 @@ earlier as (
 started as (select min(first_at) as started_at from attempts),
 manifest as (
     select m.roaster_id, bool_or(m.mode = 'full') as full_run
-    from {{ lake('run_manifests') }} m join run using (run_date)
+    from {{ ref('base_run_manifests') }} m join run using (run_date)
     where m.roaster_id is not null
     group by m.roaster_id
 ),

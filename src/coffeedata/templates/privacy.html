@@ -4,7 +4,7 @@
 {% block body %}
 <div class="summary">
   <p><strong>In short:</strong> the site and the app count visits, searches and clicks to roasters without cookies or an
-    ID, and never keep your full IP address. The invite-only app keeps what you log so it can work. Your personal data isn't sold, there are no ads, and there are no third-party trackers. You can ask for a copy of
+    ID, and never keep your full IP address. The {% if not links.signup %}invite-only {% endif %}app keeps what you log so it can work. Your personal data isn't sold, there are no ads, and there are no third-party trackers. You can ask for a copy of
     your data, or for it to be deleted, at <a href="mailto:{{ contact }}">{{ contact }}</a>.</p>
 </div>
 
@@ -55,7 +55,7 @@
   <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
 
 <h2>What the app collects</h2>
-<p>The app is invite-only. When you use it, we keep:</p>
+<p>{% if not links.signup %}The app is invite-only. {% endif %}When you use it, we keep:</p>
 <ul>
   <li><strong>Your account:</strong> your username and a hash of your password. We never store the password itself.</li>
   <li><strong>Your email address, if you add one:</strong> used for account recovery and, unless you untick the box, for
@@ -146,7 +146,7 @@
 <p>The counts are different too: we keep them permanently, searches and shortened IP addresses included, in the same
   append-only store. Nothing links them to you, so we can't find or delete yours on request.</p>
 
-<h2>Your choices and rights</h2>
+<h2 id="delete-account">Your choices and rights</h2>
 <p>Email <a href="mailto:{{ contact }}">{{ contact }}</a> and tell us your username (writing from the email address on
   your account, if you added one, helps us confirm it's you) to:</p>
 <ul>

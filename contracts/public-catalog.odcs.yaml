@@ -483,9 +483,10 @@ schema:
 - name: public_price_event
   physicalName: public_price_event
   physicalType: table
-  description: Price, availability and listing changes between consecutive successful weekly fetches, per bag size.
-    A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read
-    against complete fetches, so they agree with public_coffee.is_listed.
+  description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's
+    rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful
+    weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
+    and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
   properties:
   - name: run_date
     logicalType: date
@@ -559,7 +560,9 @@ schema:
 - name: public_market_weekly
   physicalName: public_market_weekly
   physicalType: table
-  description: 'The current catalog by origin and process: breadth and price spread.'
+  description: 'One row per origin country and process (no process counts as unknown) over public_coffee''s
+    single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current
+    catalog by origin and process: breadth and price spread.'
   properties:
   - name: as_of_run
     logicalType: date

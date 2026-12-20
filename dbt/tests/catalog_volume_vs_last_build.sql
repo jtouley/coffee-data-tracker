@@ -13,7 +13,7 @@ with last_build as (
 ),
 previous as (
     select unique_id as metric, value
-    from {{ lake('builds') }} join last_build using (build_id)
+    from {{ ref('base_builds') }} join last_build using (build_id)
     where kind = 'metric'
 )
 select p.metric, previous.value as previous_value, p.value as current_value

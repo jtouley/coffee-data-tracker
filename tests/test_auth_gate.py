@@ -74,7 +74,7 @@ def test_every_route_is_public_by_name_or_refuses_anyone_signed_out(lake, users,
     found = routes(app)
     assert set(found) >= PUBLIC, f"PUBLIC names routes that don't exist: {PUBLIC - set(found)}"
     # Opening a route to everyone is a decision: change this list with PUBLIC, in the same review.
-    assert {p for _, p in PUBLIC} == {"/static/{path:path}", "/sw.js", "/manifest.webmanifest", "/robots.txt",
+    assert {p for _, p in PUBLIC} == {"/.well-known/assetlinks.json", "/static/{path:path}", "/sw.js", "/manifest.webmanifest", "/robots.txt",
                                       "/health", "/healthz", "/offline", "/signin", "/api/signin", "/join",
                                       "/api/invites/check", "/api/join", "/reset", "/api/reset",
                                       "/forgot", "/api/forgot", "/verify", "/api/verify"}  # fmt: skip
@@ -186,8 +186,13 @@ def test_a_failing_session_lookup_fails_closed(lake, users, photo_lake, caplog):
     assert "set-cookie" not in r.headers  # kept: it may be fine once the check works again
     assert c.get("/health").json() == {"ok": True}
     assert "lake read failed" in caplog.text and "Traceback" in caplog.text  # logged, not shown
-    # The sign-in screen tells app.js not to clear the offline pages: the session may still be good.
+    # The sign-in screen tells app.js not to clear the offline pages: the session may still be good. The service
+    # worker reads the same from a header (it clears on any other sign-in screen: review 2026-11-21, F11).
     assert 'data-ended="failed"' in r.text
+    assert r.headers["x-session"] == "unchecked"
+    auth.broken = False
+    c.cookies.clear()
+    assert "x-session" not in c.get("/signin").headers
 
 
 def test_forms_that_carry_a_password_post_even_unwired(lake, users, photo_lake):

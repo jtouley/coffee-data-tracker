@@ -1,4 +1,4 @@
-"""Accounts: invite-only sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
+"""Accounts: invite and optional public sign-up, username and password, signed session cookies (PLAN, "Accounts and sign-in").
 
 Users and invites live in their own private dataset (`Lake.users()`), one file per change, latest wins, loaded
 into memory at start. Passwords are HMAC-ed with a pepper (AUTH_PEPPER) and then hashed with Argon2id. There's no
@@ -9,6 +9,7 @@ signs that user out everywhere.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -18,6 +19,7 @@ import threading
 import time
 import uuid
 from collections import defaultdict, deque
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -56,7 +58,71 @@ _hasher = PasswordHasher.from_parameters(RFC_9106_LOW_MEMORY)  # Argon2id, 64 Mi
 # Each hash or verify takes 64 MiB while it runs, and requests run in a thread pool of up to 40. A burst of sign-ins
 # could take more memory than the 1 GiB instance has, so at most this many run at once; the rest wait their turn.
 HASHES_AT_ONCE = 4
-_hashing = threading.BoundedSemaphore(HASHES_AT_ONCE)
+# Waiting threads are threads the rest of the app can't use: a spread-out burst of guesses could otherwise hold all
+# 40 while each waits its turn. So at most this many wait, each for at most HASH_WAIT_S; anyone past that is turned
+# away at once with a 503 and Retry-After, and nothing is counted against their username or address.
+HASH_WAITERS = 16
+HASH_WAIT_S = 10.0
+RETRY_AFTER_S = 5
+BUSY = "Lots of sign-ins are being checked right now. Wait a few seconds and try again."
+
+
+class Busy(Exception):
+    """Too many password checks are running or waiting: try again shortly (HTTP 503 with Retry-After). Not an
+    AccountError, so no handler that turns those into a form's reply can swallow it."""
+
+    def __init__(self) -> None:
+        super().__init__(BUSY)
+
+
+class HashGate:
+    """At most `slots` password hashes at once, at most `waiters` waiting for one, each for at most `wait` seconds.
+    Past either, `Busy` is raised instead of blocking. First come, first served: a freed slot goes straight to the
+    first in line, so a newcomer can't take it from someone already waiting."""
+
+    def __init__(self, slots: int, waiters: int, wait: float) -> None:
+        self.free, self.max_waiters, self.wait = slots, waiters, wait
+        self.line: deque[threading.Event] = deque()
+        self.lock = threading.Lock()
+
+    @property
+    def waiting(self) -> int:
+        return len(self.line)
+
+    def _acquire(self) -> None:
+        with self.lock:
+            if self.free and not self.line:
+                self.free -= 1
+                return
+            if len(self.line) >= self.max_waiters:
+                raise Busy
+            turn = threading.Event()
+            self.line.append(turn)
+        if turn.wait(self.wait):
+            return  # a slot was handed over
+        with self.lock:
+            if turn.is_set():
+                return  # handed over just as the wait ran out
+            self.line.remove(turn)
+        raise Busy
+
+    def _release(self) -> None:
+        with self.lock:
+            if self.line:
+                self.line.popleft().set()  # the slot passes to the first in line
+            else:
+                self.free += 1
+
+    @contextlib.contextmanager
+    def __call__(self) -> Iterator[None]:
+        self._acquire()
+        try:
+            yield
+        finally:
+            self._release()
+
+
+_hashing = HashGate(HASHES_AT_ONCE, HASH_WAITERS, HASH_WAIT_S)
 
 
 @dataclass(frozen=True)
@@ -163,6 +229,7 @@ TOO_MANY_LINKS = "You’ve asked for 3 links in the last hour. Try again in an h
 # Email recovery's limits (spec §4): per address (by its keyed hash) and per IP, per hour; and verify links per
 # account per hour. Counted before any lookup, whether or not an account matches.
 FORGOT_PER_EMAIL, FORGOT_PER_IP, LINKS_PER_ACCOUNT, HOUR = 3, 10, 3, 3600.0
+SIGNUP_PER_IP, SIGNUP_PER_HOUR = 5, 100  # public-signup attempts per IP (in LOCKOUT) and globally (in HOUR)
 NO_EMAIL_PER_HOUR = (
     20  # "no verified email" answers an hour, from everyone: the most a scan can confirm per hour
 )
@@ -315,9 +382,9 @@ class Accounts:
         self.reset_issued: dict[str, int] = {}  # user id -> when the newest emailed link was made (in memory)
         self.setup_code = setup_code or None
         if legal_version is None:
-            from coffeedata.site import LEGAL_UPDATED
+            from coffeedata.site import legal_updated
 
-            legal_version = LEGAL_UPDATED
+            legal_version = legal_updated()
         self.legal = legal_version  # the Terms' and the Privacy Policy's "Last updated" (they share one date)
         self.lock = threading.Lock()
         self.limiter = Limiter()
@@ -393,19 +460,21 @@ class Accounts:
 
     def _hash(self, password: str) -> str:
         """Of the NFC form (NIST 800-63B §3.1.1.2), so a composed and a decomposed é are the same password."""
-        with _hashing:
+        with _hashing():
             return _hasher.hash(self._peppered(nfc(password)))
 
     def _verify(self, password_hash: str, password: str) -> bool:
         """NFC first, then the string as typed, so a hash made before passwords were normalised still matches."""
         tries = [nfc(password)] + ([password] if nfc(password) != password else [])
-        for pw in tries:
-            try:
-                with _hashing:
+        # One slot for both forms, so `Busy` can only come before any check runs: a guess that was checked is
+        # always counted by the caller, never refunded as "turned away".
+        with _hashing():
+            for pw in tries:
+                try:
                     if _hasher.verify(password_hash, self._peppered(pw)):
                         return True
-            except (VerificationError, InvalidHashError):
-                continue
+                except (VerificationError, InvalidHashError):
+                    continue
         return False
 
     # --- records -------------------------------------------------------------------------------------
@@ -664,15 +733,26 @@ class Accounts:
             self.limiter.release(ukey, now)
             raise AccountError("Too many tries. Wait 15 minutes and try again.")
         acct = self.by_name(name)
-        ok = self._verify(acct.password_hash if acct else self._dummy, password) and acct is not None
+        try:
+            ok = self._verify(acct.password_hash if acct else self._dummy, password) and acct is not None
+        except Busy:  # turned away before any check ran (_verify): not a guess, so it counts against nothing
+            for key in (pkey, ikey, ukey):
+                self.limiter.release(key, now)
+            raise
         if not ok or acct is None or acct.disabled:
             raise AccountError(MISMATCH)
         self.limiter.clear(pkey)
         self.limiter.release(ikey, now)
         self.limiter.release(ukey, now)
         if _hasher.check_needs_rehash(acct.password_hash):
-            with self.lock:
-                acct = self._write(replace(acct, password_hash=self._hash(password)))
+            try:
+                new_hash = self._hash(password)
+            except Busy:  # the password was right: keep the old hash, and a later sign-in upgrades it
+                return acct
+            with self.lock:  # hashed outside the lock, so write only if nothing changed the hash meanwhile
+                cur = self.get(acct.user_id)
+                if cur is not None and cur.password_hash == acct.password_hash:
+                    acct = self._write(replace(cur, password_hash=new_hash))
         return acct
 
     def change_password(self, user_id: str, current: str, new: str) -> Account:
@@ -696,10 +776,10 @@ class Accounts:
     # --- the Terms and Privacy Policy --------------------------------------------------------------------
 
     def needs_agree(self, user_id: str) -> bool:
-        """Whether the account last accepted an older Terms and Privacy Policy than the current ones."""
+        """Whether the account last accepted a different Terms and Privacy Policy version than the current one."""
         hit = self.consents.get(user_id)
         version = hit[0].terms_version if hit else TERMS_BEFORE_RECORDS
-        return legal_date(version) < legal_date(self.legal)
+        return legal_date(version) != legal_date(self.legal)
 
     def accept(self, user_id: str) -> None:
         with self.lock:
@@ -867,14 +947,40 @@ class Accounts:
         agree: bool = False,
         email: str = "",
         marketing: bool | None = None,
+        *,
+        public_signup: bool = False,
     ) -> tuple[Account, tuple[str, str] | None]:
-        """A new account from a join link, written with the invite marked used, its acceptance of the Terms (and
-        marketing choice) and its email, if given, in one commit. Idempotent (spec §11): a retry with the same
-        code, username and password, after a reply that never reached the phone, signs that account in instead of
-        failing. Also returns the (address, token) of a verify link to send, if there is one."""
+        """A new account from a join link (or self-service when `public_signup=True` and `code` is empty), written
+        with the invite marked used, its acceptance of the Terms (and marketing choice) and its email, if given, in
+        one commit. Invite joins are idempotent (spec §11): a retry with the same code, username and password, after
+        a reply that never reached the phone, signs that account in instead of failing. Public signups are not
+        idempotent (there is no invite code). Also returns the (address, token) of a verify link to send, if there
+        is one."""
         username = clean_username(username)
-        if self.limiter.blocked(f"ip:{ip}", MAX_PER_IP, time.monotonic()):
+        now = time.monotonic()
+        if self.limiter.blocked(f"ip:{ip}", MAX_PER_IP, now):
             raise AccountError("Too many tries. Wait 15 minutes and try again.")
+        if public_signup and not code:
+            if self.needs_owner:
+                raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+            if not self.windows.take(
+                {f"signup:ip:{ip}": (SIGNUP_PER_IP, LOCKOUT), "signup:all": (SIGNUP_PER_HOUR, HOUR)}, now
+            ):
+                raise AccountError("Too many registration attempts. Try again later.", status=429)
+            with self.lock:
+                if self.needs_owner:
+                    raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+                errors = self._new_account_errors(username, password, agree, email)
+                if errors:
+                    raise AccountError(errors=errors)
+            # Hash outside self.lock so unauthenticated signups don't block other account mutations.
+            pw_hash = self._hash(password)
+            with self.lock:
+                if self.needs_owner:
+                    raise AccountError("Registration is closed. Use an invite or sign in.", status=403)
+                return self._create_member(
+                    None, username, password, agree, email, marketing, password_hash=pw_hash
+                )
         with self.lock:
             hit = self._find(code)
             if not (hit and hit.kind == "join" and hit.used_by):
@@ -896,10 +1002,29 @@ class Accounts:
         inv = self.lookup(code, ip)
         if inv.kind != "join":
             raise field_error("code", "c.kind", "That’s a reset code. Use it on the reset screen.")
+        return self._create_member(inv, username, password, agree, email, marketing)
+
+    def _create_member(
+        self,
+        inv: Invite | None,
+        username: str,
+        password: str,
+        agree: bool,
+        email: str,
+        marketing: bool | None,
+        *,
+        password_hash: str | None = None,
+    ) -> tuple[Account, tuple[str, str] | None]:
+        """Caller holds the account lock through validation and commit."""
         errors = self._new_account_errors(username, password, agree, email)
         if errors:
             raise AccountError(errors=errors)
-        acct = Account(str(uuid.uuid4()), username, self._hash(password), invite_id=inv.invite_id)
+        acct = Account(
+            str(uuid.uuid4()),
+            username,
+            password_hash if password_hash is not None else self._hash(password),
+            invite_id=inv.invite_id if inv else None,
+        )
         send = None
         contacts: tuple[tuple[Contact, datetime], ...] = ()
         if self.crypto and clean_email(email):
@@ -909,7 +1034,7 @@ class Accounts:
         self._commit(
             f"app: users {acct.user_id}",
             users=(self._stage(acct),),
-            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),),
+            invites=(self._stage_invite(replace(inv, used_by=acct.user_id, used_at=_now())),) if inv else (),
             consents=(self._stage_consent(acct.user_id, "signup", offered),),
             contacts=contacts,
         )

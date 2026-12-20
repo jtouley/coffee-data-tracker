@@ -48,7 +48,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select * from (values
+          select *, null::varchar as decision from (values
               ('r:A', 'r', date '2026-10-05', 'h', [{'variant_id': 'A', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
               ('r:A', 'r', date '2026-10-12', 'h', [{'variant_id': 'A', 'price_usd': 22.0, 'available': true, 'is_usd': true}]),
               ('r:A', 'r', date '2026-10-19', 'h', [{'variant_id': 'A', 'price_usd': 22.0, 'available': false, 'is_usd': true}]),
@@ -95,7 +95,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select * from (values
+          select *, null::varchar as decision from (values
               ('r:P', 'r', date '2026-10-05', 'h', [{'variant_id': 'P', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
               ('r:P', 'r', date '2026-10-19', 'h', [{'variant_id': 'P', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
               ('r:Q', 'r', date '2026-10-05', 'h', [{'variant_id': 'Q', 'price_usd': 18.0, 'available': true, 'is_usd': true}]),
@@ -223,6 +223,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: closed.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, unavailable: true}
@@ -249,6 +255,12 @@ unit_tests:
       - input: ref('stg_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
+      - input: ref('base_run_manifests')
+        format: sql
+        rows: >-
+          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
+          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
+          null::varchar as mode, null::varchar as code_version where false
     expect:
       rows:
         - {roaster_id: pill.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}
@@ -286,22 +298,31 @@ unit_tests:
       A bare '&' and an unknown name stay as they are, and null and empty lists stay so. input_hash stays over the
       raw tags, so stored verdicts and enrichments still join (the hashes are md5 over the raw values).
     model: stg_snapshots
-    overrides:
-      macros:
-        # The lake's snapshots: the model reads them with lake('snapshots'), the only lake table it reads.
-        lake: >-
-          (select * from (values
+    given:
+      # The lake's snapshots, through their base model (models/base/, generated from the raw contract): every
+      # column of it, as format sql needs. stg_snapshots reads it twice (the rows, and the tags to decode).
+      - input: ref('base_snapshots')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as run_date, 'b1' as batch_id, timestamptz '2026-10-19 12:00:00+00' as fetched_at,
+                 'r.com' as roaster_id, product_id, 'kenya-aa' as handle, null::varchar as url, 'Kenya AA' as title,
+                 null::varchar as platform, null::varchar as vendor, '' as product_type, tags, null::varchar as image,
+                 'b' as body_hash,
+                 [{'variant_id': 'v', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340::integer, 'available': true,
+                   'currency': 'USD'}] as variants,
+                 true as is_coffee, null::timestamptz as published_at, 'p' as payload_hash
+          from (values
               ('P', ['Parts &amp; Equipment', 'Coffee &gt; Single Origin']),
               ('Q', ['Education &amp;amp; Display', 'Light &#8211; Medium', 'R&D', null]),
               ('R', null),
               ('S', []::varchar[])
           ) t(product_id, tags)
-          cross join (select 'r.com' as roaster_id, '2026-10-19' as run_date, 'b1' as batch_id,
-              timestamptz '2026-10-19 12:00:00+00' as fetched_at, true as is_coffee, 'p' as payload_hash,
-              'Kenya AA' as title, '' as product_type, 'b' as body_hash, 'kenya-aa' as handle,
-              [{'variant_id': 'v', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true,
-                'currency': 'USD'}] as variants))
-    given:
+      - input: ref('stg_decisions')
+        format: sql
+        rows: |
+          select null::varchar as decision_id, null::varchar as subject_kind, null::varchar as subject,
+                 null::varchar as action, null::varchar as subject_key
+          where false
       - input: ref('stg_runs')
         rows:
           - {roaster_id: r.com, run_date: 2026-10-19, batch_id: b1, fetched_at: "2026-10-19 12:00:00+00"}
@@ -344,10 +365,12 @@ unit_tests:
       vars:
         verdict_model: m
         verdict_definition: d
-      macros:
-        # The lake's verdicts: the model reads them with lake('verdicts'), the only lake table it reads.
-        lake: >-
-          (select * from (values
+    given:
+      # The lake's verdicts, through their base model (models/base/, generated from the verdict contract).
+      - input: ref('base_verdicts')
+        format: sql
+        rows: |
+          select decided_at, input_hash, model, definition, label from (values
               ('P', 'coffee', 'm', 'd', timestamptz '2026-11-01 12:00:00+00'),
               ('P', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
               ('Q', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
@@ -360,8 +383,7 @@ unit_tests:
               ('T', 'coffee', 'm', 'old', timestamptz '2026-11-02 12:00:00+00'),
               ('U', 'unsure', 'm', 'd', timestamptz '2026-11-02 12:00:00+00'),
               ('U', 'not_coffee', 'm', 'd', timestamptz '2026-11-02 12:00:00+00')
-          ) t(input_hash, label, model, definition, decided_at))
-    given: []
+          ) t(input_hash, label, model, definition, decided_at)
     expect:
       rows:
         - {input_hash: P, label: not_coffee, model: m}
@@ -370,6 +392,203 @@ unit_tests:
         - {input_hash: S, label: coffee, model: m}
         - {input_hash: U, label: not_coffee, model: m}
 
+  - name: product_decisions_keeps_every_product_at_its_latest_record
+    description: >-
+      One row per product, coffee or not: the decision is its latest record's (a product that stopped being coffee
+      is kept, as not coffee), first_seen is its first record, and a stored unsure verdict shows beside a decision the
+      rules made.
+    model: product_decisions
+    given:
+      - input: ref('stg_snapshots')
+        rows:
+          - {coffee_id: "r:A", roaster_id: r, product_id: A, title: Kenya, run_date: 2026-10-12, input_hash: a1}
+          - {coffee_id: "r:A", roaster_id: r, product_id: A, title: Kenya Mug, run_date: 2026-10-19, input_hash: a2}
+          - {coffee_id: "r:B", roaster_id: r, product_id: B, title: Tote, run_date: 2026-10-12, input_hash: b1}
+      - input: ref('stg_products')
+        rows:
+          - {input_hash: a1, is_coffee: true, classified_by: rules, reason: country}
+          - {input_hash: a2, is_coffee: false, classified_by: rules, reason: "excluded:not_coffee_words"}
+          - {input_hash: b1, is_coffee: false, classified_by: rules, reason: "signals:0"}
+      - input: ref('stg_runs')
+        rows:
+          - {roaster_id: r, run_date: 2026-10-12, is_current: false}
+          - {roaster_id: r, run_date: 2026-10-19, is_current: true}
+      - input: ref('stg_verdicts')
+        rows:
+          - {input_hash: b1, label: unsure, model: m}
+    expect:
+      rows:
+        - {coffee_id: "r:A", title: Kenya Mug, first_seen: 2026-10-12, last_seen: 2026-10-19, is_listed: true,
+           is_coffee: false, verdict_label: null, reason: "excluded:not_coffee_words"}
+        - {coffee_id: "r:B", title: Tote, first_seen: 2026-10-12, last_seen: 2026-10-12, is_listed: false,
+           is_coffee: false, verdict_label: unsure, reason: "signals:0"}
+
+  - name: eval_prefilter_lists_what_a_change_moves_with_claudes_call
+    description: >-
+      Listed products a filter newly excludes (A to D) or a removed filter gives back (E) are rows, each with Claude's
+      call: unsure and none are both no_verdict (C, D). Left out: what an old filter already excluded (F), what an
+      owner's include (G) or exclude (H) settles, and what no store lists any more (I).
+    model: eval_prefilter
+    given:
+      - input: ref('product_decisions')
+        rows:
+          - {coffee_id: "r:A", input_hash: a, is_listed: true, verdict_label: not_coffee, is_coffee: false, reason: "excluded:keyword:title:apron"}
+          - {coffee_id: "r:B", input_hash: b, is_listed: true, verdict_label: coffee, is_coffee: false, reason: "excluded:keyword:title:apron"}
+          - {coffee_id: "r:C", input_hash: c, is_listed: true, verdict_label: unsure, is_coffee: false, reason: "excluded:keyword:title:apron"}
+          - {coffee_id: "r:D", input_hash: d, is_listed: true, verdict_label: null, is_coffee: false, reason: "excluded:keyword:title:apron"}
+          - {coffee_id: "r:E", input_hash: e, is_listed: true, verdict_label: null, is_coffee: true, reason: "country"}
+          - {coffee_id: "r:F", input_hash: f, is_listed: true, verdict_label: coffee, is_coffee: false, reason: "excluded:keyword:title:old"}
+          - {coffee_id: "r:G", input_hash: g, is_listed: true, verdict_label: coffee, is_coffee: true, reason: "decision:include"}
+          - {coffee_id: "r:H", input_hash: h, is_listed: true, verdict_label: coffee, is_coffee: false, reason: "decision:exclude"}
+          - {coffee_id: "r:I", input_hash: i, is_listed: false, verdict_label: coffee, is_coffee: false, reason: "excluded:keyword:title:apron"}
+      - input: ref('stg_products')
+        rows:
+          - {input_hash: a, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: b, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: c, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: d, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: e, prefilter: null, prefilter_new: false, prefilter_restored: true, baseline_prefilter: "keyword:title:linen"}
+          - {input_hash: f, prefilter: "keyword:title:old", prefilter_new: false, prefilter_restored: false}
+          - {input_hash: g, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: h, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+          - {input_hash: i, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
+    expect:
+      rows:
+        - {direction: excluded, coffee_id: "r:A", prefilter: "keyword:title:apron", claude: not_coffee, is_coffee_after: false}
+        - {direction: excluded, coffee_id: "r:B", prefilter: "keyword:title:apron", claude: coffee, is_coffee_after: false}
+        - {direction: excluded, coffee_id: "r:C", prefilter: "keyword:title:apron", claude: no_verdict, is_coffee_after: false}
+        - {direction: excluded, coffee_id: "r:D", prefilter: "keyword:title:apron", claude: no_verdict, is_coffee_after: false}
+        - {direction: restored, coffee_id: "r:E", prefilter: "keyword:title:linen", claude: no_verdict, is_coffee_after: true}
+
+  - name: eval_prefilter_summary_counts_each_direction
+    description: >-
+      Plain counts per direction, both directions always present: Claude's three calls add up to the products, and
+      back_in_catalog counts the restored products that come back as coffee.
+    model: eval_prefilter_summary
+    given:
+      - input: ref('eval_prefilter')
+        rows:
+          - {direction: excluded, coffee_id: A, claude: not_coffee, is_coffee_after: false}
+          - {direction: excluded, coffee_id: B, claude: coffee, is_coffee_after: false}
+          - {direction: excluded, coffee_id: C, claude: no_verdict, is_coffee_after: false}
+          - {direction: restored, coffee_id: E, claude: no_verdict, is_coffee_after: true}
+          - {direction: restored, coffee_id: F, claude: not_coffee, is_coffee_after: false}
+    expect:
+      rows:
+        - {direction: excluded, products: 3, claude_coffee: 1, claude_not_coffee: 1, no_verdict: 1, back_in_catalog: 0}
+        - {direction: restored, products: 2, claude_coffee: 0, claude_not_coffee: 1, no_verdict: 1, back_in_catalog: 1}
+
+  - name: eval_prefilter_summary_with_no_verdicts_only
+    description: >-
+      Every excluded product without a verdict: Claude calls none of them coffee, yet none is agreement either: all
+      are no_verdict (the owner reviews each before an over-50 Publish).
+    model: eval_prefilter_summary
+    given:
+      - input: ref('eval_prefilter')
+        rows:
+          - {direction: excluded, coffee_id: A, claude: no_verdict, is_coffee_after: false}
+          - {direction: excluded, coffee_id: B, claude: no_verdict, is_coffee_after: false}
+    expect:
+      rows:
+        - {direction: excluded, products: 2, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 2, back_in_catalog: 0}
+        - {direction: restored, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
+
+  - name: eval_prefilter_summary_with_nothing_moved
+    description: A build whose filters move nothing still has both rows, all zero.
+    model: eval_prefilter_summary
+    given:
+      - input: ref('eval_prefilter')
+        rows: []
+    expect:
+      rows:
+        - {direction: excluded, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
+        - {direction: restored, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
+
+  - name: readiness_needs_two_families_and_no_doubt
+    description: >-
+      int_catalog_decided: a removal is ready with supports from two families and no doubt (E); not with a coverage
+      problem at the store (F) or with an open doubt (G), and never from a doubt or a restore alone (A, B).
+    model: int_catalog_decided
+    overrides:
+      vars:
+        rules:
+          rules:
+            verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {"": supports}}
+          readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+    given:
+      - input: ref('int_catalog_candidates')
+        rows:
+          - {coffee_id: A, roaster_id: r, decision: null, is_coffee: false, was_public: true}
+          - {coffee_id: B, roaster_id: r, decision: null, is_coffee: false, was_public: true}
+          - {coffee_id: E, roaster_id: r, decision: null, is_coffee: true, was_public: false}
+          - {coffee_id: F, roaster_id: bad, decision: null, is_coffee: true, was_public: false}
+          - {coffee_id: G, roaster_id: r, decision: null, is_coffee: true, was_public: false}
+      - input: ref('flag_verdict_flip')
+        rows:
+          - {coffee_id: A, roaster_id: r, direction: removed, evidence: "{}", evidence_key: "removed:verdict:not_coffee"}
+          - {coffee_id: B, roaster_id: r, direction: removed, evidence: "{}", evidence_key: "removed:verdict:not_coffee"}
+          - {coffee_id: E, roaster_id: r, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
+          - {coffee_id: F, roaster_id: bad, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
+          - {coffee_id: G, roaster_id: r, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
+      - input: ref('flag_shared_body')
+        rows:
+          - {coffee_id: A, roaster_id: r, direction: "", evidence: "{}", evidence_key: p1}
+          - {coffee_id: G, roaster_id: r, direction: "", evidence: "{}", evidence_key: p2}
+      - input: ref('flag_non_coffee_type')
+        rows:
+          - {coffee_id: E, roaster_id: r, direction: "", evidence: "{}", evidence_key: drink mix}
+          - {coffee_id: F, roaster_id: bad, direction: "", evidence: "{}", evidence_key: drink mix}
+          - {coffee_id: G, roaster_id: r, direction: "", evidence: "{}", evidence_key: drink mix}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {roaster_id: r, run_date: "2026-11-02", ok: true, partial: false}
+          - {roaster_id: bad, run_date: "2026-10-26", ok: true, partial: false}
+          - {roaster_id: bad, run_date: "2026-11-02", ok: false, partial: false}
+    expect:
+      rows:
+        - {coffee_id: A, ready_flags: false, supports_families: 0, doubts: 1, restores: 1}
+        - {coffee_id: B, ready_flags: false, supports_families: 0, doubts: 0, restores: 1}
+        - {coffee_id: E, ready_flags: true, supports_families: 2, doubts: 0, restores: 0}
+        - {coffee_id: F, ready_flags: false, supports_families: 2, doubts: 0, restores: 0}
+        - {coffee_id: G, ready_flags: false, supports_families: 2, doubts: 1, restores: 0}
+
+  - name: non_coffee_type_matches_whole_words_singular_or_plural
+    description: >-
+      flag_non_coffee_type: a listed type matches the store's product type as a whole word or phrase, singular or
+      plural, in any case ("Drink Mixes", "Nut", and "Glass" or "Box" for an -es plural), but not inside another word ("Peanuts", "Partners") or with no type;
+      a product that is neither public nor coffee is no one's concern (not relevant).
+    model: flag_non_coffee_type
+    overrides:
+      vars:
+        rules:
+          rules:
+            verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts, glasses, boxes]}, polarity: {"": supports}}
+          readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+    given:
+      - input: ref('int_catalog_candidates')
+        rows:
+          - {coffee_id: A, roaster_id: r, product_type: "Drink Mixes", relevant: true}
+          - {coffee_id: B, roaster_id: r, product_type: "Nut", relevant: true}
+          - {coffee_id: C, roaster_id: r, product_type: "PEANUTS", relevant: true}
+          - {coffee_id: D, roaster_id: r, product_type: "Partners - Hebrew", relevant: true}
+          - {coffee_id: E, roaster_id: r, product_type: "Gear | Books", relevant: true}
+          - {coffee_id: F, roaster_id: r, product_type: "Books", relevant: false}
+          - {coffee_id: G, roaster_id: r, product_type: null, relevant: true}
+          - {coffee_id: H, roaster_id: r, product_type: "Glass", relevant: true}
+          - {coffee_id: I, roaster_id: r, product_type: "Gift Box", relevant: true}
+          - {coffee_id: J, roaster_id: r, product_type: "Glasses", relevant: true}
+    expect:
+      rows:
+        - {coffee_id: A, evidence_key: drink mix}
+        - {coffee_id: B, evidence_key: nuts}
+        - {coffee_id: E, evidence_key: books}
+        - {coffee_id: H, evidence_key: glasses}
+        - {coffee_id: I, evidence_key: boxes}
+        - {coffee_id: J, evidence_key: glasses}
   - name: one_store_one_canonical_roaster
     description: >-
       int_roaster_state.canonical_roaster_id (eval/roaster_dedup, macros/roaster_alias.sql): ids whose resolved hosts
@@ -569,7 +788,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select * from (values
+          select *, null::varchar as decision from (values
               ('r:A', 'A', 'kA', [{'variant_id': 'a1', 'title': '1/2 lb', 'price_usd': 10.0, 'grams': 907, 'available': true},
                                   {'variant_id': 'a2', 'title': '5-lb-bag', 'price_usd': 70.0, 'grams': null, 'available': true}]),
               ('r:B', 'B', 'kB', [{'variant_id': 'b1', 'title': '12 oz', 'price_usd': 17.0, 'grams': 340, 'available': true}])
@@ -606,6 +825,54 @@ unit_tests:
         - {coffee_id: "r:A", price_per_100g: 3.09, bag_sizes_g: "[227, 2268]"}
         - {coffee_id: "r:B", price_per_100g: 5.0, bag_sizes_g: "[340]"}
 
+  - name: rules_complete_is_false_for_an_owner_included_non_coffee
+    description: >-
+      dim_coffee.rules_complete is never null. O1: the owner included a product the rules call not coffee
+      (stg_products.needs_llm is null: the rules extracted nothing), so it is false, with enrichment_method rules.
+      R1: a rules coffee they describe fully (needs_llm false) is true; R2: one they don't (needs_llm true) is false.
+    model: dim_coffee
+    given:
+      - input: ref('stg_snapshots')
+        format: sql
+        rows: |
+          select decision, coffee_id, 'r' as roaster_id, split_part(coffee_id, ':', 2) as product_id,
+                 date '2026-10-19' as run_date, 'h' as handle, 'https://r.example/p' as url, null::varchar as image,
+                 'shopify' as platform, []::varchar[] as tags, null::timestamptz as published_at,
+                 coffee_id as input_hash, 'b' as body_hash, coffee_id as grams_key,
+                 [{'variant_id': 'a', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true}] as variants
+          from (values ('r:O1', 'include'), ('r:R1', null), ('r:R2', null)) t(coffee_id, decision)
+      - input: ref('stg_products')
+        rows:
+          - {input_hash: "r:O1", is_coffee: false, needs_llm: null, classified_by: rules, is_wholesale: false}
+          - {input_hash: "r:R1", is_coffee: true, needs_llm: false, classified_by: rules, is_wholesale: false}
+          - {input_hash: "r:R2", is_coffee: true, needs_llm: true, classified_by: rules, is_wholesale: false}
+      - input: ref('stg_enrichments')
+        rows: []
+      - input: ref('stg_runs')
+        rows:
+          - {roaster_id: r, run_date: 2026-10-19, is_current: true}
+      - input: ref('stg_registry')
+        rows:
+          - {roaster_id: r, roaster_name: R, country: US}
+      - input: ref('int_roaster_state')
+        format: sql
+        rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
+      - input: ref('stg_variant_grams')
+        format: sql
+        rows: select null::varchar as grams_key, null::integer as options, null::integer[] as grams where false
+      - input: ref('int_origin_country')
+        format: sql
+        rows: >-
+          select null::varchar as raw_value, null::varchar as kind, null::varchar as alpha2, null::varchar as alpha3,
+                 null::varchar as iso_short_name, null::varchar as region, null::varchar as display_name where false
+      - input: ref('flavor_lexicon')
+        rows: []
+    expect:
+      rows:
+        - {coffee_id: "r:O1", rules_complete: false, enrichment_method: rules}
+        - {coffee_id: "r:R1", rules_complete: true, enrichment_method: rules}
+        - {coffee_id: "r:R2", rules_complete: false, enrichment_method: rules}
+
   # --- Rules pinned by the rules audit (docs/RULES.md) ---------------------------------------------------------------
 
   - name: price_per_100g_band_size_window_and_availability
@@ -621,7 +888,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select coffee_id, roaster_id, split_part(coffee_id, ':', 2) as product_id, date '2026-10-19' as run_date,
+          select null::varchar as decision, coffee_id, roaster_id, split_part(coffee_id, ':', 2) as product_id, date '2026-10-19' as run_date,
                  'h' as handle, 'https://r.example/p' as url, null::varchar as image, 'shopify' as platform,
                  []::varchar[] as tags, null::timestamptz as published_at, coffee_id as input_hash, 'b' as body_hash,
                  coffee_id as grams_key,
@@ -703,7 +970,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select coffee_id, 'r' as roaster_id, split_part(coffee_id, ':', 2) as product_id,
+          select null::varchar as decision, coffee_id, 'r' as roaster_id, split_part(coffee_id, ':', 2) as product_id,
                  date '2026-10-19' as run_date, 'h' as handle, 'https://r.example/p' as url, null::varchar as image,
                  'shopify' as platform, []::varchar[] as tags, null::timestamptz as published_at,
                  coffee_id as input_hash, 'b' as body_hash, coffee_id as grams_key,
@@ -860,7 +1127,7 @@ unit_tests:
       - input: ref('stg_snapshots')
         format: sql
         rows: |
-          select 'r:F1' as coffee_id, 'r' as roaster_id, 'F1' as product_id, date '2026-10-19' as run_date,
+          select null::varchar as decision, 'r:F1' as coffee_id, 'r' as roaster_id, 'F1' as product_id, date '2026-10-19' as run_date,
                  'h' as handle, 'https://r.example/p' as url, null::varchar as image, 'shopify' as platform,
                  []::varchar[] as tags, null::timestamptz as published_at, 'r:F1' as input_hash, 'b' as body_hash,
                  'r:F1' as grams_key,
@@ -1228,3 +1495,63 @@ unit_tests:
         - {roaster_id: twice.coffee, roaster_name: Twice New, city: Salem, state: OR, sources: osm+overture-2026-08-20.0+overture-2026-09-17.0}
         - {roaster_id: mixed.coffee, roaster_name: Mixed Overture, city: null, state: ID, sources: overture+overture+osm}
         - {roaster_id: prefixed.coffee, roaster_name: Prefixed Import, city: Bangor, state: ME, sources: manual-osm-import}
+
+  - name: screen_features_and_the_latest_screen
+    description: >-
+      A screen's features are counts and shares over its named coffees, and each place's latest screen is the newest
+      screened_at, then batch_id, then screen_id: two screens written in the same second always give the same answer.
+      tests/test_screen_rules.py holds coffeedata.screen_rules.features to the same numbers for screen s1.
+    model: int_screen_features
+    given:
+      - input: ref('stg_screens')
+        rows:
+          - {screen_id: s1, roaster_id: a.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: shopify, page_full: false, page_timeout: false}
+          - {screen_id: s2, roaster_id: a.com, screened_at: "2027-06-02 07:30:00+00", batch_id: b2, status: ok, platform: shopify, page_full: false, page_timeout: false}
+          - {screen_id: s3, roaster_id: a.com, screened_at: "2027-06-02 07:30:00+00", batch_id: b3, status: blocked, refusal: challenge, platform: "", page_full: false, page_timeout: false}
+          - {screen_id: s5, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
+          - {screen_id: s4, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
+      - input: ref('int_screen_products')
+        rows:
+          - {screen_id: s1, product_id: p1, is_coffee: true, named: true, is_wholesale: false, roast_level: light, origin_country: Ethiopia, bag_grams: [340, 907], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, origin_country: Ethiopia, bag_grams: [340], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, origin_country: Peru, bag_grams: [], vendor_key: other co, own_vendor: false, other_roaster: true, currencies: [USD]}
+          - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p5, is_coffee: false, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD, CAD]}
+      - input: ref('int_screen_home')
+        rows:
+          - {screen_id: s1, roast_phrase: we roast, serves_phrase: null}
+      - input: ref('stg_screen_places')
+        rows:
+          - {roaster_id: a.com, name: Made Up, locations: 2}
+    expect:
+      rows:
+        - {screen_id: s1, products: 5, coffees: 4, named: 3, coffee_share: 0.6, bag_sizes: [340, 907], origins: 2, origin_repeat: 1, own_vendor: 2, other_roaster: 1, vendors: 2, currencies: [CAD, USD], roast_phrase: we roast, locations: 2, is_latest: false}
+        - {screen_id: s2, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: 2, is_latest: false}
+        - {screen_id: s3, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: 2, is_latest: true}
+        - {screen_id: s4, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: null, is_latest: false}
+        - {screen_id: s5, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: null, is_latest: true}
+
+  - name: screen_feature_shares
+    description: >-
+      The shares of int_screen_features are over the named coffees: of three, two in bags, two with a roast level, two
+      under the store's own name and one wholesale.
+    model: int_screen_features
+    given:
+      - input: ref('stg_screens')
+        rows:
+          - {screen_id: s1, roaster_id: a.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: shopify, page_full: false, page_timeout: false}
+      - input: ref('int_screen_products')
+        rows:
+          - {screen_id: s1, product_id: p1, is_coffee: true, named: true, is_wholesale: false, roast_level: light, bag_grams: [340, 907], own_vendor: true}
+          - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, bag_grams: [340], own_vendor: true}
+          - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, bag_grams: [], own_vendor: false}
+          - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, bag_grams: [], own_vendor: false}
+      - input: ref('int_screen_home')
+        rows:
+          - {screen_id: another, roast_phrase: null, serves_phrase: null}
+      - input: ref('stg_screen_places')
+        rows:
+          - {roaster_id: another.com, name: Another}
+    expect:
+      rows:
+        - {screen_id: s1, named: 3, bag_share: 0.6666666666666666, roast_share: 0.6666666666666666, own_vendor_share: 0.6666666666666666, wholesale_share: 0.3333333333333333}

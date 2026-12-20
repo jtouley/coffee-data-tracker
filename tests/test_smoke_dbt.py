@@ -3,6 +3,7 @@
 public_* table has rows, the public export records each file's sha256, and the contracts are what
 `make contracts` writes and valid ODCS/ODPS."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -34,6 +35,7 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
 
     db = tmp_path / "coffee.duckdb"
     cli.main(["build", "--db", str(db), "--run-date", week])  # exits 1 if any gate test fails
+    _erd_is_this_build(target, db)
 
     # The build's record: it passed, and every gate test ran (none skipped by a crash between the two dbt steps).
     [(build_id, run_date, passed)] = quality.builds(lake)
@@ -72,6 +74,59 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
     for t in public.PUBLIC_TABLES:
         f = written["files"][f"{t}.parquet"]
         assert f["rows"] > 0 and f["sha256"] == public._sha256(tmp_path / "public" / f"{t}.parquet")
+
+    # The ops tables, beside the release under ops/: exactly their contract's columns and types (lake.SCHEMAS) from
+    # the real models, recorded in the build's record, and in nothing customers get (served db, public export).
+    import pyarrow.parquet as pq
+
+    from coffeedata import control
+    from coffeedata.lake import SCHEMAS
+
+    ops = quality.ops_files(lake, build_id)
+    assert set(ops) == set(quality.OPS_TABLES)
+    for t, f in ops.items():
+        assert pq.read_schema(f).remove_metadata() == SCHEMAS[t], t
+    recorded = dict(con.execute(
+        f"select unique_id, rows from {lake.scan('builds')} where build_id = ? and kind = 'ops_table'", [build_id]
+    ).fetchall())  # fmt: skip
+    assert recorded == {t: pq.read_metadata(f).num_rows for t, f in ops.items()}
+    assert recorded["run_completeness"] == 5 and recorded["product_decisions"] > recorded["run_completeness"]
+    decisions = duckdb.sql(
+        f"select is_coffee, classified_by, reason from read_parquet('{ops['product_decisions']}')"
+    )
+    rows = decisions.fetchall()
+    assert {c for c, _, _ in rows} == {True, False} and all(
+        r for _, _, r in rows
+    )  # the non-coffees are there
+    served = duckdb.connect(str(cli.SERVED_DB), read_only=True)
+    names = {t for (t,) in served.execute("select table_name from information_schema.tables").fetchall()}
+    served.close()
+    assert names == set(quality.RELEASE_TABLES)
+    assert not {p.stem for p in (tmp_path / "public").rglob("*.parquet")} & set(quality.OPS_TABLES)
+    # The build's start and end rows in the control plane, with the commit that ran.
+    [job] = [r for r in control.rows(lake, week) if r["job"] == "build"]
+    assert job["status"] == "done" and job["code_version"]
+    assert control.detail_of(job)["build_id"] == build_id and control.detail_of(job)["passed"] is True
+
+
+def _erd_is_this_build(target: Path, db: Path) -> None:
+    """docs/ERD*.md are dbterd's drawing of this build (scripts/erd.py): `dbt docs generate` writes the catalog of the
+    relations just built beside the build's manifest, and the committed files must be what the generator makes from
+    the two, twice over (deterministic). ERD_WRITE=1 (`make erd`) rewrites them instead."""
+    r = subprocess.run(
+        ["dbt", "docs", "generate", "--no-compile", "--project-dir", "dbt", "--profiles-dir", "dbt",
+         "--target-path", str(target)],
+        cwd=ROOT, env=os.environ | {"COFFEEDATA_DB": str(db)}, capture_output=True, text=True,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stdout[-3000:]
+    spec = importlib.util.spec_from_file_location("erd", ROOT / "scripts" / "erd.py")
+    assert spec and spec.loader
+    erd = importlib.util.module_from_spec(spec)
+    sys.modules["erd"] = erd  # its dataclasses look their module up there
+    spec.loader.exec_module(erd)
+    assert erd.generate(ROOT, target) == erd.generate(ROOT, target)
+    stale = erd.stale(ROOT, target, write=os.environ.get("ERD_WRITE") == "1")
+    assert stale == [], f"{', '.join(stale)} stale: run `make erd`"
 
 
 def test_the_contracts_are_what_make_contracts_writes_and_valid():

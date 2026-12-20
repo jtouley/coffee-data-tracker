@@ -5,16 +5,16 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-manifest
-version: 1.2.0
+version: 1.3.0
 name: Coffee Data internal manifest contract
 status: active
 domain: coffee
 tags:
 - internal
 description:
-  purpose: 'Internal contract between services: every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health)
-    -> dbt (run_completeness), merge, enrichment job, egress-check, fetch-health (when a pass ended), and the crawl passes
-    after it (its list, only with re-fetch on: COFFEEDATA_DQ_REFETCH, off by default).'
+  purpose: 'Internal contract between services: every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health,
+    classify, build) -> dbt (run_completeness), merge, enrichment job, egress-check, fetch-health (when a pass ended), and
+    the crawl passes after it (its list, only with re-fetch on: COFFEEDATA_DQ_REFETCH, off by default).'
   usage: Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public
     catalog contract (contracts/public-catalog.odcs.yaml).
   limitations: Every lake column is nullable in the Arrow schema so that older files read back; required marks the columns
@@ -74,6 +74,17 @@ schema:
     required: false
     description: The code that wrote it.
   quality:
+  - id: dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_run_manifests (enforced contract)
   - id: run_manifest_mode_values
     description: run_manifests.mode is full, sample, only, retry_failed or null.
     type: custom
@@ -101,8 +112,10 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 'discover (connector: the source, osm or overture), probe, crawl, crawl-retry, merge, enrich or fetch-health
-      (the fetch-health check).'
+    description: 'discover (connector: the source, osm or overture), probe, crawl, crawl-retry, merge, enrich, fetch-health
+      (the fetch-health check), classify (Claude''s verdicts), build (the dbt build, its release and serve), screen (the
+      roaster screen of one state''s candidates; run_date is its day, not a week) or screen-verdicts (Claude''s decisions
+      on the screen''s undecided places; run_date is its day).'
   - name: connector
     logicalType: string
     physicalType: string
@@ -138,7 +151,13 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: running (start row), done, deadline or failed. An attempt with only a running row died.
+    description: 'running (start row), done, deadline or failed. An attempt with only a running row died. A crawl or crawl-retry
+      ends deadline only when its deadline stopped work: roasters it never started (skipped), catalogs it cut off mid-way
+      (detail.stopped_deadline), blocked stores it parked (detail.parked_at_deadline) or stores not retried because their
+      wait ends past it (detail.not_retried_at_deadline); one whose catalogs were read in part for another reason (a count
+      that differs, a failed page) ends done, with detail.partial. Before manifest 1.3.0 a crawl said deadline for any partial
+      catalog. A build is done when it passed and was served, failed when its checks failed or it crashed (detail.passed,
+      detail.error). A screen is stopped when too many sites refused it (detail.stopped, detail.refusals).'
   - name: todo
     logicalType: integer
     physicalType: int32
@@ -215,9 +234,11 @@ schema:
     physicalType: string
     required: false
     description: 'JSON: the job''s own summary (arm, egress, rps, slice and salt for the confirmation run; only for a manual
-      crawl --only; for fetch-health, its verdict on the week''s fetches: systemic fetch failures, and the list of roasters
-      whose fetch failed, came back empty or came back short, each with its reasons and the gate rules that gave them, plus
-      the partial and quarantined fetches).'
+      crawl --only; for a crawl, partial, partial_every_week, stopped_deadline, parked_at_deadline and not_retried_at_deadline;
+      for fetch-health, its verdict on the week''s fetches: systemic fetch failures, and the list of roasters whose fetch
+      failed, came back empty or came back short, each with its reasons and the gate rules that gave them, plus the partial
+      and quarantined fetches; for classify, its model and what it collected and submitted; for build, its build_id and
+      whether it passed).'
   quality:
   - id: job_start_and_end_rows
     description: a job writes a running row at its start and one end row (done, deadline or failed).
@@ -245,13 +266,13 @@ authoritativeDefinitions:
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/control.py
   type: implementation
   description: Producer
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/cli.py
+  type: implementation
+  description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/ingest.py
   type: implementation
   description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/fetchhealth.py
-  type: implementation
-  description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/cli.py
   type: implementation
   description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_raw_contracts.py
@@ -261,7 +282,7 @@ customProperties:
 - property: audience
   value: internal
 - property: producer
-  value: every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health)
+  value: every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health, classify, build)
 - property: consumers
   value:
   - dbt (run_completeness)
@@ -273,4 +294,4 @@ customProperties:
 - property: interfaceFingerprint
   value: d775e9935559e256
 - property: docsFingerprint
-  value: 6a2819223fdbeb11
+  value: 8c3dbd09ab2ff7ae

@@ -5,5 +5,5 @@ with v as (
            list_transform(variants, lambda x: x.grams) as grams
     from {{ ref('stg_snapshots') }}
 ),
-b as (select body_hash, any_value(body_text) as body_text from {{ lake('bodies') }} group by body_hash)
+b as (select body_hash, any_value(body_text) as body_text from {{ ref('base_bodies') }} group by body_hash)
 select v.*, b.body_text from v left join b using (body_hash)

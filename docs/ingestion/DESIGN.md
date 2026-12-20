@@ -257,7 +257,7 @@ vendored ODCS schema and checks that each producer writes exactly its contract's
 | Contract | Version | Tables / files | Producer → consumers |
 |---|---|---|---|
 | **raw** | **1.2.0** (this PR adds `fetches.blocks` in 1.1.0, then `fetches.partial` and the `unavailable` status in 1.2.0) | `snapshots` (run_date, batch_id, fetched_at, roaster_id, product_id, handle, url, title, platform, vendor, product_type, tags, image, body_hash, variants, is_coffee, published_at, payload_hash); `bodies` (body_hash, body_text, first_seen_run); `fetches` (run_date, batch_id, fetched_at, roaster_id, adapter, status, error, products, coffees, pages, requests, http_statuses, retries, rate_limited, duration_s, code_version, **blocks**, **partial**); `fetches.status` ∈ ok, error, unavailable; `parked/run_date=<d>/<roaster_id>.json` (page, items) | connector jobs via the merge → dbt (stg_snapshots, stg_product_inputs, stg_fetches), enrichment, registry |
-| **manifest / control** | 1.2.0 (1.2.0: the `fetch-health` job and its detail; descriptions only, the interface is 1.1.0's) | `run_manifests` (run_date, manifest_id, started_at, roaster_id, status, platform, adapter, mode, code_version); `job_manifests` (run_date, job, connector, shard, attempt_id, started_at, ended_at, status, todo, ok, errors, parked, skipped, requests, http_429, http_430, egress_ips, refusals[ip, stores, refused], code_version, detail) | every job → dbt run_completeness, merge, enrichment, egress-check, fetch-health (and, only with re-fetch on, the crawl passes after it) |
+| **manifest / control** | 1.3.0 (1.2.0: the `fetch-health` job and its detail; 1.3.0: what `deadline` means changed: a crawl ends `deadline` only when the deadline stopped work (`skipped`, and detail's `stopped_deadline`, `parked_at_deadline`, `not_retried_at_deadline`), no longer for any partial catalog, which is in `detail.partial`; a reader that filters on `deadline` sees fewer rows from 1.3.0 on; descriptions only, the interface is 1.1.0's) | `run_manifests` (run_date, manifest_id, started_at, roaster_id, status, platform, adapter, mode, code_version); `job_manifests` (run_date, job, connector, shard, attempt_id, started_at, ended_at, status, todo, ok, errors, parked, skipped, requests, http_429, http_430, egress_ips, refusals[ip, stores, refused], code_version, detail) | every job → dbt run_completeness, merge, enrichment, egress-check, fetch-health (and, only with re-fetch on, the crawl passes after it) |
 | **enrichment** | 1.1.0 (descriptions and quality rules) | `enrichments` (extracted_at, roaster_id, product_id, body_hash, method, needs_llm, origin_country, origin_region, producer, process, varietals, elevation_masl_min/max, roast_level, tasting_notes, is_blend, is_decaf) | enrich-week → dbt stg_enrichments, dim_coffee |
 | **public** | 3.2.0 (2.2.0: `is_listed` keeps a partial catalog's unread coffees listed; 2.2.1 adds AI context; 2.2.2 adds licence, servers, team, tags and units; 2.2.1 and 2.2.2 are documentation only; 2.3.0 adds the release rules on the public tables, #82; 2.4.0: USD prices and US roasters only, raw 1.6.0's `variants.currency`; 2.5.0 adds the `verdicts_cover_catalog` rule and `min_verdict_share`, no column change; 2.6.0 adds `public_roasters_unique_by_host`, one store one public roaster, no column change; 3.0.0: `origin_country` is the ISO 3166-1 short name and `origin_country_code` is added to `public_coffee` and `public_market_weekly`, with the rules `origin_countries_are_mapped` (warning) and `origin_country_iso_matches_iso`; 3.1.0 adds `public_tables_have_no_chain`, chains leave the public tables, no column change; 3.2.0 adds `public_values_have_open_provenance`, no published registry value comes from OpenStreetMap alone, #90, no column change) | `contracts/public-catalog.odcs.yaml` (ODCS/ODPS) | build → the dataset; `tests/test_contracts.py` |
 
@@ -293,12 +293,21 @@ Every design got the same fixes, and they are in this PR:
     a 60 s, then 120 s, backoff (`ingest.DEFERRED_BACKOFFS`), and never later than 5 minutes (below). Only then does
     it end failed, for the next pass;
   - Shopify's catalog pages keep the page backoffs above, then parking. A 430 is backed off like a 429; only a 401
-    or 403 is a refusal (`StoreBlocked`);
+    or 403, or an edge's challenge, is a refusal (`StoreBlocked`, or the challenge itself). A challenge on a later
+    page keeps the pages already read as a partial fetch, with no page to resume from (PR #275);
   - Shopify and Squarespace have shared limiters (`Connector.rps`), set up alike: burst counting, the run's earlier
     blocks, and page-backoff stores kept out of bursts. A store's own pause lasts its Retry-After, up to 5 minutes.
     In the deferred rounds a worker waits out pauses up to `max_cooldown` (120 s); a longer one defers the store
     again. The shared limiter applies through `connectors.crawl` only: `cmd_ingest` (the weekly fallback) and
     `crawl-retry` pass no `platform_rps`, so Squarespace has no shared budget there (as on `main`);
+  - Shopify's limiter runs at 1.5 requests/s (`SHOPIFY_RPS`, 3 before PR #275), and an edge's challenge from any
+    Shopify store stops every Shopify request for `CHALLENGE_PAUSE` (840 s) and halves the pace for the rest of the
+    run (run 2026-12-07: Cloudflare challenged our IP for ~10 minutes while the limiter kept starting ~10 stores a
+    minute, 114 refused). It applies in every Shopify pass: the crawl, its resume slot and crawl-retry. A pause that
+    would end past the run's deadline isn't waited out (`DeadlineReached`), and it restarts the give-up clock at its
+    end. Shopify only (`Connector.challenge_pause`): Squarespace's limiter and the screen's treat a challenge as
+    before. The 1.5 is a precaution, not a measured threshold: Shopify staff tie challenges to shared-IP
+    reputation, not request rate ("Deferred: daily shards (C)" above);
   - a robots.txt block is remembered for its Retry-After (else 60 s, at most 5 minutes), not for
     `ROBOTS_RETRY_AFTER`. A robots.txt answering 204, or any 2xx that isn't a challenge, is the file (RFC 9309
     2.3.1.1: a 204 has no rules, so everything is allowed); a challenge stays "unavailable";
@@ -617,7 +626,8 @@ or `cf-mitigated: challenge`, on any status), robots.txt and redirects included,
 - A challenge counts as a block and a first-contact refusal, and is never retried or deferred: it answers every
   retry the same way. On robots.txt it is no answer about the rules, whatever its status (a 401 or 403 with a
   challenge header included): nothing is fetched from the host for `ROBOTS_RETRY_AFTER`. A shared limiter never
-  counts one as a success.
+  counts one as a success. Shopify's limiter pauses every Shopify request for 840 s on one and halves its pace for
+  the rest of the run (PR #275); the others treat a block-status challenge as a block and any other as neutral.
 - does it cluster by IP or by hour?
 
 It also gives Shopify Support what it asks for: the UTC time, `x-request-id`, `cf-ray` and the source IP. Tested in

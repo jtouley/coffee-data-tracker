@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 
@@ -166,16 +166,30 @@ def _hbar_wide(rows: list[tuple[str, float, str]], unit: str, label: str, width:
 
 REPO = "https://github.com/jtouley/coffee-data-tracker"
 APP = "https://app.registry.coffee"  # the shot-logging app; APP_URL overrides it for a fork or staging
+
+
 # The legal pages' "Last updated" date: change it whenever privacy.html or terms.html changes, not on every build.
 # SET AT MERGE (#169): the day the usage-counting policy text goes live. This PR merges last, after the collector
 # (#167) is live with its log exclusion and the dbt PR (#170) is in; replace the date with that day when merging.
 # Every member is asked to accept the updated policy once (Accounts.needs_agree). Before: November 8, 2026 (#134).
-LEGAL_UPDATED = "November 19, 2026"
+def legal_updated() -> str:
+    """The legal pages' "Last updated" date for the active signup mode, read dynamically so env changes apply."""
+    return "December 18, 2026" if os.getenv("OPEN_SIGNUP") == "1" else "November 19, 2026"
+
+
+LEGAL_UPDATED = legal_updated()
 # The crawler page's (bot.html) "Last updated" date: change it whenever that page changes.
 BOT_UPDATED = "November 2, 2026"
 FIRST_RUN = "2026-10-26"  # the first weekly run the public data covers (the start of temporalCoverage)
 CREATOR = {"@type": "Person", "name": "Jason Touleyrou", "url": "https://github.com/jtouley"}
-PAGES = ("", "catalog/", "privacy/", "terms/", "bot/")  # every page the site writes, for sitemap.xml
+PAGES = (
+    "",
+    "catalog/",
+    "privacy/",
+    "terms/",
+    "bot/",
+    "delete-account/",
+)  # every page the site writes, for sitemap.xml
 
 
 def links(public_export: str | None = None, site_url: str | None = None) -> dict[str, str | None]:
@@ -200,7 +214,9 @@ def links(public_export: str | None = None, site_url: str | None = None) -> dict
         "marketplace": f"{REPO}/blob/main/marketplace/README.md",
         "mcp": f"{REPO}#logging-shots",
         "add_roaster": f"{REPO}/issues/new?template=add-roaster.yml",
+        "signup": f"{app_url}/join?start=1" if os.getenv("OPEN_SIGNUP") == "1" else None,
         "signin": f"{app_url}/signin",
+        "support": support_email(),
         "beta": f"mailto:{support_email()}?subject=registry.coffee%20beta%20invite",
     }
 
@@ -338,6 +354,23 @@ def robots_txt(site: str) -> str:
     return f"User-agent: *\nAllow: /\n\nSitemap: {site}/sitemap.xml\n"
 
 
+SECURITY_TXT_DAYS = 180  # RFC 9116 §2.5.5: Expires under a year out; each weekly build moves it on
+
+
+def security_txt(site: str, built: datetime) -> str:
+    """/.well-known/security.txt (RFC 9116): SECURITY.md's private reporting route and policy, no email address.
+    Expires counts from the release's build time, so a rebuild of the same release gives the same file."""
+    expires = (built.astimezone(UTC) + timedelta(days=SECURITY_TXT_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (
+        "# Report a vulnerability privately through GitHub's advisory form; see the policy for scope.\n"
+        f"Contact: {REPO}/security/advisories/new\n"
+        f"Expires: {expires}\n"
+        f"Policy: {REPO}/blob/main/SECURITY.md\n"
+        "Preferred-Languages: en\n"
+        f"Canonical: {site}/.well-known/security.txt\n"
+    )
+
+
 def sitemap_xml(site: str, lastmod: dict[str, str]) -> str:
     urls = "".join(
         f"  <url><loc>{escape(site + '/' + page)}</loc>"
@@ -405,6 +438,15 @@ def build(db: Path, out: Path) -> Path:
         select coalesce(process, 'not stated') as process, count(*) as n
         from site_coffee where {SINGLE_ORIGIN} and in_stock group by 1 order by n desc""",
     )
+    # The process chart counts single origins only (SINGLE_ORIGIN): its note says how many coffees in stock it leaves
+    # out, blends and coffees with no known origin, so the chart isn't read as the whole catalog.
+    left_out = _q(
+        con,
+        f"""
+        select count(*) filter (where is_blend) as blends,
+               count(*) filter (where not is_blend and origin_country is null) as no_origin
+        from site_coffee where {LISTED} and in_stock""",
+    )[0]
     statuses = _q(con, "select status, count(*) as n from dim_roaster group by 1 order by n desc")
     # On the first run everything is "new"; only count coffees that appeared after the catalog's first day.
     # The filter doesn't keep the mart's order, so it is restated (the model's own order).
@@ -541,9 +583,10 @@ def build(db: Path, out: Path) -> Path:
     )
     (out / "index.html").write_text(with_csp(landing, collector))
     copy_static(out)
+    updated = legal_updated()
     legal = {
         "links": links(),
-        "updated": LEGAL_UPDATED,
+        "updated": updated,
         "contact": support_email(),
         "governing_state": os.environ.get("GOVERNING_STATE") or "Michigan",
     }
@@ -551,6 +594,12 @@ def build(db: Path, out: Path) -> Path:
         (out / page).mkdir(exist_ok=True)
         html = env.get_template(f"{page}.html").render(**legal, usage=usage(page, release, collector))
         (out / page / "index.html").write_text(with_csp(html, collector))
+    # The Play deletion URL must work without an account or the app. No usage collection here.
+    (out / "delete-account").mkdir(exist_ok=True)
+    deletion = env.get_template("delete-account.html").render(
+        links=link, updated="December 19, 2026", contact=support_email(), usage=usage("privacy")
+    )
+    (out / "delete-account" / "index.html").write_text(with_csp(deletion, None))
     # /bot: the page RegistryCoffeeBot's User-Agent links to (who we are, what we crawl, how to opt out)
     (out / "bot").mkdir(exist_ok=True)
     bot = env.get_template("bot.html").render(
@@ -586,6 +635,7 @@ def build(db: Path, out: Path) -> Path:
         coverage=coverage,
         origin_price=origin_price,
         processes=processes,
+        left_out=left_out,
         generated=generated.strftime("%Y-%m-%d %H:%M UTC"),
         # The page fetches catalog.json?b=<a hash of the file>: a new page never reads a cached older file, even
         # after a code-only redeploy of the same release. (Pages ignores the query, so a cached older page gets the
@@ -598,12 +648,22 @@ def build(db: Path, out: Path) -> Path:
     (cat / "index.html").write_text(with_csp(html, collector))
     site = str(link["site"])
     (out / "robots.txt").write_text(robots_txt(site))
+    (out / ".well-known").mkdir(exist_ok=True)
+    (out / ".well-known" / "security.txt").write_text(security_txt(site, generated))
     day = f"{generated:%Y-%m-%d}"
-    legal_day = f"{datetime.strptime(LEGAL_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
+    legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
     (out / "sitemap.xml").write_text(
         sitemap_xml(
-            site, {"": day, "catalog/": day, "privacy/": legal_day, "terms/": legal_day, "bot/": bot_day}
+            site,
+            {
+                "": day,
+                "catalog/": day,
+                "privacy/": legal_day,
+                "terms/": legal_day,
+                "bot/": bot_day,
+                "delete-account/": "2026-12-19",
+            },
         )
     )
     return out / "index.html"

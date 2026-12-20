@@ -8,7 +8,7 @@ The rules are the dbt tests:
 | 11 | per-adapter volume bands | `tests/adapter_volume_in_band.sql` (metrics in `mart_build_profile`, bands from `macros/metrics_out_of_band.sql`) | warn |
 | 12 | near-duplicate roasters | `tests/near_duplicate_roasters.sql` | warn |
 | 7 | price per 100 g outliers within origin and process | `tests/price_per_100g_outliers.sql` | warn |
-| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `models/marts/release_changes.sql` + `tests/release_changes_explained.sql` | warn |
+| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `models/marts/release_changes.sql` + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (`tests/public_price_event_roaster_is_its_coffees.sql`): error |
 
 Results are in "Results" below; how each rule was chosen is under its own heading.
 
@@ -141,6 +141,10 @@ What can and can't be measured yet:
   reclassified product has no events and the `orphan_event` check is gone from `public_tables_reconcile`: an orphan
   can no longer be by design, and `fct_price_event`'s relationships test (now an error) fails the build on one.
   `recon_eval.py` replays the rule as it was scored.
+- A price event's roaster against its coffee's (`event_roaster`) is an error of its own since 2026-12-20, at the
+  owner's request: `tests/public_price_event_roaster_is_its_coffees.sql`. Measured first, read-only, over every
+  build the lake held (9, the releases of runs 2026-11-02 to 2026-12-14; 3,034,323 public price events): 0
+  disagreements, so no false alarm to measure. The roaster counts and the listed total stay warnings.
 - Release against release (`release_changes`): every added, removed or changed row of the four public tables
   against the served release, with a reason. Validation case, the verdict backfill 956abd -> 5060ad (run 11-02),
   rebuilt on this branch with `COFFEEDATA_VERDICT_MODEL=claude-haiku-5-5` and 956abd as the served release (its

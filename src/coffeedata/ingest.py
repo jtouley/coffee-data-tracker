@@ -32,6 +32,7 @@ from .http import (
     BLOCK_STATUSES,
     MAX_STORE_WAIT,
     SERVER_RETRY_STATUSES,
+    DeadlineReached,
     FetchError,
     PartialCatalog,
     PoliteClient,
@@ -42,12 +43,14 @@ from .http import (
     causes,
     challenged,
     egress_ip,
+    failure_kind,
     server_pause,
     store_wait,
 )
 from .lake import Lake, new_batch_id, retry_transient
 from .models import CatalogItem, Roaster
 from .ratelimit import (
+    CHALLENGE_PAUSES,
     SHOPIFY_CONCURRENCY,
     SHOPIFY_HOSTED,
     SHOPIFY_HOSTED_CONCURRENCY,
@@ -161,6 +164,9 @@ class Result:
     fetched_at: datetime
     items: list[CatalogItem] = field(default_factory=list)
     error: str | None = None
+    # why it failed, as one token (http.failure_kind: dns, tls, connect_timeout, challenge_202, block_429...), written
+    # in front of fetches.error as `[kind] ` by rows_for; None when the failure says none (or it didn't fail)
+    kind: str | None = None
     stats: RequestStats = field(default_factory=RequestStats)
     duration_s: float | None = None
     deferrable: bool = False
@@ -178,6 +184,11 @@ class Result:
     partial_reason: str | None = None
     # a partial paged catalog's place (PartialCatalog.page): {"page", "items"}, parked so a resume continues there
     resume_at: dict | None = None
+    # the run's deadline stopped it (http.DeadlineReached among its causes): read in part, or with nothing read an
+    # error. A partial for another reason (a WooCommerce count that differs from X-WP-Total, a failed product page
+    # or sub-sitemap) isn't. These, and the stores the deadline left unstarted, parked or not retried, end a crawl
+    # `deadline` (connectors.end_status)
+    deadline: bool = False
 
     @property
     def status(self) -> str:
@@ -185,6 +196,23 @@ class Result:
         if self.quarantined:
             return crashguard.CRASHED
         return "unavailable" if self.unavailable else "error" if self.error else "ok"
+
+
+def stopped_by_deadline(e: BaseException) -> bool:
+    """The run's deadline stopped this fetch: a DeadlineReached in its chain of causes. Every adapter raises
+    PartialCatalog `from` the DeadlineReached (Squarespace through a second PartialCatalog), and one that reached it
+    before reading a product lets it propagate as is."""
+    return any(isinstance(c, DeadlineReached) for c in causes(e))
+
+
+def recorded_kind(e: BaseException) -> str | None:
+    """http.failure_kind for the stored row, never raising: recording why can't change what the crawler does (it is
+    set after every flag that decides), and a chain it can't read is no kind (None), not a failed store."""
+    try:
+        return failure_kind(e)
+    except Exception:  # noqa: BLE001 - a label, never worth a store's fetch
+        log.warning("failure_kind couldn't read %s", type(e).__name__, exc_info=True)
+        return None
 
 
 def ingest_one(
@@ -207,6 +235,7 @@ def ingest_one(
                 }.values()
             )  # feeds repeat items
         except PartialCatalog as e:
+            res.deadline = stopped_by_deadline(e)
             if e.items:  # what it read, marked partial: dbt keeps the rest listed instead of delisting it
                 res.items = list({i.product_id: i for i in e.items}.values())
                 res.partial = True
@@ -215,11 +244,13 @@ def ingest_one(
                     res.resume_at = {"page": e.page, "items": res.items}
             else:  # nothing read: an error, never an empty catalog
                 res.error = f"{type(e.__cause__ or e).__name__}: {e}"[:300]
+                res.kind = recorded_kind(e)
         except PageBlocked as e:
             res.error = f"{type(e).__name__}: {e}"[:300]
             res.items = []  # never a partial catalog in the lake: the pages so far wait in `progress`
             res.blocked = True
             res.progress = {"page": e.page, "items": e.items, "wait": e.wait, "host": e.host}
+            res.kind = recorded_kind(e)  # last: recording only
         except Exception as e:  # noqa: BLE001 - any failure is this roaster's error, never the run's
             res.error = f"{type(e).__name__}: {e}"[:300]
             res.items = []
@@ -227,6 +258,8 @@ def ingest_one(
             res.wait = block_wait(e) if res.deferrable else None
             res.blocked = blocked(e)
             res.unavailable = any(isinstance(c, Unavailable) for c in causes(e))
+            res.deadline = stopped_by_deadline(e)
+            res.kind = recorded_kind(e)  # last: recording only
     res.duration_s = round(time.monotonic() - start, 3)
     return res
 
@@ -398,22 +431,37 @@ def select(
 
 
 def select_states(
-    lake: Lake, run_date: str, only: str | None = None, sample: int | None = None, retry_failed: bool = False
-) -> tuple[list[registry.RoasterState], str]:
+    lake: Lake, run_date: str, only: str | None = None, sample: int | None = None, retry_failed: bool = False,
+    test: bool = False,
+) -> tuple[list[registry.RoasterState], str]:  # fmt: skip
     """`select`, with each roaster's status now and the run's mode (full, sample, only or retry_failed): what the
-    run manifest records."""
+    run manifest records. A roaster whose crawl flag the published snapshot turns off is skipped, `only` included,
+    except by a test crawl (`test`: the admin's live check, which never counts as the week's crawl)."""
     mode = "only" if only else "retry_failed" if retry_failed else "sample" if sample else "full"
-    states = registry.current(lake)
+    doc = registry.read_served(lake)  # once: the registry's flags and the crawl flags
+    states = registry.current(lake, doc=doc)
+    listed = {s.roaster.roaster_id for s in states}
+    if not test and (off := crawl_off(lake, doc)):
+        states = [s for s in states if s.roaster.roaster_id not in off]
     if only:
-        # `--only` and the admin's "Pull now" ask for one roaster, but never crawl an alias: its store is crawled under
+        # One domain, or several joined by commas (the admin's Pull now). Never an alias: its store is crawled under
         # its canonical id (registry.RoasterState.canonical_roaster_id), and a second read would only add a copy.
-        picked = [s for s in states if s.roaster.roaster_id == only]
-        for s in picked:
+        ids = set(only.split(","))
+        found = [s for s in states if s.roaster.roaster_id in ids]
+        if missing := ids - listed:  # a place of the source list, flagged, not yet in a published registry
+            found += [
+                s
+                for s in registry.current(lake, also=sorted(missing), doc=doc)
+                if s.roaster.roaster_id in missing
+            ]
+        for s in found:
             if s.status == "alias":
                 log.warning(
-                    "%s is an alias of %s (the same store): not crawled", only, s.canonical_roaster_id
+                    "%s is an alias of %s (the same store): not crawled",
+                    s.roaster.roaster_id,
+                    s.canonical_roaster_id,
                 )
-        return [s for s in picked if s.status != "alias"], mode
+        return [s for s in found if s.status != "alias"], mode
     done, tried = retry_transient(_done_and_tried, lake, run_date)
     # Draw a sample from a population that doesn't change as the run progresses, so re-running the same
     # command picks the same roasters (and then skips the ones already done).
@@ -424,6 +472,21 @@ def select_states(
     if retry_failed:
         todo = [s for s in todo if s.roaster.roaster_id in tried]
     return todo, mode
+
+
+def crawl_off(lake: Lake, doc: object = registry.UNREAD) -> set[str]:
+    """The roasters the published snapshot (the served build's) turns the crawl flag off for. A lake with nothing
+    served, or a snapshot that can't be read, turns none off: the flag is the owner's choice to stop asking a store,
+    and a failed read must never stop the week's crawl (the build, which applies decisions, fails closed instead)."""
+    from . import decisions
+
+    if doc is not registry.UNREAD:
+        return set() if doc is False else decisions.crawl_off(doc)  # type: ignore[arg-type]
+    try:
+        return decisions.crawl_off(decisions.served_doc(lake))
+    except Exception as e:  # noqa: BLE001 - a read failure crawls everyone, as before the flag
+        logging.warning("crawl flags not read (%s): crawling every roaster", type(e).__name__)
+        return set()
 
 
 def _in_pool(s: registry.RoasterState) -> bool:
@@ -459,17 +522,19 @@ def _known_bodies(lake: Lake) -> set[str]:
 
 
 def select_parked(
-    lake: Lake, run_date: str, adapter: str | None = None
+    lake: Lake, run_date: str, adapter: str | None = None, test: bool = False
 ) -> tuple[list[registry.RoasterState], dict[str, dict]]:
     """crawl-retry's work: the run's parked stores still without an ok fetch (of `adapter`'s roasters, when given:
-    the parked folder is shared by every connector's partition), and their progress. A store that has since opted out
-    or become an alias (a probe resolved it to another roaster's store) is not resumed (_in_pool)."""
+    the parked folder is shared by every connector's partition), and their progress. A store whose crawl flag the
+    published snapshot turns off is left parked, unless `test` (a test crawl), as select_states does; one that has
+    since opted out or become an alias (a probe resolved it to another roaster's store) is not resumed (_in_pool)."""
     resume = load_parked(lake, run_date)
     done, _ = retry_transient(_done_and_tried, lake, run_date)  # crawl-retry's first lake read: retried
+    off = set() if test else crawl_off(lake)
     states = [
         s
         for s in registry.current(lake)
-        if s.roaster.roaster_id in resume.keys() - done
+        if s.roaster.roaster_id in resume.keys() - done - off
         and (adapter is None or s.roaster.adapter == adapter)
         and _in_pool(s)
     ]
@@ -501,6 +566,15 @@ def manifest_rows(
     ]
 
 
+def stored_error(res: Result) -> str | None:
+    """fetches.error for a result: a failure's message, led by its kind (`[tls] FetchError: ...`) when it has one,
+    so a query can count failures by kind (regexp_extract(error, '^\\[([a-z0-9_]+)\\] ', 1)); a partial ok fetch's
+    reason; else None. At most 300 characters, as before."""
+    if res.error:
+        return (f"[{res.kind}] {res.error}" if res.kind and res.status == "error" else res.error)[:300]
+    return res.partial_reason if res.status == "ok" else None
+
+
 def rows_for(
     results: list[Result],
     run_date: date,
@@ -522,8 +596,9 @@ def rows_for(
                 "roaster_id": r.roaster_id,
                 "adapter": r.adapter,
                 "status": res.status,
-                # a partial ok fetch says why (how far it got), so the lake shows where a catalog stopped
-                "error": res.error or (res.partial_reason if res.status == "ok" else None),
+                # a partial ok fetch says why (how far it got), so the lake shows where a catalog stopped; a failed
+                # one starts with why, as one token (`[dns] `, `[challenge_202] `: Result.kind), so it can be counted
+                "error": stored_error(res),
                 "products": len(res.items),
                 "coffees": None,
                 "pages": res.stats.pages,
@@ -579,6 +654,7 @@ def run(
     suspects: set[str] | frozenset[str] = frozenset(),
     quarantine: dict[str, str] | None = None,
     refetch: set[str] | frozenset[str] = frozenset(),
+    challenge_pauses: dict[str, float] | None = None,
 ) -> dict:
     """Fetch the `todo` roasters for the run. Each one's status (when given as a RoasterState) and `mode` (full, sample,
     only or retry_failed, as select_states returns it) go in the run manifest, which is written, and published to
@@ -589,6 +665,8 @@ def run(
     request is sent: a catalog still being read stops there and is stored as partial (fetches.partial), never as the
     whole catalog.
     refetch: the fetch-health check's re-fetches, fetched without a known product count (a whole catalog).
+    challenge_pauses: platform -> how long its limiter stops every request on an edge's challenge (0: never), by
+    default ratelimit.CHALLENGE_PAUSES (Shopify's only); connectors pass their own (Connector.challenge_pause).
 
     The poison-pill guard (crashguard, from connectors.crawl): guard records each roaster in flight; suspects are
     fetched one at a time, beside the other workers; quarantine (roaster -> error) gets a `crashed` fetches row,
@@ -654,6 +732,7 @@ def run(
                 continue
             stats["products"] += len(res.items)
             stats["partial"] += res.partial
+            stats["stopped_deadline"] += res.deadline
             stats["requests"] += res.stats.requests
             stats["http_429"] += res.stats.statuses.get(429, 0)
             stats["http_430"] += res.stats.statuses.get(430, 0)
@@ -688,7 +767,13 @@ def run(
     concurrency = {SHOPIFY_HOSTED: SHOPIFY_HOSTED_CONCURRENCY}
     limiters = {
         name: PlatformLimiter(
-            name, rate=rps, max_concurrent=concurrency.get(name, SHOPIFY_CONCURRENCY), per_host=per_host
+            name,
+            rate=rps,
+            max_concurrent=concurrency.get(name, SHOPIFY_CONCURRENCY),
+            per_host=per_host,
+            challenge_pause=(CHALLENGE_PAUSES if challenge_pauses is None else challenge_pauses).get(
+                name, 0.0
+            ),
         )
         for name, rps in rates.items()
     }
@@ -912,7 +997,12 @@ def run(
             if done:
                 flush(done)
             queue = parked
-            if not queue or (deadline is not None and time.monotonic() >= deadline):
+            if queue and deadline is not None and time.monotonic() >= deadline:
+                # deferred with a wait that ended before the deadline, but the round ran past it: not retried, each
+                # keeping its error row for the next pass, and counted as the deadline's stop (connectors.end_status)
+                deferred["past_deadline"] = deferred.get("past_deadline", 0) + len(queue)
+                break
+            if not queue:
                 break
         if retried_ok:
             deferred["still_failing"] = sum(not ok for ok in retried_ok.values())
@@ -946,6 +1036,14 @@ def run(
         "skipped_deadline": skipped,  # not started: the deadline passed first
         "partial": stats["partial"],  # ok fetches that read only part of the catalog (fetches.partial)
         "partial_every_week": stuck,  # of them, the stores partial in each of their last PARTIAL_WEEKS runs
+        # fetches the deadline stopped mid-catalog (read in part, or before a product: an error); with
+        # skipped_deadline, what ends a crawl `deadline` (connectors.end_status)
+        "stopped_deadline": stats["stopped_deadline"],
+        # stores the deadline parked mid-catalog while blocked: one waiting out a page backoff when the window closed,
+        # or one whose next backoff would end past it (crawl-retry resumes both)
+        "parked_at_deadline": deferred.get("page_parked_at_deadline", 0),
+        # stores not retried because their wait (a block's Retry-After or a backoff) ends past the deadline
+        "not_retried_at_deadline": deferred.get("past_deadline", 0),
         "requests": stats["requests"],
         "http_429": stats["http_429"],
         "http_430": stats["http_430"],

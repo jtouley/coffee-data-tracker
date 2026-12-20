@@ -5,8 +5,8 @@ Notable changes to the code are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is a `v`-prefixed git tag, such as
 `v0.1.0`, and the version in `pyproject.toml`.
 
-The weekly data releases are versioned separately, by `release_run_date` and `release_build_id` (see the README's
-[How it works](README.md#how-it-works)). They aren't code releases and aren't listed here.
+The weekly data releases are versioned separately, by `release_run_date` and `release_build_id` (see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-weekly-run)). They aren't code releases and aren't listed here.
 
 ## [Unreleased]
 
@@ -18,6 +18,65 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1โ
 
 ### Added
 
+- A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
+  revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
+  health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the
+  admin's sign-in page), and only then given the traffic. The live domain is checked next, and a failure moves the
+  traffic back, as does any error after the move. Pinned traffic stays pinned. The serving revision is tagged `held`
+  before each deploy, so a failed or stopped run leaves a hold the next passing deploy lifts (RUNNING.md, "A failed
+  smoke test"); a failed revision loses its tag and public URL. No new permission.
+- A smoke test after each GitHub Pages deploy (`site.yml`, `weekly.yml`: the `smoke` job). registry.coffee's home,
+  catalog and privacy pages, `catalog/catalog.json` and the 404 must answer with their status and content, past the
+  CDN's cache (a new query on every try); the catalog page and download must match the build just deployed (its data
+  key, release build id and one of its coffees). A build whose expectations can't be read fails the smoke job. Pages
+  has no traffic to move: a failure fails the run, and runbook/github-pages.md ("When the smoke test fails") says how
+  to put the previous site back.
+- The roaster screen's Claude stage (`coffeedata screen-verdicts`, `screen_verdict.py`): places the rules leave
+  undecided (review without a reseller doubt) are sent, from their stored evidence only, through Message Batches with
+  the coffee verdicts' key, and Claude answers `roaster_online`, `not_roaster` or `unsure` with one sentence. The
+  decisions are raw, private rows (`screen_verdict_batches`, `screen_verdicts`; screen contract 1.1.0), keyed by the
+  model and the prompt's version, and shown in the ops table `screen_scores` (ops contract 1.4.0) without changing a
+  tier: Suggested stays the rules' until the sealed evaluation (`eval/roaster_screen/README.md`). The scraped text is
+  fenced as untrusted data. At most 1,000 requests a week, retries included (`COFFEEDATA_SCREEN_VERDICT_WEEKLY_CAP`),
+  and a place that failed three times is asked no more. A batch that can't be read back, or errored, expired or
+  canceled results, are named and fail the command. The job is defined in Terraform, unscheduled, and one variable
+  (`screen_verdict_model`) sets its model and the build's.
+- The roaster screen stops at a refusal (#208's review), as the probe does (#255): a challenge on any status, a 429
+  or 430, or a 5xx with a `Retry-After`, on the catalog API or the home page is recorded (refusal `http_429`,
+  `http_430` or `challenge`, counted by the breaker; a 5xx pause is its `http_<code>`) and nothing more is asked of
+  the host. A plain 5xx is not a refusal: the screen still asks `www.` and the next API, and with nothing read the
+  row is the 5xx (retried after 28 days). The probe now also counts a 5xx with a `Retry-After` as a pause: recorded as its own status, `pause_<code>`, and,
+  like `http_429` and `http_430`, not counted as probed (registry, `int_roaster_state`), so the place is asked again
+  next run. A home page that timed out, a spent request cap or our own error is no answer (`timeout`,
+  `budget_spent`, `error`: retried after 28 days), never a dead site. A robots.txt rule against a guessed API path no
+  longer refuses the whole site. A flush that fails halfway retries only what wasn't written, and `stg_screens`
+  keeps one row per `screen_id`.
+- The roaster screen's rules, provisional (the design's PR 3): `screen_rules.py` turns a screen's first page and
+  home page into features and a tier (suggested, review, dropped, not_screened), and dbt derives them
+  (`int_screen_products`, `int_screen_home`, `int_screen_features`, and the ops table `screen_scores`, ops contract
+  1.3.0). Nothing shows the tier to anyone. Measured on train and validation only, against #130's stored evidence
+  (`eval/roaster_screen/README.md`): below the ship bar, with no sealed test yet.
+- The roaster screen's job, record-only (the design's PR 2, `docs/design/roaster-screen.md`): `coffeedata screen
+  --state <ST>` asks each due discovery candidate's robots.txt, home page and first page of products (Shopify or
+  WooCommerce), at most 6 requests a place, and writes two raw, append-only, private tables, `screens` and
+  `screen_products` (internal contract `screen` 1.0.0; dbt `stg_screens`, `stg_screen_products`). It decides nothing
+  and adds nothing to the registry. The probe's home and API steps moved into `discover._home` and `discover._api`
+  with its requests and rows unchanged. A run stops, and exits non-zero, when more than 8% of its places refuse it
+  (a provisional threshold). No job or schedule is defined yet: nothing runs.
+- A failed Terraform step in the apply workflow says why, as far as an allow-list can: for each error, a reason
+  from a fixed list (403 permission denied, 404 not found, 409 already exists, 400 invalid argument, quota, 5xx) and
+  the denied permission's name, with what to do about it (`scripts/tf_error_reasons.py`). Nothing else from
+  Terraform's messages is shown, as before.
+- A weekly check that usage events arrive (`.github/workflows/usage-health.yml`, Tuesdays): `coffeedata usage-build
+  --alerts-out` reads the private usage dataset's event file names and builds the usage reports, and `coffeedata
+  triage usage` opens `prod:usage-events` (nothing stored, or nothing for three days), `prod:usage-search-text` or
+  `pipeline:usage-health` (the check couldn't judge) triage issues. Statuses, one date and pattern counts only.
+- The usage collector's log says whether it is receiving anything: one `usage flush` line per window in which any
+  request arrived (requests, refused by reason, events accepted, rejected by reason, published, waiting, and the
+  error's type when a write or publish failed), a `usage start` line per instance (whether it can publish) and a
+  `usage shutdown` line (what the last flush published, what was lost and why, the instance's totals; every accepted
+  event not published counts as lost, a flush that ran out of time included). "Nobody came"
+  and "everything was refused or lost" no longer read the same; `docs/app/RUNNING.md`, "Reading the collector's log".
 - Anonymous usage counting, page side (the analytics design's PRs 4 and 5): registry.coffee's pages send a
   `page_view`, the catalog its settled `search` and `filter_state`, and every link out to a roaster a `click_out`;
   the app sends its bag-screen catalog search and the coffee page's Shop click. Events wait in memory and leave on a
@@ -31,7 +90,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1โ
   copy from the last 30 days (`fetches.robots`, `probes.robots`), followed exactly. Raw contract 1.7.0.
 - `shopify?` storefronts are crawled by the Shopify job, from /products.json (their pages when it isn't served); a
   generic store whose sitemap index is Shopify's reads /products.json under its own budget (1 request/s, 4 at once);
-  the probe marks such a store `shopify?`. Recorded in `fetches.catalog_route`. Raw contract 1.8.0. A product the
+  the probe marks such a store `shopify?`. Recorded in `fetches.catalog_route`. Raw contract 1.9.0. A product the
   generic adapter stored keeps its product id and its variants' ids (`ingest.legacy_identity`, by handle), so no
   coffee_id changes and every price series continues.
 
@@ -156,6 +215,19 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1โ
 
 ### Changed
 
+- **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
+  3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
+  ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores),
+  a precaution rather than a measured threshold (Shopify staff tie challenges to shared-IP reputation). A
+  challenge from any Shopify store now stops every Shopify request for `CHALLENGE_PAUSE` (840 s) and halves the
+  pace for the rest of the run, down to the limiter's floor, in every Shopify pass: the crawl, its resume slot and
+  crawl-retry. A pause that would end past the run's deadline isn't waited out, and it restarts the limiter's
+  give-up clock. Shopify only (`Connector.challenge_pause`): Squarespace's and the screen's limiters are unchanged.
+  A challenged Shopify catalog page is a refusal, as a challenged robots.txt already was: no longer backed off and
+  asked again; the pages read before it are kept as a partial fetch.
+- **The Shopify limiter's `cooldowns` stat no longer counts challenges.** A challenge's pause adds to the new
+  `challenge_pauses` (and `challenges` counts the challenged responses), in `job_manifests.detail`'s
+  `shopify_limiter` and `limiters`. A week-over-week `cooldowns` comparison drops across this change.
 - **Origin countries are ISO 3166-1.** `origin_country` in dim_coffee and the public tables is the ISO English short
   name, with `origin_country_code` (alpha-2) beside it; the captured spelling stays in the lake and in
   `dim_coffee.origin_country_raw`. A versioned seed (`dbt/seeds/origin_country_iso.csv`, source and version in its
@@ -207,6 +279,34 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1โ
 
 ### Fixed
 
+- **unrivaledcoffee.com's seed platform is `shopify?`, not `other`.** An audit of the 71 generic stores that failed on
+  2026-11-16 (each store's robots.txt and home page, read once under robots.txt, through the probe's own markers)
+  found it now serves Shopify's robots.txt and theme. `shopify?` still maps to the generic connector, so no product's
+  output changes; the other 70 seed rows already matched what the probe's markers say.
+- **A failed fetch says why it failed.** On 2026-11-16 about 30 stores were stored as only
+  `FetchError: RobotsUnavailable <url>`: the catalog call wrapped robots.txt's own message ("robots.txt for X failed
+  (ConnectError: ...)") down to its class. `fetches.error` now keeps the wrapped message and starts with the failure's
+  kind, `[kind] ` (`http.failure_kind`): dns, connection_refused, connection_reset, tls, connect_timeout,
+  read_timeout, local_address, deadline, disallowed, too_large, challenge_<status>, block_<status> or
+  http_<status>; no prefix when no kind fits.
+  A host remembered as down keeps its kind for the fetches that fail fast on it. `transport_errors` phases gain
+  local_address ("Cannot assign requested address": no local address or port, which is not necessarily the NAT).
+  Recording only: retries, pacing, robots.txt handling and when to stop are unchanged. Raw contract 1.8.0: the same
+  columns as 1.7.0 (interface unchanged); what `fetches.error` holds changed.
+- **A crawl ends `deadline` only when its deadline stopped work.** `crawl` and `crawl-retry` said `deadline` for any
+  partial catalog, so WooCommerce and generic reported it on every pass while using about a fifth of their window
+  with no store skipped: their partials were a count that differs from `X-WP-Total`, or a failed product page or
+  sub-sitemap. Now the end status (`connectors.end_status`) is `deadline` for stores never started (`skipped`),
+  fetches the deadline cut off mid-catalog (`detail.stopped_deadline`: an `http.DeadlineReached` behind the fetch),
+  blocked stores parked at it (`parked_at_deadline`) or not retried past it (`not_retried_at_deadline`), else `done`, with `detail.partial` and `partial_every_week` kept. The admin's Week says "hit its time limit" only
+  for those (older partial-only `deadline` rows read as done), and lists partial catalogs as a calm line of their own. Manifest contract 1.3.0 (descriptions only);
+  RUNBOOK ยง5.3.
+- The probe stops at a refusal: an edge's challenge on any status (a 202, a 403 with `cf-mitigated`, a 503), or a
+  429 or 430 its retries didn't get past, on `/products.json` or the home page is recorded (`blocked`, or
+  `http_429`/`http_430`) and nothing more is asked of the site. It used to swallow it, ask the WooCommerce Store API
+  on the same host (or the home page at `www.`), and record `ok`. A plain 5xx still falls back as before. A pause
+  doesn't count as probed (registry and `int_roaster_state`), so the place is asked again next run instead of
+  backing off as unreachable.
 - **A release whose coffee-or-not verdicts weren't checked is never served (#181).** The 2026-11-09 weekly build ran an
   image without a verdict model, its gate never ran, and it was served for a week. Now a build with no verdict model,
   the gate off, or no passing `verdicts_cover_catalog` is recorded as failed. `serve`, `rollback` and `site --served`
@@ -284,8 +384,45 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1โ
 
 ### Security
 
+- The Google Play upload key is made and kept in Secret Manager, never on a laptop, in chat, in a GitHub secret or
+  in Terraform's state. The main root adds the empty secret `play-upload-keystore`, which holds one JSON version
+  `{keystore_b64, alias, password}`, and two accounts with grants on that secret only (`src/terraform/play.tf`):
+  `registry-coffee-play-keygen` (secretVersionAdder and viewer) and `registry-coffee-play-sign` (secretAccessor).
+  Genesis gives each its own workload identity pool (`src/terraform/genesis/play.tf`), not the deploy account's.
+  keygen accepts only `play-upload-key.yml` on main, dispatched. sign accepts only `android.yml`'s sign job on main,
+  dispatched, in the `play-upload` environment. The new Play upload key workflow generates the key once (PKCS12,
+  RSA 4096, alias `upload`), refuses when a version exists and prints only the upload certificate's fingerprint.
+  android.yml's sign job reads the key from the secret and no longer reads PLAY_UPLOAD_KEYSTORE_BASE64,
+  PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD or PLAY_KEY_PASSWORD (android/README.md, "GitHub releases").
+- Crawler (the 2026-11-21 review, F1, F2, F7, F8; `coffeedata/netguard.py`): it connects only to globally routable
+  addresses, every redirect hop checked and each connection made to the address it vetted, and never to an IP
+  literal (the registry refuses them too). A robots.txt that redirects off the host's own site is robots.txt
+  unavailable: nothing is fetched, and no stored copy stands in. Only sitemap and product URLs on the store's own
+  site are read (a redirect from one is still followed, address-checked and under that host's robots.txt); a sitemap
+  with none is a failed fetch, never an empty catalog, and caps far above any catalog make the fetch partial when
+  reached. A WooCommerce variation id that isn't digits is dropped like a gone size. Each request has a total time
+  limit of 120 s, not retried, and never read as the host being down.
+
+- From the 2026-11-18 self-assessment: the weekly and issue-form workflows set each secret only on the step whose
+  `coffeedata` command reads it, and a test keeps workflow- and job-level `env` free of secrets; a bag's `photo_id`
+  is checked like the other ids; the app's in-memory label reads, replies and daily read counts are capped, least
+  recently used out first; password checks past a short waiting line are turned away with a 503 and Retry-After
+  instead of tying up request threads (the hashing parameters are unchanged); and registry.coffee publishes
+  `/.well-known/security.txt` (RFC 9116), pointing to SECURITY.md's private reporting route.
+
+- Model input (the 2026-11-21 review, F3): Claude's enrichment answer is held to its schema's keys and to size limits
+  above every value enriched so far, and an answer that isn't a JSON object is skipped instead of stopping the
+  batch. The MCP server's `search_coffees` returns roasters' text marked as data, its read tools are annotated
+  read-only, and `log_shot` writes only after the person confirms (or with `COFFEEDATA_MCP_WRITES=1`).
+
 - App: the sign-in, join, reset and change-password forms post, so a form app.js didn't wire never puts the
   password in the URL, and the sign-in screen's clearing of offline pages can no longer stop the forms being wired.
+
+- App (the 2026-11-21 review, F5, F6, F10, F11): Sign out ends the account's sessions on every device (a copied
+  cookie no longer works afterwards), so Setup has one Sign out, which says so. Choosing a bag is a same-origin POST;
+  a GET of the old address changes nothing. The service worker clears the kept pages itself whenever it sees the
+  session is over (a 401, the sign-in screen, a photo sent to sign-in). The app's DuckDB reads pass file paths as
+  parameters, and `photos.load` checks the photo id itself.
 
 - App: queued writes are bound to the account that queued them. After an account switch, a queued save is held on
   the phone instead of being written under the other account (#56).
