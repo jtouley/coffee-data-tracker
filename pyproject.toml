@@ -60,6 +60,7 @@ dev = [
     "webauthn>=3.0.1",
     "pg8000>=1.31",
     "cloud-sql-python-connector[pg8000]>=1.18",
+    "dbterd==1.35.3",
 ]
 
 [build-system]

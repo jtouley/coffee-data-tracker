@@ -1,5 +1,6 @@
-"""scripts/erd.py: the ERD is generated from the dbt YAML and the public contract, deterministically, with edges only
-for declared relationships tests, and the committed docs/ERD*.md are exactly what it writes."""
+"""scripts/erd.py: dbterd's Mermaid (columns, types, relationships edges from a build's manifest and catalog) read
+back, with the keys, severities, nested structs, trimming and prose this script adds from the dbt YAML and the
+public contract. The committed docs/ERD*.md are checked against the fixture build in tests/test_smoke_dbt.py."""
 
 import importlib.util
 import re
@@ -38,8 +39,6 @@ models:
               arguments: {to: ref('parent'), field: parent_id}
       - name: other_id
         description: Joins to parent by name only, with no test.
-      - name: items
-        data_type: struct("item_id" varchar, "qty" integer)[]
 """
 
 _CONTRACT = """\
@@ -55,6 +54,25 @@ schema:
     required: true
 """
 
+# What dbterd 1.35's mermaid target writes for these two models: upper-case names, a type's spaces as `-`, and an
+# edge `"CHILD" }|--|| "PARENT": <parent column>[--<child column>]`.
+_DBTERD = """\
+erDiagram
+  "CHILD" {
+    varchar child_id
+    integer line
+    varchar parent_id
+    varchar other_id
+    struct(item_id-varchar,-qty-integer)[] items
+    timestamp-with-time-zone made_at
+  }
+  "PARENT" {
+    varchar parent_id
+    varchar name
+  }
+  "CHILD" }|--|| "PARENT": parent_id
+"""
+
 
 @pytest.fixture
 def tiny(tmp_path: Path) -> Path:
@@ -68,32 +86,78 @@ def tiny(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _render(root: Path) -> list[str]:
-    entities = erd.load(root)
-    lines, _ = erd.diagram(entities, ["child", "parent"], keys_only=False)
+def _render(root: Path, drawing: str = _DBTERD, *, keys_only: bool = False) -> list[str]:
+    tables, edges = erd.parse_dbterd(drawing)
+    lines, _ = erd.diagram(erd.load(root), tables, edges, ["child", "parent"], keys_only=keys_only)
     return lines
 
 
-def test_edges_only_from_declared_relationships(tiny: Path) -> None:
-    lines = _render(tiny)
-    edges = [ln.strip() for ln in lines if "--" in ln]
-    # One declared relationship and one nested struct; other_id, though named like a key of parent, has no edge.
+def test_dbterds_mermaid_is_read_back() -> None:
+    tables, edges = erd.parse_dbterd(_DBTERD)
+    assert list(tables) == ["child", "parent"]
+    assert tables["child"].columns[4] == ("items", "struct(item_id varchar, qty integer)[]")
+    assert tables["child"].columns[5] == ("made_at", "timestamp with time zone")
+    assert edges == [erd.Edge("child", "parent_id", "parent", "parent_id")]
+    # A renamed join: dbterd writes the parent's column, then the child's.
+    _, [edge] = erd.parse_dbterd('erDiagram\n  "A" }|--|| "B": b_key--a_ref\n')
+    assert edge == erd.Edge("a", "a_ref", "b", "b_key")
+
+
+def test_an_unknown_dbterd_line_fails() -> None:
+    with pytest.raises(SystemExit, match="can't read"):
+        erd.parse_dbterd('erDiagram\n  "A" {\n    varchar a b c\n  }\n')
+    with pytest.raises(SystemExit, match="can't read"):
+        erd.parse_dbterd("erDiagram\n  A ->> B\n")
+
+
+def test_edges_are_dbterds_with_the_yamls_severity(tiny: Path) -> None:
+    edges = [ln.strip() for ln in _render(tiny) if "--" in ln]
+    # dbterd's one edge and the nested struct; other_id, though named like a key of parent, has none.
     assert edges == ['child ||--o{ child__items : "nested in items"', 'parent ||--o{ child : "parent_id"']
 
 
-def test_keys_types_and_nested_struct(tiny: Path) -> None:
+def test_an_edge_no_yaml_declares_fails(tiny: Path) -> None:
+    with pytest.raises(SystemExit, match="no properties file"):
+        _render(tiny, _DBTERD + '  "CHILD" }|--|| "PARENT": parent_id--other_id\n')
+
+
+def test_keys_built_types_and_nested_struct(tiny: Path) -> None:
     text = "\n".join(_render(tiny))
-    assert "untyped child_id PK" in text and "untyped line PK" in text  # the grain test's columns
-    assert 'untyped parent_id FK "to parent.parent_id"' in text
-    assert "varchar parent_id PK" in text  # the contract's type and primary key
+    assert (
+        "varchar child_id PK" in text and "integer line PK" in text
+    )  # the grain test's columns, built types
+    assert 'varchar parent_id FK "to parent.parent_id"' in text
+    assert "varchar parent_id PK" in text  # the contract's primary key
+    assert "timestamp_with_time_zone made_at" in text
     assert 'struct_list items "nested: child__items"' in text
     assert "child__items {" in text and 'varchar item_id "nested"' in text and 'integer qty "nested"' in text
 
 
-def test_missing_relationships_listed(tiny: Path) -> None:
-    entities = erd.load(tiny)
+def test_a_wide_box_is_trimmed_to_keys_and_featured(tiny: Path, monkeypatch) -> None:
+    monkeypatch.setattr(erd, "TRIM_OVER", 3)
+    monkeypatch.setattr(erd, "FEATURED", {"child": ("made_at",)})
+    text = "\n".join(_render(tiny))
+    child = text.split("child {")[1].split("}")[0]
+    assert "child_id" in child and "parent_id" in child and "other_id" in child and "items" in child
+    assert "made_at" in child and 'more columns "+0 more"' not in child
+    monkeypatch.setattr(erd, "FEATURED", {})
+    child = "\n".join(_render(tiny)).split("child {")[1].split("}")[0]
+    assert "made_at" not in child and 'more columns "+1 more"' in child
+    assert "more columns" not in "\n".join(_render(tiny)).split("parent {")[1]  # 2 columns: not trimmed
+    monkeypatch.setattr(erd, "FEATURED", {"child": ("gone",)})
+    with pytest.raises(SystemExit, match="gone"):
+        _render(tiny)
+
+
+def test_internal_boxes_show_keys_only_without_a_more_line(tiny: Path) -> None:
+    text = "\n".join(_render(tiny, keys_only=True))
+    assert "made_at" not in text and "more columns" not in text and "parent_id PK" in text
+
+
+def test_missing_relationships_listed_from_the_built_columns(tiny: Path) -> None:
+    tables, _ = erd.parse_dbterd(_DBTERD)
     # parent_id is the parent's own key; child_id is in the child's key and has no relationship.
-    assert erd.missing_relationships(entities, ["child", "parent"]) == [
+    assert erd.missing_relationships(erd.load(tiny), tables, ["child", "parent"]) == [
         ("child", "child_id", True),
         ("child", "other_id", False),
     ]
@@ -105,6 +169,12 @@ def test_grain_from_description_or_not_stated(tiny: Path) -> None:
     assert erd.grain_text(entities["child"]) == "Not stated in the model's description."
 
 
+def test_entity_table_counts_every_built_column(tiny: Path) -> None:
+    tables, _ = erd.parse_dbterd(_DBTERD)
+    [_, _, row, _] = erd._entity_table(erd.load(tiny), tables, ["child", "parent"])
+    assert row.startswith("| `child` | marts | 6 |")
+
+
 def test_warn_relationship_is_marked(tiny: Path) -> None:
     schema = tiny / "dbt/models/marts/_m.yml"
     schema.write_text(
@@ -112,8 +182,7 @@ def test_warn_relationship_is_marked(tiny: Path) -> None:
             "field: parent_id}\n", "field: parent_id}\n              config: {severity: warn}\n"
         )
     )
-    text = "\n".join(_render(tiny))
-    assert 'parent ||--o{ child : "parent_id (warn)"' in text
+    assert 'parent ||--o{ child : "parent_id (warn)"' in "\n".join(_render(tiny))
 
 
 def test_deterministic_whatever_the_file_order(tiny: Path) -> None:
@@ -123,39 +192,20 @@ def test_deterministic_whatever_the_file_order(tiny: Path) -> None:
     assert _render(tiny) == first
 
 
-def test_mermaid_identifiers_are_valid() -> None:
-    entities = erd.load()
-    for text in erd.generate().values():
-        for block in re.findall(r"```mermaid\n(.*?)```", text, flags=re.S):
-            for line in block.splitlines()[1:]:
-                s = line.strip()
-                if not s or s == "}":
-                    continue
-                if "--" in s:
-                    assert re.fullmatch(r'\w+ (\|\||\|o)--o\{ \w+ : "[^"]+"', s), s
-                elif s.endswith("{") or " " not in s:
-                    assert re.fullmatch(r"[A-Za-z_]\w*( \{)?", s), s
-                else:
-                    assert re.fullmatch(
-                        r'[a-z][a-z0-9_]* [A-Za-z_]\w*( (PK|FK|UK)(, (PK|FK|UK))*)?( "[^"]*")?', s
-                    ), s
-    assert set(erd.MAIN) <= set(entities)
+def test_mermaid_lines_are_valid(tiny: Path) -> None:
+    for s in (ln.strip() for ln in _render(tiny)[2:-1]):
+        if not s or s == "}":
+            continue
+        if "--" in s:
+            assert re.fullmatch(r'\w+ (\|\||\|o)--(o\{|\|\|) \w+ : "[^"]+"', s), s
+        elif s.endswith("{"):
+            assert re.fullmatch(r"[A-Za-z_]\w* \{", s), s
+        else:
+            assert re.fullmatch(r'[a-z][a-z0-9_]* [A-Za-z_]\w*( (PK|FK|UK)(, (PK|FK|UK))*)?( "[^"]*")?', s), s
 
 
-def test_output_is_stable_and_has_no_machine_details() -> None:
-    first = erd.generate()
-    assert erd.generate() == first
-    for text in first.values():
-        assert str(ROOT) not in text
-        assert not re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:", text)
-
-
-def test_committed_erd_is_current() -> None:
-    for rel, text in erd.generate().items():
-        assert (ROOT / rel).read_text() == text, f"{rel} is stale: run `make erd`"
-
-
-def test_derived_keys_and_invariant_tests_are_checked(tmp_path: Path) -> None:
+def test_derived_keys_and_invariant_tests_are_checked(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(erd, "FEATURED", {})  # the stand-in tables below have one column each
     # The generator refuses a derived key whose expression left its file, and an invariant whose test is gone.
     shutil.copytree(
         ROOT / "dbt", tmp_path / "dbt", ignore=shutil.ignore_patterns("target", "logs", "dbt_packages")
@@ -163,25 +213,35 @@ def test_derived_keys_and_invariant_tests_are_checked(tmp_path: Path) -> None:
     shutil.copytree(ROOT / "contracts", tmp_path / "contracts")
     (tmp_path / "src/coffeedata/adapters").mkdir(parents=True)
     shutil.copy(ROOT / "src/coffeedata/adapters/generic.py", tmp_path / "src/coffeedata/adapters/generic.py")
-    erd.render_main(erd.load(tmp_path), tmp_path)
-    (tmp_path / "dbt/tests/run_is_complete.sql").unlink()
-    with pytest.raises(SystemExit, match="run_is_complete"):
-        erd.render_main(erd.load(tmp_path), tmp_path)
-    stg = tmp_path / "dbt/models/staging/stg_snapshots.sql"
-    stg.write_text(
-        stg.read_text().replace("s.roaster_id || ':' || s.product_id as coffee_id", "x as coffee_id")
-    )
-    with pytest.raises(SystemExit, match="stg_snapshots"):
-        erd.render_main(erd.load(tmp_path), tmp_path)
-
-
-def test_main_erd_shows_the_real_shape() -> None:
-    text = erd.generate()[erd.OUT_MAIN]
-    assert 'base_snapshots ||--o{ base_snapshots__variants : "nested in variants"' in text
-    assert "`variant_id`" in text and "#<i>" in text
-    assert "`roaster_id \\|\\| ':' \\|\\| product_id`" in text
+    entities = erd.load(tmp_path)
+    tables = {n: erd.Table(n, [("x", "varchar")]) for n in erd.MAIN}
+    text = erd.render_main(entities, tables, [], tmp_path)
+    assert text.count("| `variant_id` |") == 1  # one row, both files that make it
     for name, _ in erd.INVARIANTS:
         assert f"[`{name}`](../dbt/tests/{name}.sql)" in text
+    (tmp_path / "dbt/tests/run_is_complete.sql").unlink()
+    with pytest.raises(SystemExit, match="run_is_complete"):
+        erd.render_main(entities, tables, [], tmp_path)
+    stg = tmp_path / "dbt/models/staging/stg_snapshots.sql"
+    stg.write_text(stg.read_text().replace("v.variant_id || '#' || (i - 1)", "v.variant_id"))
+    with pytest.raises(SystemExit, match="stg_snapshots"):
+        erd.render_main(entities, tables, [], tmp_path)
+
+
+def test_committed_main_erd_shows_the_real_shape() -> None:
+    text = (ROOT / erd.OUT_MAIN).read_text()
+    assert 'base_snapshots ||--o{ base_snapshots__variants : "nested in variants"' in text
+    assert "untyped" not in text  # every type is the built relation's
+    assert "`roaster_id \\|\\| ':' \\|\\| product_id`" in text
+    for name in (
+        "public_price_event",
+        "public_market_weekly",
+        "dim_coffee",
+        "dim_equipment",
+        "base_snapshots",
+    ):
+        row = next(ln for ln in text.splitlines() if ln.startswith(f"| `{name}` |"))
+        assert "| One row per " in row, row
 
 
 def _edit(root: Path, old: str, new: str) -> None:
@@ -202,8 +262,8 @@ def test_nullable_grain_columns_are_marked_and_optional(tiny: Path) -> None:
     entities = erd.load(tiny)
     assert not entities["child"].columns["line"].not_null
     assert entities["child"].columns["child_id"].not_null
-    text = "\n".join(_render(tiny))
-    assert 'untyped line PK, FK "nullable; to parent.parent_id"' in text
+    text = "\n".join(_render(tiny, _DBTERD + '  "CHILD" }|--|| "PARENT": parent_id--line\n'))
+    assert 'integer line PK, FK "nullable; to parent.parent_id"' in text
     assert 'parent |o--o{ child : "line"' in text
     assert "nullable: line" in erd.key_text(entities["child"])
 
@@ -218,7 +278,7 @@ def test_grain_severity_is_read(tiny: Path) -> None:
     assert any("`grain` | warn |" in r for r in rows), rows
 
 
-def test_every_relationships_test_on_a_column_is_kept(tiny: Path) -> None:
+def test_edges_to_entities_outside_are_listed(tiny: Path) -> None:
     _edit(
         tiny,
         "              arguments: {to: ref('parent'), field: parent_id}\n      - name: other_id\n",
@@ -228,18 +288,17 @@ def test_every_relationships_test_on_a_column_is_kept(tiny: Path) -> None:
     )
     (tiny / "dbt/models/marts/other.sql").write_text("select 1\n")
     entities = erd.load(tiny)
-    lines, outside = erd.diagram(entities, ["child", "parent"], keys_only=False)
-    text = "\n".join(lines)
-    assert 'parent ||--o{ child : "parent_id"' in text
+    tables, edges = erd.parse_dbterd(_DBTERD)
+    lines, outside = erd.diagram(entities, tables, edges, ["child", "parent"], keys_only=False)
+    assert 'parent ||--o{ child : "parent_id"' in "\n".join(lines)
     assert outside == ["`child.parent_id` -> `other.other_key` (error)"]
-    rows = erd._declared_tests(entities, ["child"])
-    assert sum("`relationships`" in r for r in rows) == 2
+    assert sum("`relationships`" in r for r in erd._declared_tests(entities, ["child"])) == 2
 
 
 def test_layer_of_a_root_model_and_an_unknown_folder(tiny: Path) -> None:
     (tiny / "dbt/models/at_root.sql").write_text("select 1\n")
     assert erd.load(tiny)["at_root"].layer == "unknown"
-    assert "## unknown" in erd.render_internal(erd.load(tiny))
+    assert ("unknown", ["at_root"]) in erd.internal_layers(erd.load(tiny))
     (tiny / "dbt/models/newfolder").mkdir()
     (tiny / "dbt/models/newfolder/stray.sql").write_text("select 1\n")
     with pytest.raises(SystemExit, match="newfolder"):
@@ -247,23 +306,15 @@ def test_layer_of_a_root_model_and_an_unknown_folder(tiny: Path) -> None:
 
 
 def test_plain_struct_is_one_to_one(tiny: Path) -> None:
-    _edit(
-        tiny,
-        "      - name: items\n",
-        '      - name: shape\n        data_type: struct("w" integer)\n      - name: items\n',
-    )
-    text = "\n".join(_render(tiny))
+    drawing = _DBTERD.replace("    timestamp", "    struct(w-integer) shape\n    timestamp")
+    text = "\n".join(_render(tiny, drawing))
     assert 'child ||--|| child__shape : "nested in shape"' in text
     assert 'child ||--o{ child__items : "nested in items"' in text
 
 
-def test_hook_runs_on_seed_changes() -> None:
-    import yaml
-
-    config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())
-    hooks = [h for r in config["repos"] for h in r["hooks"] if h["id"] == "erd"]
-    assert len(hooks) == 1
-    assert re.search(hooks[0]["files"], "dbt/seeds/iso_3166_1.csv")
+def test_no_artifacts_is_a_clear_error(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="make erd"):
+        erd.generate(ROOT, tmp_path)
 
 
 def test_severity_after_nested_parentheses(tmp_path: Path) -> None:

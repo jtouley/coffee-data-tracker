@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
-"""The entity-relationship diagrams (docs/ERD.md, docs/ERD-internal.md), generated from the dbt YAML and the contracts.
+"""The entity-relationship diagrams (docs/ERD.md, docs/ERD-internal.md): dbterd's Mermaid drawing of a dbt build's
+manifest.json and catalog.json, with the keys, the nested structs and the prose this script adds.
 
-    uv run python scripts/erd.py --write   # write both files (`make erd`; `make contracts` runs it too)
-    uv run python scripts/erd.py --check   # exit 1 if either committed file differs from a fresh generation
+    make erd                                                  # the fixture build, then --write (the usual way)
+    uv run python scripts/erd.py --write --artifacts DIR      # from a build's target dir (manifest + catalog)
+    uv run python scripts/erd.py --check --artifacts DIR      # exit 1 if either committed file differs
 
-Inputs, read as files (no dbt parse, no profile, no build): every dbt properties file under dbt/models/ (models and
-seeds: descriptions, columns, data_type, data_tests), the public ODCS contract (contracts/public-catalog.odcs.yaml:
-primary keys, required columns, types) and the singular tests in dbt/tests/. dbt's manifest holds the same columns
-and tests as those files, so reading them directly gives the same diagram without `dbt parse`.
+The drift check runs in the smoke dbt test (tests/test_smoke_dbt.py, so `make smoke`, `make check-dbt` and CI's
+smoke (dbt) part): after the fixture build it runs `dbt docs generate`, then compares both files with this script's
+output over that target dir. `make erd` runs the same test with ERD_WRITE=1, which writes the files instead.
 
-What is drawn, and from where:
-  * an edge only for a declared `relationships` test (child column -> parent column), plus a nested struct's
-    containment; nothing is inferred from column names, so a join without a test has no edge and is listed instead;
+What dbterd gives (pinned in pyproject.toml): the entities a selection names, every column of the relation dbt
+built with its type (catalog.json), and an edge for each `relationships` test (manifest.json). What this script
+adds, from the dbt properties files and the public contract:
   * keys: PK from a `grain` test, the contract's primaryKey, or the one `unique` column; UK for other unique columns;
-  * a column whose data_type is a struct, or a list of structs, as a nested entity of its own, marked nested;
-  * a column's type from its YAML data_type, else the contract's physicalType, else `untyped`;
-  * each entity's grain as its own description states it ("One row per ..."), or "not stated" when it doesn't.
+    FK on the child column of each of dbterd's edges;
+  * each edge's severity and optionality (`|o` when the child column may be null), and the edges to entities
+    outside a diagram, which dbterd leaves out;
+  * a column whose type is a struct, or a list of structs, as a nested entity of its own, marked nested;
+  * in ERD.md, a box of more than TRIM_OVER columns trimmed to its keys, `*_id` columns, nested columns and the
+    few in FEATURED, then a `+N more` line; ERD-internal.md shows keys, `*_id` and nested columns only;
+  * types spelled as Mermaid tokens (dbterd writes DuckDB's, which Mermaid can't parse when nested);
+  * the prose: grains as each description states them ("One row per ..."), derived keys, invariants, the
+    declared tests, the `*_id` columns no relationships test covers, and how to read the model.
 
-The hand-written parts (derived keys, invariants, how to read the model) name the code they describe, and the
-generator fails when that code no longer says it: a derived key's expression must still be in its file and each
-invariant's test must exist. Output is deterministic: sorted, no timestamps, no absolute paths.
+The hand-written parts name the code they describe, and the generator fails when that code no longer says it: a
+derived key's expression must still be in its file and each invariant's test must exist. Output is deterministic:
+sorted, no timestamps, no absolute paths.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import logging
 import re
 import sys
 from dataclasses import dataclass, field
@@ -37,8 +46,10 @@ MODELS = Path("dbt/models")
 SEEDS = Path("dbt/seeds")
 TESTS = Path("dbt/tests")
 PUBLIC_CONTRACT = Path("contracts/public-catalog.odcs.yaml")
+ARTIFACTS = Path("dbt/target")
 OUT_MAIN = Path("docs/ERD.md")
 OUT_INTERNAL = Path("docs/ERD-internal.md")
+PACKAGE = "coffeedata"
 
 # docs/ERD.md: the published tables, the marts they come from, and the raw snapshots with their nested variants.
 MAIN = (
@@ -55,36 +66,44 @@ MAIN = (
 )
 LAYERS = ("public", "marts", "intermediate", "staging", "base", "seeds")
 
-# Keys built from other columns. Each names the file whose expression makes it; the generator fails when the
-# expression is no longer there, so the sentence can't outlive the code.
+# ERD.md's boxes: one with more columns than this shows its keys, FK and `*_id` columns, nested columns and the
+# ones named here, then `+N more`. A name here that the built relation doesn't have fails the generator.
+TRIM_OVER = 12
+FEATURED = {
+    "public_coffee": ("coffee_name", "origin_country", "process", "roast_level", "is_listed", "in_stock",
+                      "min_price_usd", "price_per_100g", "first_seen", "last_seen"),
+    "dim_coffee": ("title", "origin_country", "process", "roast_level", "is_listed", "in_stock", "min_price_usd",
+                   "first_seen", "last_seen"),
+    "dim_roaster": ("roaster_name", "state", "country", "platform", "status", "is_chain", "coffees_listed"),
+    "fct_shot": ("brewed_at", "rating", "dose_g", "yield_g", "time_s"),
+    "dim_equipment": ("kind", "name", "retired"),
+    "base_snapshots": ("run_date", "fetched_at", "title", "is_coffee", "payload_hash"),
+}  # fmt: skip
+
+# Keys built from other columns: (key, how, [(file, expression)]). The generator fails when an expression is no
+# longer in its file, so the sentence can't outlive the code.
 DERIVED_KEYS = (
     (
         "coffee_id",
         "`roaster_id || ':' || product_id`: the roaster's normalized domain, a colon, the store's product id. "
         "There is no separate fetch or product table: the roaster is the prefix of every coffee_id.",
-        "dbt/models/staging/stg_snapshots.sql",
-        "s.roaster_id || ':' || s.product_id as coffee_id",
+        (("dbt/models/staging/stg_snapshots.sql", "s.roaster_id || ':' || s.product_id as coffee_id"),),
     ),
     (
         "variant_id",
         "The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based "
-        "position in the list, so variant ids are unique within a coffee (stg_snapshots for older rows, the "
-        "generic adapter at fetch time).",
-        "dbt/models/staging/stg_snapshots.sql",
-        "v.variant_id || '#' || (i - 1)",
-    ),
-    (
-        "variant_id",
-        "The same `#<i>` suffix, written by the generic adapter when a store repeats one SKU across its offers.",
-        "src/coffeedata/adapters/generic.py",
-        'vid = f"{vid}#{i}"',
+        "position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix "
+        "at fetch time when a store repeats one SKU across its offers; stg_snapshots adds it to older rows.",
+        (
+            ("src/coffeedata/adapters/generic.py", 'vid = f"{vid}#{i}"'),
+            ("dbt/models/staging/stg_snapshots.sql", "v.variant_id || '#' || (i - 1)"),
+        ),
     ),
     (
         "fct_shot.coffee_id",
         "A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's "
         "coffee_id (`canonical_roaster_id || ':' || product_id`), the one dim_coffee keeps.",
-        "dbt/macros/canonical_coffee_id.sql",
-        "a.canonical_roaster_id || ':' || substr(",
+        (("dbt/macros/canonical_coffee_id.sql", "a.canonical_roaster_id || ':' || substr("),),
     ),
 )
 
@@ -190,15 +209,12 @@ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 @dataclass
 class Column:
+    """What the properties files and the contract say about a column: its tests, not its type."""
+
     name: str
-    type: str = ""
-    description: str = ""
     not_null: bool = False
     unique: bool = False
     fks: list[tuple[str, str, str]] = field(default_factory=list)  # (parent model, parent column, severity)
-    nested: list[tuple[str, str]] | None = None  # a struct's fields: (name, type)
-    nested_list: bool = False  # a list of structs (one-to-many), not a single struct (one-to-one)
-    declared: bool = True  # listed in the YAML, not only in a grain test
 
 
 @dataclass
@@ -218,7 +234,7 @@ class Entity:
 
     def col(self, name: str) -> Column:
         if name not in self.columns:
-            self.columns[name] = Column(name, declared=False)
+            self.columns[name] = Column(name)
         return self.columns[name]
 
     @property
@@ -229,6 +245,25 @@ class Entity:
             if len(uniques) == 1:
                 keys = uniques
         return keys
+
+
+@dataclass
+class Table:
+    """One entity as dbterd drew it: the built relation's columns, (name, type) in the relation's order."""
+
+    name: str
+    columns: list[tuple[str, str]] = field(default_factory=list)
+    pk: set[str] = field(default_factory=set)  # dbterd's own PK marks (a contract's primary_key constraint)
+
+
+@dataclass(frozen=True)
+class Edge:
+    """One of dbterd's edges: a relationships test from child.child_col to parent.parent_col."""
+
+    child: str
+    child_col: str
+    parent: str
+    parent_col: str
 
 
 def _split_top(s: str) -> list[str]:
@@ -312,7 +347,7 @@ def _layer(name: str, root: Path) -> str:
 
 
 def load(root: Path = ROOT) -> dict[str, Entity]:
-    """Every model and seed, with its declared columns, tests and contract keys."""
+    """Every model and seed, with its description, its columns' tests and its keys (types come from the build)."""
     entities: dict[str, Entity] = {}
     for path in sorted((root / MODELS).rglob("*.yml")):
         doc = yaml.safe_load(path.read_text()) or {}
@@ -333,13 +368,6 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                         e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
                 for cnode in node.get("columns") or []:
                     c = e.col(cnode["name"])
-                    c.declared = True
-                    c.description = c.description or " ".join(str(cnode.get("description") or "").split())
-                    dt = str(cnode.get("data_type") or "")
-                    if dt:
-                        c.type = dt
-                        c.nested = struct_fields(dt)
-                        c.nested_list = c.nested is not None and " ".join(dt.split()).endswith("[]")
                     for con in cnode.get("constraints") or []:
                         if isinstance(con, dict) and con.get("type") == "not_null":
                             c.not_null = True
@@ -379,7 +407,6 @@ def _apply_contract(entities: dict[str, Entity], root: Path) -> None:
         pk = []
         for prop in obj.get("properties") or []:
             c = e.col(prop["name"])
-            c.type = c.type or str(prop.get("physicalType") or "")
             if prop.get("required"):
                 c.not_null = True
             if prop.get("unique"):
@@ -387,6 +414,83 @@ def _apply_contract(entities: dict[str, Entity], root: Path) -> None:
             if prop.get("primaryKey"):
                 pk.append((int(prop.get("primaryKeyPosition") or 0), prop["name"]))
         e.contract_pk = [n for _, n in sorted(pk)]
+
+
+# dbterd ------------------------------------------------------------------------------------------------------------
+
+
+def unique_ids(artifacts: Path, names: list[str]) -> list[str]:
+    """The manifest's unique_id of each model or seed named (what dbterd's `exact:` selection takes)."""
+    nodes = json.loads((artifacts / "manifest.json").read_text())["nodes"]
+    by_name = {
+        n["name"]: uid
+        for uid, n in nodes.items()
+        if n.get("resource_type") in ("model", "seed") and n.get("package_name") == PACKAGE
+    }
+    missing = [n for n in names if n not in by_name]
+    if missing:
+        raise SystemExit(f"erd: not in {artifacts.name}/manifest.json: {', '.join(missing)}")
+    return [by_name[n] for n in names]
+
+
+def run_dbterd(artifacts: Path, names: list[str]) -> str:
+    """dbterd's Mermaid ERD of these models and seeds, from manifest.json and catalog.json in `artifacts`."""
+    from dbterd.api import DbtErd
+
+    logging.getLogger("dbterd").setLevel(logging.WARNING)  # its INFO lines would go to the check's output
+    return DbtErd(
+        artifacts_dir=str(artifacts),
+        target="mermaid",
+        algo="test_relationship",
+        resource_type=["model", "seed"],
+        entity_name_format="model",
+        select=[f"exact:{u}" for u in unique_ids(artifacts, names)],
+    ).get_erd()
+
+
+_DBTERD_TABLE = re.compile(r'"(\w+)"\s*\{')
+_DBTERD_COLUMN = re.compile(r"(\S+) (\S+?)( PK)?")
+_DBTERD_EDGE = re.compile(r'"(\w+)" [|}o{]{2}--[|}o{]{2} "(\w+)": (\S+)')
+
+
+def parse_dbterd(text: str) -> tuple[dict[str, Table], list[Edge]]:
+    """dbterd's Mermaid as tables and edges. dbterd upper-cases names and writes a type's spaces as `-`; both are
+    undone here. A line in any other shape fails, so a change in dbterd's output can't pass unnoticed."""
+    tables: dict[str, Table] = {}
+    edges: list[Edge] = []
+    current: Table | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line == "erDiagram":
+            continue
+        if current is not None:
+            if line == "}":
+                current = None
+            elif m := _DBTERD_COLUMN.fullmatch(line):
+                current.columns.append((m.group(2), m.group(1).replace("-", " ")))
+                if m.group(3):
+                    current.pk.add(m.group(2))
+            else:
+                raise SystemExit(f"erd: dbterd wrote a column line scripts/erd.py can't read: {line!r}")
+        elif m := _DBTERD_TABLE.fullmatch(line):
+            current = tables.setdefault(m.group(1).lower(), Table(m.group(1).lower()))
+        elif m := _DBTERD_EDGE.fullmatch(line):
+            parent_col, _, child_col = m.group(3).partition("--")
+            edges.append(Edge(m.group(1).lower(), child_col or parent_col, m.group(2).lower(), parent_col))
+        else:
+            raise SystemExit(f"erd: dbterd wrote a line scripts/erd.py can't read: {line!r}")
+    return tables, sorted(set(edges), key=lambda e: (e.parent, e.child, e.child_col))
+
+
+def drawn(artifacts: Path, names: list[str]) -> tuple[dict[str, Table], list[Edge]]:
+    tables, edges = parse_dbterd(run_dbterd(artifacts, names))
+    missing = [n for n in names if n not in tables]
+    if missing:
+        raise SystemExit(f"erd: dbterd drew no {', '.join(missing)} (not in catalog.json?)")
+    return tables, edges
+
+
+# The diagram --------------------------------------------------------------------------------------------------------
 
 
 def _nested_name(entity: str, column: str) -> str:
@@ -397,6 +501,104 @@ def _check_name(name: str) -> str:
     if not _NAME.match(name):
         raise SystemExit(f"erd: {name!r} is not a valid Mermaid identifier")
     return name
+
+
+def _severity(entities: dict[str, Entity], edge: Edge) -> str:
+    e = entities.get(edge.child)
+    c = e.columns.get(edge.child_col) if e else None
+    for parent, pcol, sev in c.fks if c else []:
+        if (parent, pcol) == (edge.parent, edge.parent_col):
+            return sev
+    raise SystemExit(
+        f"erd: dbterd drew {edge.child}.{edge.child_col} -> {edge.parent}.{edge.parent_col}, which no properties "
+        "file's relationships test declares; scripts/erd.py reads its severity from there"
+    )
+
+
+def diagram(
+    entities: dict[str, Entity],
+    tables: dict[str, Table],
+    edges: list[Edge],
+    names: list[str],
+    *,
+    keys_only: bool,
+) -> tuple[list[str], list[str]]:
+    """Mermaid erDiagram lines for these entities (dbterd's columns and edges, with this script's keys, nesting
+    and trimming), and the declared edges to entities outside them."""
+    shown = set(names)
+    lines = ["```mermaid", "erDiagram"]
+    rel_lines: list[str] = []
+    outside: list[str] = []
+    fk_cols = {(e.child, e.child_col) for e in edges if e.child in shown and e.parent in shown}
+    for edge in edges:
+        if edge.child in shown and edge.parent in shown:
+            sev = _severity(entities, edge)
+            child = entities.get(edge.child)
+            col = child.columns.get(edge.child_col) if child else None
+            left = "||" if col and col.not_null else "|o"
+            label = edge.child_col + ("" if sev == "error" else f" ({sev})")
+            rel_lines.append(f'    {edge.parent} {left}--o{{ {edge.child} : "{label}"')
+    for name in names:
+        e = entities.get(name) or Entity(name, "unknown")
+        table = tables[name]
+        pk = set(e.pk) | table.pk
+        for c in e.columns.values():
+            for parent, pcol, sev in c.fks:
+                if parent not in shown:
+                    outside.append(f"`{name}.{c.name}` -> `{parent}.{pcol}` ({sev})")
+        featured = FEATURED.get(name, ()) if not keys_only else ()
+        built = {c for c, _ in table.columns}
+        unknown = [c for c in featured if c not in built]
+        if unknown:
+            raise SystemExit(f"erd: FEATURED names {', '.join(unknown)}, not a column of the built {name}")
+        trim = keys_only or len(table.columns) > TRIM_OVER
+        attrs: list[str] = []
+        nested: list[tuple[str, list[tuple[str, str]], bool]] = []
+        hidden = 0
+        for cname, ctype in table.columns:
+            meta = e.columns.get(cname)
+            unique = bool(meta and meta.unique)
+            fk = (name, cname) in fk_cols
+            fields = struct_fields(ctype)
+            is_key = cname in pk or unique or fk or bool(meta and meta.fks)
+            if trim and not (is_key or cname.endswith("_id") or fields or cname in featured):
+                hidden += 1
+                continue
+            flags = [
+                f for f, on in (("PK", cname in pk), ("FK", fk), ("UK", unique and cname not in pk)) if on
+            ]
+            notes = []
+            if cname in e.grain_nullable:
+                notes.append("nullable")
+            if fields:
+                notes.append(f"nested: {_nested_name(name, cname)}")
+                nested.append((cname, fields, " ".join(ctype.split()).endswith("[]")))
+            for parent, pcol, sev in meta.fks if meta and fk else []:
+                if parent in shown:
+                    notes.append(f"to {parent}.{pcol}" + ("" if sev == "error" else f" ({sev})"))
+            attr = f"        {mermaid_type(ctype)} {_check_name(cname)}"
+            if flags:
+                attr += " " + ", ".join(flags)
+            if notes:
+                attr += ' "' + "; ".join(notes) + '"'
+            attrs.append(attr)
+        if hidden and not keys_only:
+            attrs.append(f'        more columns "+{hidden} more"')
+        # An entity with nothing to show is drawn bare: Mermaid has no empty attribute block.
+        lines += [f"    {_check_name(name)} {{", *attrs, "    }"] if attrs else [f"    {_check_name(name)}"]
+        for col, fields, many in nested:
+            nname = _nested_name(name, col)
+            lines.append(f"    {_check_name(nname)} {{")
+            for fname, ftype in fields:
+                lines.append(f'        {mermaid_type(ftype)} {_check_name(fname)} "nested"')
+            lines.append("    }")
+            rel_lines.append(f'    {name} ||--{"o{" if many else "||"} {nname} : "nested in {col}"')
+    lines += sorted(rel_lines)
+    lines.append("```")
+    return lines, sorted(outside)
+
+
+# The prose ----------------------------------------------------------------------------------------------------------
 
 
 def _first_sentence_with(desc: str, pattern: str) -> str:
@@ -425,80 +627,20 @@ def key_text(e: Entity) -> str:
     return "; ".join(parts) or "none tested"
 
 
-def diagram(entities: dict[str, Entity], names: list[str], *, keys_only: bool) -> tuple[list[str], list[str]]:
-    """Mermaid erDiagram lines for these entities, and edges to entities outside them."""
-    shown = set(names)
-    lines = ["```mermaid", "erDiagram"]
-    rel_lines: list[str] = []
-    outside: list[str] = []
-    for name in names:
-        e = entities[name]
-        pk = set(e.pk)
-        attrs: list[str] = []
-        nested: list[tuple[str, list[tuple[str, str]]]] = []
-        lists = {c.name for c in e.columns.values() if c.nested_list}
-        for c in e.columns.values():
-            is_key = c.name in pk or c.unique or bool(c.fks)
-            if keys_only and not (is_key or c.name.endswith("_id") or c.nested):
-                continue
-            flags = [
-                f
-                for f, on in (
-                    ("PK", c.name in pk),
-                    ("FK", bool(c.fks)),
-                    ("UK", c.unique and c.name not in pk),
-                )
-                if on
-            ]
-            notes = []
-            if c.name in e.grain_nullable:
-                notes.append("nullable")
-            if c.nested:
-                notes.append(f"nested: {_nested_name(name, c.name)}")
-                nested.append((c.name, c.nested))
-            for parent, pcol, sev in c.fks:
-                notes.append(f"to {parent}.{pcol}" + ("" if sev == "error" else f" ({sev})"))
-            attr = f"        {mermaid_type(c.type)} {_check_name(c.name)}"
-            if flags:
-                attr += " " + ", ".join(flags)
-            if notes:
-                attr += ' "' + "; ".join(notes) + '"'
-            attrs.append(attr)
-            for parent, pcol, sev in c.fks:
-                label = c.name + ("" if sev == "error" else f" ({sev})")
-                left = "||" if c.not_null else "|o"
-                if parent in shown:
-                    rel_lines.append(f'    {parent} {left}--o{{ {name} : "{label}"')
-                else:
-                    outside.append(f"`{name}.{c.name}` -> `{parent}.{pcol}` ({sev})")
-        # An entity with nothing to show is drawn bare: Mermaid has no empty attribute block.
-        lines += [f"    {_check_name(name)} {{", *attrs, "    }"] if attrs else [f"    {_check_name(name)}"]
-        for col, fields in nested:
-            nname = _nested_name(name, col)
-            lines.append(f"    {_check_name(nname)} {{")
-            for fname, ftype in fields:
-                lines.append(f'        {mermaid_type(ftype)} {_check_name(fname)} "nested"')
-            lines.append("    }")
-            many = "o{" if col in lists else "||"
-            rel_lines.append(f'    {name} ||--{many} {nname} : "nested in {col}"')
-    lines += sorted(rel_lines)
-    lines.append("```")
-    return lines, sorted(outside)
-
-
-def missing_relationships(entities: dict[str, Entity], names: list[str]) -> list[tuple[str, str, bool]]:
-    """(entity, column, in its key) for each declared *_id column with no relationships test that isn't the
-    entity's own single-column key."""
+def missing_relationships(
+    entities: dict[str, Entity], tables: dict[str, Table], names: list[str]
+) -> list[tuple[str, str, bool]]:
+    """(entity, column, in its key) for each built *_id column with no relationships test that isn't the entity's
+    own single-column key."""
     out = []
     for name in names:
-        e = entities[name]
+        e = entities.get(name) or Entity(name, "unknown")
         pk = e.pk
-        for c in e.columns.values():
-            if not c.name.endswith("_id") or c.fks:
+        for cname, _ in tables[name].columns:
+            meta = e.columns.get(cname)
+            if not cname.endswith("_id") or (meta and meta.fks) or pk == [cname]:
                 continue
-            if pk == [c.name]:
-                continue
-            out.append((name, c.name, c.name in pk))
+            out.append((name, cname, cname in pk))
     return sorted(out)
 
 
@@ -536,22 +678,25 @@ def _config_severity(sql: str) -> str:
 
 
 def _check_derived(root: Path) -> None:
-    for _key, _text, path, needle in DERIVED_KEYS:
-        if needle not in (root / path).read_text():
-            raise SystemExit(
-                f"erd: {path} no longer contains {needle!r}; update DERIVED_KEYS in scripts/erd.py"
-            )
+    for _key, _text, where in DERIVED_KEYS:
+        for path, needle in where:
+            if needle not in (root / path).read_text():
+                raise SystemExit(
+                    f"erd: {path} no longer contains {needle!r}; update DERIVED_KEYS in scripts/erd.py"
+                )
 
 
-def _entity_table(entities: dict[str, Entity], names: list[str]) -> list[str]:
+def _entity_table(entities: dict[str, Entity], tables: dict[str, Table], names: list[str]) -> list[str]:
     lines = [
-        "| Entity | Layer | Grain (as its description states it) | Key (as tested) | Declared in |",
-        "|---|---|---|---|---|",
+        "| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |",
+        "|---|---|---|---|---|---|",
     ]
     for n in names:
-        e = entities[n]
+        e = entities.get(n) or Entity(n, "unknown")
         where = _link(e.yaml_path) if e.yaml_path else "not documented in YAML"
-        lines.append(f"| `{n}` | {e.layer} | {_md(grain_text(e))} | {_md(key_text(e))} | {where} |")
+        lines.append(
+            f"| `{n}` | {e.layer} | {len(tables[n].columns)} | {_md(grain_text(e))} | {_md(key_text(e))} | {where} |"
+        )
     return lines
 
 
@@ -571,50 +716,63 @@ def _declared_tests(entities: dict[str, Entity], names: list[str]) -> list[str]:
     return sorted(rows)
 
 
-def _missing_lines(entities: dict[str, Entity], names: list[str]) -> list[str]:
-    miss = missing_relationships(entities, names)
+def _missing_lines(entities: dict[str, Entity], tables: dict[str, Table], names: list[str]) -> list[str]:
+    miss = missing_relationships(entities, tables, names)
     if not miss:
-        return ["Every declared `*_id` column has a relationships test."]
+        return ["Every built `*_id` column has a relationships test."]
     lines = ["| Column | Part of the entity's key |", "|---|---|"]
     lines += [f"| `{e}.{c}` | {'yes' if k else 'no'} |" for e, c, k in miss]
     return lines
 
 
-def render_main(entities: dict[str, Entity], root: Path = ROOT) -> str:
+def render_main(
+    entities: dict[str, Entity], tables: dict[str, Table], edges: list[Edge], root: Path = ROOT
+) -> str:
     for n in MAIN:
         if n not in entities:
             raise SystemExit(f"erd: model {n} no longer exists; update MAIN in scripts/erd.py")
     _check_derived(root)
     names = list(MAIN)
-    dia, outside = diagram(entities, names, keys_only=False)
+    dia, outside = diagram(entities, tables, edges, names, keys_only=False)
     out = [
         "# Entity-relationship diagram",
         "",
-        "<!-- GENERATED by scripts/erd.py from the dbt YAML and contracts/public-catalog.odcs.yaml: do not edit. -->",
-        "<!-- Run `make erd` (or `make contracts`); the pre-commit hook and CI's lint job fail while it is stale. -->",
+        "<!-- GENERATED by scripts/erd.py with dbterd, from the fixture build's dbt manifest and catalog: do not edit. -->",
+        "<!-- Run `make erd`; the smoke dbt test (make smoke, make check-dbt, CI's smoke (dbt) part) fails while it is stale. -->",
         "",
         "The public tables, the marts they are built from, and the raw snapshots with their nested variants. The",
         "staging, intermediate and other models are in [ERD-internal.md](ERD-internal.md); lineage (which model",
         "reads which) is dbt's DAG (`dbt docs`), not this diagram.",
         "",
-        "Read it as declared, not inferred: an edge is a `relationships` test, a PK is a `grain` test, a contract",
-        "primaryKey or the one `unique` column, and a column appears only if a properties file (or the contract)",
-        "declares it, so a model whose YAML lists few columns shows few. `untyped`: the YAML gives no data_type",
-        "(the model has no enforced contract). A `nested` entity is a struct inside its parent's row, not a table.",
+        "Drawn by [dbterd](https://github.com/datnguye/dbterd) from the manifest and catalog of the fixture build",
+        "(the recorded storefronts, built as a weekly run): each box's columns and types are the relation dbt built,",
+        "and an edge is a `relationships` test, so a join without one isn't drawn and is listed below instead.",
+        "scripts/erd.py adds the keys (PK: a `grain` test, a contract primaryKey or the one `unique` column), each",
+        "edge's severity and optionality, and the nested structs; a `nested` entity is a struct inside its parent's",
+        f"row, not a table. A box of more than {TRIM_OVER} columns shows its keys, `*_id` and nested columns and a few",
+        "others, then `+N more`; the Entities table has the full count.",
+        "",
+        "Contracts are enforced at the public edge: the public tables (dbt enforces the",
+        "[public contract](../contracts/public-catalog.odcs.yaml)'s columns and types) and the base models (the internal",
+        "raw contracts). The marts have no enforced contract, so their types here are what the build makes, read from",
+        "it each time CI checks this file, not a promise a contract keeps.",
+        "",
+        "`public_market_weekly` has no edge by design: it is an aggregate per origin × process, with no coffee or",
+        "roaster key to join on.",
         "",
         *dia,
         "",
         "## Entities",
         "",
-        *_entity_table(entities, names),
+        *_entity_table(entities, tables, names),
         "",
         "## Derived keys",
         "",
-        "Checked against the code: `make erd` fails if the expression is no longer in the file.",
+        "Checked against the code: the generator fails if an expression is no longer in its file.",
         "",
         "| Key | How it is made | Where |",
         "|---|---|---|",
-        *[f"| `{k}` | {_md(t)} | {_link(p)} |" for k, t, p, _ in DERIVED_KEYS],
+        *[f"| `{k}` | {_md(t)} | {', '.join(_link(p) for p, _ in where)} |" for k, t, where in DERIVED_KEYS],
         "",
         "## Invariants",
         "",
@@ -636,11 +794,11 @@ def render_main(entities: dict[str, Entity], root: Path = ROOT) -> str:
         "",
         "## `*_id` columns without a relationships test",
         "",
-        "Declared `*_id` columns of the entities above with no `relationships` test (an entity's own single-column",
+        "The built `*_id` columns of the entities above with no `relationships` test (an entity's own single-column",
         "key is left out). Each is a join the diagram can't draw: one a test could cover, or one that names a",
         "nested or external value (a variant, a build, a user).",
         "",
-        *_missing_lines(entities, names),
+        *_missing_lines(entities, tables, names),
         "",
     ]
     if outside:
@@ -650,53 +808,87 @@ def render_main(entities: dict[str, Entity], root: Path = ROOT) -> str:
     return "\n".join(out) + "\n"
 
 
-def render_internal(entities: dict[str, Entity]) -> str:
+def internal_layers(entities: dict[str, Entity]) -> list[tuple[str, list[str]]]:
     rest = [n for n in sorted(entities) if n not in MAIN]
+    layers = [(layer, [n for n in rest if entities[n].layer == layer]) for layer in (*LAYERS, "unknown")]
+    return [(layer, names) for layer, names in layers if names]
+
+
+def render_internal(
+    entities: dict[str, Entity], drawings: dict[str, tuple[dict[str, Table], list[Edge]]]
+) -> str:
     out = [
         "# Entity-relationship diagram: internal models",
         "",
-        "<!-- GENERATED by scripts/erd.py from the dbt YAML: do not edit. Run `make erd`. -->",
+        "<!-- GENERATED by scripts/erd.py with dbterd, from the fixture build's dbt manifest and catalog: do not edit. Run `make erd`. -->",
         "",
-        "Every dbt model and seed not in [ERD.md](ERD.md), by layer. Each box shows only its keys, its `*_id`",
-        "columns and its nested structs; the full column list is in the properties file named in its layer's",
-        "table. Edges are `relationships` tests, as in ERD.md; a layer with none has no edges.",
+        "Every dbt model and seed not in [ERD.md](ERD.md), by layer, drawn by dbterd as ERD.md is. Each box shows",
+        "only its keys, its `*_id` columns and its nested structs, with the built types; its layer's table gives",
+        "the full column count. Edges are `relationships` tests, as in ERD.md; a layer with none has no edges.",
         "",
     ]
-    for layer in (*LAYERS, "unknown"):
-        names = [n for n in rest if entities[n].layer == layer]
-        if not names:
-            continue
-        dia, outside = diagram(entities, names, keys_only=True)
-        out += [f"## {layer}", "", *dia, "", *_entity_table(entities, names), ""]
+    for layer, names in internal_layers(entities):
+        tables, edges = drawings[layer]
+        dia, outside = diagram(entities, tables, edges, names, keys_only=True)
+        out += [f"## {layer}", "", *dia, "", *_entity_table(entities, tables, names), ""]
         if outside:
             out += ["Edges to entities in other layers:", "", *[f"- {o}" for o in outside], ""]
-        out += ["`*_id` columns without a relationships test:", "", *_missing_lines(entities, names), ""]
+        out += [
+            "`*_id` columns without a relationships test:",
+            "",
+            *_missing_lines(entities, tables, names),
+            "",
+        ]
     return "\n".join(out).rstrip("\n") + "\n"
 
 
-def generate(root: Path = ROOT) -> dict[Path, str]:
+def generate(root: Path = ROOT, artifacts: Path | None = None) -> dict[Path, str]:
+    """Both files, from the dbt artifacts in `artifacts` (manifest.json and catalog.json; default dbt/target)."""
+    artifacts = artifacts or root / ARTIFACTS
+    for f in ("manifest.json", "catalog.json"):
+        if not (artifacts / f).exists():
+            raise SystemExit(
+                f"erd: no {f} in {artifacts}; run `make erd` (a fixture build, then dbt docs generate)"
+            )
     entities = load(root)
-    return {OUT_MAIN: render_main(entities, root), OUT_INTERNAL: render_internal(entities)}
+    tables, edges = drawn(artifacts, list(MAIN))
+    drawings = {layer: drawn(artifacts, names) for layer, names in internal_layers(entities)}
+    return {
+        OUT_MAIN: render_main(entities, tables, edges, root),
+        OUT_INTERNAL: render_internal(entities, drawings),
+    }
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    mode = ap.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--write", action="store_true", help="write docs/ERD.md and docs/ERD-internal.md")
-    mode.add_argument("--check", action="store_true", help="exit 1 if a committed file is stale")
-    args = ap.parse_args(argv)
-    stale = []
-    for rel, text in generate(ROOT).items():
-        path = ROOT / rel
+def stale(root: Path, artifacts: Path, *, write: bool) -> list[str]:
+    """The committed files that differ from a fresh generation; with write, they are rewritten (and none is)."""
+    out = []
+    for rel, text in generate(root, artifacts).items():
+        path = root / rel
         if path.exists() and path.read_text() == text:
             continue
-        if args.write:
+        if write:
             path.write_text(text)
             print(f"wrote {rel}")
         else:
-            stale.append(rel.as_posix())
-    if stale:
-        print(f"erd: {', '.join(stale)} out of date; run `make erd`", file=sys.stderr)
+            out.append(rel.as_posix())
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--write", action="store_true", help="write docs/ERD.md and docs/ERD-internal.md")
+    mode.add_argument("--check", action="store_true", help="exit 1 if a committed file is stale")
+    ap.add_argument(
+        "--artifacts",
+        type=Path,
+        default=ROOT / ARTIFACTS,
+        help="a dbt target dir with manifest.json and catalog.json",
+    )
+    args = ap.parse_args(argv)
+    out = stale(ROOT, args.artifacts, write=args.write)
+    if out:
+        print(f"erd: {', '.join(out)} out of date; run `make erd`", file=sys.stderr)
         return 1
     return 0
 

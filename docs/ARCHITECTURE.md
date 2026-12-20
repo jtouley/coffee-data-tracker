@@ -240,9 +240,14 @@ old one, and writes a description-only change at the same version.
 
 The data model as an entity-relationship diagram is [ERD.md](ERD.md) (the public tables, the marts they come from
 and the snapshots' nested variants) and [ERD-internal.md](ERD-internal.md) (every other model, by layer).
-`scripts/erd.py` generates both from the dbt properties files and the public contract: an edge is a declared
-`relationships` test, so a join without one isn't drawn and is listed instead. `make erd` (and `make contracts`)
-rewrites them, and the `erd` pre-commit hook, which CI's lint job runs, fails while they are stale.
+[dbterd](https://github.com/datnguye/dbterd) (a pinned dev dependency) draws both from the manifest and catalog of
+the fixture build: each column and its type is the relation dbt built, and an edge is a `relationships` test, so a
+join without one isn't drawn and is listed instead. `scripts/erd.py` adds the keys (grain tests, contract primary
+keys, unique columns), each edge's severity, the nested structs and the prose (grains, derived keys, invariants).
+Contracts are enforced at the public edge (the public tables, under the ODCS contract) and on the base models; the
+marts have none, so the types the diagram shows for them are the build's, read again on every check, not a
+contract's promise. `make erd` rewrites the files; the smoke dbt test (`make smoke`, `make check-dbt`, CI's smoke
+(dbt) part) runs `dbt docs generate` after its build and fails while they are stale.
 
 ## Scraping etiquette
 

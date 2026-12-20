@@ -753,7 +753,9 @@ models:
           shows why.
         data_tests: [not_null]
   - name: dim_coffee
-    description: Every coffee ever seen, with its latest listing; delisted coffees stay with is_listed = false.
+    description: >-
+      One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest
+      listing; delisted coffees stay with is_listed = false.
     columns:
       - name: coffee_id
         description: "<roaster domain>:<store product id>."
@@ -968,7 +970,9 @@ models:
               arguments: {to: ref('dim_equipment'), field: equipment_id}
               config: {severity: warn}
   - name: dim_equipment
-    description: Current grinders, machines and baskets per user; retired ones are kept so old shots resolve.
+    description: >-
+      One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). Grinders,
+      machines and baskets; retired ones are kept so old shots resolve.
     columns:
       - name: equipment_id
         data_tests: [unique, not_null]
@@ -1169,7 +1173,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_price_event
-    description: "Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
+    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}
@@ -1223,7 +1227,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_market_weekly
-    description: "The current catalog by origin and process: breadth and price spread."
+    description: "One row per origin country and process (no process counts as unknown) over public_coffee's single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current catalog by origin and process: breadth and price spread."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}
