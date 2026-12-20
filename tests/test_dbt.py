@@ -1413,13 +1413,16 @@ def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
 def test_dim_coffee_shows_one_spelling_per_origin_region(lake, tmp_path):
     """Spellings of one region that differ only in case, spacing, hyphens or accents show as one, within one origin
     country (the release on 2026-12-14 had "Sul de Minas", "Sul De Minas" and "Sul-de-Minas", "HueHueTenango" and
-    "Huehuetenango", "Tarrazu" and "Tarrazú"): the spelling most coffees carry, a tie to more accents, then fewer
-    capitals. Never across countries. Claude's captured region stays in stg_enrichments.
+    "Huehuetenango", "Tarrazu" and "Tarrazú"): the spelling with the most accents, then the one most coffees carry,
+    then a place name's capitalisation (particles in lower case), then fewer capitals. Never across countries.
+    Claude's captured region stays in stg_enrichments.
     public_origin_regions_are_distinct fails the build when public_coffee shows two."""
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
     regions = {"S1": ("Brazil", "Sul de Minas"), "S2": ("Brazil", "Sul de Minas"), "S3": ("Brazil", "Sul De Minas"),
                "S4": ("Brazil", "Sul-de-Minas"), "T1": ("Costa Rica", "Tarrazu"), "T2": ("Costa Rica", "Tarrazú"),
+               "T3": ("Costa Rica", "Tarrazu"), "P1": ("Burundi", "Muyinga province"),
+               "P2": ("Burundi", "Muyinga Province"),
                "M1": ("Guatemala", "Sierra De Las Minas"), "M2": ("Guatemala", "Sierra de Las Minas"),
                "B1": ("Honduras", "Santa Barbara"), "B2": ("Colombia", "Santa Bárbara"),
                "B3": ("Colombia, Honduras", "Santa barbara")}  # fmt: skip
@@ -1433,11 +1436,14 @@ def test_dim_coffee_shows_one_spelling_per_origin_region(lake, tmp_path):
     con = build(lake, tmp_path)
     got = dict(con.execute("select product_id, origin_region from dim_coffee").fetchall())
     assert got == {"S1": "Sul de Minas", "S2": "Sul de Minas", "S3": "Sul de Minas", "S4": "Sul de Minas",
-                   "T1": "Tarrazú", "T2": "Tarrazú",  # a tie: the one with accents
-                   "M1": "Sierra de Las Minas", "M2": "Sierra de Las Minas",  # a tie: fewer capitals
+                   # the accented spelling, though more coffees carry the other
+                   "T1": "Tarrazú", "T2": "Tarrazú", "T3": "Tarrazú",
+                   # ties: a place name's capitalisation, particles in lower case after the first word
+                   "P1": "Muyinga Province", "P2": "Muyinga Province",
+                   "M1": "Sierra de Las Minas", "M2": "Sierra de Las Minas",
                    # three countries (no country is one of its own): three spellings
                    "B1": "Santa Barbara", "B2": "Santa Bárbara", "B3": "Santa barbara"}  # fmt: skip
-    assert con.execute("select count(distinct origin_region) from public_coffee").fetchone() == (6,)
+    assert con.execute("select count(distinct origin_region) from public_coffee").fetchone() == (7,)
     raw = {r[0] for r in con.execute("select origin_region from stg_enrichments").fetchall()}
     # The captured value stays.
     assert {"Sul De Minas", "Sul-de-Minas", "Tarrazu", "Sierra De Las Minas"} <= raw

@@ -132,10 +132,12 @@ where l.roaster_id not in (
 )
 ),
 -- One spelling per origin region within an origin country (macro origin_region_key: case, spacing, hyphens and
--- accents): "Sul De Minas" and "Sul-de-Minas" show as "Sul de Minas". The spelling shown is the one most of the
--- group's coffees carry; a tie goes to the one with more accents (San José), then fewer capitals (Sierra de Las
--- Minas, particles in lower case), then the first in byte order. Never across countries: a coffee with no country
--- groups only with others that have none. The captured value stays in stg_products and stg_enrichments.
+-- accents): "Sul De Minas" and "Sul-de-Minas" show as "Sul de Minas". The spelling shown has the most accented
+-- (non-ASCII) letters, since an accent is information an unaccented form lost (Tarrazú, not Tarrazu), so a form
+-- once seen keeps winning; then the one most of the group's coffees carry; then the one whose words are capitalised
+-- as a place name is (macro origin_region_miscapitalised: particles such as de and la in lower case after the first
+-- word); then fewer capitals; then the first in byte order. Never across countries: a coffee with no country groups
+-- only with others that have none. The captured value stays in stg_products and stg_enrichments.
 region_spelling as (
     select origin_country, origin_region, {{ origin_region_key('origin_region') }} as region_key, count(*) as n
     from coffee where origin_region is not null group by all
@@ -144,7 +146,8 @@ region_shown as (
     select origin_country, origin_region,
            first_value(origin_region) over (
                partition by origin_country, region_key
-               order by n desc, strlen(origin_region) - length(origin_region) desc,
+               order by length(regexp_replace(origin_region, '[\x00-\x7F]', '', 'g')) desc, n desc,
+                        {{ origin_region_miscapitalised('origin_region') }},
                         length(regexp_replace(origin_region, '[^\p{Lu}]', '', 'g')), origin_region
            ) as shown
     from region_spelling

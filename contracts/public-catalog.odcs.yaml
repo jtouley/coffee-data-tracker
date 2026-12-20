@@ -383,7 +383,7 @@ schema:
     dimension: consistency
     severity: error
     description: Within one origin country, no two origin_region values differ only in case, spacing, hyphens or
-      accents ("Sul de Minas" and "Sul De Minas"); dim_coffee shows the spelling most of the region's coffees carry.
+      accents ("Sul de Minas" and "Sul De Minas"); dim_coffee shows the one with the most accents.
 - name: public_roaster
   physicalName: public_roaster
   physicalType: table

@@ -228,11 +228,13 @@ customProperties:
           The release of 2026-12-14 showed one region in several spellings within one origin country: "Sul de
           Minas", "Sul De Minas" and "Sul-de-Minas", "Huehuetenango" and "HueHueTenango", "Tarrazu" and "Tarrazú".
           dim_coffee now shows one spelling per region within an origin country (macro origin_region_key: case,
-          spacing, hyphens and accents), the one most of its coffees carry; a tie goes to more accents, then fewer
-          capitals, then byte order. Never across countries. The captured value stays in the private stg_products
+          spacing, hyphens and accents): the one with the most accented letters (an accent is information an
+          unaccented form lost, and a form once seen keeps winning), then the one most of its coffees carry, then a
+          place name's capitalisation (particles such as de and la in lower case), then fewer capitals, then byte
+          order. Never across countries. The captured value stays in the private stg_products
           and stg_enrichments. public-catalog contract 3.3.0, a minor version: a quality rule added
           (tests/public_origin_regions_are_distinct.sql, error); no table, column, type or enum changed, so
-          Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 67 coffees changed
+          Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 109 coffees changed
           (eval/origin/README.md).
 team:
   name: registry.coffee
