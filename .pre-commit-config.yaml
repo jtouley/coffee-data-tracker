@@ -48,3 +48,14 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+
+  # docs/ERD*.md are generated from the dbt properties files, the public contract and the tests they cite
+  # (scripts/erd.py); this rewrites them, so a stale diagram fails here and in CI's lint job.
+  - repo: local
+    hooks:
+      - id: erd
+        name: docs/ERD.md is what scripts/erd.py writes (make erd)
+        entry: uv run python scripts/erd.py --write
+        language: system
+        files: ^(dbt/models/|dbt/tests/|dbt/macros/canonical_coffee_id\.sql|dbt/staging\.yml|contracts/|scripts/erd\.py|src/coffeedata/adapters/generic\.py|docs/ERD)
+        pass_filenames: false

@@ -238,6 +238,12 @@ descriptions and quality rules from `src/coffeedata/contract_docs.py`. They are 
 a new version (`python -m coffeedata.raw_contracts --write <name> <version>`); `make contracts` refuses it at the
 old one, and writes a description-only change at the same version.
 
+The data model as an entity-relationship diagram is [ERD.md](ERD.md) (the public tables, the marts they come from
+and the snapshots' nested variants) and [ERD-internal.md](ERD-internal.md) (every other model, by layer).
+`scripts/erd.py` generates both from the dbt properties files and the public contract: an edge is a declared
+`relationships` test, so a join without one isn't drawn and is listed instead. `make erd` (and `make contracts`)
+rewrites them, and the `erd` pre-commit hook, which CI's lint job runs, fails while they are stale.
+
 ## Scraping etiquette
 
 - Each store feed is read once a week, because catalogs change slowly and that keeps the load on small roaster

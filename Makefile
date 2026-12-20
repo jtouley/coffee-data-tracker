@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts lint test test-only check-dbt test-dbt smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint test test-only check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -62,6 +62,10 @@ contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from
 	uv run python -m coffeedata.raw_contracts --all
 	uv run python -m app.usage_events --write
 	uv run python -m coffeedata.dbt_codegen --write
+	uv run python scripts/erd.py --write
+
+erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md from the dbt YAML and the public contract (scripts/erd.py)
+	uv run python scripts/erd.py --write
 
 lint:  ## the same checks as the pre-commit hooks, on every file
 	uv run pre-commit run --all-files
