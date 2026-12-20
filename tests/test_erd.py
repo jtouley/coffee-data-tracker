@@ -278,6 +278,30 @@ def test_grain_severity_is_read(tiny: Path) -> None:
     assert any("`grain` | warn |" in r for r in rows), rows
 
 
+def test_a_warn_grain_is_no_primary_key(tiny: Path) -> None:
+    """A warn grain may repeat (stg_probes), so it is not drawn or listed as the entity's key."""
+    _edit(
+        tiny,
+        "columns: [child_id, line]}\n",
+        "columns: [child_id, line]}\n          config: {severity: warn}\n",
+    )
+    e = erd.load(tiny)["child"]
+    assert "line" not in e.pk
+    assert "grain test (warn, not a key): child_id, line" in erd.key_text(e)
+
+
+def test_a_unique_foreign_key_is_one_to_one(tiny: Path) -> None:
+    entities = erd.load(tiny)
+    tables, edges = erd.parse_dbterd(_DBTERD)
+    entities["child"].col("parent_id").unique = True
+    entities["child"].col("parent_id").not_null = True
+    lines, _ = erd.diagram(entities, tables, edges, ["child", "parent"], keys_only=False)
+    assert 'parent ||--|| child : "parent_id"' in "\n".join(lines)
+    entities["child"].col("parent_id").not_null = False
+    lines, _ = erd.diagram(entities, tables, edges, ["child", "parent"], keys_only=False)
+    assert 'parent |o--o| child : "parent_id"' in "\n".join(lines)
+
+
 def test_edges_to_entities_outside_are_listed(tiny: Path) -> None:
     _edit(
         tiny,

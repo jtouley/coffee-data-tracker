@@ -239,7 +239,9 @@ class Entity:
 
     @property
     def pk(self) -> list[str]:
-        keys = list(dict.fromkeys(self.grain + self.contract_pk))
+        # a warn grain may repeat (e.g. stg_probes), so it is no identity: only an error grain is a key
+        grain = self.grain if self.grain_severity == "error" else []
+        keys = list(dict.fromkeys(grain + self.contract_pk))
         if not keys:
             uniques = [c.name for c in self.columns.values() if c.unique]
             if len(uniques) == 1:
@@ -537,7 +539,9 @@ def diagram(
             col = child.columns.get(edge.child_col) if child else None
             left = "||" if col and col.not_null else "|o"
             label = edge.child_col + ("" if sev == "error" else f" ({sev})")
-            rel_lines.append(f'    {edge.parent} {left}--o{{ {edge.child} : "{label}"')
+            # a unique child column is one-to-one: exactly one when not null, at most one otherwise
+            right = ("||" if col.not_null else "o|") if col and col.unique else "o{"
+            rel_lines.append(f'    {edge.parent} {left}--{right} {edge.child} : "{label}"')
     for name in names:
         e = entities.get(name) or Entity(name, "unknown")
         table = tables[name]
@@ -616,7 +620,8 @@ def grain_text(e: Entity) -> str:
 def key_text(e: Entity) -> str:
     parts = []
     if e.grain:
-        parts.append("grain test: " + ", ".join(e.grain))
+        warn = "" if e.grain_severity == "error" else f" ({e.grain_severity}, not a key)"
+        parts.append(f"grain test{warn}: " + ", ".join(e.grain))
         if e.grain_nullable:
             parts.append("nullable: " + ", ".join(e.grain_nullable))
     if e.contract_pk:
