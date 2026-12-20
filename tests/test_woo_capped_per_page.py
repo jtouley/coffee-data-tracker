@@ -417,7 +417,9 @@ def test_robots_that_disallow_the_store_api_still_stop_it_before_any_page():
         m.get(f"https://{HOST}/robots.txt").mock(
             return_value=httpx.Response(200, text="User-agent: *\nDisallow: /wp-json/\n")
         )
+        # The Store API fallback (#182) then reads the sitemap robots.txt allows: none here, so it stays Blocked.
+        sitemap = m.get(f"https://{HOST}/sitemap.xml").mock(return_value=httpx.Response(404))
         store = _serve(m, Store(_products(44), cap=10))
         with PoliteClient(min_interval=0) as c, pytest.raises(Blocked):
             woocommerce.fetch(c, _r())
-    assert store.asked == []
+    assert store.asked == [] and sitemap.called
