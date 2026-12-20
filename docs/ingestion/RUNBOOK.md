@@ -35,8 +35,8 @@ need its digest, before any apply.** The app's Artifact Registry repository alre
 **The normal route: GitHub builds it.** `deploy.yml`'s `ingest-image` job builds `ingest.Dockerfile` from every
 commit whose app image the deploy job pushed (main's tip, after ci passed, or a forced manual run), checks the
 image starts, pushes it to `.../registry-coffee/ingest` tagged with the commit, and signs build provenance for its
-digest. It deploys nothing: a job runs a new image only once `ingest_image` pins its digest and Terraform is
-applied (§4).
+digest. It deploys nothing: a job runs a new image only once `ingest_image` in `src/terraform/ci.tfvars` pins its
+digest (a PR) and Terraform is applied (§4, §9).
 
 ### At merge: keep the images the jobs run (once)
 
@@ -68,7 +68,7 @@ production.
    terraform apply keep.plan
    gcloud artifacts repositories list-cleanup-policies registry-coffee --location "$REGION"   # lists keep-pinned
    ```
-   If the plan stops with "ingest_image must be pinned by digest", `terraform.tfvars` doesn't pin the image yet:
+   If the plan stops with "ingest_image must be pinned by digest", `ci.tfvars` doesn't pin the image yet:
    add `-var ingest_image="${IMAGE%:*}@<a digest from step 1's list>"` to this plan. With `-target` it changes
    no job; pinning the jobs is §4.
 3. From then on, §4's pinning step tags each image it pins `pinned-<commit>`. Tagged images are kept until someone
@@ -110,7 +110,8 @@ passed on the commit: a manual deploy with `force` builds and signs too.
 (`gcloud builds submit`), because pushes from Cloud Shell were refused. Its docker step runs
 with `DOCKER_BUILDKIT=1`: only BuildKit reads `ingest.Dockerfile.dockerignore`, which keeps dbt/, config/ and
 contracts/ in the image (the app's `.dockerignore` leaves them out). The upload follows `.gitignore`, so the local
-lake and build/ stay behind.
+lake and build/ stay behind. `_GIT_SHA` stamps the commit into the image (`COFFEEDATA_GIT_SHA`), so every record a
+job writes names it (`code_version`, `builds.git_sha`); an image built without it records `unknown`.
 
 The build's config is checked in: `ingest.cloudbuild.yaml`. It builds `ingest.Dockerfile`, lets Cloud Build push
 the image (`images:`), and asks for signed build provenance (`requestedVerifyOption: VERIFIED`): the build
@@ -164,8 +165,9 @@ that names a verified commit is what the normal route gives. Go back to it for t
 
 **A build alone changes no job.** Cloud Run resolves an image tag to a digest when a job is created or updated, not
 on each execution, so after a rebuild every job keeps running the digest it was last created or updated with. To move
-the jobs to a new build, pin it by digest and apply (`-var ingest_image=<repo>/ingest@sha256:<digest>`, §4 step 2):
-every job then runs the same image, and the plan shows the change.
+the jobs to a new build, pin it by digest in `src/terraform/ci.tfvars` (`ingest_image = "<repo>/ingest@sha256:<digest>"`)
+in a PR, and let the apply workflow apply it (§9): every job then runs the same image, and the PR's plan shows the
+change. By hand, `-var ingest_image=...` (§4 step 2) overrides it for that one plan only.
 
 ## 2. Init, plan, apply
 
@@ -173,7 +175,7 @@ every job then runs the same image, and the plan shows the change.
 job runs `$IMAGE`. This section is for a fresh project, or to check that the live state still matches. The second
 egress IP, for the WooCommerce and generic crawls, is applied on its own: §2.1.
 
-Every plan in this runbook needs `ingest_image` (a digest, §1): from `terraform.tfvars` once §4 has put it there,
+Every plan in this runbook needs `ingest_image` (a digest, §1): from `ci.tfvars`, which pins it,
 or with `-var ingest_image="$PINNED"`. Without it the plan stops at the variable's validation and changes nothing.
 On a fresh project nothing can build the image before the repository and the deploy identity exist: apply those
 first with `-target` (any well-formed digest satisfies the validation; a targeted apply creates no job), set the
@@ -280,7 +282,7 @@ terraform plan -var-file=ci.tfvars -out egress.plan
 
 **Nothing existing is replaced.** Stop if the plan shows any `-/+` (replace) or `-` (destroy), any change to
 `google_compute_network.ingest`, `google_compute_router.ingest` or any `*.shopify_egress` resource, or a change to
-any other job (beyond the image, if `ingest_image` isn't pinned in `terraform.tfvars`, and `crawl-squarespace`'s
+any other job (beyond the image, if the jobs don't run the one `ci.tfvars` pins, and `crawl-squarespace`'s
 memory going to 8Gi until #99's change is applied, both as in §2). Then:
 
 ```sh
@@ -332,8 +334,21 @@ On 2026-11-16, 36 generic stores' robots.txt got no HTTP response from this IP o
 failing in about 0.15 s, while the same stores answered 200 in 0.2 s from default egress on 11-09. Two causes fit:
 the NAT dropping connections (port allocation `DROPPED`, which the gateway logs with `filter = "ERRORS_ONLY"`), or
 the stores' hosts refusing this IP. From raw 1.7.0 each such request is in `fetches.transport_errors` with its phase
-(dns, connect_timeout, connection_refused, connection_reset, tls, read_timeout...). To confirm or rule out the NAT,
-run this in Cloud Shell (it only reads logs; set `PROJECT_ID` to the project's id first):
+(dns, connect_timeout, connection_refused, connection_reset, tls, local_address, read_timeout...), and a failed fetch's
+`fetches.error` starts with its kind (`[dns] FetchError: RobotsUnavailable ...`; `http.failure_kind`). Count a week's
+failures by kind (read only, over a local copy of `fetches`):
+
+```sql
+select regexp_extract(error, '^\[([a-z0-9_]+)\] ', 1) as kind, count(distinct roaster_id) as stores
+from fetches where run_date = (select max(run_date) from fetches) and status = 'error' group by all order by stores desc;
+```
+
+An empty `kind` is a failure no kind fits (the message says what happened). `local_address` alone doesn't point at
+the NAT: the crawler tries each address a host resolves to and keeps the last error, so a store whose IPv4 address
+failed and whose IPv6 one can't be tried (no IPv6 here) ends as `local_address` too. A burst of `connect_timeout`, or
+of `local_address` on hosts with only IPv4 addresses, from one job points at the NAT; `connection_refused` and
+`connection_reset` at the stores' side. To confirm or
+rule out the NAT, run this in Cloud Shell (it only reads logs; set `PROJECT_ID` to the project's id first):
 
 ```sh
 gcloud logging read '
@@ -621,8 +636,9 @@ scheduled job.
    done
    gcloud scheduler jobs list --location $REGION --filter="name~registry-coffee-" --format="table(name,schedule,state)"
    ```
-   Any `MISMATCH`: stop and pause the schedule (§5). Set `ingest_schedule_enabled = true` and
-   `ingest_image = "<the pinned image>"` in `terraform.tfvars`, so a later plan doesn't revert either.
+   Any `MISMATCH`: stop and pause the schedule (§5). Set `ingest_schedule_enabled = true` in `terraform.tfvars`, and
+   `ingest_image = "<the pinned image>"` in `src/terraform/ci.tfvars` in a PR, so a later plan doesn't revert either
+   (ci.tfvars wins over `terraform.tfvars`, so an `ingest_image` there is ignored).
 3. **The first week to watch** (all UTC; DESIGN.md section 7 has the table): Mon 07:17 probe; Mon 09:17 all five
    crawls at once (Shopify on its NAT IP, WooCommerce and generic on the second); Mon 15:17 their resumes; Mon 21:47 the third pass (crawl-retry for
    Shopify, each other connector's crawl again); Tue 03:17 merge;
@@ -645,11 +661,18 @@ scheduled job.
 Owner: jtouley. Commands last checked against `main` 1e89d74 on 2026-11-02; distrust them after later changes to
 `ingestion.tf`, `weekly.yml`, `site.yml` or the CLI.
 
-- **Stop the Cloud Run schedule** (the jobs and data stay):
-  ```sh
-  cd src/terraform && terraform apply -var-file=ci.tfvars -var ingest_schedule_enabled=false
-  ```
-  For an urgent stop of a single entry: `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION`.
+- **Stop the Cloud Run schedule** (the jobs and data stay). The main root is applied only by `terraform-apply.yml`,
+  never by hand.
+  - *At once (emergency):* pause the entries, `gcloud scheduler jobs pause registry-coffee-<entry> --location $REGION`
+    for each one (`gcloud scheduler jobs list --location $REGION` lists them; `gcloud scheduler jobs resume` undoes
+    it). An apply doesn't un-pause them: the config doesn't set `paused`, which the provider (6.50) treats as optional
+    and computed, so Terraform keeps whatever the entry has.
+  - *For good:* a PR that adds `paused = true` to `google_cloud_scheduler_job.ingest` in `src/terraform/ingestion.tf`
+    (an update in place), merged, then `terraform-apply` from main, approved as `jtouleyrou`. Setting
+    `TF_VAR_INGEST_SCHEDULE_ENABLED` to `false` is not a stop route today: it deletes the entries, and the plan
+    guard's `no-delete-or-replace` refuses any delete.
+  - Until that PR is applied, whoever approves a `terraform-apply` run rejects any plan that sets a scheduler entry's
+    `paused` to `false`, or creates one, and asks first.
 - **Run the old weekly pipeline from Actions** (its crawl is kept for one week):
   `gh workflow run weekly`. To restore its Monday schedule, revert the cutover PR.
 - **Serve the previous release** if a bad one went out: `gh workflow run weekly -f rollback_to=previous` (§5.1 d).
@@ -750,7 +773,8 @@ says "the last two that passed"; the code does the former). Read `new_passed`, `
 | `run_is_complete`, `run_ok_rate`, `adapter_ok_rate` | **c** |
 | `verdicts_cover_catalog` | §5.5: the build had no verdict model, or the verdicts backfill isn't collected yet |
 | `latest_run_is_fresh` | only possible if last week's run is missing too (on Tuesday last week's Monday still counts as fresh, §5.2). Fix **this** week's merge (§5.2, or **c** for `$WEEK`): once `$WEEK` is merged, this test passes. **Never crawl a past week** (c) |
-| anything else (prices, uniqueness, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
+| `public_price_event_roaster_is_its_coffees` | a code bug: a price event's roaster_id and its coffee's disagree, so one was remapped without the other. Leave last week served and fix it in code |
+| anything else (prices, uniqueness, relationships, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
 
 `suspect_runs_need_review`, `build_metrics_in_band`, `adapter_volume_in_band`, `near_duplicate_roasters`,
 `price_per_100g_outliers`, `public_tables_reconcile` and `release_changes_explained` are warnings
@@ -899,9 +923,10 @@ rolled back to.
 checks that its run is this week's. If not, it fails red and exports nothing (no public export, no Snowflake load).
 A manual `gh workflow run site` only renders and deploys. To export after a late fix, run
 `gh workflow run weekly -f rollback_to=served`: it serves the current release again, exports, loads Snowflake and
-deploys. `serving_log` records that re-serve with the reason "re-export for Snowflake migration (<actor>)", because
-`weekly.yml` sets that reason for every `rollback_to=served`. Read it as a recovery export of the same release: no
-Snowflake migration ran, and the served release didn't change.
+deploys. `serving_log` records that re-serve as action `reexport` (not `rollback`), with the reason "re-export for
+Snowflake migration (<actor>)", because `weekly.yml` sets that reason for every `rollback_to=served`. Read it as a
+recovery export of the same release: no Snowflake migration ran, and the served release didn't change. Rows written
+before `reexport` existed show such a re-serve as `rollback` with `previous_build_id` equal to `build_id`.
 
 The promise is that served data comes from a run at most 8 days old (`max_run_age_days`). On Tuesday last week's run
 (the Monday before `$WEEK`) is exactly 8 days old, so the promise still holds. It breaks at 00:00 UTC Wednesday and
@@ -1025,20 +1050,30 @@ data as a new release: use the `--run-date $WEEK` form above as well, so it fail
 
 After 11:17, export with `gh workflow run weekly -f rollback_to=served` (§5.1).
 
-### 5.3 A crawl that ends `deadline`: skipped or partial
+### 5.3 A crawl that ends `deadline`, and partial catalogs: skipped or partial
 
-A crawl that reaches its deadline exits 0 and sends no email. Its end row in `job_manifests` says `deadline` for one
-of two reasons, which need different handling:
+A crawl that reaches its deadline exits 0 and sends no email. Its end row in `job_manifests` says `deadline` only when
+the deadline stopped work (`connectors.end_status`):
 
 - **Skipped**: `skipped` > 0 roasters were never started. They have no `fetches` row this week, so
   `run_is_complete` fails Tuesday's gate until something fetches them.
-- **Partial**: `skipped` = 0, and `detail.partial` > 0 catalogs were read only in part (the deadline stopped them
-  mid-catalog, a WooCommerce store's count differed from its `X-WP-Total`, a sub-sitemap couldn't be read or
-  answered 404, or some of a generic store's product pages failed: `fetches.error` counts them). Each
-  one is an **ok** fetch with `fetches.partial = true`, and `fetches.error` says why (for example
-  `partial: … (page 55)`). `run_completeness` counts it as ok, so the gate passes, and dbt keeps its unread products
-  listed. A partial Shopify catalog is parked at the page it reached: the resume slot and crawl-retry continue from
-  there.
+- **Stopped**: `detail.stopped_deadline` > 0 fetches were cut off mid-catalog by the deadline (an `http.DeadlineReached`
+  behind the fetch: read in part, or with nothing read yet an error). A partial Shopify catalog is parked at the page it
+  reached: the resume slot and crawl-retry continue from there.
+- **Parked or not retried**: `detail.parked_at_deadline` > 0 blocked stores were parked mid-catalog because the
+  window closed during a page backoff, or their next backoff would end past it; `detail.not_retried_at_deadline` > 0
+  stores weren't asked again because their wait (a block's Retry-After or a backoff) ends past it. Each keeps its
+  error row; crawl-retry resumes the parked ones, and the next pass asks the rest.
+
+**Partial** catalogs are counted apart, in `detail.partial`, whatever stopped them: the deadline (those are in
+`stopped_deadline` too), a WooCommerce store's count that differs from its `X-WP-Total`, a sub-sitemap that couldn't
+be read or answered 404, or some of a generic store's product pages that failed (`fetches.error` counts them). A crawl
+whose only partials are of those other kinds ends **`done`**, with `detail.partial` > 0: it didn't run out of time.
+Each partial is an **ok** fetch with `fetches.partial = true`, and `fetches.error` says why (for example
+`partial: … (page 55)`). `run_completeness` counts it as ok, so the gate passes, and dbt keeps its unread products
+listed. The admin's Week lists a `deadline` row as "hit its time limit" and partial catalogs as a calm line of their
+own. Rows written before this rule (2026-11-23 and earlier) said `deadline` for any partial, with none of those counts
+in `detail`: Week reads one with `skipped` = 0 as a finished pass, not a time limit.
 
 An attempt whose latest row is `running` died. Check the week's rows per connector (each connector has one attempt
 per slot):
@@ -1053,21 +1088,23 @@ for r in control.rows(Lake(), os.environ["WEEK"]):  # the latest row per attempt
     d = json.loads(r["detail"] or "{}")
     print(r["job"], r["connector"], r["started_at"], r["status"],
           *(f"{k}={r[k]}" for k in ("todo", "ok", "errors", "parked", "skipped")),
-          f"partial={d.get('partial')}", f"partial_every_week={d.get('partial_every_week')}")
+          *(f"{k}={d.get(k)}" for k in ("partial", "stopped_deadline", "parked_at_deadline",
+                                         "not_retried_at_deadline", "partial_every_week")))
 EOF
 ```
 
 - **`skipped` > 0** on a connector's **latest** crawl row after its 15:17 resume: re-run its crawl before Tuesday's
   03:17 merge (§5.1 c, step 2). Otherwise `run_is_complete` fails Tuesday's gate.
-- **Only partial** (`skipped` = 0): the gate passes. No re-run is needed, and none should be made every week for it.
+- **Only partial or stopped** (`skipped` = 0, whether the row says `done` or `deadline`): the gate passes.
+  No re-run is needed, and none should be made every week for it.
 - **`partial_every_week`** lists the stores that ended partial in each of their last two runs
   (`ingest.PARTIAL_WEEKS`); the crawl's log and stderr warn about them too. Such a store is never read whole inside
   one window. Read its `fetches.error` rows: a deadline stop at a later page each week means the catalog is too big
   for the window, and a count that never matches `X-WP-Total` means the store's listing and its count disagree.
   Raise it with the owner rather than re-running crawls.
 - `crawl-retry` (Shopify, 21:47) writes `job_manifests` rows of its own (job `crawl-retry`, which never counts as a
-  landed crawl). Its end row says `deadline` when it left stores unstarted or a resumed store stopped partial again,
-  with `partial` and `partial_every_week` in its `detail`, as a crawl's. The query above prints it.
+  landed crawl). Its end row says `deadline` when the deadline left stores unstarted, parked or not retried, or
+  stopped a resumed store again, else `done`, with the same `detail` counts as a crawl's. The query above prints it.
 - After the merge, its row's `detail` lists `missing` connectors. That list should be empty.
 
 ### 5.4 Raising a job's memory by hand
@@ -1136,6 +1173,14 @@ versions. To get a late batch in before a rebuild, run classify with a longer wa
 --format='value(spec.template.spec.template.spec.containers[0].env)'`; it lists names and secret references, not
 the key's value), and that `ANTHROPIC_API_KEY` has a version in Secret Manager. Fix, apply, then rebuild as in §5.2.
 
+**A batch that couldn't be collected** (the log says `Claude's verdict batch collect failed for N batch(es): <batch
+id> (<error class>, HTTP <status>)`, and an ERROR line `classify: verdict batches not collected`): Claude's API
+refused or failed the read of a batch an earlier run submitted, so its verdicts aren't stored. classify exits
+non-zero for it, as for a failed submit; the build still runs on the stored verdicts. HTTP 401 or 403: the key
+(above). 404: the batch is gone, and its product versions stay in flight until it is collected. 5xx or no status: an
+outage; the next classify asks again. The Tuesday check reports the same from the lake: `prod:classifier`,
+`verdicts:open_batch_age_days` and `verdicts:stored_age_days` (docs/TRIAGE.md).
+
 **The backfill**, after the first apply with `verdict_model` (and whenever the verdict model or
 `coffee_definition.md` changes, which makes every version pending again): about 62,000 product versions are
 pending, so the first build after the change fails `verdicts_cover_catalog` until their verdicts are collected,
@@ -1200,8 +1245,10 @@ uv run coffeedata build-hashes $BUILD --verify
 
 `tables` lists each release table's rows and hash. `--verify` re-hashes the release files in the dataset and fails
 (exit 1) if any no longer matches the record: the release was damaged or replaced after its build. `inputs` is what a
-rebuild has to match: `run_date`, `git_sha`, `package_versions` and `dbt_vars.verdict_model`. A Cloud Run build has
-no git checkout, so its `git_sha` is null. Its code is the image the build job ran: read it from the execution
+rebuild has to match: `run_date`, `git_sha`, `package_versions`, `ci_run_url` and `dbt_vars.verdict_model`. An
+Actions build has a `ci_run_url`; a Cloud Run build has none. A Cloud Run build's `git_sha` is the commit its image
+was built from (`--build-arg GIT_SHA`, §1), `unknown` for an image built without it, or null for a build recorded
+before images carried it. Either way its code is the image the build job ran, not a checkout: read it from the execution
 (`gcloud run jobs executions describe <execution> --region $REGION
 --format='value(spec.template.spec.containers[0].image)'`, with the execution found as in §5's log commands, on the
 build's day).
@@ -1240,12 +1287,12 @@ fails.
 
 **4. Rebuild with the build's code**, on the local copy only. Unset `HF_TOKEN` first, so nothing can reach the
 dataset. Don't run `classify`: the stored verdicts are part of the input, and asking Claude again would change them.
-- `git_sha` set (an Actions build): `git worktree add $V/code <git_sha> && cd $V/code && uv sync --frozen`, then
+- An Actions build (`ci_run_url` set): `git worktree add $V/code <git_sha> && cd $V/code && uv sync --frozen`, then
   ```sh
   env -u HF_TOKEN TZ=UTC COFFEEDATA_LAKE=$V/lake COFFEEDATA_VERDICT_MODEL=<inputs.dbt_vars.verdict_model> \
     uv run coffeedata build --run-date $RUN_DATE --db $V/coffee.duckdb
   ```
-- A Cloud Run build: run the same image, with the copy mounted:
+- A Cloud Run build (no `ci_run_url`, whatever its `git_sha`): run the same image, with the copy mounted:
   ```sh
   chmod -R a+rwX $V
   docker run --rm -v $V:/verify -e COFFEEDATA_LAKE=/verify/lake -e COFFEEDATA_VERDICT_MODEL=<verdict model> \
@@ -1351,7 +1398,7 @@ release's per-rule fill, abstain, shift and volume metrics against `config/prod_
 a GitHub triage issue per rule that breaches, read from the lake by a GitHub workflow with no new GCP resource
 (docs/TRIAGE.md).
 
-**Apply.** With `terraform.tfvars` as after the cutover (`ingest_schedule_enabled = true`, `ingest_image` pinned):
+**Apply.** With `terraform.tfvars` as after the cutover (`ingest_schedule_enabled = true`) and `ci.tfvars` pinning `ingest_image`:
 
 ```sh
 cd src/terraform
@@ -1546,6 +1593,27 @@ must not name it.
 **Stop it:** `gcloud scheduler jobs pause registry-coffee-fetch-health --location $REGION`.
 Nothing else depends on it: with re-fetch off the crawl passes never read its rows.
 
+## 9. Chain flags (admin Sources): deploy the pipeline image first
+
+The admin's chain flags reach the build through the draft's snapshot (`chains`, dbt var `chain_flags`, #146 and
+#149). A snapshot that carries them is **version 2**, which only a pipeline image with #149's `decisions.check`
+reads; an older image refuses it ("not a decisions snapshot (version 1)") and the draft build fails, so a flag is
+never recorded as applied when it wasn't. Ship in this order:
+1. The pipeline: rebuild and push the ingest image from a commit with #146 and #149 (the `build` job reads the
+   snapshot and passes `chain_flags`; dbt's `int_roaster_state` reads it), and pin its digest in `ingest_image`
+   (section 1). Apply. Builds without a chain-flag snapshot are unchanged: dbt reads its seed.
+2. Then the admin image (docs/admin/README.md, Deploying). Its first start applies migration `0006_chains.sql`.
+3. Check: Release on the admin lists the chain flags that differ from the seed (none, at first). Build a draft with
+   one flag; its build must pass and its `dim_roaster` show the flag.
+
+A rollback of the admin image alone is safe (the migration is additive). A rollback of the pipeline image to one
+before #149 makes every draft carrying chain flags fail until the image is current again, and, **once a draft with
+chain flags has been published, it stops the weekly build too**: the weekly build applies the served snapshot, which
+is version 2, and the older image refuses it ("not a decisions snapshot (version 1)"). That is the safe failure (no
+build ever runs without the published flags); recover by deploying the current pipeline image, not by editing the
+snapshot. Keep #146's dbt in the same image: a pipeline image with #149 but without #146 passes the var to a dbt that
+ignores it, which the version gate can't see.
+
 ## Cost
 
 About +$1–2/month for the non-Shopify jobs, and about $4–6/month for each of the two Cloud NAT gateways, mostly
@@ -1564,30 +1632,38 @@ A pull request that touches `src/terraform/**` (or the guard script, or the work
 applies anything, and the PR's plan is advisory: the plan that is applied is made again on main, by the apply
 workflow.
 
-Where CI's variables come from (your shell still reads `terraform.tfvars`, and must also pass
-`-var-file=ci.tfvars` to any plan or apply by hand, as `scripts/tf_break_glass.sh` and `final-shell-run.sh` do):
+No root is applied from a shell any more: GitHub is the only route (docs/app/RUNNING.md, "Changing the
+infrastructure"). The hand Terraform plan and apply commands elsewhere in this runbook are the record of how it was
+done before; make the same change as a PR instead. A local plan for reading only (never applied) still passes
+`-var-file=ci.tfvars`.
+
+Where CI's variables come from:
 - `src/terraform/ci.tfvars`, checked in, passed with `-var-file` by every plan route, after `terraform.tfvars`:
-  `verdict_model`, and the usage collector's `usage_enabled`, `usage_token` and `usage_image`. Without it, a plan
-  proposes destroying the collector.
+  `verdict_model`, `ingest_image` (the jobs' image, by digest: bump it in a PR to move the jobs), and the usage
+  collector's `usage_enabled`, `usage_token` and `usage_image`. Without it, a plan proposes destroying the collector.
 - Repository **secrets** `TF_VAR_BILLING_ACCOUNT` and `TF_VAR_OWNER_EMAIL`: `billing_account` and `owner_email`.
-- Repository **variables**, holding what `terraform.tfvars` holds today: `TF_VAR_INGEST_IMAGE` and
-  `TF_VAR_INGEST_SCHEDULE_ENABLED` (required), and `TF_VAR_EMAIL`, `TF_VAR_BUDGET_USD` and `TF_VAR_INGEST_JOB_MEMORY`
-  (optional; unset means the default in `variables.tf`; `TF_VAR_INGEST_JOB_MEMORY` is HCL, e.g.
-  `{ "crawl-woocommerce" = "4Gi" }`). When you pin a new image in `terraform.tfvars`, set `TF_VAR_INGEST_IMAGE` to the
-  same value, or the next PR plan shows the jobs' image changing back.
+- Repository **variables**, holding what `terraform.tfvars` holds today: `TF_VAR_INGEST_SCHEDULE_ENABLED`
+  (required), and `TF_VAR_EMAIL`, `TF_VAR_BUDGET_USD` and `TF_VAR_INGEST_JOB_MEMORY` (optional; unset means the
+  default in `variables.tf`; `TF_VAR_INGEST_JOB_MEMORY` is HCL, e.g. `{ "crawl-woocommerce" = "4Gi" }`). No workflow
+  reads a `TF_VAR_INGEST_IMAGE` variable any more: one left in the repository's settings changes nothing, and can be
+  deleted.
 
 The comment starts with the PR head commit it planned (planned as merged with main) and one status line:
 - **Guards: pass** or **FAIL**, then the change list.
 - **The plan errored** at `terraform <command>`: no change list. The run's log names the files, lines and resources
-  involved, never Terraform's messages (they can quote the billing id or your email). Run the plan in your shell for
-  the details. "repository secrets or variables are missing": the log names which.
+  involved, never Terraform's messages (they can quote the billing id or your email). Under "Why", as in the apply
+  workflow, it adds what an allow-list can say about each error (`scripts/tf_error_reasons.py`: a denied
+  permission's name and a reason from a fixed list; docs/app/RUNNING.md, "If an apply fails partway"). Run the plan
+  in your shell for the details. "repository secrets or variables are missing": the log names which.
 - **Errored**: the plan couldn't be read, or an address in it couldn't be shown safely, so nothing is shown.
 - **No plan** (the plan identity isn't set up yet) or **Cancelled** (a newer push replaced the run).
 
 Then three parts:
 - **Guards**, `pass` or `FAIL` each, with the addresses that broke a failed one:
   - `no-delete-or-replace`: no action is `delete` or `forget`, so nothing is destroyed, replaced or dropped from
-    the state;
+    the state; the one exception is a plain `forget` of the admin control plane's eight root addresses
+    (`FORGET_ALLOWED` in the guard, `removed` blocks in `src/terraform/admin_control.tf`), which leaves the objects
+    in GCP. A forget moved in from another address (a `moved` block into one of the eight) is refused like any other;
   - `shopify-network-path`: no network or router changes, at any address; no new NAT on the ingest router; a NAT
     that serves Shopify's subnet (found by its address, its previous address, its name or its subnets) changes only
     its port and logging settings, never its router, IPs, allocation or subnets; nothing else named for Shopify's
@@ -1607,7 +1683,11 @@ An address is shown only if it is plain Terraform address syntax (keys of letter
 contains no variable value, egress IP or secret, compared without case or separators; otherwise the comment says
 **Errored** and shows nothing.
 
-A failed guard fails the check, and the apply refuses the same plan. Change the PR; or, for a delete, a replace or a
-change to Shopify's path or the workload identity that is really meant, make it by hand in Cloud Shell, as before,
-and run `python3 -I scripts/tf_plan_guard.py check plan.json` on the `show -json` output of your plan file to see
-what it breaks. A pull request from a fork gets no plan and no comment (it can't sign in).
+A failed guard fails the check, and the apply refuses the same plan. Change the PR. A delete, a replace or a change to
+Shopify's path or the workload identity that is really meant has no route today: it needs its own reviewed route
+first (a guard change, or a genesis-style run with an exact expected change set), not a shell apply. `python3 -I
+scripts/tf_plan_guard.py check plan.json` on the `show -json` output of a local plan shows what a change breaks.
+
+The bootstrap root has its own check, `bootstrap-plan.yml`, with its own comment (**Bootstrap plan**) and guards
+(`check --root bootstrap`: `no-delete-or-replace`, `genesis-boundary`, `bootstrap-grants`); RUNNING.md, "Changing
+the bootstrap", lists them. A pull request from a fork gets no plan and no comment (it can't sign in).

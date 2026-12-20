@@ -30,8 +30,9 @@ PARTIAL, EDGE = "partial.example", "edge.example"
 GB = "blacksheepcoffee.co.uk"  # in the seed list, country GB
 ROOT = Path(__file__).parent.parent
 # Models whose rows are about the builds themselves, so two builds never share them: stg_builds reads the lake's
-# builds table, which every build appends its own record to. No model reads it; only gate tests do.
-PER_BUILD_MODELS = ("stg_builds",)
+# builds table, which every build appends its own record to, and the serving log, which publishing appends to; the
+# generated base_builds and base_serving_log are those raw tables as read.
+PER_BUILD_MODELS = ("stg_builds", "base_builds", "base_serving_log")
 # Views whose rows depend on the session's time zone: a known bug, pinned as a strict xfail
 # (test_dbt.py::test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone). Remove it with the fix.
 TIME_ZONE_DEPENDENT_VIEWS = ("stg_enrichments",)
@@ -238,7 +239,7 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
         set(quality.RELEASE_TABLES) <= models
         and {"stg_products", "stg_verdicts", "release_changes"} <= models
     )
-    # But stg_builds: one row per build the lake has recorded, and each of the two lakes has recorded its own.
+    # But the per-build models: one row per build the lake has recorded, and each of the two lakes has recorded its own.
     tables = [f"main.{t}" for t in tables if t not in PER_BUILD_MODELS] + [
         f"snap.{v}" for v in views if v not in PER_BUILD_MODELS + TIME_ZONE_DEPENDENT_VIEWS
     ]

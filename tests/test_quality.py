@@ -13,7 +13,7 @@ import pytest
 from coffeedata import quality
 from coffeedata.lake import Lake
 
-from .lakehelp import manifest, needs_dbt, old_file, product, run
+from .lakehelp import build_rows, manifest, needs_dbt, old_file, product, run
 from .test_dbt import build, run_dbt
 
 pytestmark = needs_dbt
@@ -91,12 +91,13 @@ def test_overrides_accept_reject_and_pin_a_batch(lake, tmp_path):
 
 def _baseline(lake, listed: float, build: str = "b1", day: int = 20):
     """A passing build that listed `listed` coffees, built on 2026-10-<day>."""
-    now = datetime(2026, 10, day, tzinfo=UTC)
-    lake.write("builds", f"builds/run_date=2026-10-19/build={build}.parquet", [
-        {"build_id": build, "built_at": now, "kind": "build", "unique_id": "build", "status": "pass"},
-        {"build_id": build, "built_at": now, "kind": "node", "unique_id": "test.x", "status": "pass"},
-        {"build_id": build, "built_at": now, "kind": "metric", "unique_id": "listed_coffees", "value": listed},
-    ])  # fmt: skip
+    lake.write("builds", f"builds/run_date=2026-10-19/build={build}.parquet", build_rows(
+        build, "2026-10-19",
+        {"kind": "build", "unique_id": "build", "status": "pass"},
+        {"kind": "node", "unique_id": "test.x", "status": "pass"},
+        {"kind": "metric", "unique_id": "listed_coffees", "value": listed},
+        built_at=datetime(2026, 10, day, tzinfo=UTC),
+    ))  # fmt: skip
 
 
 def test_volume_check_fails_a_collapsed_build_unless_accepted(lake, tmp_path):
@@ -110,12 +111,13 @@ def test_volume_check_fails_a_collapsed_build_unless_accepted(lake, tmp_path):
 def test_volume_check_ignores_failed_builds_as_baselines(lake, tmp_path):
     run(lake, "2026-10-26", RID, FULL)
     _baseline(lake, 40.0)
-    later = datetime(2026, 10, 27, tzinfo=UTC)
-    lake.write("builds", "builds/run_date=2026-10-26/build=b2.parquet", [
-        {"build_id": "b2", "built_at": later, "kind": "build", "unique_id": "build", "status": "fail"},
-        {"build_id": "b2", "built_at": later, "kind": "node", "unique_id": "test.y", "status": "fail"},
-        {"build_id": "b2", "built_at": later, "kind": "metric", "unique_id": "listed_coffees", "value": 5.0},
-    ])  # fmt: skip
+    lake.write("builds", "builds/run_date=2026-10-26/build=b2.parquet", build_rows(
+        "b2", "2026-10-26",
+        {"kind": "build", "unique_id": "build", "status": "fail"},
+        {"kind": "node", "unique_id": "test.y", "status": "fail"},
+        {"kind": "metric", "unique_id": "listed_coffees", "value": 5.0},
+        built_at=datetime(2026, 10, 27, tzinfo=UTC),
+    ))  # fmt: skip
     build(lake, tmp_path)  # compared with b1 (40), not the failed b2 (5)
 
 
@@ -150,10 +152,11 @@ def test_dbt_and_quality_builds_agree_on_which_builds_passed(lake, tmp_path):
         "no_verdict": [("node", "pass")],
     }
     for day, (b, rows) in enumerate(records.items(), start=10):
-        lake.write("builds", f"builds/run_date=2026-10-19/build={b}.parquet", [
-            {"build_id": b, "run_date": date(2026, 10, 19), "built_at": datetime(2026, 10, day, tzinfo=UTC),
-             "kind": kind, "unique_id": f"{kind}.{i}", "status": status} for i, (kind, status) in enumerate(rows)
-        ])  # fmt: skip
+        lake.write("builds", f"builds/run_date=2026-10-19/build={b}.parquet", build_rows(
+            b, "2026-10-19",
+            *({"kind": kind, "unique_id": f"{kind}.{i}", "status": status} for i, (kind, status) in enumerate(rows)),
+            built_at=datetime(2026, 10, day, tzinfo=UTC),
+        ))  # fmt: skip
     con = build(lake, tmp_path)
     in_dbt = con.execute(
         "select build_id, run_date::varchar, passed from stg_builds order by built_at, build_id"
@@ -387,11 +390,12 @@ def _passing_builds(lake, metrics: list[dict], first: str = "2026-09-07"):
     for i, m in enumerate(metrics):
         d = date.fromisoformat(first) + timedelta(weeks=i)
         b, now = f"h{d:%m%d}", datetime(d.year, d.month, d.day, 20, tzinfo=UTC)
-        base = {"build_id": b, "run_date": d, "built_at": now}
-        lake.write("builds", f"builds/run_date={d}/build={b}.parquet", [
-            base | {"kind": "build", "unique_id": "build", "status": "pass"},
-            *(base | {"kind": "metric", "unique_id": k, "value": float(v)} for k, v in m.items()),
-        ])  # fmt: skip
+        lake.write("builds", f"builds/run_date={d}/build={b}.parquet", build_rows(
+            b, str(d),
+            {"kind": "build", "unique_id": "build", "status": "pass"},
+            *({"kind": "metric", "unique_id": k, "value": float(v)} for k, v in m.items()),
+            built_at=now,
+        ))  # fmt: skip
 
 
 def test_bands_pass_normal_noise(lake, tmp_path):
@@ -609,7 +613,7 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     for b in (b1, b2, b3):  # every build's release, passing or not, with every table customers read
         assert set(quality.release_files(Lake(), b)) == set(quality.RELEASE_TABLES)
     with pytest.raises(ValueError, match="failed its checks"):
-        quality.serve(Lake(), b3, "no")
+        quality.serve(Lake(), b3, "no", cli.SERVED_DB)
 
     failed = quality.build_diff(Lake())  # default: the latest build against the last passing one
     assert failed["new_passed"] is False and failed["failing"] == ["test.coffeedata.latest_run_is_fresh"]
@@ -629,7 +633,7 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     reads = []
     real_served = quality.served
     monkeypatch.setattr(quality, "served", lambda lk: reads.append(1) or real_served(lk))
-    assert quality.rollback(Lake(), reason="bad prices from one roaster") == b1
+    assert quality.rollback(Lake(), reason="bad prices from one roaster", db=cli.SERVED_DB) == b1
     assert len(reads) == 1  # serve logs the release rollback replaced, without reading it again
     monkeypatch.setattr(quality, "served", real_served)
     assert current.read_bytes() == first_release
@@ -667,8 +671,22 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     for *_, dbt_version, versions, took in env:
         assert dbt_version and json.loads(versions)["dbt-core"] == dbt_version and took > 0
     # 'served' serves the same release again (the Snowflake migration re-exports it without a crawl).
-    assert quality.rollback(Lake(), "served", "re-export for Snowflake migration") == b1
+    assert quality.rollback(Lake(), "served", "re-export for Snowflake migration", cli.SERVED_DB) == b1
     assert current.read_bytes() == first_release
+    # It is logged as a re-export, not a rollback: the served release didn't change. So is --to the served build.
+    assert quality.rollback(Lake(), b1, "re-export by id", cli.SERVED_DB) == b1
+    last = (
+        Lake().connect()
+        .execute(f"select action, build_id, previous_build_id, reason from {Lake().scan('serving_log')} "
+                 "where build_id is not null order by served_at, action desc")
+        .fetchall()
+    )  # fmt: skip
+    assert [r[0] for r in last] == ["serve", "serve", "rollback", "reexport", "reexport"]
+    assert sorted(last[-2:]) == [("reexport", b1, b1, "re-export by id"),
+                                 ("reexport", b1, b1, "re-export for Snowflake migration")]  # fmt: skip
+    assert quality.served(Lake())["build_id"] == b1  # the lookup the next build reconciles against: unchanged
+    with pytest.raises(ValueError, match="action must be one of"):
+        quality.serve(Lake(), b1, "no", cli.SERVED_DB, action="rolback")
     # The next build is compared with what customers get now (b1), not the newest passing build (b2).
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
     cli.cmd_build(args("2026-10-26"))
@@ -694,9 +712,9 @@ def test_a_build_with_no_pass_verdict_is_never_a_baseline(lake, tmp_path):
     # One definition of passing everywhere (quality.builds, build-diff, the volume check): a build needs its "pass"
     # verdict row, so one whose record is incomplete never becomes the baseline.
     run(lake, "2026-10-26", RID, FULL)
-    lake.write("builds", "builds/run_date=2026-10-19/build=b0.parquet", [
-        {"build_id": "b0", "built_at": datetime(2026, 10, 20, tzinfo=UTC), "kind": "metric",
-         "unique_id": "listed_coffees", "value": 400.0}])  # fmt: skip
+    lake.write("builds", "builds/run_date=2026-10-19/build=b0.parquet", build_rows(
+        "b0", "2026-10-19", {"kind": "metric", "unique_id": "listed_coffees", "value": 400.0},
+        built_at=datetime(2026, 10, 20, tzinfo=UTC)))  # fmt: skip
     build(lake, tmp_path)  # 40 vs 400 would fail; b0 has no verdict, so there is no baseline
     assert [ok for _, _, ok in quality.builds(lake)] == [False]
 
@@ -782,14 +800,17 @@ def test_remote_releases_are_found_by_listing_only_the_releases_folder(monkeypat
     def tree(self, repo_id, path_in_repo=None, recursive=False, repo_type=None):
         asked.append(path_in_repo)
         return [RepoFolder(path="releases/run_date=2026-10-26", oid="d"),
-                RepoFile(path="releases/run_date=2026-10-26/build=b1/dim_coffee.parquet", size=1, oid="x")]  # fmt: skip
+                RepoFile(path="releases/run_date=2026-10-26/build=b1/dim_coffee.parquet", size=1, oid="x"),
+                RepoFile(path="releases/run_date=2026-10-26/build=b1/ops/run_completeness.parquet", size=1, oid="y"),
+                RepoFile(path="releases/run_date=2026-10-26/build=b11/dim_coffee.parquet", size=1, oid="z")]  # fmt: skip
 
     monkeypatch.setattr(HfApi, "list_repo_tree", tree)
     quality._remote_releases.cache_clear()
     lake = Lake("hf://datasets/someone/coffee-x")
-    assert quality.release_files(lake, "b1") == {
-        "dim_coffee": "hf://datasets/someone/coffee-x/releases/run_date=2026-10-26/build=b1/dim_coffee.parquet"
-    }
+    base = "hf://datasets/someone/coffee-x/releases/run_date=2026-10-26/build=b1"
+    # The build's own files only, and never its ops tables (ops/): those are not release tables.
+    assert quality.release_files(lake, "b1") == {"dim_coffee": f"{base}/dim_coffee.parquet"}
+    assert quality.ops_files(lake, "b1") == {"run_completeness": f"{base}/ops/run_completeness.parquet"}
     assert asked == ["releases"]
 
 
@@ -831,14 +852,10 @@ def test_builds_in_the_same_second_are_ordered_by_build_id(tmp_path):
     lake.ensure_schemas()
     at = datetime(2026, 10, 26, 12, tzinfo=UTC)
     for b in ("20261026T120000-bbbbbb", "20261026T120000-aaaaaa"):
-        row = {
-            "build_id": b,
-            "run_date": date(2026, 10, 26),
-            "built_at": at,
-            "kind": "build",
-            "status": "pass",
-        }
-        lake.write("builds", f"builds/run_date=2026-10-26/build={b}.parquet", [row])
+        rows = build_rows(
+            b, "2026-10-26", {"kind": "build", "unique_id": "build", "status": "pass"}, built_at=at
+        )
+        lake.write("builds", f"builds/run_date=2026-10-26/build={b}.parquet", rows)
     assert [b for b, _, _ in quality.builds(lake)] == ["20261026T120000-aaaaaa", "20261026T120000-bbbbbb"]
 
 

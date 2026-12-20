@@ -7,19 +7,25 @@
 # - Signs in as the read-only plan identity (repository variables GCP_TF_PLAN_PROVIDER and GCP_TF_PLAN_SA). Until
 #   both are set, the plan is skipped and the comment says so. A pull request from a fork never signs in: it gets
 #   no OIDC token or secrets anyway, and deploy.yml's check job still runs fmt and validate on it.
-# - Variables: src/terraform/ci.tfvars (checked in), the secrets TF_VAR_BILLING_ACCOUNT and TF_VAR_OWNER_EMAIL, and
-#   the repository variables TF_VAR_INGEST_IMAGE, TF_VAR_INGEST_SCHEDULE_ENABLED (both required), TF_VAR_EMAIL,
+# - Variables: src/terraform/ci.tfvars (checked in; the one source of ingest_image), the secrets TF_VAR_BILLING_ACCOUNT
+#   and TF_VAR_OWNER_EMAIL, and the repository variables TF_VAR_INGEST_SCHEDULE_ENABLED (required), TF_VAR_EMAIL,
 #   TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default in variables.tf).
 # - This repository is public, and a plan, its JSON and Terraform's own messages can hold any variable in clear.
 #   Nothing Terraform prints reaches the log: every command's output goes to files in the runner's temp folder,
-#   which are deleted and never uploaded, and a failure prints only the guard script's `errors` summary (a fixed
-#   message, file:line, and addresses that pass its scrubber). TF_LOG is unset. The comment is the guard script's
+#   which are deleted and never uploaded. A failed command, `terraform show` included, prints only the guard
+#   script's `errors` summary (a fixed message, file:line, and addresses that pass its scrubber) and, as the apply
+#   job does, tf_error_reasons.py's allow-listed reason for each error (a denied permission's name, a reason from a
+#   fixed list), which never decides the step's outcome. TF_LOG is unset. The comment is the guard script's
 #   `render`, which prints addresses and actions only and fails closed (no change list at all) if it can't scrub.
 # - The PR's plan is advisory (`-lock=false`). One plan at a time per pull request: a newer push cancels the older.
 name: terraform-plan
 on:
   pull_request:
-    paths: ["src/terraform/**", "scripts/tf_plan_guard.py", ".github/workflows/terraform-plan.yml"]
+    paths:
+      - "src/terraform/**"
+      - "scripts/tf_plan_guard.py"
+      - "scripts/tf_error_reasons.py"
+      - ".github/workflows/terraform-plan.yml"
 permissions: {}
 concurrency:
   group: terraform-plan-${{ github.event.pull_request.number }}
@@ -82,15 +88,16 @@ jobs:
           BUCKET: ${{ vars.TF_STATE_BUCKET || 'coffee-data-tracker-tfstate' }}
           TF_VAR_billing_account: ${{ secrets.TF_VAR_BILLING_ACCOUNT }}
           TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
-          TF_VAR_ingest_image: ${{ vars.TF_VAR_INGEST_IMAGE }}
           TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
           TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
+          TF_VAR_open_signup: ${{ vars.OPEN_SIGNUP == '1' && 'true' || 'false' }}
+          TF_VAR_play_signing_sha256: ${{ vars.PLAY_SIGNING_SHA256 }}
           TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
           TF_VAR_ingest_job_memory: ${{ vars.TF_VAR_INGEST_JOB_MEMORY }}
         run: |
           unset TF_LOG TF_LOG_CORE TF_LOG_PROVIDER TF_LOG_PATH
           missing=""
-          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_image TF_VAR_ingest_schedule_enabled; do
+          for v in TF_VAR_billing_account TF_VAR_owner_email TF_VAR_ingest_schedule_enabled; do
             [ -n "${!v}" ] || missing="$missing ${v^^}"
           done
           if [ -n "$missing" ]; then
@@ -103,11 +110,15 @@ jobs:
           done
           logs="$RUNNER_TEMP/tf-logs"
           mkdir -p "$logs"
+          reasons() {  # the denied permission and a reason from a fixed list, by allow-list; never fails the step
+            python3 -I "$GITHUB_WORKSPACE/scripts/tf_error_reasons.py" --plan "$1" || true
+          }
           step() {  # step NAME args...: run one command with its output in files; on failure, the scrubbed summary
             local name=$1
             shift
             if ! terraform "$@" >"$logs/$name.log" 2>&1; then
               python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors "$name" "$logs/$name.log"
+              reasons "$logs/$name.log"
               echo "failed=$name" >> "$GITHUB_OUTPUT"
               rm -rf "$logs" "$RUNNER_TEMP/tfplan"
               exit 1
@@ -119,6 +130,7 @@ jobs:
           step plan plan -input=false -lock=false -no-color -var-file=ci.tfvars -out="$RUNNER_TEMP/tfplan"
           if ! terraform show -json -no-color "$RUNNER_TEMP/tfplan" >"$RUNNER_TEMP/plan.json" 2>"$logs/show.log"; then
             python3 -I "$GITHUB_WORKSPACE/scripts/tf_plan_guard.py" errors show "$logs/show.log"
+            reasons "$logs/show.log"
             echo "failed=show" >> "$GITHUB_OUTPUT"
             rm -rf "$logs" "$RUNNER_TEMP/tfplan" "$RUNNER_TEMP/plan.json"
             exit 1
@@ -129,7 +141,7 @@ jobs:
         id: guards
         run: |
           guard="python3 -I scripts/tf_plan_guard.py"
-          if ! $guard render "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md"; then
+          if ! $guard render --material-note "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md"; then
             echo "result=error" >> "$GITHUB_OUTPUT"
             echo "::error::Couldn't read the plan, or make a change list that is safe to show (refusal above). Nothing from the plan is shown."
             exit 1

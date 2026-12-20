@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-raw
-version: 1.8.0
+version: 1.9.0
 name: Coffee Data internal raw contract
 status: active
 domain: coffee
@@ -150,6 +150,17 @@ schema:
     required: false
     description: 'Hash of the store''s raw product payload: tells a real change from a repeated fetch.'
   quality:
+  - id: snapshots_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: snapshots_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -184,6 +195,17 @@ schema:
     required: false
     description: The run that first stored it.
   quality:
+  - id: bodies_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: bodies_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -245,7 +267,12 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: The failure, when status is not ok; on a partial ok fetch, why it read only part of the catalog.
+    description: 'The failure, when status is not ok; on a partial ok fetch, why it read only part of the catalog. From
+      raw 1.8.0 (same columns as 1.7.0; rows written before it never have the prefix: see code_version), a failed fetch''s
+      error starts with why, as `[kind] `: dns, connection_refused, connection_reset, tls, connect_timeout, read_timeout,
+      local_address or another transport_errors phase; deadline; disallowed (robots.txt); too_large; challenge_<status>;
+      block_<status> (429, 430, 503); http_<status>. No prefix when no kind fits (never a `[none]` token). Count with regexp_extract(error,
+      ''^\[([a-z0-9_]+)\] '', 1).'
   - name: products
     logicalType: integer
     physicalType: int32
@@ -430,9 +457,9 @@ schema:
         physicalType: string
     required: false
     description: 'Each request that got no HTTP response (the first 20): host, path, whether it was robots.txt, the phase
-      it failed in (dns, connect_timeout, connection_refused, connection_reset, tls, connect, read_timeout, read, protocol...),
-      the exception''s class and its innermost cause''s, its message (200 characters) and the egress IP; null when none,
-      and before raw 1.7.0.'
+      it failed in (dns, connect_timeout, connection_refused, connection_reset, tls, local_address (no local address or
+      port for the connection), connect, read_timeout, read, protocol...), the exception''s class and its innermost cause''s,
+      its message (200 characters) and the egress IP; null when none, and before raw 1.7.0.'
   - name: robots
     logicalType: array
     physicalType: 'list<item: struct<host: string, source: string, fetched_at: timestamp[s, tz=UTC], age_s: double, status:
@@ -472,8 +499,19 @@ schema:
     physicalType: string
     required: false
     description: 'How the catalog was read when not by its adapter''s own path, and why: for example from the store''s sitemap
-      and product pages instead of its platform''s API, or the other way round; null otherwise, and before raw 1.8.0.'
+      and product pages instead of its platform''s API, or the other way round; null otherwise, and before raw 1.9.0.'
   quality:
+  - id: fetches_dbt_reads_the_contract
+    description: 'dbt reads the table only through its base model, generated from this contract: a column missing or of
+      another type fails the build.'
+    type: custom
+    engine: dbt
+    implementation: models/base/_base__models.yml
+    dimension: conformity
+    severity: error
+    customProperties:
+    - property: enforcedBy
+      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
   - id: fetch_status_values
     description: fetches.status is one of the contract's values.
     type: custom
@@ -638,4 +676,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 1ad444d0228f4536
 - property: docsFingerprint
-  value: 23836309c7887097
+  value: 5b9fef82e37846e5

@@ -5,7 +5,7 @@ from (
     select *, row_number() over (
         partition by roaster_id, product_id, body_hash
         order by (method = 'llm') desc, extracted_at desc, md5(to_json(e))) as rn
-    from {{ lake('enrichments') }} e
+    from {{ ref('base_enrichments') }} e
     where roaster_id is not null
 )
 where rn = 1

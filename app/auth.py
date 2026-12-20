@@ -31,6 +31,7 @@ PUBLIC: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/static/{path:path}"),  # hashed styles, script, fonts and icons
         ("GET", "/sw.js"),
+        ("GET", "/.well-known/assetlinks.json"),
         ("GET", "/manifest.webmanifest"),
         ("GET", "/robots.txt"),
         ("GET", "/health"),

@@ -7,6 +7,9 @@ Every pipeline step *adds* files and never rewrites another run's files:
     fetches/run_date=YYYY-MM-DD/batch=<id>.parquet        one row per roaster fetch attempt (ok / error)
     probes/run_date=YYYY-MM-DD/batch=<id>.parquet         storefront platform detection results
     registry/source=<s>/<key>.parquet                     roasters added by discovery or by hand
+    candidates/source=<s>/<key>.parquet                   discovery's whole source list, one file per run
+    screens/run_date=YYYY-MM-DD/batch=<id>.parquet        one row per screen of a candidate's site (screen.py)
+    screen_products/run_date=YYYY-MM-DD/batch=<id>.parquet  the first page of products a screen read
     enrichments/method=<m>/run_date=.../batch=<id>.parquet extracted attributes, keyed by body_hash
     llm_batches/state=<submitted|collected>/<id>.parquet  Claude Message Batches bookkeeping
     shots/<shot_id>__<time>.parquet                       one file per logged shot (or correction)
@@ -16,7 +19,9 @@ Every pipeline step *adds* files and never rewrites another run's files:
     rec_responses/<user_id>__<slate_id>__<h>__<time>.parquet  one file per answer to a suggested coffee (h: the
                                                           coffee_id's hash, since a catalog id isn't a file name)
     run_manifests/run_date=YYYY-MM-DD/batch=<id>.parquet  the roasters an ingest set out to fetch, and their status
-    serving_log/serve_id=<id>.parquet                     one row per serve or rollback of a release
+    serving_log/serve_id=<id>.parquet                     one row per serve, rollback or re-export of a release
+    releases/run_date=.../build=<id>/<table>.parquet       every build's release (quality.RELEASE_TABLES)
+    releases/run_date=.../build=<id>/ops/<table>.parquet   its ops tables (quality.OPS_TABLES): never public
 
 Bag photos go to their own private dataset (`Lake.photos()`), one photo per file:
 
@@ -50,6 +55,7 @@ checkpoint (each ingest chunk and each weekly step).
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import logging
@@ -87,6 +93,11 @@ VARIANT = pa.struct(
 # for the week, not fetched, after it was in flight in two attempts of its crawl that died (crashguard: not retried
 # this run, and left out of the ok rates).
 FETCH_STATUSES = ("ok", "error", "unavailable", "crashed")
+# What a screened site, or its edge, said instead of answering (screens.refusal), and the edge that challenged us
+# (screens.edge, read from the challenge's own headers): screen.py, docs/design/roaster-screen.md section 3.4.
+SCREEN_REFUSALS = ("robots_disallow", "robots_401_403", "challenge", "http_429", "http_430")
+SCREEN_EDGES = ("siteground", "cloudflare", "other")
+SCREEN_VERDICT_LABELS = ("roaster_online", "not_roaster", "unsure")
 HTTP_STATUS = pa.struct([("status", pa.int32()), ("responses", pa.int32())])
 # A host whose robots.txt asked us a Crawl-delay: the value as written, the spacing its requests got, and whether
 # the 60 s cap applied (http.RequestStats.crawl_delays).
@@ -224,7 +235,7 @@ SCHEMAS: dict[str, pa.Schema] = {
             # response, with the phase it failed in; and the robots.txt each host's requests went by.
             ("transport_errors", pa.list_(TRANSPORT_ERROR)),
             ("robots", pa.list_(ROBOTS_COPY)),
-            # Added with raw contract 1.8.0 (null before, and when the adapter read the catalog its own way): how
+            # Added with raw contract 1.9.0 (null before, and when the adapter read the catalog its own way): how
             # the catalog was read instead, and why (PoliteClient.note_route).
             ("catalog_route", pa.string()),
         ]
@@ -244,6 +255,92 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("robots", pa.list_(ROBOTS_COPY)),
         ]
     ),
+    # The roaster screen's raw rows (screen.py; docs/design/roaster-screen.md, section 2.4): what a candidate's site
+    # said on the day it was screened. Append-only: a re-screen is a new row, and nothing derived is stored (no
+    # tier, no score, no coffee count: dbt derives those). They hold third-party listings of places that aren't in
+    # the registry, so they are never exported or released.
+    "screens": pa.schema(
+        [
+            ("run_date", pa.date32()),
+            ("batch_id", pa.string()),
+            ("screen_id", pa.string()),
+            ("screened_at", pa.timestamp("s", tz="UTC")),
+            ("roaster_id", pa.string()),
+            ("state", pa.string()),
+            # the probe's: ok, blocked, unreachable, robots_unavailable, http_<code>, pause_<code>; and the screen's own
+            # no-answer statuses: timeout, budget_spent, error
+            ("status", pa.string()),
+            ("refusal", pa.string()),  # SCREEN_REFUSALS, or null
+            ("http_status", pa.int32()),
+            ("final_host", pa.string()),
+            ("platform", pa.string()),
+            ("page_size", pa.int32()),
+            ("products_read", pa.int32()),
+            ("page_full", pa.bool_()),
+            ("page_timeout", pa.bool_()),
+            ("edge", pa.string()),  # SCREEN_EDGES, or null
+            ("home_title", pa.string()),
+            ("home_text", pa.string()),
+            ("requests", pa.int32()),
+            ("bytes", pa.int64()),
+            ("crawl_delay_s", pa.float64()),
+            ("duration_s", pa.float64()),
+            ("code_version", pa.string()),
+        ]
+    ),
+    "screen_products": pa.schema(
+        [
+            ("screen_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("product_id", pa.string()),
+            ("handle", pa.string()),
+            ("title", pa.string()),
+            ("vendor", pa.string()),
+            ("product_type", pa.string()),
+            ("tags", pa.list_(pa.string())),
+            (
+                "variants",
+                pa.list_(
+                    pa.struct(
+                        [
+                            ("title", pa.string()),
+                            ("grams", pa.int32()),
+                            ("price", pa.float64()),
+                            ("currency", pa.string()),
+                            ("available", pa.bool_()),
+                        ]
+                    )
+                ),
+            ),
+            ("body_hash", pa.string()),
+            ("body_text", pa.string()),
+        ]
+    ),
+    # Claude's decision on a screen the rules left undecided (screen_verdict.py): its batches, then its answers.
+    # Raw, append-only and private, as screens; keyed by the screen and by the model and the prompt's version.
+    "screen_verdict_batches": pa.schema(
+        [
+            ("batch_id", pa.string()),
+            ("state", pa.string()),
+            ("at", pa.timestamp("s", tz="UTC")),
+            ("custom_id", pa.string()),
+            ("model", pa.string()),
+            ("definition", pa.string()),
+            ("evidence_hash", pa.string()),
+        ]
+    ),
+    "screen_verdicts": pa.schema(
+        [
+            ("decided_at", pa.timestamp("s", tz="UTC")),
+            ("screen_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("evidence_hash", pa.string()),
+            ("model", pa.string()),
+            ("definition", pa.string()),
+            ("label", pa.string()),
+            ("reason", pa.string()),
+        ]
+    ),
     "registry": pa.schema(
         [
             ("added_at", pa.timestamp("s", tz="UTC")),
@@ -257,6 +354,24 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("tagged_roastery", pa.bool_()),
             ("roast_in_name", pa.bool_()),
             ("opted_out", pa.bool_()),
+        ]
+    ),
+    # The source list (discover.overture_places): every place a discovery run read, roasters and cafés alike, one
+    # row per website domain and run. Recorded only: nothing is fetched from these sites, and a place is probed or
+    # crawled only once it is in the registry or the owner flags it a roaster in the admin (registry.current).
+    "candidates": pa.schema(
+        [
+            ("added_at", pa.timestamp("s", tz="UTC")),
+            ("source", pa.string()),
+            ("roaster_id", pa.string()),
+            ("name", pa.string()),
+            ("city", pa.string()),
+            ("state", pa.string()),
+            ("website", pa.string()),
+            ("locations", pa.int32()),
+            ("confidence", pa.float64()),
+            ("tags", pa.list_(pa.string())),  # coffee_roastery, coffee_shop, cafe
+            ("roast_in_name", pa.bool_()),
         ]
     ),
     "enrichments": pa.schema(
@@ -317,7 +432,8 @@ SCHEMAS: dict[str, pa.Schema] = {
     # One file per dbt build: a row per dbt node (its manifest checksum and test result, so two builds' code
     # and test outcomes can be compared), a row per catalog metric (the baseline the next build's volume check
     # reads), a row per release table (kind table_hash: its row count in rows, its content hash in checksum and the
-    # hash method in payload, quality.table_hash), a row per release change count (kind release_change: rows of a
+    # hash method in payload, quality.table_hash), a row per ops table written (kind ops_table: its rows), a row per
+    # release change count (kind release_change: rows of a
     # public table added, removed or changed against the served release, per reason; the release's notes), and the
     # build's manifest.json and run_results.json as text, so `dbt --state` can use them later.
     "builds": pa.schema(
@@ -370,7 +486,7 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("attempt_id", pa.string()),
             ("started_at", pa.timestamp("s", tz="UTC")),
             ("ended_at", pa.timestamp("s", tz="UTC")),
-            ("status", pa.string()),  # running, done, deadline, failed
+            ("status", pa.string()),  # running, done, deadline (connectors.end_status), failed
             ("todo", pa.int32()),
             ("ok", pa.int32()),
             ("errors", pa.int32()),
@@ -402,12 +518,12 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("code_version", pa.string()),
         ]
     ),
-    # One row per serve and rollback: which release customers got, when, why, from whom, and what it replaced.
-    # marts/release.parquet holds only the current one.
+    # One row per serve, rollback and re-export: which release customers got, when, why, from whom, and what it
+    # replaced. marts/release.parquet holds only the current one.
     "serving_log": pa.schema(
         [
             ("served_at", pa.timestamp("s", tz="UTC")),
-            ("action", pa.string()),  # serve or rollback
+            ("action", pa.string()),  # serve, rollback or reexport (the served release again)
             ("build_id", pa.string()),
             ("run_date", pa.date32()),
             ("reason", pa.string()),
@@ -415,6 +531,153 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("previous_build_id", pa.string()),
             ("ci_run_id", pa.string()),
             ("ci_run_url", pa.string()),
+        ]
+    ),
+    # The ops tables: what each build saw, written beside its release (releases/.../build=<id>/ops/<table>.parquet,
+    # quality.OPS_TABLES) for the owner's command center. Copied from the build's dbt models with the build's id
+    # first (every row says which build it is, however the files are read), cast to these schemas; never served,
+    # exported, published as public tables or read by dbt. Not Lake tables: no GLOBS entry or schema file, so
+    # Lake.scan never reads them; quality.ops_files(lake, build_id) finds one build's (OPS_GLOBS: all builds').
+    # contracts/internal/ops.odcs.yaml is their contract.
+    "run_completeness": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("run_date", pa.date32()),
+            ("roaster_id", pa.string()),
+            ("attempted", pa.bool_()),
+            ("ok", pa.bool_()),
+            ("expected_from", pa.string()),
+            ("adapter", pa.string()),
+            ("has_catalog", pa.bool_()),
+            ("catalog_ok", pa.bool_()),
+            ("unavailable", pa.bool_()),
+            ("quarantined", pa.bool_()),
+            ("partial", pa.bool_()),
+            ("partial_reason", pa.string()),
+            ("challenge", pa.string()),
+        ]
+    ),
+    "release_changes": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("table_name", pa.string()),
+            ("item", pa.string()),
+            ("change", pa.string()),
+            ("reason", pa.string()),
+        ]
+    ),
+    "product_decisions": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("coffee_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("product_id", pa.string()),
+            ("title", pa.string()),
+            ("product_type", pa.string()),
+            ("url", pa.string()),
+            ("first_seen", pa.date32()),
+            ("last_seen", pa.date32()),
+            ("is_listed", pa.bool_()),
+            ("input_hash", pa.string()),
+            ("is_coffee", pa.bool_()),
+            ("classified_by", pa.string()),
+            ("verdict_model", pa.string()),
+            ("verdict_label", pa.string()),
+            ("reason", pa.string()),
+            ("tags", pa.list_(pa.string())),
+            ("unfiltered_is_coffee", pa.bool_()),
+        ]
+    ),
+    "eval_prefilter": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("direction", pa.string()),
+            ("coffee_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("title", pa.string()),
+            ("url", pa.string()),
+            ("input_hash", pa.string()),
+            ("prefilter", pa.string()),
+            ("verdict_label", pa.string()),
+            ("claude", pa.string()),
+            ("is_coffee_after", pa.bool_()),
+        ]
+    ),
+    "eval_prefilter_summary": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("direction", pa.string()),
+            ("products", pa.int64()),
+            ("claude_coffee", pa.int64()),
+            ("claude_not_coffee", pa.int64()),
+            ("no_verdict", pa.int64()),
+            ("back_in_catalog", pa.int64()),
+        ]
+    ),
+    "prefilter_samples": pa.schema(
+        [
+            ("sampled_at", pa.timestamp("s", tz="UTC")),
+            ("run_date", pa.date32()),
+            ("input_hash", pa.string()),
+            ("roaster_id", pa.string()),
+            ("prefilter", pa.string()),
+            ("model", pa.string()),
+            ("definition", pa.string()),
+            ("stratum_size", pa.int64()),
+        ]
+    ),
+    # The roaster screen's tier per screened place (dbt screen_scores; docs/design/roaster-screen.md section 4.4).
+    # Derived, so it lives beside a release as an ops table and is rebuilt by every build; never public.
+    "screen_scores": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("screen_id", pa.string()),
+            ("tier", pa.string()),
+            ("decided_by", pa.string()),
+            ("reasons", pa.list_(pa.string())),
+            ("rule_version", pa.string()),
+            ("verdict_model", pa.string()),
+            ("verdict", pa.string()),
+            ("verdict_reason", pa.string()),
+            # microseconds, not the lake's usual seconds: Parquet has no seconds unit, so a seconds column reads back
+            # as milliseconds and would not match this schema; microseconds round-trip exactly
+            ("screened_at", pa.timestamp("us", tz="UTC")),
+            ("next_due", pa.date32()),
+        ]
+    ),
+    "mart_flags": pa.schema(
+        [
+            ("build_id", pa.string()),
+            ("rule", pa.string()),
+            ("family", pa.string()),
+            ("polarity", pa.string()),
+            ("direction", pa.string()),
+            ("coffee_id", pa.string()),
+            ("roaster_id", pa.string()),
+            ("input_hash", pa.string()),
+            ("title", pa.string()),
+            ("product_type", pa.string()),
+            ("evidence", pa.string()),
+            ("evidence_key", pa.string()),
+            ("evidence_hash", pa.string()),
+            ("decision", pa.string()),
+            ("classifier_is_coffee", pa.bool_()),
+            ("was_public", pa.bool_()),
+            ("ready_flags", pa.bool_()),
+            ("coverage_problem", pa.bool_()),
+            ("supports_families", pa.int64()),
+            ("doubts", pa.int64()),
+            ("restores", pa.int64()),
+            ("public_rows", pa.int64()),
+            ("verdict_label", pa.string()),
+            ("classified_by", pa.string()),
+            ("reason", pa.string()),
+            ("url", pa.string()),
+            ("tags", pa.list_(pa.string())),
+            ("bag_sizes_g", pa.list_(pa.int32())),
+            ("prices_usd", pa.list_(pa.float64())),
+            ("description", pa.string()),
         ]
     ),
     "verdict_batches": pa.schema(
@@ -691,10 +954,16 @@ GLOBS = {
     "fetches": "fetches/*/*.parquet",
     "probes": "probes/*/*.parquet",
     "registry": "registry/*/*.parquet",
+    "candidates": "candidates/*/*.parquet",
+    "screens": "screens/*/*.parquet",
+    "screen_products": "screen_products/*/*.parquet",
+    "screen_verdict_batches": "screen_verdict_batches/*/*.parquet",
+    "screen_verdicts": "screen_verdicts/*/*.parquet",
     "enrichments": "enrichments/*/*/*.parquet",
     "llm_batches": "llm_batches/*/*.parquet",
     "verdicts": "verdicts/*/*.parquet",
     "verdict_batches": "verdict_batches/*/*.parquet",
+    "prefilter_samples": "prefilter_samples/*/*.parquet",
     "run_overrides": "run_overrides/*.parquet",
     "builds": "builds/*/*.parquet",
     "run_manifests": "run_manifests/*/*.parquet",
@@ -714,6 +983,20 @@ GLOBS = {
     "importer_raw": "raw/*/*.parquet",
     "usage_events": "events/*/*.parquet",
 }
+# The ops tables' files across every build (see SCHEMAS): for a reader that globs them itself, with
+# hive_partitioning off (build_id is a column). Not in GLOBS: Lake.scan doesn't read them.
+OPS_GLOBS = {
+    t: f"releases/*/*/ops/{t}.parquet"
+    for t in (
+        "run_completeness",
+        "release_changes",
+        "product_decisions",
+        "mart_flags",
+        "eval_prefilter",
+        "eval_prefilter_summary",
+        "screen_scores",
+    )
+}
 # Where each table's zero-row schema file lives, so a glob over an empty lake still resolves.
 SCHEMA_FILES = {
     "snapshots": "snapshots/run_date=0000-00-00/batch=schema.parquet",
@@ -721,10 +1004,16 @@ SCHEMA_FILES = {
     "fetches": "fetches/run_date=0000-00-00/batch=schema.parquet",
     "probes": "probes/run_date=0000-00-00/batch=schema.parquet",
     "registry": "registry/source=schema/schema.parquet",
+    "candidates": "candidates/source=schema/schema.parquet",
+    "screens": "screens/run_date=0000-00-00/batch=schema.parquet",
+    "screen_products": "screen_products/run_date=0000-00-00/batch=schema.parquet",
+    "screen_verdict_batches": "screen_verdict_batches/state=schema/schema.parquet",
+    "screen_verdicts": "screen_verdicts/run_date=0000-00-00/batch=schema.parquet",
     "enrichments": "enrichments/method=schema/run_date=0000-00-00/batch=schema.parquet",
     "llm_batches": "llm_batches/state=schema/schema.parquet",
     "verdicts": "verdicts/run_date=0000-00-00/batch=schema.parquet",
     "verdict_batches": "verdict_batches/state=schema/schema.parquet",
+    "prefilter_samples": "prefilter_samples/run_date=0000-00-00/batch=schema.parquet",
     "run_overrides": "run_overrides/override_id=schema.parquet",
     "builds": "builds/run_date=0000-00-00/build=schema.parquet",
     "run_manifests": "run_manifests/run_date=0000-00-00/batch=schema.parquet",
@@ -785,15 +1074,34 @@ def no_files(e: Exception) -> bool:
 
 
 # What a dropped connection to the remote lake looks like in DuckDB's httpfs error text (a NAT out of ports, a
-# connection reset, a timeout, a 5xx). A missing file or a 4xx is never transient.
+# connection reset, a timeout, a 5xx). A missing remote file or a 4xx is never transient.
 TRANSIENT_MARKERS = ("could not connect", "connection", "timed out", "timeout", "reset by peer", "http 5")
 RETRY_WAITS = (2.0, 6.0, 18.0)  # seconds before each retry of a remote read at a job's start
 
 
-def transient(e: Exception) -> bool:
-    """A remote read failed on the connection, not on the data: worth a short retry."""
+# A staged file that another job's publish removed between DuckDB's listing of the shared staging folder and its open
+# (Lake.publish deletes what it sent; /mnt/staging is one gcsfuse mount for every job). Run again, the read lists the
+# folder afresh and finds the row in the dataset. crawl-shopify's 15:17 resume failed so on 2026-12-14, in _finished.
+# Removed before the open, DuckDB can't open it ('Cannot open file "…": No such file or directory'); removed after,
+# gcsfuse answers the read with a stale handle ('Could not read from file "…": Stale file handle'), as rollup notes.
+# chain.retryable has its own, wider list for the chain's polls (it also waits through a 429).
+STAGED_GONE_MARKERS = ("no such file or directory", "stale file handle")
+
+
+def vanished(e: Exception) -> bool:
+    """A read failed because a local file it had listed was gone or replaced by the time it was opened or read:
+    never a remote (hf://) file, and never an error that names no file."""
+    if isinstance(e, FileNotFoundError) or (isinstance(e, OSError) and e.errno == errno.ESTALE):
+        return "hf://" not in str(e)
     msg = str(e).lower()
-    return not no_files(e) and any(m in msg for m in TRANSIENT_MARKERS)
+    return 'file "' in msg and "hf://" not in msg and any(m in msg for m in STAGED_GONE_MARKERS)
+
+
+def transient(e: Exception) -> bool:
+    """A read failed on the connection, or on a staged file removed mid-read (`vanished`), not on the data: worth a
+    short retry."""
+    msg = str(e).lower()
+    return not no_files(e) and (vanished(e) or any(m in msg for m in TRANSIENT_MARKERS))
 
 
 def retry_transient(fn, *args, **kwargs):
@@ -855,16 +1163,28 @@ def new_batch_id(now: datetime | None = None) -> str:
     return f"{now:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
 
 
+class ReadOnlyLake(PermissionError):
+    """A write was asked of a Lake opened read-only (Lake(read_only=True)): the admin's lake, which only reads."""
+
+
 class Lake:
     def __init__(
-        self, url: str | None = None, staging: str | Path | None = None, tables: tuple[str, ...] | None = None
+        self,
+        url: str | None = None,
+        staging: str | Path | None = None,
+        tables: tuple[str, ...] | None = None,
+        read_only: bool = False,
     ):
+        """`read_only`: a reader's lake (the admin's). Nothing is created or written, not even the schema files
+        ensure_schemas would add, and every write method raises ReadOnlyLake. A remote one reads only the remote
+        lake, never a staging folder."""
         self.url = (url or os.environ.get("COFFEEDATA_LAKE") or DEFAULT_URL).rstrip("/")
         self.tables = tables or LAKE_TABLES
         # Called with the staged files before each upload, under the publish lock: it deletes any that mustn't be
         # sent any more (the app's erased test records, app/store.py). None: send them all.
         self.screen: Callable[[list[Path]], None] | None = None
         self.remote = self.url.startswith("hf://")
+        self.read_only = read_only
         self.root = (
             Path(staging or os.environ.get("COFFEEDATA_STAGING", "build/lake-staging"))
             if self.remote
@@ -872,7 +1192,12 @@ class Lake:
         )
         self._publishing = threading.Lock()
         self._schemas_checked = False
-        self.ensure_schemas()
+        if not read_only:
+            self.ensure_schemas()
+
+    def _writable(self) -> None:
+        if self.read_only:
+            raise ReadOnlyLake(f"{self.url} is open read-only")
 
     @classmethod
     def photos(cls) -> Lake:
@@ -903,6 +1228,7 @@ class Lake:
     # --- writing -------------------------------------------------------------------------------------
 
     def ensure_schemas(self) -> None:
+        self._writable()
         for table in self.tables:
             p = self.root / SCHEMA_FILES[table]
             # A zero-row schema file from before a column was added is refreshed in place, so globs always see
@@ -925,6 +1251,7 @@ class Lake:
 
     def write(self, table: str, rel: str, rows: list[dict]) -> Path | None:
         """Write rows as a new Parquet file. Refuses to replace an existing file (immutability)."""
+        self._writable()
         if not rows:
             return None
         path = self.root / rel
@@ -950,6 +1277,8 @@ class Lake:
 
     def sources(self, table: str) -> list[str]:
         """Globs DuckDB should read for a table: local (staged) files, plus the remote lake if there is one."""
+        if self.read_only and self.remote:  # nothing is staged by a reader: the remote lake only
+            return [f"{self.url}/{GLOBS[table]}"]
         out = [str(self.root / GLOBS[table])]
         if self.remote and self.remote_has(table):
             out.append(f"{self.url}/{GLOBS[table]}")
@@ -989,7 +1318,7 @@ class Lake:
                 cur = self.connect().execute(sql.format(self.scan(table, filename=True)))
                 break
             except Exception as e:  # noqa: BLE001 - duckdb.IOException; duckdb is imported lazily
-                if self.remote and no_files(e):
+                if self.remote and no_files(e) and not self.read_only:  # a reader stages nothing
                     local = f"read_parquet(['{self.root / GLOBS[table]}'], union_by_name = true, hive_partitioning = false, filename = true)"
                     cur = self.connect().execute(sql.format(local))
                     break
@@ -1024,7 +1353,7 @@ class Lake:
     def mart_sources(self, name: str) -> list[str]:
         """The weekly derived export of a dbt mart (marts/<name>.parquet), local first."""
         local = self.root / "marts" / f"{name}.parquet"
-        if local.exists() or not self.remote:
+        if (local.exists() and not (self.read_only and self.remote)) or not self.remote:
             return [str(local)]
         return [f"{self.url}/marts/{name}.parquet"]
 
@@ -1056,6 +1385,7 @@ class Lake:
 
     def write_mart(self, name: str, con, sql: str) -> Path:
         """Export a derived table (replaced every run; the raw tables are the source of truth)."""
+        self._writable()
         path = self.root / "marts" / f"{name}.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         con.execute(f"COPY ({sql}) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
@@ -1063,11 +1393,26 @@ class Lake:
 
     def write_release(self, name: str, run_date: str, build_id: str, con, sql: str) -> Path:
         """One table of a build's release: immutable, so any release can be served again or diffed later."""
+        self._writable()
         path = self.root / "releases" / f"run_date={run_date}" / f"build={build_id}" / f"{name}.parquet"
         if path.exists():
             raise FileExistsError(f"lake files are immutable: {path.relative_to(self.root)}")
         path.parent.mkdir(parents=True, exist_ok=True)
         con.execute(f"COPY ({sql}) TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
+        return path
+
+    def write_ops(self, name: str, run_date: str, build_id: str, table: pa.Table) -> Path:
+        """One of a build's ops tables (quality.OPS_TABLES), beside its release under ops/: immutable like it."""
+        self._writable()
+        path = (
+            self.root / "releases" / f"run_date={run_date}" / f"build={build_id}" / "ops" / f"{name}.parquet"
+        )
+        if path.exists():
+            raise FileExistsError(f"lake files are immutable: {path.relative_to(self.root)}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        pq.write_table(table, tmp, compression="zstd")
+        tmp.replace(path)
         return path
 
     def record_files(self, table: str, key: str | None = None) -> list[str]:
@@ -1120,6 +1465,7 @@ class Lake:
     def squash(self, message: str) -> None:
         """Drop the dataset's version history (one commit holding what's there now), so files deleted from it can't
         be read from an old revision. For the small private users dataset only."""
+        self._writable()
         if not self.remote:
             return
         from huggingface_hub import HfApi
@@ -1152,6 +1498,7 @@ class Lake:
         removed. For a remote lake they're kept in staging (PENDING_DELETES) until a commit has removed them, so a
         failed publish doesn't lose them: the next publish tries again (review M6).
         """
+        self._writable()
         for rel in delete:
             path = self.root / rel
             if not path.resolve().is_relative_to(self.root.resolve()):

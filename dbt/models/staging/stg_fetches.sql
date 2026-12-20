@@ -11,5 +11,5 @@ select run_date, batch_id, fetched_at, roaster_id, adapter, status, error, produ
         when list_bool_or(list_transform(blocks, lambda b: b.sg_captcha is not null)) then 'siteground'
         when list_bool_or(list_transform(blocks, lambda b: lower(b.cf_mitigated) = 'challenge')) then 'cloudflare'
     end end as challenge
-from {{ lake('fetches') }}
+from {{ ref('base_fetches') }}
 where roaster_id is not null

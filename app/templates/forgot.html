@@ -10,6 +10,7 @@
   {# The reply, under the heading and above the form, as sign-in's notices sit. #}
   <p class="notice" data-sent role="status" hidden></p>
   {{ unloaded_notice(unloaded) }}
+  {% if site.signup %}<a class="btn text" href="mailto:{{ site.support }}?subject=Password%20reset">{{ site.support }}</a>{% endif %}
   <form id="forgot" class="fill" method="post" data-api="/api/forgot" data-busy="Sending…" novalidate>
     <label class="flabel" for="account">Username or email</label>
     <input class="input" id="account" name="account" autocomplete="username" autocapitalize="none" spellcheck="false" data-empty="Enter your username or email." aria-describedby="account-error account-h" required>
@@ -25,7 +26,8 @@
   </form>
   {{ rules_json() }}
   {% else %}
-  <p class="body">Ask the person who invited you for a reset link. It works once, and signs you out everywhere else.</p>
+  <p class="body">{% if site.signup %}Contact support for a reset link.{% else %}Ask the person who invited you for a reset link.{% endif %} It works once, and signs you out everywhere else.</p>
+  {% if site.signup %}<a class="btn text" href="mailto:{{ site.support }}?subject=Password%20reset">{{ site.support }}</a>{% endif %}
   <div class="spacer"></div>
   <div class="dock">
     <a class="btn text" href="/reset">Have a reset link? Enter its code</a>

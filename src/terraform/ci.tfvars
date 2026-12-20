@@ -1,16 +1,16 @@
 # Checked-in settings for every plan of this root, and their one source: GitHub's plan and apply
-# (terraform-plan.yml, terraform-apply.yml) and the owner's scripts (scripts/tf_break_glass.sh,
-# docs/ingestion/final-shell-run.sh) and the hand commands in RUNNING.md and RUNBOOK.md all pass it with
-# `-var-file=ci.tfvars`, after terraform.tfvars, so a value set here wins over the same one there. Any other plan by
-# hand must pass it too, or it proposes undoing these (the usage collector would be destroyed). Not an
-# *.auto.tfvars: every route loads it explicitly (tests/test_usage_collector.py checks the scripts and the runbooks'
-# commands). Only real, public values go here, never a placeholder.
+# (terraform-plan.yml, terraform-apply.yml) and the historical hand commands in RUNNING.md and RUNBOOK.md all pass it
+# with `-var-file=ci.tfvars`, after terraform.tfvars, so a value set here wins over the same one there. A local plan
+# for reading must pass it too, or it proposes undoing these (the usage collector would be destroyed, and the admin's
+# service once admin_enabled is on). Not an *.auto.tfvars: every route loads it explicitly
+# (tests/test_usage_collector.py checks the runbooks' commands). Only real, public values go here,
+# never a placeholder.
 #
 # Where the other values come from in CI (docs/ingestion/RUNBOOK.md section 9):
 # - repository secrets TF_VAR_BILLING_ACCOUNT and TF_VAR_OWNER_EMAIL: billing_account and owner_email;
-# - repository variables TF_VAR_INGEST_IMAGE and TF_VAR_INGEST_SCHEDULE_ENABLED (required), and
-#   TF_VAR_EMAIL, TF_VAR_BUDGET_USD and TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default): the values the
-#   owner's terraform.tfvars holds today.
+# - repository variable TF_VAR_INGEST_SCHEDULE_ENABLED (required), and TF_VAR_EMAIL, TF_VAR_BUDGET_USD and
+#   TF_VAR_INGEST_JOB_MEMORY (optional: unset means the default): the values the owner's terraform.tfvars holds today.
+# ingest_image is pinned here, below, and nowhere else: no workflow reads a TF_VAR_INGEST_IMAGE variable any more.
 # Once those values have moved here and a shell plan with only the two private values in terraform.tfvars says
 # "No changes", this file can become ci.auto.tfvars, with the docs that say "terraform.tfvars" updated with it.
 
@@ -29,3 +29,18 @@ verdict_model = "claude-haiku-5-5"
 usage_image   = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/app@sha256:5945b9b7628093efb159d425584b05c0b8e4a6776a1b83ee4fe2f8d967d1c537"
 usage_enabled = true
 usage_token   = true
+
+# The admin (admin.tf). admin_enabled: true once the three secrets the first apply made empty (ADMIN_SESSION_SECRET,
+# ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN) each have an enabled version; that apply then creates the service, its public
+# invoker, its domain mapping and its alerts. Before that, Cloud Run would refuse the service (it reads each secret
+# at version latest) and the apply would fail partway. The order: docs/admin/README.md, "Deploying".
+admin_enabled = false
+
+# The image every ingest job runs, by digest (ingestion.tf's ingest_image; the ingest-image-pinned guard checks it).
+# Bumping it here, in a PR, is how the jobs move to a new build: deploy.yml builds and signs an ingest image for each
+# commit but deploys none. Read the digest for a commit with docs/ingestion/verified-ingest-image.sh (RUNBOOK.md
+# section 1). Where terraform.tfvars also sets ingest_image, this value wins; a `-var ingest_image=...` by hand wins
+# over both, for that one plan only.
+# Pinned: deploy.yml run 49348275416 on main at 0c7a1610 (#299), ingest-image job's push; its attest step signed this
+# digest (provenance: deploy.yml, refs/heads/main, commit 0c7a1610).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:1b9b2e9247f4aa759b9044e619cbc04d5e912d9356fadb9a4c15ef3dd4575cc2"

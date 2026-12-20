@@ -72,20 +72,20 @@ def test_make_contracts_refuses_a_new_column_without_a_version_bump(scratch_cont
     """The review's case: add a column, describe it, run make contracts at the same version: refused, nothing written."""
     before = {f.name: f.read_text() for f in scratch_contracts.iterdir()}
     _add_a_bodies_column(monkeypatch)
-    with pytest.raises(SystemExit, match=r"refused: raw 1\.8\.0: the interface .* --write raw <new version>"):
+    with pytest.raises(SystemExit, match=r"refused: raw 1\.9\.0: the interface .* --write raw <new version>"):
         raw_contracts.main(["--all"])
-    with pytest.raises(SystemExit, match="refused: raw 1.8.0"):
-        raw_contracts.main(["--write", "raw", "1.8.0"])
+    with pytest.raises(SystemExit, match="refused: raw 1.9.0"):
+        raw_contracts.main(["--write", "raw", "1.9.0"])
     with pytest.raises(SystemExit, match="not above the last released version"):
-        raw_contracts.main(["--write", "raw", "1.7.9"])
+        raw_contracts.main(["--write", "raw", "1.8.9"])
     assert {f.name: f.read_text() for f in scratch_contracts.iterdir()} == before
 
 
 def test_a_new_column_ships_at_a_new_version(scratch_contracts, monkeypatch):
     _add_a_bodies_column(monkeypatch)
-    raw_contracts.main(["--write", "raw", "1.9.0"])
+    raw_contracts.main(["--write", "raw", "1.10.0"])
     doc = raw_contracts.load("raw")
-    assert doc["version"] == "1.9.0" and "language" in raw_contracts.columns("raw", "bodies")
+    assert doc["version"] == "1.10.0" and "language" in raw_contracts.columns("raw", "bodies")
     released = raw_contracts.interfaces()["raw"]
     assert list(released) == [
         "1.2.0",
@@ -96,10 +96,11 @@ def test_a_new_column_ships_at_a_new_version(scratch_contracts, monkeypatch):
         "1.7.0",
         "1.8.0",
         "1.9.0",
-    ] and released["1.9.0"] == raw_contracts.fingerprint(doc)
-    assert released["1.8.0"] != released["1.9.0"]
-    raw_contracts.main(["--all"])  # and regenerates at 1.9.0 from then on
-    assert raw_contracts.load("raw")["version"] == "1.9.0"
+        "1.10.0",
+    ] and released["1.10.0"] == raw_contracts.fingerprint(doc)
+    assert released["1.9.0"] != released["1.10.0"]
+    raw_contracts.main(["--all"])  # and regenerates at 1.10.0 from then on
+    assert raw_contracts.load("raw")["version"] == "1.10.0"
 
 
 def test_raw_1_6_0_records_each_variants_currency():
@@ -137,7 +138,8 @@ def test_quality_rule_ids_are_unique_in_each_contract(name):
 
 def test_required_columns_are_the_ones_a_not_null_rule_holds():
     for table, required in contract_docs.REQUIRED.items():
-        held = [c for q in contract_docs.QUALITY["raw"] if table in q["tables"] and q.get("engine") == "dbt"
+        held = [c for rules in contract_docs.QUALITY.values() for q in rules
+                if table in q["tables"] and q.get("engine") == "dbt"
                 and isinstance(q["implementation"], dict) and q["implementation"]["test"] == "not_null"
                 for c in q["implementation"]["columns"]]  # fmt: skip
         assert sorted(held) == sorted(required), table
@@ -215,6 +217,44 @@ def test_control_rows_follow_the_manifest_contract(tmp_path):
     ) == set(_cols("manifest", "run_manifests"))
 
 
+def test_ops_tables_follow_the_ops_contract(tmp_path, caplog):
+    """The build's ops tables (quality.OPS_TABLES) are written beside the release under ops/, with exactly their
+    contract's columns, in its order and types, whatever else the model has; they are never release tables (so
+    never served, materialized, exported or hashed), and one that can't be written is only logged.
+    tests/test_smoke_dbt.py checks the same against the real dbt models."""
+    import duckdb
+    import pyarrow.parquet as pq
+
+    from coffeedata import public, quality
+
+    assert set(quality.OPS_TABLES) == set(raw_contracts.CONTRACTS["ops"]["tables"])
+    assert not set(quality.OPS_TABLES) & (set(quality.RELEASE_TABLES) | set(public.PUBLIC_TABLES))
+    lake = Lake(str(tmp_path / "lake"))
+    con = duckdb.connect()
+    for t in ("run_completeness", "product_decisions"):  # release_changes didn't build
+        con.register("src", pa.Table.from_pylist([{}], schema=SCHEMAS[t]))
+        # columns in another order and an extra one: the file still has the contract's, in its order
+        con.execute(
+            f"create table {t} as select 'x' as extra, * exclude (build_id, roaster_id), roaster_id from src"
+        )
+        con.unregister("src")
+    written = quality.write_ops(lake, con, "2026-11-02", "b1")
+    assert written == {"run_completeness": 1, "product_decisions": 1}
+    assert "ops table release_changes not written" in caplog.text
+    files = quality.ops_files(lake, "b1")
+    assert set(files) == set(written) and quality.release_files(lake, "b1") == {}
+    for t, f in files.items():
+        assert (
+            Path(f).relative_to(lake.root).as_posix()
+            == f"releases/run_date=2026-11-02/build=b1/ops/{t}.parquet"
+        )
+        assert pq.read_schema(f).remove_metadata() == SCHEMAS[t], t
+        assert pq.read_schema(f).names == _cols("ops", t)
+        assert pq.read_table(f).column("build_id").to_pylist() == ["b1"]  # every row names its build
+    # immutable, like the release: a second write of the same build's table is refused (and logged)
+    assert quality.write_ops(lake, con, "2026-11-02", "b1") == {}
+
+
 def test_enrichment_rows_follow_the_enrichment_contract():
     row = enrich._row({"roaster_id": "x.com", "product_id": "1", "body_hash": "b"}, Enrichment(method="llm"),
                       datetime(2026, 11, 2, tzinfo=UTC))  # fmt: skip
@@ -257,11 +297,12 @@ def test_every_contracted_table_and_column_is_described_and_has_quality_rules(na
 
 
 _ROOT = Path(__file__).parent.parent
-_DBT_MODELS = {m["name"]: m for m in yaml.safe_load((_ROOT / "dbt/models/schema.yml").read_text())["models"]}
 
 
-def _dbt_tests(model: str, column: str) -> list[str]:
-    col = next(c for c in _DBT_MODELS[model]["columns"] if c["name"] == column)
+def _dbt_tests(model: str, column: str, file: str = "models/schema.yml") -> list[str]:
+    """The tests a model's column carries in the properties file the rule names."""
+    models = {m["name"]: m for m in yaml.safe_load((_ROOT / "dbt" / file).read_text())["models"]}
+    col = next(c for c in models[model]["columns"] if c["name"] == column)
     return [t if isinstance(t, str) else next(iter(t)) for t in col.get("data_tests") or []]
 
 
@@ -273,7 +314,9 @@ def test_each_quality_rule_names_an_enforcer_that_exists(name):
             assert (_ROOT / "dbt" / impl).is_file(), impl
         elif q.get("engine") == "dbt":
             assert (_ROOT / "dbt" / impl["file"]).is_file()
-            assert all(impl["test"] in _dbt_tests(impl["model"], c) for c in impl["columns"]), impl
+            assert all(impl["test"] in _dbt_tests(impl["model"], c, impl["file"]) for c in impl["columns"]), (
+                impl
+            )
         elif q.get("engine") == "pytest":
             file, test = impl.split("::")
             assert re.search(rf"^def {test}\(", (_ROOT / file).read_text(), re.M), impl

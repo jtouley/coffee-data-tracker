@@ -13,7 +13,15 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .http import USER_AGENT, Blocked, DeadlineReached, PoliteClient, RobotsUnavailable
+from .http import (
+    USER_AGENT,
+    Blocked,
+    DeadlineReached,
+    PoliteClient,
+    RobotsUnavailable,
+    asked_wait,
+    is_challenge,
+)
 from .text import scrub_surrogates
 
 log = logging.getLogger(__name__)
@@ -121,11 +129,41 @@ def overture_latest_release() -> str:
     return sorted(re.findall(r"<Prefix>release/([^<]+)/</Prefix>", xml.decode()))[-1]
 
 
-def overture(release: str | None = None) -> list[dict]:
-    """US places tagged coffee_roastery, or coffee places with "roast" in the name, one row per website."""
-    import duckdb
+# Places tagged as cafés rather than roasteries. Some are real roasters (Rival Bros is tagged only coffee_shop), most
+# aren't: they are recorded in the source list (`candidates`) for the owner to flag in the admin, never fetched here
+# and never crawled unless flagged. Primary category or an alternate; open places only.
+CANDIDATE_TAGS = ("coffee_shop", "cafe")
 
-    release = release or overture_latest_release()
+# One scan of the release for both lists: roasters (tagged coffee_roastery, or a coffee place with "roast" in the
+# name, as before) and the café candidates (CANDIDATE_TAGS, open). From #130 (discover-cafes), recording only.
+OVERTURE_SQL = """
+    WITH r AS (
+      SELECT names.primary AS name, taxonomy.primary AS cat, coalesce(taxonomy.alternates, []) AS alts,
+             addresses[1].locality AS city, addresses[1].region AS state, confidence, websites[1] AS website,
+             operating_status,
+             (taxonomy.primary = 'coffee_roastery'
+              OR list_contains(taxonomy.alternates, 'coffee_roastery')
+              OR (names.primary ILIKE '%roast%'
+                  AND (taxonomy.primary ILIKE '%coffee%' OR basic_category ILIKE '%coffee%'
+                       OR names.primary ILIKE '%coffee%'))) AS is_roaster
+      FROM read_parquet({urls}, hive_partitioning = false)
+      WHERE ((bbox.xmin BETWEEN -125 AND -66 AND bbox.ymin BETWEEN 24 AND 50)
+          OR (bbox.xmin BETWEEN -170 AND -129 AND bbox.ymin BETWEEN 51 AND 72)
+          OR (bbox.xmin BETWEEN -161 AND -154 AND bbox.ymin BETWEEN 18 AND 23))
+        AND addresses[1].country = 'US' AND websites IS NOT NULL
+        AND (taxonomy.primary IN {tags} OR list_has_any(taxonomy.alternates, {tag_list})
+             OR taxonomy.primary = 'coffee_roastery' OR list_contains(taxonomy.alternates, 'coffee_roastery')
+             OR names.primary ILIKE '%roast%'))
+    SELECT website, name, city, state, confidence, cat = 'coffee_roastery' AS tagged,  -- primary: as before
+           name ILIKE '%roast%' AS roast_in_name, is_roaster,
+           CASE WHEN cat = 'coffee_shop' OR list_contains(alts, 'coffee_shop') THEN 'coffee_shop'
+                WHEN cat = 'cafe' OR list_contains(alts, 'cafe') THEN 'cafe' END AS tag,
+           operating_status IS NULL OR operating_status = 'open' AS open
+    FROM r
+    WHERE is_roaster OR tag IS NOT NULL"""
+
+
+def _overture_urls(release: str) -> list[str]:
     xml = (
         urllib.request.urlopen(
             f"{OVERTURE}?list-type=2&prefix=release/{release}/theme=places/type=place/", timeout=30
@@ -133,53 +171,69 @@ def overture(release: str | None = None) -> list[dict]:
         .read()
         .decode()
     )
-    urls = [OVERTURE + k for k in re.findall(r"<Key>([^<]+)</Key>", xml) if k.endswith(".parquet")]
+    return [OVERTURE + k for k in re.findall(r"<Key>([^<]+)</Key>", xml) if k.endswith(".parquet")]
+
+
+def overture(release: str | None = None) -> list[dict]:
+    """US places tagged coffee_roastery, or coffee places with "roast" in the name, one row per website."""
+    return overture_places(release)[0]
+
+
+def overture_places(release: str | None = None) -> tuple[list[dict], list[dict]]:
+    """(roasters, places) from one read of the release (OVERTURE_SQL). roasters go to the registry, as before;
+    places is the whole source list (`candidates`): every roaster and every open café or coffee shop, one row per
+    storefront domain. Nothing is fetched from any of their sites."""
+    import duckdb
+
+    release = release or overture_latest_release()
     c = duckdb.connect(config=dict(OVERTURE_DUCKDB))
     c.sql("INSTALL httpfs; LOAD httpfs;")
-    rel = c.sql(f"""
-        WITH r AS (
-          SELECT names.primary AS name, taxonomy.primary AS cat, addresses[1].locality AS city,
-                 addresses[1].region AS state, confidence, websites[1] AS website
-          FROM read_parquet({urls})
-          WHERE ((bbox.xmin BETWEEN -125 AND -66 AND bbox.ymin BETWEEN 24 AND 50)
-              OR (bbox.xmin BETWEEN -170 AND -129 AND bbox.ymin BETWEEN 51 AND 72)
-              OR (bbox.xmin BETWEEN -161 AND -154 AND bbox.ymin BETWEEN 18 AND 23))
-            AND addresses[1].country = 'US' AND websites IS NOT NULL
-            AND (taxonomy.primary = 'coffee_roastery'
-                 OR list_contains(taxonomy.alternates, 'coffee_roastery')
-                 OR (names.primary ILIKE '%roast%'
-                     AND (taxonomy.primary ILIKE '%coffee%' OR basic_category ILIKE '%coffee%'
-                          OR names.primary ILIKE '%coffee%'))))
-        SELECT website, name, city, state, confidence, cat = 'coffee_roastery' AS tagged,
-               name ILIKE '%roast%' AS roast_in_name
-        FROM r""")
+    tags = "(" + ", ".join(f"'{t}'" for t in CANDIDATE_TAGS) + ")"
+    rel = c.sql(
+        OVERTURE_SQL.format(urls=_overture_urls(release), tags=tags, tag_list="[" + tags.strip("()") + "]")
+    )
+    return places_to_rows(rel.fetchall(), f"overture-{release}")
+
+
+def places_to_rows(places: list[tuple], source: str) -> tuple[list[dict], list[dict]]:
+    """OVERTURE_SQL's rows (website, name, city, state, confidence, tagged, roast_in_name, is_roaster, tag, open) as
+    (roasters, places), each one row per normalized storefront domain (a chain is one row; `locations` counts its
+    places). A place's `tags` are the tags its places carry (coffee_roastery as the primary category, as the
+    registry's tagged_roastery; coffee_shop, cafe), sorted."""
     from .registry import is_storefront_host, normalize_domain
 
-    out: dict[str, dict] = {}
-    for website, name, city, state, conf, tagged, roast in rel.fetchall():
-        d = normalize_domain(website or "")
-        if not is_storefront_host(d):
-            continue
-        row = out.setdefault(
-            d,
-            {
-                "roaster_id": d,
-                "name": name,
-                "city": city,
-                "state": state,
-                "locations": 0,
-                "confidence": 0.0,
-                "tagged_roastery": False,
-                "roast_in_name": False,
-                "source": f"overture-{release}",
-            },
-        )
+    def blank(d: str, name, city, state, website) -> dict:
+        return {"roaster_id": d, "name": name, "city": city, "state": state, "locations": 0, "confidence": 0.0,
+                "source": source, "website": website}  # fmt: skip
+
+    def seen(row: dict, name, city, state, conf, website) -> None:
         row["locations"] += 1
         if (conf or 0) > row["confidence"]:
-            row.update(name=name, city=city, state=state, confidence=round(conf or 0, 2))
-        row["tagged_roastery"] |= bool(tagged)
-        row["roast_in_name"] |= bool(roast)
-    return sorted(out.values(), key=lambda r: r["roaster_id"])
+            row.update(name=name, city=city, state=state, confidence=round(conf or 0, 2), website=website)
+
+    out: dict[str, dict] = {}
+    listed: dict[str, dict] = {}
+    for website, name, city, state, conf, tagged, roast, is_roaster, tag, is_open in places:
+        d = normalize_domain(website or "")
+        if not is_storefront_host(d) or not (is_roaster or (is_open and tag)):
+            continue
+        if is_roaster:
+            row = out.setdefault(d, blank(d, name, city, state, website) | {"tagged_roastery": False,
+                                                                           "roast_in_name": False})  # fmt: skip
+            row["tagged_roastery"] |= bool(tagged)
+            row["roast_in_name"] |= bool(roast)
+            seen(row, name, city, state, conf, website)
+        place = listed.setdefault(
+            d, blank(d, name, city, state, website) | {"tags": [], "roast_in_name": False}
+        )
+        place["tags"] = sorted(
+            set(place["tags"]) | ({"coffee_roastery"} if tagged else set()) | ({tag} if tag else set())
+        )
+        place["roast_in_name"] |= bool(roast)
+        seen(place, name, city, state, conf, website)
+    roasters = sorted(({k: v for k, v in r.items() if k != "website"} for r in out.values()),
+                      key=lambda r: r["roaster_id"])  # fmt: skip
+    return roasters, sorted(listed.values(), key=lambda r: r["roaster_id"])
 
 
 # --- OpenStreetMap via Overpass (ODbL) ----------------------------------------------------------------
@@ -278,54 +332,168 @@ HTML_MARKERS = [
     ("webflow?", r"webflow"),
 ]
 
+# The catalog APIs the probe and the screen ask: platform -> (path, the page-size parameter, the JSON's type).
+APIS: dict[str, tuple[str, str, type]] = {
+    "shopify": ("/products.json", "limit", dict),
+    "woocommerce": ("/wp-json/wc/store/v1/products", "per_page", list),
+}
 
-def probe_one(client: PoliteClient, domain: str) -> dict:
-    """Which platform serves this roaster's catalog? status: ok | blocked (robots.txt disallows us, or answers with
-    an edge's challenge) | unreachable | http_<code> |
-    robots_unavailable (robots.txt didn't answer: no answer about the site, so the next probe run asks again)."""
+# A pause: the site, or its platform, asked us to slow down (Shopify's 430 is IP-wide), or a server asked us to
+# wait (a 5xx with a Retry-After, recorded as `pause_<code>` so it never reads as a plain 5xx). Recorded, never
+# counted as probed (registry.STATE_SQL and dbt's int_roaster_state leave http_429, http_430 and pause_<code> out),
+# so the next probe run asks again.
+PAUSES = (429, 430)
+
+
+def _refuses(r: httpx.Response) -> bool:
+    """Whether an answer refuses or pauses us: an edge's challenge on any status (a 202, a 403 with
+    `cf-mitigated: challenge`, a 503 with `sg-captcha`), a 429 or 430, or a 5xx that asks us to wait (Retry-After,
+    http.asked_wait). A plain 5xx doesn't: it is the server's trouble, not an answer to us, so the fallbacks (www,
+    the next API) still apply."""
+    if is_challenge(r) or r.status_code in PAUSES:
+        return True
+    return 500 <= r.status_code < 600 and asked_wait(r) is not None
+
+
+def pause_status(code: int) -> str:
+    """A pause's status: `http_429` or `http_430` as the site said it, `pause_<code>` for a 5xx that asked us to
+    wait, so a plain 5xx (`http_<code>`, a failure) is never mistaken for one."""
+    return f"http_{code}" if code in PAUSES else f"pause_{code}"
+
+
+def _refused(host: str, r: httpx.Response) -> dict:
+    """The probe's row for a site that refused or paused us (_refuses): an edge's challenge is `blocked`, as on
+    robots.txt; a 429 or 430 is its `http_<code>`; a 5xx with a Retry-After is `pause_<code>`. Either way nothing
+    more is asked of the site."""
+    status = "blocked" if is_challenge(r) else pause_status(r.status_code)
+    return {"status": status, "final_host": host, "platform": "", "http_status": r.status_code}
+
+
+def _home(
+    client: PoliteClient, domain: str, strict: bool = False
+) -> tuple[dict | None, httpx.Response | None]:
+    """robots.txt and the home page, at the domain and then at www. Returns (None, the page) when it answered 200,
+    else (the probe's row for the failure, the page if one answered). The probe and the screen (screen.screen_one)
+    both start here.
+
+    A refusal or a pause (_refuses) is the site's answer to us, so www is never asked: the probe's row says so
+    (_refused); strict (the screen) raises its HTTPStatusError instead, so the screen records it. A plain 5xx falls
+    back to www. strict also keeps what a host that never answered 200 said: `timeout` when the home page timed out,
+    `http_<code>` when a plain 5xx was the last answer (a slow or failing site isn't a dead one); the probe calls
+    both `unreachable`, as it always has."""
     home = None
     no_robots = False
+    timed_out = False
+    server_error: int | None = None
     for host in (domain, f"www.{domain}"):
         try:
             home = client.get(f"https://{host}/")
             break
         except Blocked:
-            return {"status": "blocked", "final_host": host, "platform": "", "http_status": None}
+            return {"status": "blocked", "final_host": host, "platform": "", "http_status": None}, None
         except RobotsUnavailable as e:
             if e.challenge:
                 # an edge's challenge on robots.txt (a 202, or a 401/403 with a challenge header) answers every
                 # request the same way: the site refuses us, as a robots block does. A probe status of its own that
                 # counts as probed (`blocked`), so discovery doesn't ask again on every run (robots_unavailable does)
-                return {"status": "blocked", "final_host": host, "platform": "", "http_status": e.status}
+                return {
+                    "status": "blocked",
+                    "final_host": host,
+                    "platform": "",
+                    "http_status": e.status,
+                }, None
             if e.unreachable:  # the host itself is down, not just its robots.txt
                 continue
             no_robots = True
+        except httpx.HTTPStatusError as e:  # a 429, 430 or 5xx the client's retries didn't get past
+            if _refuses(e.response):
+                if strict:
+                    raise
+                return _refused(host, e.response), None
+            server_error = e.response.status_code  # a plain 5xx: www is still asked
+            continue
+        except httpx.TimeoutException:
+            timed_out = True
+            continue
         except httpx.HTTPError:
             continue
     if home is None:
         status = "robots_unavailable" if no_robots else "unreachable"
-        return {"status": status, "final_host": "", "platform": "", "http_status": None}
+        if strict and status == "unreachable":
+            status = f"http_{server_error}" if server_error else "timeout" if timed_out else status
+        http_status = server_error if strict and status.startswith("http_") else None
+        return {"status": status, "final_host": "", "platform": "", "http_status": http_status}, None
+    if _refuses(home):  # a challenge on a status the client doesn't raise for (a 202, a 403)
+        return _refused(urlparse(str(home.url)).netloc, home), home
     if home.status_code != 200:
         return {
             "status": f"http_{home.status_code}",
             "final_host": urlparse(str(home.url)).netloc,
             "platform": "",
             "http_status": home.status_code,
-        }
+        }, home
+    return None, home
+
+
+def _api(
+    client: PoliteClient, host: str, platform: str, page_size: int, strict: bool = False
+) -> tuple[dict | list | None, httpx.Response | None]:
+    """The first page of one platform's catalog API, `page_size` products long: (the JSON, its response) when it is
+    that platform's product list, else (None, the response if one answered). A robots.txt that didn't answer on
+    `host` raises RobotsUnavailable. A 429, 430 or 5xx the client's retries didn't get past comes back as (None, its
+    response), like any other answer, so the caller sees what the site said: _refuses tells a refusal or a pause,
+    after which nothing more is asked of the host, from a plain 5xx. strict (the screen): a robots.txt rule against
+    the path (Blocked) and a timeout are raised too, so the caller can record them; the probe reads both as "not
+    this platform"."""
+    path, size_param, kind = APIS[platform]
+    try:
+        r = client.get(f"https://{host}{path}", **{size_param: page_size})
+    except RobotsUnavailable:
+        raise
+    except (Blocked, httpx.TimeoutException):
+        if strict:
+            raise
+        return None, None
+    except httpx.HTTPStatusError as e:
+        return None, e.response
+    except httpx.HTTPError:
+        return None, None
+    if r.status_code != 200:
+        return None, r
+    try:
+        data = scrub_surrogates(r.json())
+    except ValueError:
+        return None, r
+    if isinstance(data, list) if kind is list else isinstance(data, dict) and "products" in data:
+        return data, r
+    return None, r
+
+
+def probe_one(client: PoliteClient, domain: str) -> dict:
+    """Which platform serves this roaster's catalog? status: ok | blocked (robots.txt disallows us, or answers with
+    an edge's challenge) | unreachable | http_<code> |
+    robots_unavailable (robots.txt didn't answer: no answer about the site, so the next probe run asks again) |
+    pause_<code> (a 5xx that asked us to wait: not counted as probed, as http_429 and http_430 aren't).
+    A challenge on any status, a 429 or 430, or a 5xx with a Retry-After, is the site's answer to us (_refuses): the
+    probe stops there and records it (_refused), on the home page and on the catalog API alike, and never asks www or
+    the next platform's API instead. A plain 5xx still falls back, as before."""
+    failed, home = _home(client, domain)
+    if failed is not None:
+        return failed
+    assert home is not None
     host = urlparse(str(home.url)).netloc
-    for platform, path, params, kind in [
-        ("shopify", "/products.json", {"limit": 1}, dict),
-        ("woocommerce", "/wp-json/wc/store/v1/products", {"per_page": 1}, list),
-    ]:
+    # always Shopify, then WooCommerce, one product each: the probe's order (the screen has its own)
+    for platform in APIS:
         try:
-            data = client.get_json(f"https://{host}{path}", **params)
+            data, r = _api(client, host, platform, 1)
         except RobotsUnavailable as e:  # the home page redirected to a host whose robots.txt didn't answer
             if e.challenge:  # refused, as above
                 return {"status": "blocked", "final_host": host, "platform": "", "http_status": e.status}
             return {"status": "robots_unavailable", "final_host": host, "platform": "", "http_status": None}
-        except (Blocked, httpx.HTTPError):
-            data = None
-        if isinstance(data, kind) and (kind is list or "products" in data):
+        # refused or paused: the next platform's API on this host is never asked
+        if r is not None and _refuses(r):
+            return _refused(host, r)
+        if data is not None:
             return {"status": "ok", "final_host": host, "platform": platform, "http_status": 200}
     html = home.text.lower()
     platform = next((p for p, pat in HTML_MARKERS if re.search(pat, html)), "other")

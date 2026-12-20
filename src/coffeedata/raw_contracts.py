@@ -3,7 +3,14 @@
     raw         ingest -> lake          snapshots, bodies, fetches, and parked progress files
     manifest    every job -> control    run_manifests (the roasters an ingest sets out to fetch) and job_manifests
     enrichment  enrichment job -> lake  enrichments (Claude's llm rows; older lakes also hold crawl-time rules rows)
+    ops         build -> command center run_completeness, release_changes, product_decisions, mart_flags,
+                eval_prefilter, eval_prefilter_summary and screen_scores, beside each release
+    screen      screen job -> lake      screens and screen_products (the roaster screen's raw rows; private)
     usage       collector -> usage lake usage_events (anonymous search, filter and click-out events; private)
+    discovery   discover and probe jobs -> lake   registry, candidates and probes
+    verdict     classify job -> lake    verdicts and verdict_batches (Claude's coffee-or-not verdicts)
+    release     build, serve and override -> lake   builds, serving_log and run_overrides
+    app         shot-logging app, MCP server, issue forms -> lake   shots, equipment and bags (personal; private)
 
 Each is written to contracts/internal/<name>.odcs.yaml, from lake.SCHEMAS (columns and types) and contract_docs
 (descriptions and quality rules). They are internal: never published, and nothing reads them at runtime; the
@@ -33,8 +40,19 @@ import pyarrow as pa
 import yaml
 
 from . import contract_docs
-from .lake import FETCH_STATUSES, GLOBS, SCHEMAS, USAGE_VALUES
+from .lake import (
+    FETCH_STATUSES,
+    GLOBS,
+    OPS_GLOBS,
+    SCHEMAS,
+    SCREEN_EDGES,
+    SCREEN_REFUSALS,
+    SCREEN_VERDICT_LABELS,
+    USAGE_VALUES,
+)
 from .models import CatalogItem
+from .quality import OVERRIDE_ACTIONS, SERVING_ACTIONS
+from .verdict import LABELS as VERDICT_LABELS
 
 # The repo's contracts/internal/: this assumes a source or editable install, which is fine because only the
 # generator and the tests import this module (nothing reads the contracts at runtime).
@@ -76,12 +94,12 @@ CONTRACTS: dict[str, dict[str, Any]] = {
     },
     "manifest": {
         "tables": ["run_manifests", "job_manifests"],
-        "producer": "every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health)",
+        "producer": "every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health, classify, build)",
         "producer_code": [
             "src/coffeedata/control.py",
+            "src/coffeedata/cli.py",
             "src/coffeedata/ingest.py",
             "src/coffeedata/fetchhealth.py",
-            "src/coffeedata/cli.py",
         ],
         "consumers": [
             "dbt (run_completeness)",
@@ -92,11 +110,54 @@ CONTRACTS: dict[str, dict[str, Any]] = {
             "COFFEEDATA_DQ_REFETCH, off by default)",
         ],
     },
+    "ops": {
+        "tables": [
+            "run_completeness",
+            "release_changes",
+            "product_decisions",
+            "mart_flags",
+            "eval_prefilter",
+            "eval_prefilter_summary",
+            "screen_scores",
+        ],
+        "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
+        "producer_code": [
+            "src/coffeedata/quality.py",
+            "dbt/models/marts/run_completeness.sql",
+            "dbt/models/marts/release_changes.sql",
+            "dbt/models/marts/product_decisions.sql",
+            "dbt/models/marts/mart_flags.sql",
+            "dbt/models/marts/eval_prefilter.sql",
+            "dbt/models/marts/eval_prefilter_summary.sql",
+            "dbt/models/marts/screen_scores.py",
+        ],
+        "consumers": ["the owner's command center (admin.registry.coffee)"],
+    },
     "enrichment": {
         "tables": ["enrichments"],
         "producer": "post-load enrichment job (enrich-week)",
         "producer_code": ["src/coffeedata/enrich.py"],
         "consumers": ["dbt (stg_enrichments, dim_coffee)"],
+    },
+    "screen": {
+        "tables": ["screens", "screen_products", "screen_verdict_batches", "screen_verdicts"],
+        "producer": "the roaster screen job (coffeedata screen), one state per run; Claude's decisions on the "
+        "undecided places (coffeedata screen-verdicts)",
+        "producer_code": [
+            "src/coffeedata/screen.py",
+            "src/coffeedata/discover.py",
+            "src/coffeedata/screen_verdict.py",
+        ],
+        "consumers": [
+            "dbt (stg_screens, stg_screen_products, stg_screen_verdicts)",
+            "the screen job's own selection (screen.select)",
+            "the screen-verdicts job's pending set (screen_verdict.pending)",
+        ],
+        "values": {
+            "screens.refusal": list(SCREEN_REFUSALS),
+            "screens.edge": list(SCREEN_EDGES),
+            "screen_verdicts.label": list(SCREEN_VERDICT_LABELS),
+        },  # fmt: skip
     },
     "usage": {
         "tables": ["usage_events"],
@@ -111,6 +172,50 @@ CONTRACTS: dict[str, dict[str, Any]] = {
         ],
         "consumers": ["dbt (models/usage/: stg_usage_events, int_usage_location)"],
         "values": {f"usage_events.{c}": list(v) for c, v in USAGE_VALUES.items()},
+    },
+    "discovery": {
+        "tables": ["registry", "candidates", "probes"],
+        "producer": "the discovery jobs (coffeedata discover overture, osm) and the probe job (coffeedata probe)",
+        "producer_code": [
+            "src/coffeedata/discover.py",
+            "src/coffeedata/cli.py",
+            "src/coffeedata/registry.py",
+        ],
+        "consumers": [
+            "dbt (stg_registry_records, stg_screen_places, stg_probes)",
+            "registry (registry.current)",
+            "the screen job's selection (screen.select)",
+        ],
+    },
+    "verdict": {
+        "tables": ["verdicts", "verdict_batches"],
+        "producer": "the classify job (coffeedata classify: Claude's verdicts, submitted and collected as batches)",
+        "producer_code": ["src/coffeedata/verdict.py"],
+        "consumers": ["dbt (stg_verdicts)", "the classify job's pending set (verdict.pending)"],
+        "values": {"verdicts.label": list(VERDICT_LABELS)},
+    },
+    "release": {
+        "tables": ["builds", "serving_log", "run_overrides"],
+        "producer": "coffeedata build (quality.record_build), serve, publish and rollback (quality.serve), and "
+        "coffeedata override (quality.add_override)",
+        "producer_code": ["src/coffeedata/quality.py", "src/coffeedata/cli.py"],
+        "consumers": [
+            "dbt (stg_builds, stg_run_overrides, mart_build_profile, the volume check and the anomaly bands)",
+            "the build's served release and baseline (quality.served, quality.builds)",
+        ],
+        "values": {
+            "run_overrides.action": list(OVERRIDE_ACTIONS),
+            "serving_log.action": list(SERVING_ACTIONS),
+        },
+    },
+    "app": {
+        "tables": ["shots", "equipment", "bags"],
+        "producer": "the shot-logging app (app/), the MCP server and the shot issue forms",
+        "producer_code": ["app/store.py", "src/coffeedata/shots.py", "src/coffeedata/mcp_server.py"],
+        "consumers": [
+            "dbt (stg_shots, stg_equipment, stg_bags, fct_shot, mart_bag, dim_equipment)",
+            "the app",
+        ],
     },
 }
 
@@ -170,7 +275,7 @@ def _table(name: str, table: str, values: dict[str, list[str]]) -> dict:
         "description": contract_docs.TABLES[table],
         "properties": props,
         **({"quality": quality} if quality else {}),
-        "customProperties": [{"property": "lakeGlob", "value": GLOBS[table]}],
+        "customProperties": [{"property": "lakeGlob", "value": (GLOBS | OPS_GLOBS)[table]}],
     }
 
 

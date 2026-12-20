@@ -8,7 +8,9 @@
   {% else %}
   <p class="body mt12 lede">Log each shot at the machine and see how every bag dials in.</p>
   {% endif %}
-  {% if ended == "ended" %}
+  {% if others %}
+  <p class="notice">You’re signed out on this phone, but your other devices may still be signed in. Sign in and sign out again to end them.</p>
+  {% elif ended == "ended" %}
   <p class="notice">You’ve been signed out. Sign in again to continue.</p>
   {% elif ended == "failed" %}
   <p class="notice">We couldn’t check your sign-in just now. Reload the page in a moment: you may still be signed in.</p>
@@ -37,9 +39,12 @@
       <button class="btn primary" type="submit">{{ "Create account" if owner_setup else "Sign in" }}</button>
       {{ status_line() }}
       {% if not owner_setup %}
-      <a class="btn text" href="/join">Have an invite? Create an account</a>
+      {% if site.signup %}<a class="btn text" href="/join?start=1">Create account</a>{% endif %}
+      <a class="btn text" href="/join">{{ "Use an invite code" if site.signup else "Have an invite? Create an account" }}</a>
       <a class="btn text" href="/forgot">Forgot your password?</a>
+      {% if not site.signup %}
       <a class="btn text small" href="{{ site.beta }}">No invite? Ask for one</a>
+      {% endif %}
       {% endif %}
     </div>
     {{ legal() }}

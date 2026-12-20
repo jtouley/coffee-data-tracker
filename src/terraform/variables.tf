@@ -16,6 +16,20 @@ variable "github_repo" {
   default     = "jtouley/coffee-data-tracker"
 }
 
+# The numeric ids as well as the name, as in the bootstrap (src/terraform/bootstrap/variables.tf, the same values): a
+# name can be deleted and registered again by someone else, an id can't.
+variable "github_repository_id" {
+  description = "GitHub's numeric id of var.github_repo (the token's repository_id claim)."
+  type        = string
+  default     = "778310280"
+}
+
+variable "github_repository_owner_id" {
+  description = "GitHub's numeric id of the repository's owner (the token's repository_owner_id claim)."
+  type        = string
+  default     = "14210040"
+}
+
 variable "domain" {
   description = "The app's own hostname."
   type        = string
@@ -58,6 +72,30 @@ variable "service" {
   default     = "registry-coffee"
 }
 
+variable "admin_domain" {
+  description = "The admin's own hostname (admin.tf): its sign-in origin and passkeys' relying party."
+  type        = string
+  default     = "admin.registry.coffee"
+}
+
+variable "admin_enabled" {
+  description = "Creates the admin's service, its public invoker, its domain mapping and its alerts (admin.tf). Turn on in ci.tfvars once ADMIN_SESSION_SECRET, ADMIN_ENROLL_TOKEN and ADMIN_HF_TOKEN each have an enabled version (docs/admin/README.md, \"Deploying\"): the service reads them at version latest, and Cloud Run refuses to create it before that."
+  type        = bool
+  default     = false
+}
+
+variable "admin_control_plane" {
+  description = "Manages the admin's control plane (modules/admin_control: its Cloud SQL instance, database and user, its two buckets and their object grants). Off: GitHub's plan and apply accounts can't read those (admin_control.tf says why), and admin_enabled needs it on."
+  type        = bool
+  default     = false
+}
+
+variable "admin_cold_start_min_samples" {
+  description = "Container starts an hour needs before the admin's cold-start alert can fire, so one slow start never pages (docs/design/admin-registry.md §7.1)."
+  type        = number
+  default     = 3
+}
+
 variable "email" {
   description = "Email recovery (docs/app/signup-ux-spec.md §5): mounts the EMAIL_KEY and RESEND_API_KEY secrets on the app and adds the \"email not sent\" alert. The secrets themselves always exist; turning this off only unmounts them. Turn on after the Resend domain is verified and both secrets have values (RUNNING.md, \"Email\")."
   type        = bool
@@ -89,5 +127,22 @@ variable "usage_image" {
   validation {
     condition     = var.usage_image == "" || can(regex("^[a-z0-9-]+-docker\\.pkg\\.dev/[a-z0-9-]+/[a-z0-9-]+/app@sha256:[0-9a-f]{64}$", var.usage_image))
     error_message = "usage_image must be the app's image pinned by digest: <region>-docker.pkg.dev/<project>/<repository>/app@sha256:<64 hex>, from deploy.yml's run on main (its attest job signs it). A tag such as :latest is refused."
+  }
+}
+
+variable "open_signup" {
+  type        = bool
+  default     = false
+  description = "Allow self-service member registration after owner setup."
+}
+
+variable "play_signing_sha256" {
+  type        = string
+  default     = ""
+  description = "Colon-separated SHA-256 fingerprint of the Play app signing certificate."
+
+  validation {
+    condition     = var.play_signing_sha256 == "" || can(regex("^(?:[A-Fa-f0-9]{2}:){31}[A-Fa-f0-9]{2}$", trimspace(var.play_signing_sha256)))
+    error_message = "play_signing_sha256 must be empty or 32 colon-separated hex octets (SHA-256 fingerprint)."
   }
 }

@@ -48,11 +48,30 @@ The owner labels issues and pull requests at triage. An item can carry several.
 make install   # uv sync
 make hooks     # once: install the pre-commit hooks
 make test      # make lint, then pytest
+make check-dbt # before pushing a dbt, contract or lake.SCHEMAS change: about 2 minutes
+make test-dbt  # every test that builds dbt over a fixture lake (the `dbt` marker); CI runs them
+make smoke     # the fast smoke suite CI requires on every PR
 make fmt       # ruff fix and format over src, app and tests
 ```
 
-`make lint` runs the pre-commit hooks in `.pre-commit-config.yaml`. The README's
-[Development](README.md#development) section covers what they check, the browser test and what CI runs.
+- The tests run offline, with recorded store responses (`tests/fixtures/`), mocked HTTP (`respx`), synthetic lakes
+  and FastAPI's test client.
+- One browser test (`tests/test_app_browser.py`) drives owner setup, sign-in and Log shot → Saved → Undo at phone
+  width and runs axe on each screen; it needs Node with Playwright and axe-core (`npm ci` in `tests/browser`) and is
+  skipped without them, except in CI.
+- `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/`, `eval/sealed/` and
+  `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
+  with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
+  downloads the hook repos, so it needs network once.
+- CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
+  the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
+  the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures;
+  a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
+- A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
+  one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or
+  `lakehelp.old_file` must have the columns its contract requires (`tests/conftest.py`); `write_release`,
+  `write_ops`, a direct `pq.write_table` or a DuckDB `copy` aren't checked. Build `builds` rows with
+  `lakehelp.build_rows`.
 
 ## Requirements for a change
 

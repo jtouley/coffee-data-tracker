@@ -5,8 +5,9 @@
   <div class="top"><a class="back" href="/signin">‹ Sign in</a></div>
   {{ in_app_banner(in_app) }}
   <h1 class="serif title mt8">Reset your password</h1>
-  <p class="body">{% if email_on %}Use the link from your email, or ask the person who invited you for a reset link.{% else %}Ask the person who invited you for a reset link.{% endif %} It works once, and signs you out everywhere else.</p>
+  <p class="body">{% if email_on %}Use the link from your email, or {{ "contact support" if site.signup else "ask the person who invited you" }} for a reset link.{% else %}{{ "Contact support" if site.signup else "Ask the person who invited you" }} for a reset link.{% endif %} It works once, and signs you out everywhere else.</p>
   {{ unloaded_notice(unloaded) }}
+  {% if site.signup %}<a class="btn text" href="mailto:{{ site.support }}?subject=Password%20reset">{{ site.support }}</a>{% endif %}
   <form id="reset" class="fill" method="post" data-api="/api/reset" data-busy="Setting password…" data-done="Password set" novalidate>
     <label class="flabel" for="code">Reset code</label>
     <input class="input code" id="code" name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" aria-describedby="code-h" required>

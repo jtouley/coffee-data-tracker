@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import random
+import re
 import shutil
 from dataclasses import dataclass
 from datetime import UTC, date, timedelta
@@ -41,7 +42,7 @@ import pyarrow.parquet as pq
 
 from . import control, crashguard, ingest
 from .lake import SCHEMAS, Lake, new_batch_id, retry_transient
-from .ratelimit import SHOPIFY_RPS, SQUARESPACE_RPS
+from .ratelimit import CHALLENGE_PAUSE, SHOPIFY_RPS, SQUARESPACE_RPS
 
 log = logging.getLogger(__name__)
 
@@ -67,13 +68,18 @@ class Connector:
     # Pacing, with rps above and deadline_min (the crawl window: how long one job may run, up to its time limit):
     # stores in a shuffled order, seeded by the week, so the same stores aren't always the last ones asked.
     shuffle: bool = True
+    # How long its platform limiter stops every request on an edge's challenge, and halves its pace after
+    # (ratelimit.CHALLENGE_PAUSE): Shopify's only, whose stores all sit behind one edge; 0 elsewhere until data
+    # shows a shared challenging edge. Every pass of the connector: the crawl, its resume slot and crawl-retry.
+    challenge_pause: float = 0.0
 
 
 EGRESS_MODES = ("default", "dedicated")
 CONNECTORS: dict[str, Connector] = {
     c.name: c
     for c in (
-        Connector("shopify", 0, 9, rps=SHOPIFY_RPS, egress="dedicated"),  # the confirmation run compares
+        # the confirmation run compares
+        Connector("shopify", 0, 9, rps=SHOPIFY_RPS, egress="dedicated", challenge_pause=CHALLENGE_PAUSE),
         Connector("squarespace", 0, 9, rps=SQUARESPACE_RPS),  # one shared budget, as Shopify's
         Connector("woocommerce", 0, 9, egress="dedicated"),  # SiteGround challenges default egress
         Connector("square_online", 0, 9),
@@ -85,6 +91,10 @@ MERGE_WEEKDAY, MERGE_HOUR = 1, 3  # Tuesday 03:17 UTC, after every connector's r
 # The rest of the week, one job each, timed by Cloud Scheduler and gated by the control table:
 ENRICH_HOUR = 4  # Tuesday 04:17: post-load enrichment (Claude candidates from raw), after the merge
 BUILD_HOUR = 6  # Tuesday 06:17: classify verdicts, dbt build + gate, then publish (cli weekly's last steps)
+
+
+# A test crawl's id (the admin's Jobs page, `crawl --test`): its sub-partition's name, test=<id>.
+TEST_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 
 def week_of(day: str) -> str:
@@ -101,14 +111,22 @@ class PartitionLake(Lake):
     """The lake, as one connector job sees it: reads the lake plus its own partition, writes only the partition.
 
     slice ("k/n", the confirmation run's arms): the arm gets a sub-partition of its own, slice=k-of-n, so arms that
-    run at the same time never compact each other's checkpoints. The weekly merge reads only the partition's own
-    files, so an arm's rows are never merged."""
+    run at the same time never compact each other's checkpoints. test (an id, the admin's test crawls): the same, in
+    test=<id>. The weekly merge reads only the partition's own files, so an arm's or a test's rows are never merged."""
 
-    def __init__(self, base: Lake, connector: str, week: str, slice: str | None = None):
+    def __init__(
+        self, base: Lake, connector: str, week: str, slice: str | None = None, test: str | None = None
+    ):
         super().__init__(base.url, staging=base.root if base.remote else None, tables=base.tables)
         self.part = partition(self, connector, week_of(week))
+        if slice and test:
+            raise ValueError("a crawl is a slice or a test, not both")
         if slice:
             self.part = self.part / f"slice={slice.replace('/', '-of-')}"
+        if test:
+            if not TEST_ID.fullmatch(test):
+                raise ValueError(f"bad test id: {test!r}")
+            self.part = self.part / f"test={test}"
 
     def write_partition(self, table: str, run_date: str, batch_id: str, rows: list[dict]) -> Path | None:
         rel = self.part.relative_to(self.root) / "_parts" / table / f"batch={batch_id}.parquet"
@@ -226,6 +244,26 @@ def _window_left(lake: Lake, job: str, connector: str | None, week: str, deadlin
     return max(0.0, deadline_min - (control.now() - first).total_seconds() / 60)
 
 
+# What the deadline stopped, as ingest.run counts it: each one ends a crawl pass `deadline` (end_status)
+DEADLINE_STOPS = ("skipped_deadline", "stopped_deadline", "parked_at_deadline", "not_retried_at_deadline")
+
+
+def end_status(out: dict) -> str:
+    """A crawl pass's end status: `deadline` when its deadline stopped work, i.e. roasters it never started
+    (skipped_deadline), catalogs it stopped mid-way (stopped_deadline: a DeadlineReached among the fetch's causes),
+    stores it parked mid-catalog while blocked (parked_at_deadline: waiting out a page backoff when the window closed,
+    or a next backoff that would end past it) or stores not retried because their wait ends past it
+    (not_retried_at_deadline); else `done`. A catalog read in part for another reason (a WooCommerce count that
+    differs from X-WP-Total, a failed product page or sub-sitemap) ends `done`, counted in detail.partial
+    (RUNBOOK §5.3)."""
+    return "deadline" if any(out.get(k) for k in DEADLINE_STOPS) else "done"
+
+
+def _deadline_detail(out: dict) -> dict:
+    """The deadline's stops beside skipped (a column of its own), for the end row's detail."""
+    return {k: out.get(k, 0) for k in DEADLINE_STOPS if k != "skipped_deadline"}
+
+
 def _ok_errors(out: dict) -> tuple[int, int]:
     """job_manifests' ok and errors for an ingest.run: a quarantined roaster is neither (never fetched; its own
     count in by_adapter, as the dbt ok rates leave its `crashed` row out)."""
@@ -243,12 +281,15 @@ def crawl(
     part: str | None = None,
     salt: str = "arm",
     only: str | None = None,
+    test: str | None = None,
 ) -> dict:
     """One connector's weekly job, or its resume: fetch its roasters without an ok fetch this week (parked stores
     continue from their blocked page), then compact. Extract and load only. A job_manifests row marks its start
     and its end: an attempt with only the first one died (killed or timed out), and one that raised ends `failed`.
     rps overrides the connector's budget, and part ("k/n", with salt) crawls one slice of its roasters: both for the
     confirmation run's arms. only: fetch that one roaster, even if done or quarantined this week (RUNBOOK §7).
+    test (an id): a test crawl (the admin's Jobs page): it writes to its own test=<id> sub-partition, which the
+    merge never reads, and its rows say arm "test", so it never counts as the week's crawl (control.is_arm).
 
     The poison-pill guard (crashguard): the roasters in flight when an earlier attempt of this week died are fetched
     one at a time; one in flight in two dead attempts is quarantined for the week (a `crashed` fetches row)."""
@@ -256,12 +297,17 @@ def crawl(
     if rps is not None:
         c = dataclasses.replace(c, rps=rps)
     week = week_of(day)
-    plake = PartitionLake(lake, connector, week, slice=part)
+    plake = PartitionLake(lake, connector, week, slice=part, test=test)
     compact(plake.part)  # a killed attempt's checkpoints, before deciding what is left
-    states, mode = ingest.select_states(plake, week, only=only)
+    if test and not only:
+        states, mode = _test_states(plake, connector), "full"
+    else:
+        states, mode = ingest.select_states(plake, week, only=only, test=bool(test))
     states = [s for s in states if s.roaster.adapter == connector]
     repulls: list = []
-    if not (part or only):  # the fetch-health check's list, with re-fetch on (never for an arm or --only)
+    if not (
+        part or only or test
+    ):  # the fetch-health list, with re-fetch on (never for an arm, a test or --only)
         repulls = _repulls(plake, connector, week, states)
         states += repulls
     if part:
@@ -277,6 +323,8 @@ def crawl(
     # A manual one-roaster run (RUNBOOK §7) says so: never a retry of the pass running beside it (fetchhealth.run).
     if only:
         started["only"] = only
+    if test:  # is_arm keeps it out of `landed`, the egress flags and fetch-health from the start row on
+        started |= {"test": test, "arm": "test"}
     job = control.start(lake, "crawl", week, connector, len(states), detail=started)
     guard = crashguard.Guard(crashguard.root(plake.part), job["attempt_id"])
     if health.dead:
@@ -298,6 +346,7 @@ def crawl(
                 suspects=set(health.suspects) - set(quarantine),
                 quarantine=quarantine,
                 refetch={s.roaster.roaster_id for s in repulls},
+                challenge_pauses={connector: c.challenge_pause},
             )
             if states
             else {"roasters": 0, "by_adapter": {}, "skipped_deadline": 0, "deferred": {}}
@@ -312,18 +361,20 @@ def crawl(
               "partial": out.get("partial", 0),
               # stores partial in each of their last runs (ingest.PARTIAL_WEEKS): RUNBOOK §5.3
               "partial_every_week": out.get("partial_every_week") or [],
+              # what the deadline stopped besides `skipped` (end_status)
+              **_deadline_detail(out),
               # the job's own limiter (requests, 429s, pauses), as shopify_limiter, squarespace_limiter...
               **({f"{connector}_limiter": (out.get("limiters") or {}).get(connector)} if c.rps else {}),
               # the network the job actually ran on (set by the deploy), else the connector's config
               "egress": os.environ.get("COFFEEDATA_EGRESS_MODE") or c.egress,
               # the confirmation run's arm (COFFEEDATA_ARM), budget and slice, if any
               "rps": c.rps, "slice": part, "salt": salt if part else None,
-              "arm": os.environ.get("COFFEEDATA_ARM"), "only": only,
+              "arm": "test" if test else os.environ.get("COFFEEDATA_ARM"), "only": only, "test": test,
               # the Cloud Run execution and task attempt, and the poison-pill guard's view at the start
               **started, "window_min": round(window, 1)}  # fmt: skip
     end = control.finish(
-        # deadline: roasters left unstarted, or catalogs it stopped mid-way (partial): the resume slot reads them
-        lake, job, "deadline" if out.get("skipped_deadline") or out.get("partial") else "done",
+        # deadline: roasters the deadline left unstarted, parked or not retried, or catalogs it stopped mid-way
+        lake, job, end_status(out),
         ok=ok, errors=errors, parked=(out.get("deferred") or {}).get("page_parked", 0),
         skipped=out.get("skipped_deadline", 0), requests=out.get("requests"), http_429=out.get("http_429"),
         http_430=out.get("http_430"), first_contact=out.get("first_contact"),
@@ -333,6 +384,22 @@ def crawl(
     lake.publish(f"crawl {connector} {week}")
     return {"connector": connector, "run_date": week, "todo": len(states), **detail,
             "status": end["status"], "skipped_deadline": out.get("skipped_deadline", 0)}  # fmt: skip
+
+
+def _test_states(plake: PartitionLake, connector: str) -> list:
+    """A test crawl's roasters: every crawlable roaster of the connector, whatever the week's own crawl (merged or
+    not) already fetched, less the ones this test's own partition fetched whole (a resume of the same test). A test
+    crawl re-checks the stores; it never reads as "nothing left to do" because the week is done."""
+    from . import registry
+
+    done: set[str] = set()
+    files = _partition_files(plake.part, "fetches")
+    if files:
+        tbl = _read(files, "fetches").select(["roaster_id", "status", "partial"]).to_pylist()
+        done = {r["roaster_id"] for r in tbl if r["status"] in ("unavailable", "crashed") or
+                (r["status"] == "ok" and not r["partial"])}  # fmt: skip
+    return [s for s in registry.current(plake) if s.roaster.adapter == connector
+            and ingest.crawlable(s, frozenset()) and s.roaster.roaster_id not in done]  # fmt: skip
 
 
 def _repulls(plake: Lake, connector: str, week: str, states: list) -> list:
@@ -355,7 +422,12 @@ def _repulls(plake: Lake, connector: str, week: str, states: list) -> list:
 
 
 def crawl_retry(
-    lake: Lake, connector: str, day: str, workers: int = 8, deadline_min: float | None = None
+    lake: Lake,
+    connector: str,
+    day: str,
+    workers: int = 8,
+    deadline_min: float | None = None,
+    test: str | None = None,
 ) -> dict:
     """crawl-retry for one connector: its parked stores (blocked mid-catalog, Shopify's page blocks), resumed from
     their blocked page, and, only with re-fetch on (fetchhealth.refetch_enabled), the fetch-health check's list (a
@@ -364,17 +436,18 @@ def crawl_retry(
     re-asked in the evening (the connectors that park nothing get their third pass from
     another `crawl`, which resumes and retries everything without an ok fetch). With job_manifests rows (job
     crawl-retry, which never counts as a landed crawl) and the poison-pill guard, as crawl. Like crawl, it stops
-    starting stores at deadline_min (default the connector's, under the job's 240-minute limit)."""
+    starting stores at deadline_min (default the connector's, under the job's 240-minute limit). test (an id): its
+    test crawl's own test=<id> sub-partition, as crawl's."""
     week = week_of(day)
-    plake = PartitionLake(lake, connector, week)
+    plake = PartitionLake(lake, connector, week, test=test)
     compact(plake.part)
-    states, resume = ingest.select_parked(plake, week, adapter=connector)
-    repulls = _repulls(plake, connector, week, states)  # fetched whole: no parked progress
+    states, resume = ingest.select_parked(plake, week, adapter=connector, test=bool(test))
+    repulls = [] if test else _repulls(plake, connector, week, states)  # fetched whole: no parked progress
     states += repulls
     ids = {s.roaster.roaster_id for s in states}
     health = crashguard.assess(crashguard.root(plake.part), _finished(lake, week))
     quarantine = health.quarantine(ids)
-    started = control.execution() | health.summary(ids)
+    started = control.execution() | health.summary(ids) | ({"test": test, "arm": "test"} if test else {})
     window = _window_left(
         lake, "crawl-retry", connector, week, deadline_min or CONNECTORS[connector].deadline_min
     )
@@ -383,15 +456,16 @@ def crawl_retry(
     try:
         out = ingest.run(plake, states, week, workers=workers, mode="retry_failed", resume=resume, guard=guard,
                          suspects=set(health.suspects) - set(quarantine), quarantine=quarantine,
-                         refetch={s.roaster.roaster_id for s in repulls}, deadline_s=60 * window)  # fmt: skip
+                         refetch={s.roaster.roaster_id for s in repulls}, deadline_s=60 * window,
+                         challenge_pauses={connector: CONNECTORS[connector].challenge_pause})  # fmt: skip
         compact(plake.part)
     except Exception as e:
         control.finish(lake, job, "failed", detail=started | {"error": f"{type(e).__name__}: {e}"[:500]})
         raise
     ok, errors = _ok_errors(out)
     control.finish(
-        # deadline, as crawl's: roasters left unstarted, or catalogs it stopped mid-way again (partial)
-        lake, job, "deadline" if out.get("skipped_deadline") or out.get("partial") else "done", ok=ok,
+        # as crawl's: deadline when the deadline left roasters unstarted, parked or not retried, or stopped a catalog
+        lake, job, end_status(out), ok=ok,
         errors=errors, parked=(out.get("deferred") or {}).get("page_parked", 0), requests=out.get("requests"),
         http_429=out.get("http_429"), http_430=out.get("http_430"), first_contact=out.get("first_contact"),
         skipped=out.get("skipped_deadline", 0),
@@ -399,6 +473,7 @@ def crawl_retry(
                           "partial": out.get("partial", 0),
                           # stores partial in each of their last runs (ingest.PARTIAL_WEEKS): RUNBOOK §5.3
                           "partial_every_week": out.get("partial_every_week") or [],
+                          **_deadline_detail(out),
                           "egress": os.environ.get("COFFEEDATA_EGRESS_MODE") or CONNECTORS[connector].egress},
     )  # fmt: skip
     guard.close()
@@ -422,10 +497,10 @@ def merge(lake: Lake, day: str) -> dict:
 
 def _merge_week(lake: Lake, week: str, job: dict) -> dict:
     con = lake.connect()
-    landed = control.landed(lake, week)
+    landed = retry_transient(control.landed, lake, week)  # a publish may remove a staged row mid-read
     present = {c: partition(lake, c, week) for c in sorted(landed) if partition(lake, c, week).exists()}
     merged_before: set[str] = set()  # by an earlier merge this week
-    for r in control.rows(lake, week):
+    for r in retry_transient(control.rows, lake, week):
         if r["job"] == "merge" and r["status"] == "done":
             merged_before |= set(json.loads(r["detail"] or "{}").get("connectors", []))
     missing = sorted(set(CONNECTORS) - landed - merged_before)

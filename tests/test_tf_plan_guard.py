@@ -168,6 +168,128 @@ def test_forget_counts_as_a_delete():
     assert guard.no_delete_or_replace(plan(d)) == ["google_monitoring_alert_policy.job_failed"]
 
 
+def _forget(address: str, rtype: str, name: str, actions=("forget",), **extra) -> dict:
+    return {
+        "address": address,
+        "type": rtype,
+        "name": name,
+        "mode": "managed",
+        "change": {"actions": list(actions), "before": {}, "after": None, "after_unknown": {}},
+        **extra,
+    }
+
+
+# The admin control plane's forgets (src/terraform/admin_control.tf's removed blocks), every instance.
+ALLOWED_FORGETS = [
+    _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin"),
+    _forget("google_sql_database.admin", "google_sql_database", "admin"),
+    _forget("google_sql_user.admin", "google_sql_user", "admin"),
+    _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state"),
+    _forget("google_storage_bucket.admin_snapshots", "google_storage_bucket", "admin_snapshots"),
+    *[
+        _forget(
+            f'google_storage_bucket_iam_member.{n}["{k}"]', "google_storage_bucket_iam_member", n, index=k
+        )
+        for n in ("admin_state", "admin_snapshots")
+        for k in ("creator", "viewer")
+    ],
+    _forget(
+        "google_storage_bucket_iam_member.ingest_snapshots",
+        "google_storage_bucket_iam_member",
+        "ingest_snapshots",
+    ),
+]
+
+
+def test_the_allow_listed_forgets_pass_every_guard():
+    """The plan that takes the admin control plane out of the state: ten forgets, nothing destroyed."""
+    assert {g.split("[")[0] for g in (rc["address"] for rc in ALLOWED_FORGETS)} == guard.FORGET_ALLOWED
+    d = doc("good")
+    d["resource_changes"] += ALLOWED_FORGETS
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results and all(bad == [] for bad in results.values()), results
+    assert run("check", "-", stdin=json.dumps(d)).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "rc",
+    [
+        # a delete of an allow-listed address: destroying it, not forgetting it
+        _forget("google_sql_database_instance.admin", "google_sql_database_instance", "admin", ("delete",)),
+        # a replace of one, in either order
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("delete", "create")),
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket", "admin_state", ("create", "delete")),
+        # forget together with anything else
+        _forget("google_sql_user.admin", "google_sql_user", "admin", ("forget", "create")),
+        # the same names inside a module: not the root addresses the removed blocks name
+        _forget(
+            "module.admin_control[0].google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # an address on the list whose type says otherwise (a hand-made plan)
+        _forget("google_storage_bucket.admin_state", "google_storage_bucket_object", "admin_state"),
+        # a data source at a listed-looking address
+        {**_forget("google_sql_database.admin", "google_sql_database", "admin"), "mode": "data"},
+        # a near miss: same type, another name
+        _forget("google_storage_bucket.ingest_staging", "google_storage_bucket", "ingest_staging"),
+        _forget("google_sql_database_instance.admin2", "google_sql_database_instance", "admin2"),
+        # a root-looking address that says it is in a module (the module_address check alone refuses it)
+        _forget(
+            "google_sql_database_instance.admin",
+            "google_sql_database_instance",
+            "admin",
+            module_address="module.admin_control[0]",
+        ),
+        # moved in: `moved { from = google_storage_bucket.ingest_staging, to = google_storage_bucket.admin_state }`
+        # beside the removed block plans as one forget at the allowed address (Terraform 1.9.8)
+        _forget(
+            "google_storage_bucket.admin_state",
+            "google_storage_bucket",
+            "admin_state",
+            previous_address="google_storage_bucket.ingest_staging",
+        ),
+        # the same for a bucket grant, with an instance key
+        _forget(
+            'google_storage_bucket_iam_member.admin_state["creator"]',
+            "google_storage_bucket_iam_member",
+            "admin_state",
+            index="creator",
+            previous_address="google_storage_bucket_iam_member.ingest_staging",
+        ),
+    ],
+    ids=["delete", "replace", "create-before-delete", "forget-and-create", "in-a-module", "wrong-type", "data",
+         "staging-bucket", "other-instance", "module-address-only", "moved-in-bucket", "moved-in-grant"],
+)  # fmt: skip
+def test_every_other_forget_or_delete_is_still_refused(rc):
+    d = doc("good")
+    d["resource_changes"].append(rc)
+    assert guard.no_delete_or_replace(plan(d)) == [rc["address"]]
+
+
+def test_a_moved_in_forget_fails_the_check_end_to_end():
+    """The reviewer's case, as Terraform 1.9.8's `show -json` writes it (action_reason included): the check exits 1
+    and names the guard."""
+    d = doc("good")
+    d["resource_changes"].append(
+        {
+            "address": "google_storage_bucket.admin_state",
+            "previous_address": "google_storage_bucket.ingest_staging",
+            "mode": "managed",
+            "type": "google_storage_bucket",
+            "name": "admin_state",
+            "provider_name": "registry.terraform.io/hashicorp/google",
+            "change": {"actions": ["forget"], "before": {}, "after": None, "after_unknown": {}},
+            "action_reason": "delete_because_no_move_target",
+        }
+    )
+    results = {name: bad for name, _, bad in guard.run_guards(plan(d))}
+    assert results["no-delete-or-replace"] == ["google_storage_bucket.admin_state"]
+    r = run("check", "-", stdin=json.dumps(d))
+    assert r.returncode == 1 and "FAIL no-delete-or-replace" in r.stdout
+
+
 def test_an_iam_grant_with_the_workload_identity_role_fails():
     d = doc("good")
     grant = find(d, "google_artifact_registry_repository_iam_member.deploy")
@@ -263,6 +385,57 @@ def test_other_accounts_and_grants_to_the_deploy_account_on_one_resource_pass():
         {"role": "roles/run.developer", "member": DEPLOY},
     )
     assert guard.guarded_accounts(plan(d)) == []
+
+
+APPLY_SA = "registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com"
+
+
+def _job_update(d: dict, before: dict, after: dict, rtype: str = "google_cloud_run_v2_job") -> dict:
+    d = _sa_change(d, f'{rtype}.ingest["build"]', rtype, after)
+    d["resource_changes"][-1]["change"] |= {"actions": ["update"], "before": before}
+    return d
+
+
+@pytest.mark.parametrize("rtype", ["google_cloud_run_v2_job", "google_cloud_run_v2_service"])
+def test_a_job_the_apply_account_last_changed_can_change_again(rtype):
+    """#301: Cloud Run records who last changed a job (creator, last_modifier: output only). The build job, last
+    changed by the pipeline's apply (#291), named the apply account there, and its image bump was refused."""
+    job = {"name": "build", "creator": APPLY_SA, "last_modifier": APPLY_SA,
+           "template": [{"template": [{"containers": [{"image": "ingest@sha256:old"}]}]}]}  # fmt: skip
+    new = job | {"template": [{"template": [{"containers": [{"image": "ingest@sha256:new"}]}]}]}
+    assert guard.guarded_accounts(plan(_job_update(doc("good"), job, new, rtype))) == []
+
+
+@pytest.mark.parametrize(
+    "rtype,where",
+    [
+        # it would run as the apply account: a job's run-as account, then a service's (one level up)
+        (
+            "google_cloud_run_v2_job",
+            lambda j: j | {"template": [{"template": [{"service_account": APPLY_SA}]}]},
+        ),
+        ("google_cloud_run_v2_service", lambda j: j | {"template": [{"service_account": APPLY_SA}]}),
+        ("google_cloud_run_v2_job", lambda j: j | {"labels": {"by": APPLY_SA}}),  # a configurable field
+        ("google_cloud_run_v2_service", lambda j: j | {"annotations": {"by": APPLY_SA}}),
+        (  # the same field name, nested: only the top-level one is output only
+            "google_cloud_run_v2_job",
+            lambda j: (
+                j | {"template": [{"template": [{"containers": [{"env": [{"last_modifier": APPLY_SA}]}]}]}]}
+            ),
+        ),
+    ],
+)
+def test_the_apply_account_anywhere_but_the_output_only_fields_is_still_refused(rtype, where):
+    job = {"name": "build", "last_modifier": APPLY_SA}
+    d = _job_update(doc("good"), job, where(job), rtype)
+    assert guard.guarded_accounts(plan(d)) == [f'{rtype}.ingest["build"]']
+
+
+def test_only_cloud_runs_output_fields_are_dropped():
+    d = _sa_change(
+        doc("good"), "google_storage_bucket.x", "google_storage_bucket", {"last_modifier": APPLY_SA}
+    )
+    assert guard.guarded_accounts(plan(d)) == ["google_storage_bucket.x"]
 
 
 NETWORK = "projects/coffee-data-tracker/global/networks/registry-coffee-ingest"
@@ -666,6 +839,28 @@ def test_image_must_be_the_ingest_repository_by_digest(image):
     assert "var.ingest_image" in guard.ingest_image_pinned(plan(d))
 
 
+def test_the_committed_pin_passes_the_guard():
+    """ci.tfvars' ingest_image (its one source) is what the guard checks: this project's ingest repository by digest."""
+    pin = ci_tfvars_ingest_image()
+    d = doc("good")
+    d["variables"]["ingest_image"]["value"] = pin
+    for rc in d["resource_changes"]:
+        if rc["type"] == guard.JOB_TYPE and rc["change"]["after"]:
+            for c in rc["change"]["after"]["template"][0]["template"][0]["containers"]:
+                c["image"] = pin
+    assert guard.ingest_image_pinned(plan(d)) == []
+
+
+def ci_tfvars_ingest_image() -> str:
+    lines = [
+        line
+        for line in (ROOT / "src/terraform/ci.tfvars").read_text().splitlines()
+        if line.split("=")[0].strip() == "ingest_image"
+    ]
+    assert len(lines) == 1
+    return lines[0].split("=", 1)[1].strip().strip('"')
+
+
 def test_missing_variables_fail_closed():
     d = doc("good")
     del d["variables"]["project_id"]
@@ -837,11 +1032,34 @@ def test_new_cases_pass_the_original_jq(name):
 
 # --- terraform-plan.yml's step scripts, with a stand-in binary -----------------------------------------------------
 
+_rspec = importlib.util.spec_from_file_location(
+    "tf_error_reasons_for_plan", ROOT / "scripts" / "tf_error_reasons.py"
+)
+reasons_mod = importlib.util.module_from_spec(_rspec)
+_rspec.loader.exec_module(reasons_mod)
+# What the plan job's Why block holds for the stand-in's two errors: the budget's 403 (no permission named), and
+# nothing for the second, which matches no reason.
+WHY = [
+    reasons_mod.HEADER,
+    f"  error 1, google_billing_budget.monthly: {reasons_mod.DENIED}",
+    f"  {reasons_mod.UNNAMED}",
+    f"  {reasons_mod.PLAN_HINT}",
+]
+
+
+def why_block(log: str) -> list[str]:
+    """The lines from the Why header to the next line that isn't the reasons script's: the header, then indented."""
+    lines = log.splitlines()
+    start = lines.index(reasons_mod.HEADER)
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("  "):
+        end += 1
+    return lines[start:end]
+
+
 FAKE = {
     "TF_VAR_billing_account": "012345-ABCDEF-6789AB",
     "TF_VAR_owner_email": "Owner.Person@example.org",
-    "TF_VAR_ingest_image": "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:"
-    + "d" * 64,
     "TF_VAR_ingest_schedule_enabled": "true",
 }
 LEAK_FORMS = [
@@ -860,7 +1078,7 @@ cmd=$1
 [ "$cmd" = show ] || echo "stdout mentions $TF_VAR_owner_email and 203.0.113.77"
 if [ "$cmd" = "$FAKE_FAIL" ]; then
   cat >&2 <<EOF
-│ Error: Error when reading or editing Budget "billingAccounts/$TF_VAR_billing_account/budgets/x": googleapi: 403
+│ Error: Error when reading or editing Budget "billingAccounts/$TF_VAR_billing_account/budgets/x": googleapi: Error 403: The caller does not have permission, forbidden
 │
 │   with google_billing_budget.monthly,
 │   on alerts.tf line 14, in resource "google_billing_budget" "monthly":
@@ -954,6 +1172,10 @@ def test_a_failed_terraform_step_shows_no_values(runner, fail_at):
     assert "at alerts.tf:14" in log and "at alerts.tf:40" in log
     assert "resource google_billing_budget.monthly" in log
     assert "resource (not shown" in log  # the for_each key holding the billing id
+    # then the Why block, `terraform show` included: allow-listed lines only, with the plan's hint
+    assert why_block(log) == WHY
+    assert log.index("at alerts.tf:40") < log.index(reasons_mod.HEADER)
+    assert reasons_mod.HINT not in log
     assert outputs(tmp_path)["failed"] == fail_at
     assert not (Path(env["RUNNER_TEMP"]) / "tf-logs").exists()
     assert not (Path(env["RUNNER_TEMP"]) / "tfplan").exists()
@@ -980,10 +1202,10 @@ def test_a_failed_terraform_step_shows_no_values(runner, fail_at):
 
 def test_missing_settings_are_named_not_shown(runner):
     tmp_path, env = runner
-    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_image"}
+    env = {k: v for k, v in env.items() if k != "TF_VAR_ingest_schedule_enabled"}
     r = run_step("terraform", {**env, "FAKE_FAIL": "none"}, ROOT / "src" / "terraform")
     assert r.returncode == 1
-    assert "TF_VAR_INGEST_IMAGE" in r.stdout
+    assert "TF_VAR_INGEST_SCHEDULE_ENABLED" in r.stdout
     assert_no_leak(r.stdout + r.stderr)
 
 
@@ -1084,3 +1306,35 @@ def test_workflow_shape():
     assert "TF_LOG" not in json.dumps(wf["jobs"]["plan"].get("env", {}))
     assert os.path.exists(ROOT / "src" / "terraform" / "ci.tfvars")
     assert not list((ROOT / "src" / "terraform").glob("*.auto.tfvars"))
+
+
+@pytest.mark.parametrize("shell", [["-e"], ["--noprofile", "--norc", "-eo", "pipefail"]])
+@pytest.mark.parametrize("reasons", ["missing", "exits 1", "syntax error"])
+@pytest.mark.parametrize("fail_at", ["plan", "show"])
+def test_a_broken_reasons_script_still_records_the_failed_command(runner, tmp_path, shell, reasons, fail_at):
+    """The reasons only add a hint: with the script missing or broken, under GitHub's default `bash -e` or a strict
+    `bash -eo pipefail`, the step still prints the guard's summary, records which command failed (so the comment
+    names it, not "before Terraform ran"), removes its logs and fails, and nothing is leaked."""
+    _, env = runner
+    ws = tmp_path / "workspace"
+    (ws / "scripts").mkdir(parents=True)
+    (ws / "scripts" / "tf_plan_guard.py").symlink_to(SCRIPT)
+    if reasons == "exits 1":
+        (ws / "scripts" / "tf_error_reasons.py").write_text("import sys\nsys.exit(1)\n")
+    elif reasons == "syntax error":
+        (ws / "scripts" / "tf_error_reasons.py").write_text("def (:\n")
+    script = _steps()["terraform"]["run"]
+    r = subprocess.run(
+        ["bash", *shell, "-c", script],
+        cwd=ROOT / "src" / "terraform",
+        env={**env, "GITHUB_WORKSPACE": str(ws), "FAKE_FAIL": fail_at},
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 1
+    log = r.stdout + r.stderr
+    assert f"terraform {fail_at} failed (2 errors)" in log
+    assert reasons_mod.HEADER not in log
+    assert outputs(tmp_path)["failed"] == fail_at
+    assert not (Path(env["RUNNER_TEMP"]) / "tf-logs").exists()
+    assert_no_leak(log, (tmp_path / "output").read_text())

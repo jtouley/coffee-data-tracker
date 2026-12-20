@@ -23,6 +23,19 @@ from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 
 import httpx
 
+from .netguard import (
+    MAX_REQUEST_S,
+    OffSiteRedirect,
+    RefusedAddress,
+    RequestTooSlow,
+    guarded_transport,
+    ip_literal,
+    on_site,
+    ran_out_connecting,
+    remaining,
+    request_deadline,
+    too_slow,
+)
 from .text import scrub_surrogates
 
 if TYPE_CHECKING:
@@ -193,8 +206,11 @@ def block_status(e: BaseException | None) -> int | None:
 
 
 def causes(e: BaseException | None) -> Iterator[BaseException]:
-    """e, then each __cause__ in turn."""
-    while e is not None:
+    """e, then each __cause__ in turn, each once: a cycle (an exception that is its own cause, as some mocks make)
+    ends the walk instead of hanging the worker."""
+    seen: set[int] = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
         yield e
         e = e.__cause__
 
@@ -257,13 +273,22 @@ _DNS_TEXT = ("name or service not known", "temporary failure in name resolution"
 
 def transport_phase(e: BaseException) -> str:
     """Where a request that got no HTTP response failed: dns, connect_timeout, connection_refused, connection_reset,
-    tls, connect (another connect failure), read_timeout, write_timeout, pool_timeout (our own pool), read, write,
-    protocol (the server broke HTTP), or other. Read from the exception and the ones behind it (_chain); the text of
-    the message decides only when no exception type does."""
+    tls, local_address (no local address or port for the connection: EADDRNOTAVAIL, which netguard's last address
+    tried can give, an IPv6 one from a container without IPv6, as well as a NAT out of ports), connect (another
+    connect failure), read_timeout, write_timeout, pool_timeout (our own pool), read, write, protocol (the server
+    broke HTTP), or other. Read from the exception and the ones behind it (_chain); the text of the message decides
+    only when no exception type does."""
+    import errno
     import socket
     import ssl
 
     chain = list(_chain(e))
+    if any(isinstance(c, RefusedAddress) for c in chain):
+        return "refused_address"  # netguard: an address the crawler never connects to
+    if any(isinstance(c, OffSiteRedirect) for c in chain):
+        return "off_site_redirect"
+    if too_slow(e):
+        return "total_timeout"  # netguard.MAX_REQUEST_S
     for kind, phase in (
         (httpx.ConnectTimeout, "connect_timeout"),
         (httpx.ReadTimeout, "read_timeout"),
@@ -275,6 +300,8 @@ def transport_phase(e: BaseException) -> str:
     for c in chain:
         if isinstance(c, socket.gaierror):
             return "dns"
+        if isinstance(c, OSError) and c.errno == errno.EADDRNOTAVAIL:
+            return "local_address"  # "Cannot assign requested address": not necessarily the NAT
         if isinstance(c, ssl.SSLError | ssl.CertificateError):
             return "tls"
         if isinstance(c, ConnectionRefusedError):
@@ -290,6 +317,8 @@ def transport_phase(e: BaseException) -> str:
         return "connection_refused"
     if "reset by peer" in text or "errno 104" in text or "connection reset" in text:
         return "connection_reset"
+    if "cannot assign requested address" in text or "errno 99" in text:
+        return "local_address"
     for other, phase in (
         (httpx.ConnectError, "connect"),
         (httpx.ReadError, "read"),
@@ -318,6 +347,52 @@ def transport_record(url: str, e: BaseException, robots_request: bool) -> dict:
         "detail": str(e)[:TRANSPORT_DETAIL_CHARS] or None,
         "egress_ip": egress_ip(),
     }
+
+
+def failure_kind(e: BaseException) -> str | None:
+    """Why a fetch failed, as one short token for fetches.error (ingest.stored_error writes it as `[kind] ` in front),
+    the first that fits: robots.txt's own kind (RobotsUnavailable.kind) when robots.txt didn't answer; deadline (the
+    run's deadline stopped it: DeadlineReached); too_large (a body over the cap, whatever its status: checked before
+    the status, as on robots.txt); challenge_<status> (an edge's challenge); block_<status> (429, 430, 503);
+    disallowed (robots.txt disallows the URL: Blocked); a transport phase (transport_phase: dns, connection_refused,
+    connection_reset, tls, connect_timeout, read_timeout, local_address...); or http_<status> (any other non-200).
+    None when the chain says none of these (abstain: no prefix, and the message still says what happened). A
+    diagnostic for people reading fetches, never read by the crawler. Its words differ from importers.FETCH_KINDS on
+    purpose: the transport phases are finer than the importers' connect/timeout/network."""
+    chain = list(causes(e))
+    for c in chain:
+        if isinstance(c, RobotsUnavailable) and c.kind:
+            return c.kind
+    if any(isinstance(c, DeadlineReached) for c in chain):
+        return "deadline"
+    if any(isinstance(c, ResponseTooLarge) for c in chain):
+        return "too_large"
+    if challenged(e):
+        code = next((s for c in chain if (s := _status_of(c)) is not None), None)
+        return f"challenge_{code}" if code is not None else "challenge"
+    if (code := block_status(e)) is not None:
+        return f"block_{code}"
+    if any(isinstance(c, Blocked) and not isinstance(c, ScheduleOnlyHost) for c in chain):
+        return "disallowed"
+    for c in chain:
+        if isinstance(c, httpx.TransportError):
+            phase = transport_phase(c)
+            return None if phase == "other" else phase
+    code = next((s for c in chain if (s := _status_of(c)) is not None), None)
+    return f"http_{code}" if code is not None else None
+
+
+def _status_of(e: BaseException) -> int | None:
+    """The HTTP status one exception carries: a FetchError's own, or a wrapped HTTPStatusError's response's."""
+    if isinstance(e, httpx.HTTPStatusError):
+        return e.response.status_code
+    return e.status if isinstance(e, FetchError) else None
+
+
+def wrapped_message(e: BaseException, url: str) -> str:
+    """The message of the FetchError a catalog call raises from an httpx error: its class and the URL, then the
+    error's own message (robots.txt's reason, the socket's error), which the stored fetches.error keeps."""
+    return f"{type(e).__name__} {url}" + (f": {e}" if str(e) else "")
 
 
 class FetchError(Exception):
@@ -444,7 +519,9 @@ class RobotsUnavailable(FetchError, httpx.HTTPError):
     robots.txt was answered with an edge's challenge (is_challenge: a 202, or a challenge header on any status),
     which ingest counts as a refusal and never defers. http_status: the HTTP status robots.txt answered with,
     whatever it was (None: no answer), for a caller that reports it without the message, which names the host
-    (importers.fetch_failed); `status` keeps its narrower meaning above."""
+    (importers.fetch_failed); `status` keeps its narrower meaning above. kind: why, as failure_kind's token
+    (a transport phase, challenge_<status>, block_<status>, http_<status>, too_large), kept with the host's remembered
+    failure so a later fetch that fails fast on it says the same; recorded only, never decides anything."""
 
     def __init__(
         self,
@@ -454,11 +531,13 @@ class RobotsUnavailable(FetchError, httpx.HTTPError):
         challenge: bool = False,
         wait: float | None = None,
         http_status: int | None = None,
+        kind: str | None = None,
     ) -> None:
         super().__init__(message, status=status, challenge=challenge)
         self.unreachable = unreachable
         self.wait = wait
         self.http_status = http_status
+        self.kind = kind
 
 
 class DeadlineReached(FetchError):
@@ -773,6 +852,14 @@ class _Unreachable(Exception):
         self.error = error
 
 
+def _hostname(url: str) -> str | None:
+    """The URL's host, or None for a URL too malformed to parse (httpx refuses it when it is sent)."""
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
 class PoliteClient:
     def __init__(
         self,
@@ -787,8 +874,11 @@ class PoliteClient:
         robots_copies: dict[str, dict] | None = None,
         clock: Callable[[], datetime] | None = None,
         redact_hosts: bool | None = None,
+        max_request_s: float | None = MAX_REQUEST_S,
     ):
         self.min_interval = min_interval
+        # The longest one request may take in total (netguard.MAX_REQUEST_S), on top of the per-read timeout.
+        self.max_request_s = max_request_s
         # redact_hosts: this client's own log lines never name a host or URL (`<host>` instead, and a failure by its
         # class and HTTP status, not its message). Always on for a client allowed a schedule-only host (the importers
         # job's, whose log is a public repository's run and must never carry Royal's address:
@@ -812,12 +902,16 @@ class PoliteClient:
         self.limiters = limiters or {}
         self._limiter: PlatformLimiter | None = None
         self.retries = retries
+        limits = httpx.Limits(max_connections=256, max_keepalive_connections=64)
         self._client = httpx.Client(
             headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/html;q=0.9, */*;q=0.5"},
             timeout=httpx.Timeout(timeout, pool=120.0),
             follow_redirects=False,
-            transport=transport,
-            limits=httpx.Limits(max_connections=256, max_keepalive_connections=64),
+            # Every connection goes through netguard's address check, pinned to the address it vetted. No proxy
+            # from the environment: a proxy would resolve names itself, out of the check's reach.
+            transport=transport if transport is not None else guarded_transport(limits),
+            limits=limits,
+            trust_env=False,
         )
         self._robots: dict[str, RobotsRules | None] = {}
         # host -> (when to ask its robots.txt again, why it didn't answer)
@@ -921,16 +1015,22 @@ class PoliteClient:
 
     def _send(self, url: str, params: dict | None = None) -> httpx.Response:
         if self._limiter is None:
-            return self._read(
-                self._client.send(self._client.build_request("GET", url, params=params), stream=True)
-            )
-        with self._limiter.slot(urlparse(url).hostname, patient=self.is_last_try):
+            with request_deadline(self.max_request_s):  # connect to last byte (netguard.MAX_REQUEST_S)
+                return self._read(
+                    self._client.send(self._client.build_request("GET", url, params=params), stream=True)
+                )
+        # the time left before the deadline: a platform pause that would end past it isn't waited out (DeadlineReached)
+        within = None if self.deadline is None else self.deadline - time.monotonic()
+        with self._limiter.slot(urlparse(url).hostname, patient=self.is_last_try, within=within):
             # a platform's cooldown or a store's pause (at most MAX_STORE_WAIT) may have passed the deadline
             if self.deadline is not None and time.monotonic() >= self.deadline:
                 raise DeadlineReached(f"the run's deadline passed before {url}")
-            r = self._client.send(self._client.build_request("GET", url, params=params), stream=True)
-            self._limiter.record(r)  # inside the slot: a 429's cooldown is set before the next request starts
-            return self._read(r)
+            with request_deadline(self.max_request_s):
+                r = self._client.send(self._client.build_request("GET", url, params=params), stream=True)
+                self._limiter.record(
+                    r
+                )  # inside the slot: a 429's cooldown is set before the next request starts
+                return self._read(r)
 
     def _read(self, r: httpx.Response) -> httpx.Response:
         """The streamed response's body, read up to max_response_bytes (ResponseTooLarge past it), and the response
@@ -949,6 +1049,10 @@ class PoliteClient:
                 n += len(chunk)
                 if n > cap:
                     raise ResponseTooLarge(f"response over {cap >> 20} MiB: {r.url}", status=r.status_code)
+                if (left := remaining()) is not None and left <= 0:  # any transport, not only the guarded one
+                    raise RequestTooSlow(
+                        f"over {self.max_request_s:.0f} s in total: {r.url}", request=r.request
+                    )
                 chunks.append(chunk)
             r._content = b"".join(chunks)
         finally:
@@ -975,6 +1079,7 @@ class PoliteClient:
                             down[1].challenge,
                             max(0.0, down[0] - time.monotonic()),
                             http_status=down[1].http_status,
+                            kind=down[1].kind,
                         )
                     # raises RobotsUnavailable: nothing is fetched. body: the live file, stored with this fetch
                     rules, body = self._robots_for(host)
@@ -1083,11 +1188,15 @@ class PoliteClient:
         try:
             r = self._follow(f"https://{host}/robots.txt", robots=True)
         except httpx.PoolTimeout as e:  # our own connection pool was busy: says nothing about the host
-            raise RobotsUnavailable(f"robots.txt for {host} not sent ({type(e).__name__}: {e})") from e
+            raise RobotsUnavailable(
+                f"robots.txt for {host} not sent ({type(e).__name__}: {e})", kind="pool_timeout"
+            ) from e
         except ResponseTooLarge as e:
             # Not a robots.txt (a catch-all page, or a runaway one): remembered like a 5xx, so the host's later
             # fetches don't each download it again up to the cap.
-            err = RobotsUnavailable(f"robots.txt for {host} too large ({e})", http_status=e.status)
+            err = RobotsUnavailable(
+                f"robots.txt for {host} too large ({e})", http_status=e.status, kind="too_large"
+            )
             cause: Exception | None = e
             no_answer = False  # an answer, just not a robots.txt: never stands in for a copy
         except httpx.HTTPError as e:
@@ -1097,14 +1206,27 @@ class PoliteClient:
                 failed_host: str | None = e.request.url.host
             except RuntimeError:  # raised without a request attached
                 failed_host = hostname
-            unreachable = isinstance(e, httpx.ConnectError | httpx.ConnectTimeout) and failed_host == hostname
+            # The total limit running out while connecting is our own time, not the host's: never "unreachable",
+            # and no stored copy stands in for it (no_answer below).
+            ours = ran_out_connecting(e)
+            unreachable = (
+                isinstance(e, httpx.ConnectError | httpx.ConnectTimeout)
+                and failed_host == hostname
+                and not ours
+            )
+            phase = transport_phase(e)
             err = RobotsUnavailable(
-                f"robots.txt for {host} failed ({type(e).__name__}: {e}; phase {transport_phase(e)})",
+                f"robots.txt for {host} failed ({type(e).__name__}: {e}; phase {phase})",
                 unreachable,
+                kind=None if phase == "other" else phase,
             )
             cause = e
             # no response at all (not our redirect handling: too many redirects, an unsupported scheme)
-            no_answer = isinstance(e, httpx.TransportError) and not isinstance(e, httpx.UnsupportedProtocol)
+            no_answer = (
+                isinstance(e, httpx.TransportError)
+                and not isinstance(e, httpx.UnsupportedProtocol)
+                and not ours
+            )
         else:
             no_answer = False
             challenged = is_challenge(r)
@@ -1125,12 +1247,14 @@ class PoliteClient:
             if block:  # a pause: asked again once it has passed (at most MAX_STORE_WAIT), the store deferred till then
                 wait = asked_wait(r)
                 wait = ROBOTS_BLOCK_RETRY_AFTER if wait is None else store_wait(wait)
+            kind = "challenge" if challenged else "block" if block else "http"
             err = RobotsUnavailable(
                 f"robots.txt for {host} {why}",
                 status=status,
                 challenge=challenged,
                 wait=wait,
                 http_status=r.status_code,
+                kind=f"{kind}_{r.status_code}",
             )
             cause = None
         # This fetch fails (the deferred rounds and the retry pass try again) and the host stays unknown, asked again
@@ -1142,6 +1266,7 @@ class PoliteClient:
             err.challenge,
             err.wait,
             http_status=err.http_status,
+            kind=err.kind,
         )
         if no_answer and self._usable_copy(host) is not None:
             raise _Unreachable(final) from cause  # _robots_for uses the copy: not remembered as down
@@ -1189,7 +1314,9 @@ class PoliteClient:
             except httpx.HTTPError as e:
                 self._note(None, retry=attempt > 0, page=page)
                 self._note_transport(url, e, robots_request=not page)
-                if last:
+                # a refused address won't change on a retry, and a server past the total limit would hold the
+                # worker as long again (netguard)
+                if last or isinstance(e, RefusedAddress) or too_slow(e):
                     raise
             else:
                 self._note(r.status_code, retry=attempt > 0, page=page, response=r)
@@ -1216,10 +1343,16 @@ class PoliteClient:
         bare = lambda u: urlparse(u)._replace(query="", fragment="").geturl()  # noqa: E731
         # URLs (without query) that redirected us away while carrying our params.
         sent_params: set[str] = set()
+        robots_host = _hostname(url) or ""  # robots.txt's rules come only from this host's site
         for hop in range(MAX_REDIRECTS + 1):
             if not self.schedule_only_ok and schedule_only_host(url):
                 # the message never parses the URL again: a malformed one is refused as cleanly as any other
                 raise ScheduleOnlyHost("refused: a host only the scheduled importers job may fetch")
+            if ip_literal(_hostname(url)):  # every hop: a roaster has a name (netguard)
+                raise RefusedAddress("refused: an IP address, not a host name")
+            if robots and hop and not on_site(_hostname(url), robots_host):
+                # a redirect off the host's site is no answer about its rules: robots.txt unavailable (_fetch_robots)
+                raise OffSiteRedirect("refused: robots.txt redirected off the host's site")
             if not robots and not self._allowed(url):
                 blocked = SiteDisallowed(url) if self._disallows_site(url) else Blocked(url)
                 if (rules := self._robots.get(urlparse(url).netloc)) is not None:
@@ -1268,7 +1401,7 @@ class PoliteClient:
         try:
             r = self.get(url, **params)
         except httpx.HTTPError as e:
-            raise FetchError(f"{type(e).__name__} {url}") from e
+            raise FetchError(wrapped_message(e, url)) from e
         if err := challenge_error(r, url):
             raise err
         if why := unavailable_reason(r):
@@ -1293,7 +1426,7 @@ class PoliteClient:
         try:
             r = self.get(url, **params)
         except httpx.HTTPError as e:
-            raise FetchError(f"{type(e).__name__} {url}") from e
+            raise FetchError(wrapped_message(e, url)) from e
         if err := challenge_error(r, url):
             raise err
         if why := unavailable_reason(r):

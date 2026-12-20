@@ -37,12 +37,20 @@ def test_publish_adds_a_missing_schema_file_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(huggingface_hub, "HfApi", Api)
     lake = Lake("hf://datasets/me/lake", staging=tmp_path / "staging")
-    lake.write("shots", "shots/s1__20261027T070000.parquet", [{"shot_id": "s1"}])
+    lake.write(
+        "shots",
+        "shots/s1__20261027T070000.parquet",
+        [{"shot_id": "s1", "logged_at": datetime(2026, 10, 27, 7, tzinfo=UTC)}],
+    )
     lake.publish("first")
     assert commits == [
         sorted([SCHEMA_FILES["equipment"], SCHEMA_FILES["bags"], "shots/s1__20261027T070000.parquet"])
     ]
-    lake.write("shots", "shots/s2__20261027T070001.parquet", [{"shot_id": "s2"}])
+    lake.write(
+        "shots",
+        "shots/s2__20261027T070001.parquet",
+        [{"shot_id": "s2", "logged_at": datetime(2026, 10, 27, 7, 0, 1, tzinfo=UTC)}],
+    )
     lake.publish("second")  # schema files aren't looked up again in this process
     assert commits[-1] == ["shots/s2__20261027T070001.parquet"]
 
