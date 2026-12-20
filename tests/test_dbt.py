@@ -1177,7 +1177,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=45 " in r.stdout
+    assert "PASS=46 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1590,13 +1590,20 @@ GUARD_BREAKS = {
     # stg_registry would have let it through
     "public_values_have_open_provenance": "update public_roaster set city = 'Bentonville' "
     "where roaster_id = 'onyxcoffeelab.com'",
+    # a published state that is no USPS code (Overture's ISO 3166-2 form): stg_registry's usps_state would have
+    # stopped normalizing it
+    "public_states_are_usps": "update public_roaster set state = 'US-AR' where roaster_id = 'onyxcoffeelab.com'",
+    # a published city with its state still in it: clean_cities would have stopped stripping it
+    "public_cities_are_clean": "update public_roaster set city = 'Rogers, AR' where roaster_id = 'onyxcoffeelab.com'",
+    # a country that is no ISO 3166-1 alpha-2 code
+    "roaster_countries_are_iso": "update dim_roaster set country = 'USA' where roaster_id = 'onyxcoffeelab.com'",
 }
 
 
 def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path):
     """price_per_100g_in_range, sane_coffee_listings, unique_runs, public_tables_are_facts_only,
-    variant_grams_are_valid, public_tables_have_no_chain and public_values_have_open_provenance pass on every
-    synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
+    variant_grams_are_valid, public_tables_have_no_chain, public_values_have_open_provenance, public_states_are_usps,
+    public_cities_are_clean and roaster_countries_are_iso pass on every synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
     selecting anything (a renamed column, a dropped ref) would show."""
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
@@ -1619,6 +1626,38 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
         bad = run_dbt(lake, tmp_path, "test", "--select", guard)
         assert bad.returncode != 0 and "ERROR=1 " in bad.stdout, (guard, bad.stdout[-2000:])
         shutil.copy(clean, db)
+
+
+def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
+    """stg_registry writes a US roaster's state as its USPS code and tidies its city (macros/clean_city.sql) before
+    anything reads them: Overture's US-NC is NC, as the seed writes it; "DURHAM, NC" is Durham; "Saint Louis" in
+    Missouri is the Census Gazetteer's St. Louis. The picks stay in stg_registry as state_raw and city_raw, and the
+    published values still pass public_values_have_open_provenance (a format of the open value, not another)."""
+    at = datetime(2026, 10, 20, tzinfo=UTC)
+    lake.write("registry", "registry/source=overture/x.parquet", [
+        {"added_at": at, "source": "overture", "roaster_id": "counterculturecoffee.com", "name": "Counter Culture Coffee",
+         "city": "DURHAM, NC", "state": "US-NC", "locations": 1},
+        {"added_at": at, "source": "overture", "roaster_id": "stl.example", "name": "STL Roasters",
+         "city": " Saint  Louis ", "state": "US-MO", "locations": 1},
+    ])  # fmt: skip
+    for rid in ("counterculturecoffee.com", "stl.example", "onyxcoffeelab.com"):
+        probe(lake, "2026-10-18", rid)
+        run(lake, "2026-10-19", rid, [product("A")])
+    build(lake, tmp_path).close()
+    con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
+    got = con.execute("select roaster_id, city, state from public_roaster order by 1").fetchall()
+    raw = con.execute("select roaster_id, city_raw, state_raw, city_match from stg_registry "
+                      "where roaster_id in ('counterculturecoffee.com', 'stl.example') order by 1").fetchall()  # fmt: skip
+    coffee = con.execute("select distinct roaster_id, roaster_state from public_coffee order by 1").fetchall()
+    con.close()
+    assert got == [("counterculturecoffee.com", "Durham", "NC"), ("onyxcoffeelab.com", "Rogers", "AR"),
+                   ("stl.example", "St. Louis", "MO")]  # fmt: skip
+    assert raw == [("counterculturecoffee.com", "DURHAM, NC", "US-NC", "exact"),
+                   ("stl.example", " Saint  Louis ", "US-MO", "exact")]  # fmt: skip
+    assert coffee == [("counterculturecoffee.com", "NC"), ("onyxcoffeelab.com", "AR"), ("stl.example", "MO")]
+    for guard in ("public_states_are_usps", "public_cities_are_clean", "public_values_have_open_provenance"):
+        ok = run_dbt(lake, tmp_path, "test", "--select", guard)
+        assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
 # The grain test (dbt/tests/generic/grain.sql), on stg_runs (roaster_id, run_date), on mart_dial_in, whose

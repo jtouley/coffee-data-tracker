@@ -21,10 +21,26 @@ models:
           newest, else the seed's.
       - name: city
         description: >-
-          The roaster's city, picked as roaster_name is: null when only OpenStreetMap gave one to a roaster an open
-          source knows.
+          The roaster's city, picked as roaster_name is (city_raw), then cleaned (macros/clean_city.sql): whitespace,
+          a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that place in
+          the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+          Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+      - name: city_raw
+        description: The city as picked, before clean_cities, kept so a cleaning can be checked against what was given.
+      - name: city_match
+        description: >-
+          How city was cleaned: exact (the Gazetteer's spelling of the place in that state), exact_ambiguous (several
+          places share the key; the tidied value kept), none (no such place: the tidied value), fuzzy (only with the
+          var city_fuzzy_min, off by default), empty (no city).
+        data_tests:
+          - accepted_values: {arguments: {values: [exact, exact_ambiguous, none, fuzzy, empty]}}
+      - name: state_raw
+        description: >-
+          The state as picked, before usps_state (Overture's records give US-MI, the seed MI).
       - name: state
-        description: The roaster's state, picked as roaster_name is.
+        description: >-
+          The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro
+          usps_state strips Overture's "US-"); a roaster outside the US keeps the value as picked.
       - name: locations
         description: >-
           Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1

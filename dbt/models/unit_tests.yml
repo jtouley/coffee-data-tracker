@@ -1486,6 +1486,16 @@ unit_tests:
           # a source that only starts like an open one is not open: this roaster is known from no open source, so it
           # keeps the newest values (and public_roaster leaves it out)
           - {roaster_id: prefixed.coffee, source: manual-osm-import, added_at: "2026-10-01 06:00:00+00", name: Prefixed Import, city: Bangor, state: ME, is_open_source: false}
+      # the reference lists the picks are cleaned with (clean_cities): each city here is already the Gazetteer's
+      - input: ref('us_places')
+        rows:
+          - {state: NC, name: Durham}
+          - {state: OR, name: Salem}
+      - input: ref('usps_states')
+        rows:
+          - {code: NC, name: North Carolina, kind: state}
+          - {code: OR, name: Oregon, kind: state}
+          - {code: ME, name: Maine, kind: state}
     expect:
       rows:
         - {roaster_id: seeded.coffee, roaster_name: Seeded Roasters, city: Durham, state: NC, sources: curated+osm}
@@ -1495,6 +1505,54 @@ unit_tests:
         - {roaster_id: twice.coffee, roaster_name: Twice New, city: Salem, state: OR, sources: osm+overture-2026-08-20.0+overture-2026-09-17.0}
         - {roaster_id: mixed.coffee, roaster_name: Mixed Overture, city: null, state: ID, sources: overture+overture+osm}
         - {roaster_id: prefixed.coffee, roaster_name: Prefixed Import, city: Bangor, state: ME, sources: manual-osm-import}
+
+  - name: roaster_locations_are_cleaned
+    description: >-
+      stg_registry writes a US roaster's state as its USPS code (macro usps_state) and cleans its city once
+      (macros/clean_city.sql): a trailing state, one-case text and spacing are tidied, and the Census Gazetteer's
+      spelling of the place in the roaster's own state is used when its key matches exactly one place there. A
+      city with no such place, or one only another state has, is kept as tidied: never matched across states. A
+      roaster outside the US keeps its state as written. The picks stay as state_raw and city_raw.
+    model: stg_registry
+    given:
+      - input: ref('stg_roaster_seed')
+        rows:
+          - {roaster_id: seed.coffee, name: Seed, city: "St Louis", state: MO, sources: curated, locations: 1, opted_out: false}
+          - {roaster_id: abroad.coffee, name: Abroad, city: Sydney, state: null, sources: curated, locations: 1, opted_out: false, country: AU}
+      - input: ref('stg_registry_records')
+        rows:
+          - {roaster_id: detroit.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: D, city: "DETROIT, MI", state: US-MI, is_open_source: true}
+          - {roaster_id: lansing.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: L, city: " lansing  michigan ", state: US-MI, is_open_source: true}
+          - {roaster_id: kapaa.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: K, city: "Kapaʻa", state: US-HI, is_open_source: true}
+          - {roaster_id: portland.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: P, city: "portland", state: US-ME, is_open_source: true}
+          - {roaster_id: brooklyn.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: B, city: Brooklyn, state: US-NY, is_open_source: true}
+          - {roaster_id: empty.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: E, city: "", state: US-OR, is_open_source: true}
+          - {roaster_id: abroad.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: A, city: Sydney, state: US-CA, is_open_source: true}
+      - input: ref('us_places')
+        rows:
+          - {state: MO, name: St. Louis}
+          - {state: MI, name: Detroit}
+          - {state: MI, name: Lansing}
+          - {state: HI, name: Kapaa}
+          - {state: OR, name: Portland}
+      - input: ref('usps_states')
+        rows:
+          - {code: MO, name: Missouri, kind: state}
+          - {code: MI, name: Michigan, kind: state}
+          - {code: HI, name: Hawaii, kind: state}
+          - {code: ME, name: Maine, kind: state}
+          - {code: NY, name: New York, kind: state}
+          - {code: OR, name: Oregon, kind: state}
+    expect:
+      rows:
+        - {roaster_id: seed.coffee, city: St. Louis, city_raw: St Louis, city_match: exact, state: MO, state_raw: MO}
+        - {roaster_id: abroad.coffee, city: Sydney, city_raw: Sydney, city_match: none, state: US-CA, state_raw: US-CA}
+        - {roaster_id: detroit.coffee, city: Detroit, city_raw: "DETROIT, MI", city_match: exact, state: MI, state_raw: US-MI}
+        - {roaster_id: lansing.coffee, city: Lansing, city_raw: " lansing  michigan ", city_match: exact, state: MI, state_raw: US-MI}
+        - {roaster_id: kapaa.coffee, city: "Kapaʻa", city_raw: "Kapaʻa", city_match: exact, state: HI, state_raw: US-HI}
+        - {roaster_id: portland.coffee, city: Portland, city_raw: portland, city_match: none, state: ME, state_raw: US-ME}
+        - {roaster_id: brooklyn.coffee, city: Brooklyn, city_raw: Brooklyn, city_match: none, state: NY, state_raw: US-NY}
+        - {roaster_id: empty.coffee, city: null, city_raw: "", city_match: empty, state: OR, state_raw: US-OR}
 
   - name: screen_features_and_the_latest_screen
     description: >-
