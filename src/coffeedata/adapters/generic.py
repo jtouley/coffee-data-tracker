@@ -173,11 +173,14 @@ def read_pages(
     roaster: Roaster,
     declared: bool = False,
     parse: Callable[[str, str, Roaster], CatalogItem | None] = page_item,
+    refusals: tuple[int, ...] = (),
 ) -> list[CatalogItem]:
     """The catalog from the sitemap's product pages, each page's JSON-LD (also woocommerce.fetch's, for a store whose
     robots.txt disallows the Store API). declared: also try the sitemaps robots.txt names when /sitemap.xml is a 404
     (sitemap.sitemap_urls): only that fallback asks for it; every generic store reads /sitemap.xml alone. parse: what
-    a page's product is (html, url, roaster): page_item, or woocommerce.parse_page, which keeps the Store API's ids."""
+    a page's product is (html, url, roaster): page_item, or woocommerce.parse_page, which keeps the Store API's ids.
+    refusals: statuses (the fallback's 401 and 403) that stop the whole read at the first page answering one, as a pause
+    or a challenge does, instead of counting that page as unread and asking for the next."""
     items: dict[str, CatalogItem] = {}
     failed: list[str] = []  # product pages that couldn't be read: "url (why)"
     disallowed = 0  # of those, the ones robots.txt disallows us
@@ -217,6 +220,8 @@ def read_pages(
         if err := challenge_error(r, url):
             # an edge's challenge (a 202, or a challenge header): a refusal, like a block, never a failed page
             raise err
+        if r.status_code in refusals:
+            raise FetchError(f"HTTP {r.status_code} {url}", status=r.status_code)
         if r.status_code in (404, 410):
             continue  # a sitemap entry for a product that's gone: it's delisted, not unreadable
         if r.status_code != 200:

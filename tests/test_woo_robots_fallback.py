@@ -328,3 +328,233 @@ def test_sizes_not_inline_keep_the_json_ld_offers_under_the_post_id():
     item = woocommerce.parse_page(_page(BLEND_API, inline=False), BLEND_API["permalink"], WOO)
     assert item is not None and item.product_id == "247705" and item.platform == "woocommerce"
     assert [v.variant_id for v in item.variants] == ["0"]
+
+
+# --- Compliance: the fallback reads only what robots.txt allows, and stops at any refusal -----------------------------
+# The owner's rule (and the bot page, templates/bot.html): we don't fetch anything robots.txt disallows, never anything
+# behind a password or a challenge, and we stop when a store answers 429 or 503. Every URL here is one the fallback
+# could reach: a declared sitemap, a sub-sitemap, a product page.
+
+
+def _store(robots: str, pages: dict[str, httpx.Response] | None = None, index: list[str] | None = None):
+    """A Yoast-style store: robots.txt, /sitemap.xml a 404, /sitemap_index.xml listing `index` (default the product
+    sitemap), the product sitemap listing three product pages, each a JSON-LD product unless `pages` says otherwise.
+    Every request is recorded with its User-Agent."""
+    seen: list[tuple[str, str]] = []
+    slugs = ["kenya", "colombia", "ethiopia"]
+
+    def handler(request):
+        p = request.url.path
+        seen.append((p, request.headers.get("user-agent", "")))
+        if p == "/robots.txt":
+            return httpx.Response(200, text=robots)
+        if pages and p in pages:
+            return pages[p]
+        if p == "/sitemap.xml":
+            return httpx.Response(404)
+        if p == "/sitemap_index.xml":
+            locs = "".join(
+                f"<sitemap><loc>https://woo.com{u}</loc></sitemap>" for u in index or ["/product-sitemap.xml"]
+            )
+            return httpx.Response(200, text=f"<sitemapindex>{locs}</sitemapindex>")
+        if p == "/product-sitemap.xml":
+            locs = "".join(f"<url><loc>https://woo.com/product/{s}/</loc></url>" for s in slugs)
+            return httpx.Response(200, text=f"<urlset>{locs}</urlset>")
+        if p.startswith("/product/"):
+            ld = {"@type": "Product", "name": p.split("/")[2].title(), "sku": p,
+                  "offers": {"price": "18", "priceCurrency": "USD"}}  # fmt: skip
+            return httpx.Response(200, text=f'<script type="application/ld+json">{json.dumps(ld)}</script>')
+        return httpx.Response(404)
+
+    return handler, seen
+
+
+def _paths(seen):
+    return [p for p, _ in seen]
+
+
+def _fetch(handler, **kw):
+    with PoliteClient(transport=httpx.MockTransport(handler), min_interval=0, retries=1, **kw) as c:
+        return fetch_catalog(c, WOO)
+
+
+def test_a_disallowed_declared_sitemap_is_never_fetched():
+    robots = YOAST + "Disallow: /sitemap_index.xml\n"
+    handler, seen = _store(robots)
+    with pytest.raises(Blocked):  # no sitemap we may read: still the robots block it was
+        _fetch(handler)
+    assert "/sitemap_index.xml" not in _paths(seen) and not any(
+        p.startswith("/wp-json/") for p in _paths(seen)
+    )
+
+
+def test_a_disallowed_sub_sitemap_is_never_fetched():
+    robots = YOAST + "Disallow: /secret-sitemap.xml\n"
+    handler, seen = _store(robots, index=["/secret-sitemap.xml", "/product-sitemap.xml"])
+    items = _fetch(handler)
+    assert sorted(i.title for i in items) == ["Colombia", "Ethiopia", "Kenya"]
+    assert "/secret-sitemap.xml" not in _paths(seen)
+
+
+def test_a_disallowed_product_page_is_never_fetched_and_the_rest_are_partial():
+    from coffeedata.http import PartialCatalog
+
+    handler, seen = _store(YOAST + "Disallow: /product/colombia/\n")
+    with pytest.raises(PartialCatalog) as e:
+        _fetch(handler)
+    assert sorted(i.title for i in e.value.items) == ["Ethiopia", "Kenya"]
+    assert "/product/colombia/" not in _paths(seen)
+
+
+def test_a_disallow_for_our_own_agent_stops_the_fallback():
+    """A group for our user agent (or its old name) is the one that applies, not `*`'s."""
+    robots = YOAST + "\nUser-agent: RegistryCoffeeBot\nDisallow: /wp-json/\nDisallow: /product/\n"
+    handler, seen = _store(robots)
+    with pytest.raises(Blocked):
+        _fetch(handler)
+    assert not any(p.startswith(("/product/", "/wp-json/")) for p in _paths(seen))
+
+
+def test_a_robots_txt_that_answers_403_is_never_read_around():
+    """A robots.txt answered with a 403 disallows everything because it refused us: no sitemap, no page."""
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        return (
+            httpx.Response(403)
+            if request.url.path == "/robots.txt"
+            else httpx.Response(200, text="<urlset/>")
+        )
+
+    with pytest.raises(Blocked):
+        _fetch(handler)
+    assert seen == ["/robots.txt"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(403, text="Forbidden"),
+        httpx.Response(401, text="Unauthorized"),
+        httpx.Response(429, text="slow down", headers={"retry-after": "5"}),
+        httpx.Response(503, text="busy"),
+        httpx.Response(403, text="<html>Just a moment...</html>", headers={"cf-mitigated": "challenge"}),
+        httpx.Response(202, text="<html>sgcaptcha</html>", headers={"sg-captcha": "challenge"}),
+    ],
+    ids=["403", "401", "429", "503", "cloudflare-challenge", "siteground-challenge"],
+)
+def test_a_refusal_on_a_product_page_stops_the_crawl(answer):
+    handler, seen = _store(YOAST, pages={"/product/kenya/": answer})
+    with pytest.raises(http.FetchError) as e:
+        _fetch(handler)
+    assert not isinstance(e.value, http.PartialCatalog)  # nothing stored as if the rest were read
+    paths = _paths(seen)
+    assert paths[-1] == "/product/kenya/", paths  # not one request after the refusal
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_a_refusal_on_a_declared_sitemap_stops_the_crawl(status):
+    robots = YOAST.replace(
+        "Sitemap: https://woo.com/sitemap_index.xml",
+        "Sitemap: https://woo.com/first.xml\nSitemap: https://woo.com/sitemap_index.xml",
+    )
+    handler, seen = _store(robots, pages={"/first.xml": httpx.Response(status)})
+    with pytest.raises(http.FetchError) as e:
+        _fetch(handler)
+    assert not isinstance(e.value, Blocked)
+    assert _paths(seen)[-1] == "/first.xml" and "/sitemap_index.xml" not in _paths(seen)
+
+
+def test_a_403_on_a_sub_sitemap_stops_the_crawl():
+    handler, seen = _store(
+        YOAST, pages={"/a-sitemap.xml": httpx.Response(403)}, index=["/a-sitemap.xml", "/product-sitemap.xml"]
+    )
+    with pytest.raises(http.FetchError):
+        _fetch(handler)
+    assert _paths(seen)[-1] == "/a-sitemap.xml" and not any(p.startswith("/product/") for p in _paths(seen))
+
+
+def test_a_declared_sitemap_that_cant_be_read_is_an_error_not_a_robots_block():
+    """Review: a 5xx on the only declared sitemap read as "no sitemap" made the fetch a robots block."""
+    handler, seen = _store(YOAST, pages={"/sitemap_index.xml": httpx.Response(500)})
+    with pytest.raises(http.FetchError) as e:
+        _fetch(handler)
+    assert not isinstance(e.value, Blocked) and "500" in str(e.value)
+
+
+def test_a_declared_sitemap_on_the_www_twin_is_read():
+    seen = []
+    base, _ = _store(
+        YOAST.replace("https://woo.com/sitemap_index.xml", "https://www.woo.com/sitemap_index.xml")
+    )
+
+    def handler(request):
+        seen.append((request.url.host, request.url.path))
+        return base(request)
+
+    items = _fetch(handler)
+    assert sorted(i.title for i in items) == ["Colombia", "Ethiopia", "Kenya"]
+    assert ("www.woo.com", "/robots.txt") in seen  # the twin's own robots.txt, before its sitemap
+    assert seen.index(("www.woo.com", "/robots.txt")) < seen.index(("www.woo.com", "/sitemap_index.xml"))
+
+
+def test_the_fallback_keeps_crawl_delay_and_the_user_agent(monkeypatch):
+    slept: list[float] = []
+    monkeypatch.setattr(http.time, "sleep", lambda s: slept.append(s))
+    clock = [1000.0]
+
+    def tick():
+        return clock[0]
+
+    monkeypatch.setattr(http.time, "monotonic", tick)
+    handler, seen = _store(YOAST.replace("User-agent: *\n", "User-agent: *\nCrawl-delay: 7\n"))
+
+    def advancing(request):
+        clock[0] += 0.01  # each request takes 10 ms: every wait is the Crawl-delay's, not elapsed time
+        return handler(request)
+
+    items = _fetch(advancing)
+    assert len(items) == 3
+    requests = len(seen)
+    assert requests >= 6  # robots.txt, sitemap.xml, the index, the product sitemap, three pages
+    # every request after robots.txt waited its turn: 7 s apart (less the 10 ms each request took)
+    assert len([s for s in slept if s >= 6.9]) >= requests - 1
+    assert {ua for _, ua in seen} == {http.USER_AGENT}
+
+
+def test_a_taxonomy_size_is_titled_with_its_term_name_as_the_store_api_does():
+    """Review: the page's data-product_variations carries a taxonomy attribute's slug (`12-oz`, `1-5kg`); the Store API
+    route titles the size with the term's name (_size_label), and so must the page, or its grams are lost or wrong."""
+    api = dict(BLEND_API, attributes=[{"name": "Size", "terms": [{"id": 1, "name": "12 oz", "slug": "12-oz"},
+                                                                {"id": 2, "name": "1.5 kg", "slug": "1-5kg"}]}],
+               variations=[{"id": 11, "attributes": [{"name": "Size", "value": "12-oz"}]},
+                           {"id": 12, "attributes": [{"name": "Size", "value": "1-5kg"}]}])  # fmt: skip
+    data = [{"variation_id": 11, "display_price": 18.45, "is_in_stock": True, "attributes": {"attribute_pa_size": "12-oz"}},
+            {"variation_id": 12, "display_price": 60.0, "is_in_stock": True, "attributes": {"attribute_pa_size": "1-5kg"}}]  # fmt: skip
+    page = _page(api)
+    form = (
+        f'<form class="variations_form cart" data-product_variations="{html.escape(json.dumps(data), quote=True)}">'
+        '<select name="attribute_pa_size"><option value="">Choose an option</option>'
+        '<option value="12-oz">12 oz</option><option value="1-5kg">1.5 kg</option></select></form>'
+    )
+    start = page.index('<form class="variations_form')
+    page = page[:start] + form + page[page.index('<div class="product_meta">') :]
+    item = woocommerce.parse_page(page, api["permalink"], WOO)
+    assert item is not None
+    sizes = [(v.variant_id, v.title, v.grams) for v in item.variants]
+    assert sizes == [("11", "12 oz", 340), ("12", "1.5 kg", 1500)], sizes
+    from coffeedata.adapters.woocommerce import parse_product
+
+    stored = parse_product(api, WOO, {"11": 18.45, "12": 60.0})
+    assert [(v.variant_id, v.title, v.grams) for v in stored.variants] == sizes
+
+
+def test_a_page_that_doesnt_say_its_type_keeps_its_json_ld_offer():
+    """Review: a variable product whose sizes aren't inline and whose page has no product-type class was stored as a
+    simple product, one size at its lowest price, under the product's id. Unknown is left as the JSON-LD says."""
+    page = _page(BLEND_API, ids="shortlink", inline=False).replace("product-type-variable", "")
+    item = woocommerce.parse_page(page, BLEND_API["permalink"], WOO)
+    plain = generic.page_item(page, BLEND_API["permalink"], WOO)
+    assert item is not None and plain is not None and item.product_id == "247705"
+    assert [v.variant_id for v in item.variants] == [v.variant_id for v in plain.variants] != ["247705"]
