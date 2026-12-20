@@ -159,6 +159,7 @@ you pass `--public`).
 | `make publish` | `coffeedata publish` | Upload staged files to a remote lake |
 | `make mcp` | `coffeedata mcp` | Run the MCP server over stdio |
 | `make contracts` | `python -m coffeedata.raw_contracts --all` | Regenerate the internal ODCS contracts at their versions; refuses a change to names, types, required or enums without a new version |
+| `make erd` | the fixture dbt build, `dbt docs generate`, then `scripts/erd.py --write` | Regenerate docs/ERD.md and docs/ERD-internal.md: dbterd over the build's manifest and catalog, with keys and prose from scripts/erd.py |
 
 The CLI also has `build-diff`, `build-hashes`, `override`, `export-public --to <dir|hf://|s3://|gs://>`, `load-snowflake` (`make install` includes the
 connector; with `--no-dev`, add `--extra snowflake`; it also writes the table, view and column descriptions

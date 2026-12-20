@@ -118,7 +118,8 @@ Four facts-only tables, `public_coffee`, `public_price_event`, `public_market_we
 published under CDLA-Permissive-2.0 with an ODCS contract
 ([`contracts/public-catalog.odcs.yaml`](contracts/public-catalog.odcs.yaml)). They leave out descriptions, images,
 shots, opted-out roasters and roasters known only from OpenStreetMap. Details:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#public-tables).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#public-tables); how they relate, in
+[docs/ERD.md](docs/ERD.md).
 
 ## Documentation
 
@@ -126,6 +127,7 @@ shots, opted-out roasters and roasters known only from OpenStreetMap. Details:
 |---|---|
 | [docs/USAGE.md](docs/USAGE.md) | The app, logging shots, queries, commands, configuration, running it on GitHub, the site |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The weekly run, the lake, data-quality gates, public tables and contracts, scraping etiquette |
+| [docs/ERD.md](docs/ERD.md) | The data model: public tables and marts, keys, nested variants and the tests behind each edge (generated) |
 | [docs/ingestion/RUNBOOK.md](docs/ingestion/RUNBOOK.md) | The Cloud Run pipeline: deploy, cutover, recovery, alerts, cost |
 | [docs/app/RUNNING.md](docs/app/RUNNING.md) | The app in production: sign-in, Cloud Run, Terraform, email |
 | [runbook/](runbook/README.md) | Domain, DNS, GitHub Pages, first deploy, cost and security |
