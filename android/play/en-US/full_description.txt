@@ -1,0 +1,11 @@
+Your last espresso tasted great. Which grind setting did you use?
+
+Keep a shot log for every bag with registry.coffee. Set up your grinder and basket, add your coffee, then record the dose, yield, time and grind setting as you brew.
+
+• Start from the settings you used last time.
+• Time a shot or enter the seconds yourself.
+• See the brew ratio and note whether the shot tasted sour, balanced or bitter.
+• Compare shots from the same bag and revisit your best-rated recipe.
+• Type a coffee name or upload a bag photo to help fill in the details.
+
+An account and internet access are required for setup. A compatible browser opens the registry.coffee web app. Photo uploads are optional.

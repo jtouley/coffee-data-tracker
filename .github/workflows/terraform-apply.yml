@@ -93,6 +93,8 @@ jobs:
       TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
       TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
       TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
+      TF_VAR_open_signup: ${{ vars.OPEN_SIGNUP == '1' && 'true' || 'false' }}
+      TF_VAR_play_signing_sha256: ${{ vars.PLAY_SIGNING_SHA256 }}
       TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
       TF_VAR_ingest_job_memory: ${{ vars.TF_VAR_INGEST_JOB_MEMORY }}
     steps:
@@ -251,6 +253,8 @@ jobs:
       S_OWNER_EMAIL: ${{ secrets.TF_VAR_OWNER_EMAIL }}
       S_INGEST_SCHEDULE_ENABLED: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
       S_EMAIL: ${{ vars.TF_VAR_EMAIL }}
+      TF_VAR_open_signup: ${{ vars.OPEN_SIGNUP == '1' && 'true' || 'false' }}
+      TF_VAR_play_signing_sha256: ${{ vars.PLAY_SIGNING_SHA256 }}
       S_BUDGET_USD: ${{ vars.TF_VAR_BUDGET_USD }}
       S_INGEST_JOB_MEMORY: ${{ vars.TF_VAR_INGEST_JOB_MEMORY }}
     steps:
@@ -471,6 +475,8 @@ jobs:
           TF_VAR_owner_email: ${{ secrets.TF_VAR_OWNER_EMAIL }}
           TF_VAR_ingest_schedule_enabled: ${{ vars.TF_VAR_INGEST_SCHEDULE_ENABLED }}
           TF_VAR_email: ${{ vars.TF_VAR_EMAIL }}
+          TF_VAR_open_signup: ${{ vars.OPEN_SIGNUP == '1' && 'true' || 'false' }}
+          TF_VAR_play_signing_sha256: ${{ vars.PLAY_SIGNING_SHA256 }}
           TF_VAR_budget_usd: ${{ vars.TF_VAR_BUDGET_USD }}
           TF_VAR_ingest_job_memory: ${{ vars.TF_VAR_INGEST_JOB_MEMORY }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

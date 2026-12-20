@@ -1,0 +1,122 @@
+name: Android
+on:
+  pull_request:
+    paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', 'app/static/icons/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Unused positive Play version code
+        required: true
+        type: string
+      sign:
+        description: Sign the upload bundle using the play-upload environment on main
+        type: boolean
+        default: false
+      internal_draft:
+        description: Also upload a signed bundle as a Play internal testing draft
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and lint Android launcher
+        working-directory: android
+        env:
+          CODE: ${{ inputs.version_code || '1' }}
+          DRAFT: ${{ inputs.internal_draft }}
+          SIGN: ${{ inputs.sign }}
+        run: |
+          set -eu
+          if [[ "$DRAFT" == true && "$SIGN" != true ]]; then exit 1; fi
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( CODE <= 2100000000 )) || exit 1
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          ./gradlew --no-daemon -PplayVersionCode="$CODE" lintRelease bundleRelease assembleDebug
+          mkdir -p ../packages
+          cp build/outputs/bundle/release/*.aab ../packages/registry-unsigned.aab
+          cp build/outputs/apk/debug/*.apk ../packages/registry-debug.apk
+          unzip -tq ../packages/registry-unsigned.aab
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: android-test
+          path: packages/
+          if-no-files-found: error
+          retention-days: 14
+
+  sign:
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main'
+    needs: bundle
+    environment: play-upload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: android-test
+      - name: Sign with the upload key
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.PLAY_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.PLAY_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.PLAY_UPLOAD_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/upload.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASS -keypass:env KEY_PASS \
+            -signedjar registry-upload.aab registry-unsigned.aab "$ALIAS"
+          jarsigner -verify -keystore "$key" -storepass:env STORE_PASS registry-upload.aab "$ALIAS" | grep 'jar verified'
+          sha256sum registry-upload.aab > registry-upload.aab.sha256
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: play-upload
+          path: registry-upload.aab*
+          if-no-files-found: error
+          retention-days: 7
+
+  internal:
+    needs: sign
+    if: github.event_name == 'workflow_dispatch' && inputs.internal_draft && inputs.sign && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: play-internal
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: play-internal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: play-upload
+      - run: sha256sum --check registry-upload.aab.sha256
+      - id: play
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Create internal testing draft
+        env:
+          PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
+          CODE: ${{ inputs.version_code }}
+        run: bash android/internal-draft.sh

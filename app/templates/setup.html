@@ -74,7 +74,7 @@
       <p class="fhint" id="insights-h">Totals across at least 11 members. None sold yet. <a href="{{ site.site }}/privacy/">Privacy Policy</a></p>
       <p class="fhint" id="insights-s" data-insights-status role="status"></p></div>
     </div>
-    {% if me.role != "owner" %}<a class="link" href="{{ site.site }}/privacy/#delete-account"><span>Request account deletion</span>{{ chevron() }}</a>{% endif %}
+    {% if me.role != "owner" %}<a class="link" href="{{ site.site }}/delete-account/"><span>Request account deletion</span>{{ chevron() }}</a>{% endif %}
     {% if me.role == "owner" %}<a class="link" href="/invite"><span>Invite someone<span class="meta">People and reset codes</span></span>{{ chevron() }}</a>{% endif %}
     {{ unloaded_notice(unloaded) }}
     <details class="disclose"{% if unloaded %} open{% endif %}><summary class="link"><span>Change password</span>{{ chevron() }}</summary>

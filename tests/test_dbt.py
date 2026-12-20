@@ -742,6 +742,10 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
         "leaves out 1 blend and 3 coffees with no known origin that are in stock"
         in (out / "catalog" / "index.html").read_text()
     )
+    deletion = (out / "delete-account" / "index.html").read_text()
+    assert "Open email request" in deletion and "30 days" in deletion
+    assert f"mailto:{site.support_email()}?subject=Delete" in deletion
+    assert "Content-Security-Policy" in deletion
     # The favicon on every page, served from the site root; the old inline bean is gone.
     for page in ("", "catalog/", "privacy/", "terms/", "bot/"):
         root = "../" if page else ""
