@@ -226,8 +226,10 @@ Declared on the models in this diagram:
 | `fct_price_event` has one row per (coffee_id, variant_id, run_date, event) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `fct_shot.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | warn | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `fct_shot.grinder_id` is a `dim_equipment.equipment_id` | `relationships` | warn | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `public_coffee.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `public_market_weekly` has one row per (origin_country, process) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `public_price_event.coffee_id` is a `public_coffee.coffee_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `public_price_event.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `public_price_event` has one row per (coffee_id, variant_id, run_date, event) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 
 ## `*_id` columns without a relationships test
@@ -257,10 +259,8 @@ nested or external value (a variant, a build, a user).
 | `fct_shot.shot_coffee_id` | no |
 | `fct_shot.user_id` | no |
 | `public_coffee.release_build_id` | no |
-| `public_coffee.roaster_id` | no |
 | `public_market_weekly.release_build_id` | no |
 | `public_price_event.release_build_id` | no |
-| `public_price_event.roaster_id` | no |
 | `public_price_event.variant_id` | yes |
 | `public_roaster.release_build_id` | no |
 
