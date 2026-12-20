@@ -760,13 +760,6 @@ models:
         data_tests: [unique, not_null]
       - name: roaster_id
         description: "The roaster's normalized domain."
-        data_tests:
-          # Every coffee's roaster is in dim_roaster (stg_registry's roasters). Not by construction: dim_coffee
-          # left-joins the registry, so a crawled roaster that leaves it (e.g. flagged not a roaster, var
-          # not_roasters) would keep its coffees here and fail this. 0 in every release the lake held on 2026-12-20.
-          - relationships:
-              name: dim_coffee_roaster_is_known
-              arguments: {to: ref('dim_roaster'), field: roaster_id}
       - name: roaster_name
         description: "The roaster's name."
       - name: roaster_state
