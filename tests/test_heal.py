@@ -114,6 +114,19 @@ def test_an_error_storm_becomes_one_incident_for_a_person(tmp_path):
     assert classify.assign(store, CFG, _ev("OSError: disk full", "ingest"))[0] is storm
 
 
+def test_a_storm_in_one_test_file_is_one_fix_run_over_the_file(tmp_path):
+    store = Store(tmp_path)
+    events = [
+        Event("tests", f"uv run pytest -q tests/test_bag_weight.py::test_{n}", f"tests/test_bag_weight.py::test_{n}: {m}")
+        for n, m in [("option_titles_with_ounces", "assert 340 == 336"), ("count_of_bags_only", "KeyError: 'oz'"),
+                     ("description_read_only_without_title", "FAILED"), ("tags_fill_the_handle", "TypeError: x"),
+                     ("misread_weights_are_corrected", "assert None == 1")]
+    ]  # fmt: skip
+    storm = [classify.assign(store, CFG, e)[0] for e in events][-1]
+    assert storm.storm and storm.action == "fix" and storm.status == "new"
+    assert storm.repro == "uv run pytest -q tests/test_bag_weight.py"
+
+
 def test_store_round_trips(tmp_path):
     store = Store(tmp_path)
     inc, _ = classify.assign(store, CFG, _ev("KeyError: 'a'"))

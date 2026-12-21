@@ -11,13 +11,14 @@
 from __future__ import annotations
 
 import re
+import shlex
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
 from rapidfuzz import fuzz
 
-from .events import Event
+from .events import Event, pytest_command
 from .store import Incident, Store
 
 Tiebreak = Callable[[str, str], bool | None]
@@ -89,11 +90,32 @@ def _new_incident(store: Store, cfg: dict[str, Any], event: Event) -> Incident:
     return inc
 
 
+def _test_file(command: str) -> str | None:
+    """The test file of a command that runs one pytest node (events.pytest_command), else None."""
+    argv = shlex.split(command)
+    if len(argv) < 2 or "::" not in argv[-1] or not any(a.endswith("pytest") for a in argv):
+        return None
+    return argv[-1].split("::")[0]
+
+
+def _storm_policy(cfg: dict[str, Any], members: list[Incident], event: Event) -> tuple[str, str, str]:
+    """(action, why, repro) for a new storm. Failures of one test file at once almost always share one cause in
+    the code, so they are investigated together by running the file; any other storm goes to storm_action."""
+    files = {_test_file(c) for c in [*(m.repro for m in members), event.command]}
+    if len(files) == 1 and (file := files.pop()):
+        return (
+            "fix",
+            f"{STORM_WHY}: {len(members) + 1} failures in {file}",
+            pytest_command(event.command, file),
+        )
+    return cfg.get("classify", {}).get("storm_action", "human"), STORM_WHY, event.command
+
+
 def _start_storm(store: Store, cfg: dict[str, Any], event: Event, members: list[Incident]) -> Incident:
     storm = _new_incident(store, cfg, event)
     storm.storm = True
-    action = cfg.get("classify", {}).get("storm_action", "human")
-    storm.action, storm.why, storm.status = action, STORM_WHY, _status_for(action)
+    action, why, storm.repro = _storm_policy(cfg, members, event)
+    storm.action, storm.why, storm.status = action, why, _status_for(action)
     storm.normalized = f"storm in {event.source}: " + storm.normalized
     for m in members:
         m.status, m.merged_into = "merged", storm.id
