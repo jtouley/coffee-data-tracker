@@ -63,6 +63,7 @@ dev = [
     "dbterd==1.35.3",
     "vulture==2.16",
     "pytest-deadfixtures==4.0.1",
+    "complexipy==9.0.0",
 ]
 
 [build-system]
@@ -117,3 +118,11 @@ ignore_decorators = [
     "@pytest.fixture", "@pytest.hookimpl",
 ]
 ignore_names = ["pytest_*", "test_*", "Test*", "model_config", "do_GET", "do_POST", "log_message"]
+
+# Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
+# may score over the limit, and no function it edits may score higher than at the merge base when it is over the
+# limit. Functions it leaves alone are not scored; a moved file or a renamed function counts as new.
+[tool.complexipy]
+paths = ["."]
+max-complexity-allowed = 15
+exclude = [".venv/**", "eval/sealed/**", "eval/*/sealed/**", "tests/fixtures/**"]
