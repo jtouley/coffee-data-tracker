@@ -60,10 +60,11 @@ repos:
         language: system
         files: ^(tests/.*\.py|\.sprawl-baseline\.json|scripts/check_sprawl\.py)$
         pass_filenames: false
-      # Copy-pasted blocks (.jscpd.json): a clone the last commit didn't have fails; the existing ones don't.
+      # Copy-pasted blocks (.jscpd.json): a clone not in .jscpd-baseline.json fails; the baselined ones don't. A fixed
+      # clone leaves the baseline: `make sprawl-update` rewrites it.
       - id: jscpd
-        name: no new copy-pasted code (jscpd, against HEAD)
-        entry: jscpd --baseline-from-ref HEAD --fail-on-new-clones --new-only
+        name: no new copy-pasted code (jscpd, against .jscpd-baseline.json)
+        entry: jscpd --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
         language: node
         additional_dependencies: [jscpd@5.4.4]
         types: [python]

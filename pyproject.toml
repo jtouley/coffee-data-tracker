@@ -102,6 +102,9 @@ markers = [
 tests = "tests"
 baseline = ".sprawl-baseline.json"
 checks = ["test-imports", "fixture-dupes", "dead-code", "dead-fixtures"]
+# Unused variables and attributes are left to ruff (F841): here most are pydantic and dataclass fields, a schema
+# vulture can't see read, so a new model field would fail the check.
+dead_code_kinds = ["unused function", "unused method", "unused class", "unused property"]
 
 [tool.vulture]
 paths = ["src", "app", "admin", "scripts", "eval", "dbt_importers", "tests"]

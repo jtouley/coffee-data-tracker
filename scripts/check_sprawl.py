@@ -27,6 +27,8 @@ Settings (pyproject.toml, all optional):
   baseline = ".sprawl-baseline.json"
   checks = ["test-imports", "fixture-dupes", "dead-code", "dead-fixtures"]
   pytest_args = []                      # extra args for the pytest --dead-fixtures run
+  dead_code_report = []                 # only vulture findings under these path prefixes count (default: all)
+  dead_code_kinds = []                  # only these vulture kinds count, e.g. ["unused function"] (default: all)
 """
 
 from __future__ import annotations
@@ -119,8 +121,18 @@ def check_dead_code(_: Path) -> set[str]:
     )
     if proc.returncode not in (0, 3):  # 3 = dead code found
         sys.exit(f"vulture failed ({proc.returncode}):\n{proc.stderr or proc.stdout}")
+    cfg = settings()
+    # Optional filters. dead_code_report: only findings under these path prefixes count (vulture still reads every
+    # [tool.vulture] path, so code used only by tests counts as used). dead_code_kinds: only these kinds count, e.g. to
+    # leave out "unused variable" where dataclass fields are a schema rather than code.
+    report = tuple(str(p) for p in cfg.get("dead_code_report", []))  # type: ignore[union-attr]
+    kinds = tuple(str(k) for k in cfg.get("dead_code_kinds", []))  # type: ignore[union-attr]
     return {
-        f"{m['file']}: {m['what']}" for line in proc.stdout.splitlines() if (m := VULTURE_LINE.match(line))
+        f"{m['file']}: {m['what']}"
+        for line in proc.stdout.splitlines()
+        if (m := VULTURE_LINE.match(line))
+        and (not report or m["file"].startswith(report))
+        and (not kinds or m["what"].startswith(kinds))
     }
 
 

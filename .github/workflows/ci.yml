@@ -28,19 +28,7 @@ jobs:
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
-      - run: make lint  # the hooks, then make sprawl (dead code and dead fixtures, scripts/check_sprawl.py)
-      # No copy-pasted block the base branch doesn't have (.jscpd.json). The commit hook compares each commit with its
-      # parent; this also catches a commit made without the hooks. The existing clones don't fail it.
-      - if: github.event_name == 'pull_request'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
-        with: {node-version: "22"}
-      - if: github.event_name == 'pull_request'
-        name: no new copy-pasted code against the base branch (jscpd)
-        env:
-          BASE: ${{ github.base_ref }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          npx -y jscpd@5.4.4 --baseline-from-ref "origin/$BASE" --fail-on-new-clones --new-only
+      - run: make lint  # the hooks (jscpd among them), then make sprawl (dead code and dead fixtures)
 
   test:
     runs-on: ubuntu-latest
