@@ -1,0 +1,113 @@
+# coffeedata heal: the self-healing loop's settings (docs/HEAL.md). The agent may never edit this file: the gate's
+# forbidden paths include it.
+
+[classify]
+# rapidfuzz token_set_ratio between two normalized errors: at or above `join` an error joins the incident; below
+# `new` it opens a new one; between the two the tiebreaker (an LLM, if configured) decides, else it opens a new one.
+join = 92
+new = 70
+# An error storm: this many distinct new fingerprints from one source within `storm_window_s` become one incident.
+storm_fingerprints = 5
+storm_window_s = 600
+# A storm's shared cause is usually outside the code (an expired credential, an outage): a person looks first.
+storm_action = "human"
+
+# What to do with a new incident, the first rule whose pattern (a regex, case-insensitive) matches the normalized
+# error wins. Actions: human (flag it, never touch it), monitor (count it, no investigation), fix (investigate).
+# Order matters: the crawler's refusals and credentials are a person's call (CLAUDE.md, "Boundaries").
+[[policy]]
+action = "human"
+why = "a store's refusal is never retried around (crawler politeness, docs/RULES.md 46/50/55)"
+pattern = 'challenge_\d+|challenge|block_4(29|30)|\bdisallowed\b|robots'
+
+[[policy]]
+action = "human"
+why = "credentials and access are the owner's"
+pattern = '\b(401|403)\b|unauthori[sz]ed|forbidden|credential|token|permission denied|repositorynotfound'
+
+[[policy]]
+action = "human"
+why = "an accuracy floor is never lowered; a quality change is measured (CLAUDE.md, steps 1-8)"
+pattern = 'floor|ceiling|_accuracy\.py|eval '
+
+[[policy]]
+action = "monitor"
+why = "transient: a timeout, a reset or a 5xx usually clears on the next run"
+pattern = 'timeout|timed out|connection_reset|connection reset|connection_refused|\bdns\b|\b5\d\d\b|deadline|temporarily'
+
+[[policy]]
+action = "fix"
+why = "a code, test or dbt failure in this repository"
+pattern = '.'
+
+[sandbox]
+# A remote lake (hf://, s3://) is never cloned: pass --lake-copy with a read-only local copy made by hand
+# (CLAUDE.md, step 1). A local lake is copied whole into the sandbox; the source is never written.
+max_lake_mb = 2048
+
+[agent]
+# The fixer and the reviewer run as headless Claude Code in the sandbox's worktree; the prompt goes on stdin.
+# The fixer may read, edit, run tests and query the sandbox lake; it has no web tools.
+fixer = [
+  "claude", "-p", "--permission-mode", "acceptEdits", "--max-turns", "40",
+  "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep",
+  "Bash(uv run pytest:*)", "Bash(uv run ruff:*)", "Bash(uv run coffeedata heal sql:*)",
+  "Bash(git diff:*)", "Bash(git status:*)", "Bash(git log:*)",
+  "--disallowedTools", "WebFetch", "WebSearch",
+]
+# The reviewer is read-only and answers with one JSON object.
+reviewer = [
+  "claude", "-p", "--max-turns", "20",
+  "--allowedTools", "Read", "Glob", "Grep", "Bash(git diff:*)", "Bash(git log:*)",
+  "--disallowedTools", "Edit", "Write", "WebFetch", "WebSearch",
+]
+timeout_s = 1800
+
+[approver]
+# One direct API call with only the facts: the error, the diff, the outcome before and after. Never the agent's own
+# explanation. Unset model (or no ANTHROPIC_API_KEY): the approver doesn't run and only `branch` shipping is allowed.
+model = "claude-haiku-5-5"
+tiebreak_model = "claude-haiku-5-5"
+
+[verify]
+# Run in a fresh worktree with the patch applied, after the reproduction passes. {py_files}: the changed .py files.
+commands = [
+  "uv run ruff check {py_files}",
+  "uv run ruff format --check {py_files}",
+]
+
+[gate]
+max_files = 5
+max_changed_lines = 200
+# The agent never changes these: owner state, access, infrastructure, crawler politeness, floors and labels, the
+# lockfile, and its own guardrails.
+forbidden_paths = [
+  "admin/controlplane.py", "admin/auth.py", "admin/writes.py", "admin/migrations/**",
+  "src/terraform/**", ".github/**", "*.Dockerfile", "*.cloudbuild.yaml", "runbook/**",
+  "src/coffeedata/http.py", "src/coffeedata/ratelimit.py", "src/coffeedata/netguard.py",
+  "config/prod_health*.toml", "config/roasters.csv", "dbt/seeds/**", "contracts/**",
+  "tests/test_*_accuracy.py", "tests/evalfloor.py", "eval/**",
+  "pyproject.toml", "uv.lock", ".pre-commit-config.yaml",
+  "CLAUDE.md", "AGENTS.md", "config/heal.toml", "src/coffeedata/heal/**", "tests/test_heal*.py",
+]
+# Patterns no added line may match.
+[[gate.forbidden_lines]]
+why = "a skipped or expected-to-fail test hides the failure"
+pattern = 'pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|@unittest\.skip'
+[[gate.forbidden_lines]]
+why = "the lake is written only by the pipeline (CLAUDE.md, Boundaries)"
+pattern = 'upload_file|upload_folder|create_commit|delete_file|HfApi\('
+[[gate.forbidden_lines]]
+why = "access control is never changed by a fix"
+pattern = '\b(GRANT|REVOKE)\b|set_iam_policy|roles/'
+[[gate.forbidden_lines]]
+why = "the crawler's user agent stays truthful"
+pattern = 'USER_AGENT\s*='
+[[gate.forbidden_lines]]
+why = "a secret in the diff"
+pattern = '''sk-ant-[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|(api_?key|secret|password)\s*[:=]\s*["'][^"']{8,}'''
+
+[ship]
+# branch: a local branch fix/heal-<incident> for a person to review (the default).
+# pr: also push it and open a draft pull request with gh. There is no autopilot to main.
+mode = "branch"
