@@ -490,12 +490,51 @@ def product_grams(
     blank (the other options are read as usual).
     `sources` is the step-2 order; `bag_counts` and `count_fill` are levers eval/bag_grams compares (round 3 chose
     "multiply" and count_fill on validation, then train, totals)."""
-    out: list[int | None] = []
-    blocked = False
-    elsewhere: set[int] = set()
     readings = [read(vt, "option", bag_counts) for vt, _, _ in variants]
     # options that give only a count of bags ("1 Bag", "Whole Bean / 5 bags"): settled after the others
     counts = {i: r.bags for i, r in enumerate(readings) if r.bags is not None and r.grams is None}
+    out, elsewhere, blocked = _read_options(variants, readings, counts)
+    if not variants:
+        return out
+    counts = _settle_counts(
+        title,
+        body_text,
+        tags,
+        handle,
+        sources,
+        variants,
+        counts,
+        out,
+        elsewhere,
+        blocked,
+        bag_counts,
+        count_fill,
+    )
+    own = [i for i, g in enumerate(out) if g is not None and i not in elsewhere and i not in counts]
+    need = [i for i, g in enumerate(out) if (g is None or i in elsewhere) and i not in counts]
+    fill = _fill_weight(title, body_text, tags, handle, sources, bag_counts, variants, need, own, blocked)
+    stated: list[float] = []
+    if fill is None and any(i in elsewhere for i in need):
+        stated = _stated(title, body_text, tags, [v[0] for v in variants])
+    for i in need:
+        out[i] = (
+            fill
+            if fill is not None
+            else _keep_stored(out[i], variants[i][0], title, stated, unsupported, blocked)
+        )
+    return out
+
+
+def _read_options(
+    variants: Sequence[tuple[str | None, float | None, int | None]],
+    readings: Sequence[Reading],
+    counts: dict[int, int],
+) -> tuple[list[int | None], set[int], bool]:
+    """Step 1 for each option: its own weight, blank, or its stored weight kept for step 3. Returns the grams, the
+    indexes holding a stored weight from elsewhere, and whether an option was blanked on purpose."""
+    out: list[int | None] = []
+    blocked = False
+    elsewhere: set[int] = set()
     for i, ((vt, _, stored), r) in enumerate(zip(variants, readings, strict=True)):
         if i in counts:
             out.append(None)
@@ -509,49 +548,83 @@ def product_grams(
             blocked = True
         else:
             out.append(stored)
-            if stored is not None:
-                elsewhere.add(i)
-    if not variants:
-        return out
-    if counts:
-        bag = None
-        if count_fill and not blocked:
-            bag = _count_bag(title, body_text, tags, handle, sources, variants, counts, bag_counts)
-        for i, n in counts.items():
-            if bag is not None:
-                total = round(bag * n)
-                out[i] = total if MIN_G <= total <= MAX_G else None
-            elif n == 1 and variants[i][2] is not None:
-                out[i] = variants[i][2]  # one bag of no stated size: like any other option from here on
-                elsewhere.add(i)
-        if bag is None:
-            # more than one bag of no known size stays blank (and isn't filled with one bag's weight); the other
-            # options are unaffected
-            counts = {i: n for i, n in counts.items() if n > 1}
-    own = [i for i, g in enumerate(out) if g is not None and i not in elsewhere and i not in counts]
-    need = [i for i, g in enumerate(out) if (g is None or i in elsewhere) and i not in counts]
-    fill = None
-    if need and not own and not blocked:
-        prices = [p for p in (variants[i][1] for i in need) if p is not None and p > 0]
-        if prices and max(prices) <= SAME_PRICE * min(prices):
-            fill = _product_weight(title, body_text, tags, handle, sources, bag_counts)
-    stated = None
-    for i in need:
-        if fill is not None:
-            out[i] = fill
-        elif i in elsewhere:
-            g = out[i]
-            if stated is None:
-                stated = _stated(title, body_text, tags, [v[0] for v in variants])
-            supported = g is not None and any(_close(g, x) for x in stated)
-            keep = (
-                supported
-                or unsupported == "keep"
-                or (unsupported == "standard" and g is not None and _standard(g))
-            )
-            can = _CAN.search(variants[i][0] or "") or _CAN.search(title or "")
-            out[i] = g if keep and not blocked and not (can and not supported) else None
-    return out
+            elsewhere.add(i)  # a None stored weight is never counted: it is blank either way
+    return out, elsewhere, blocked
+
+
+def _settle_counts(
+    title: str | None,
+    body_text: str | None,
+    tags: Sequence[str] | None,
+    handle: str | None,
+    sources: Sequence[str],
+    variants: Sequence[tuple[str | None, float | None, int | None]],
+    counts: dict[int, int],
+    out: list[int | None],
+    elsewhere: set[int],
+    blocked: bool,
+    bag_counts: BagCounts,
+    count_fill: bool,
+) -> dict[int, int]:
+    """Fills the count-only options (see product_grams); returns the counts still blank."""
+    if not counts:
+        return counts
+    bag = None
+    if count_fill and not blocked:
+        bag = _count_bag(title, body_text, tags, handle, sources, variants, counts, bag_counts)
+    for i, n in counts.items():
+        if bag is not None:
+            total = round(bag * n)
+            out[i] = total if MIN_G <= total <= MAX_G else None
+        elif n == 1:
+            out[i] = variants[i][2]  # one bag of no stated size: like any other option from here on
+            elsewhere.add(i)
+    if bag is None:
+        # more than one bag of no known size stays blank (and isn't filled with one bag's weight); the other
+        # options are unaffected
+        return {i: n for i, n in counts.items() if n > 1}
+    return counts
+
+
+def _fill_weight(
+    title: str | None,
+    body_text: str | None,
+    tags: Sequence[str] | None,
+    handle: str | None,
+    sources: Sequence[str],
+    bag_counts: BagCounts,
+    variants: Sequence[tuple[str | None, float | None, int | None]],
+    need: Sequence[int],
+    own: Sequence[int],
+    blocked: bool,
+) -> int | None:
+    """Step 2: the product's one weight, when no option has one of its own and the options still needing one cost
+    the same."""
+    prices = [p for p in (variants[i][1] for i in need) if p is not None and p > 0]
+    if not need or own or blocked or not prices or max(prices) > SAME_PRICE * min(prices):
+        return None
+    return _product_weight(title, body_text, tags, handle, sources, bag_counts)
+
+
+def _keep_stored(
+    g: int | None,
+    option_title: str | None,
+    title: str | None,
+    stated: Sequence[float],
+    unsupported: Unsupported,
+    blocked: bool,
+) -> int | None:
+    """Step 3: a stored weight from elsewhere is kept when the listing states it, or by `unsupported`, unless the
+    option's or the product's title says otherwise (`can`); None otherwise."""
+    if g is None or blocked:
+        return None
+    supported = any(_close(g, x) for x in stated)
+    if supported:
+        return g
+    can = _CAN.search(option_title or "") or _CAN.search(title or "")
+    if can:
+        return None
+    return g if unsupported == "keep" or (unsupported == "standard" and _standard(g)) else None
 
 
 def _count_bag(

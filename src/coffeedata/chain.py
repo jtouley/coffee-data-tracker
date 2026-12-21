@@ -245,32 +245,39 @@ def require(
         last_error = error or last_error
         waited = clock() - started
         if all(s == "done" for s in states.values()):
-            if waited >= 1:
-                log.warning("%s for %s: done after a wait of %.0f min", ", ".join(jobs), week, waited / 60)
-            return {"after": list(jobs), "status": "done", "waited_s": round(waited)}
+            return _finished(week, jobs, waited)
         left = budget - waited
-        if left <= 0:
-            if "unreadable" in states.values() and grace:
-                sleep(grace.pop(0))
-                continue
-            raise PreconditionFailed(
-                f"precondition failed: this week's ({week}) jobs before this one are not all done in job_manifests "
-                f"(latest attempts: {_describe(states)}), after waiting {waited / 60:.0f} min"
-                + (
-                    f"; the last failed read: {last_error}"
-                    if "unreadable" in states.values() and last_error
-                    else ""
-                )
-                + ". Nothing was run. "
-                f"See docs/ingestion/RUNBOOK.md §5.2; to run anyway, set {SKIP_ENV}=<reason> on the execution."
+        if left > 0:
+            log.warning(
+                "waiting for this week's (%s) %s; %.0f min left",
+                week,
+                _describe(states).replace("`", ""),
+                left / 60,
             )
-        log.warning(
-            "waiting for this week's (%s) %s; %.0f min left",
-            week,
-            _describe(states).replace("`", ""),
-            left / 60,
-        )
-        sleep(min(poll_s, left))
+            sleep(min(poll_s, left))
+        elif "unreadable" in states.values() and grace:
+            sleep(grace.pop(0))
+        else:
+            raise _wait_over_error(week, states, waited, last_error)
+
+
+def _finished(week: str, jobs: tuple[str, ...], waited: float) -> dict:
+    if waited >= 1:
+        log.warning("%s for %s: done after a wait of %.0f min", ", ".join(jobs), week, waited / 60)
+    return {"after": list(jobs), "status": "done", "waited_s": round(waited)}
+
+
+def _wait_over_error(
+    week: str, states: dict[str, str], waited: float, last_error: str | None
+) -> PreconditionFailed:
+    """The error for a wait that ran out: the states it ended on, and the last failed read if one was unreadable."""
+    unreadable = "unreadable" in states.values()
+    read_error = f"; the last failed read: {last_error}" if unreadable and last_error else ""
+    return PreconditionFailed(
+        f"precondition failed: this week's ({week}) jobs before this one are not all done in job_manifests "
+        f"(latest attempts: {_describe(states)}), after waiting {waited / 60:.0f} min{read_error}. Nothing was run. "
+        f"See docs/ingestion/RUNBOOK.md §5.2; to run anyway, set {SKIP_ENV}=<reason> on the execution."
+    )
 
 
 def skip_reason() -> str | None:

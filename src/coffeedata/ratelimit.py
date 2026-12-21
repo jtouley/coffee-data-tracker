@@ -289,56 +289,68 @@ class PlatformLimiter:
             self.stats["rate_limited"] += 1
             asked = asked_wait(response)
             wait = min(self.max_cooldown, self.default_cooldown if asked is None else asked)
-            if self.per_host and status != 430:
-                host = _host(response)
-                # the store's own pause is as long as it asked, up to http.MAX_STORE_WAIT (5 minutes: a store asking
-                # for longer is asked again then, in ingest.run's next deferred round); the platform's is capped lower
-                pause = wait if asked is None else store_wait(asked)
-                self.host_until[host] = max(self.host_until.get(host, 0.0), now + pause)
-                known = host in self.ever_blocked
-                self.ever_blocked.add(host)
-                if not self.defer or not self.count_bursts or known or host in self.quiet_hosts:
-                    # A deferred round, a retry pass, a page backoff, or a store that blocked before: its own
-                    # pause only.
-                    self.stats["host_pauses"] += 1
-                    return
-                self._blocked[host] = now
-                cut = now - self.burst_window
-                for d in (self._blocked, self._answered):
-                    for h in [h for h, t in d.items() if t < cut]:
-                        del d[h]
-                blocked = len(self._blocked)
-                answered = len(self._answered.keys() - self._blocked.keys())
-                if blocked < self.burst_hosts or blocked < self.burst_share * (blocked + answered):
-                    self.stats["host_pauses"] += 1
-                    log.info("%s: %d from %s; pausing that store %.0fs", self.name, status, host, wait)
-                    return
-                log.warning(
-                    "%s: %d of %d stores blocked within %.0fs: platform-wide",
-                    self.name,
-                    blocked,
-                    blocked + answered,
-                    self.burst_window,
-                )
-                self._blocked.clear()
-            if self._blocked_since is None:
-                self._blocked_since = now
-            if now + wait > self.cooldown_until:
-                if now >= self.cooldown_until:  # a new block, not another request that was in flight with it
-                    self.interval = min(self.max_interval, self.interval * 2)
-                    self.stats["cooldowns"] += 1
-                    log.warning(
-                        "%s: %d from %s; pausing all %s requests %.0fs, then %.2f requests/s",
-                        self.name,
-                        status,
-                        _host(response),
-                        self.name,
-                        wait,
-                        1 / self.interval,
-                    )
-                self.cooldown_until = now + wait
-                self._next = self.cooldown_until  # reservations made before the cooldown are void
-                self._cooldowns_set += 1
+            if self.per_host and status != 430 and self._store_pause(response, status, now, wait, asked):
+                return
+            self._platform_pause(now, wait, status, response)
+
+    def _store_pause(
+        self, response: httpx.Response, status: int, now: float, wait: float, asked: float | None
+    ) -> bool:
+        """Per-host mode: the block pauses only its store (for as long as it asked, up to http.MAX_STORE_WAIT: a store
+        asking for longer is asked again then, in ingest.run's next deferred round). True when it stays the store's;
+        False when the platform's burst is reached, and the platform pauses (the caller). Lock held."""
+        host = _host(response)
+        # the platform's pause is capped lower than a store's
+        pause = wait if asked is None else store_wait(asked)
+        self.host_until[host] = max(self.host_until.get(host, 0.0), now + pause)
+        known = host in self.ever_blocked
+        self.ever_blocked.add(host)
+        if not self.defer or not self.count_bursts or known or host in self.quiet_hosts:
+            # A deferred round, a retry pass, a page backoff, or a store that blocked before: its own pause only.
+            self.stats["host_pauses"] += 1
+            return True
+        self._blocked[host] = now
+        cut = now - self.burst_window
+        self._blocked = {h: t for h, t in self._blocked.items() if t >= cut}
+        self._answered = {h: t for h, t in self._answered.items() if t >= cut}
+        blocked = len(self._blocked)
+        answered = len(self._answered.keys() - self._blocked.keys())
+        if blocked < self.burst_hosts or blocked < self.burst_share * (blocked + answered):
+            self.stats["host_pauses"] += 1
+            log.info("%s: %d from %s; pausing that store %.0fs", self.name, status, host, wait)
+            return True
+        log.warning(
+            "%s: %d of %d stores blocked within %.0fs: platform-wide",
+            self.name,
+            blocked,
+            blocked + answered,
+            self.burst_window,
+        )
+        self._blocked.clear()
+        return False
+
+    def _platform_pause(self, now: float, wait: float, status: int, response: httpx.Response) -> None:
+        """A block that pauses the whole platform for wait, and slows it (a new block, not one in flight with it).
+        Lock held."""
+        if self._blocked_since is None:
+            self._blocked_since = now
+        if now + wait <= self.cooldown_until:
+            return
+        if now >= self.cooldown_until:  # a new block, not another request that was in flight with it
+            self.interval = min(self.max_interval, self.interval * 2)
+            self.stats["cooldowns"] += 1
+            log.warning(
+                "%s: %d from %s; pausing all %s requests %.0fs, then %.2f requests/s",
+                self.name,
+                status,
+                _host(response),
+                self.name,
+                wait,
+                1 / self.interval,
+            )
+        self.cooldown_until = now + wait
+        self._next = self.cooldown_until  # reservations made before the cooldown are void
+        self._cooldowns_set += 1
 
     def _challenged(self, response: httpx.Response) -> None:
         """An edge's challenge (CHALLENGE_PAUSE): every store waits challenge_pause and the platform's pace halves
