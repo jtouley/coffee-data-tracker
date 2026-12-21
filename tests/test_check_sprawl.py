@@ -4,6 +4,7 @@ hide new sprawl."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -133,34 +134,27 @@ def test_repeated_dead_code_messages_stay_distinct() -> None:
     }
 
 
-FAKE_JSCPD = """import json, sys
+FAKE_NPX = """#!{python}
+import json, sys
 path = sys.argv[sys.argv.index("--baseline") + 1]
-json.dump({"version": 2, "fingerprints": json.load(open("current.json"))}, open(path, "w"))
+json.dump({{"version": 2, "fingerprints": json.load(open("current.json"))}}, open(path, "w"))
 """
 
 
-def jscpd_project(root: Path, recorded: dict[str, int], current: dict[str, int]) -> dict[str, str]:
-    (root / ".jscpd-baseline.json").write_text(json.dumps({"version": 2, "fingerprints": recorded}))
-    (root / "current.json").write_text(json.dumps(current))
-    (root / "fake_jscpd.py").write_text(FAKE_JSCPD)
-    return {"JSCPD": f"{sys.executable} fake_jscpd.py", "PATH": ""}
-
-
-def jscpd_baseline(root: Path) -> dict[str, int]:
-    return dict(json.loads((root / ".jscpd-baseline.json").read_text())["fingerprints"])
-
-
 def test_a_fixed_clone_left_in_the_jscpd_baseline_fails(tmp_path: Path) -> None:
-    env = jscpd_project(tmp_path, {"aaa": 2, "bbb": 1}, {"aaa": 1, "ccc": 1})
-    check = run(tmp_path, "check_jscpd_baseline.py", env=env)
-    assert check.returncode == 1
-    assert "- aaa (x1)" in check.stdout
-    assert "- bbb (x1)" in check.stdout
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    npx = bin_dir / "npx"
+    npx.write_text(FAKE_NPX.format(python=sys.executable))
+    npx.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    recorded = {"aaa": 2, "bbb": 1}
+    (tmp_path / ".jscpd-baseline.json").write_text(json.dumps({"version": 2, "fingerprints": recorded}))
 
-    assert run(tmp_path, "check_jscpd_baseline.py", "--update", env=env).returncode == 0
-    assert jscpd_baseline(tmp_path) == {"aaa": 1}, "--update drops, never adds"
-    assert run(tmp_path, "check_jscpd_baseline.py", env=env).returncode == 0
+    (tmp_path / "current.json").write_text(json.dumps({**recorded, "ccc": 1}))
+    assert run(tmp_path, "check_jscpd_baseline.py", env=env).returncode == 0, "new clones are the hook's job"
 
-    accept = run(tmp_path, "check_jscpd_baseline.py", "--accept-new", env=env)
-    assert "+ ccc (x1)   <-- NEW DEBT ACCEPTED" in accept.stdout
-    assert jscpd_baseline(tmp_path) == {"aaa": 1, "ccc": 1}
+    (tmp_path / "current.json").write_text(json.dumps({"aaa": 1}))
+    stale = run(tmp_path, "check_jscpd_baseline.py", env=env)
+    assert stale.returncode == 1
+    assert "  - aaa\n  - bbb" in stale.stdout, "one copy of aaa fixed counts as stale too"

@@ -70,6 +70,13 @@ repos:
         additional_dependencies: [jscpd@5.4.4]
         files: (\.py|^\.jscpd\.json|^\.jscpd-baseline\.json)$
         pass_filenames: false
+      # ...and a clone that is gone must leave it (scripts/check_jscpd_baseline.py; needs Node, about 3 seconds).
+      - id: jscpd-baseline
+        name: no fixed clones left in .jscpd-baseline.json (scripts/check_jscpd_baseline.py)
+        entry: uv run python scripts/check_jscpd_baseline.py
+        language: system
+        files: (\.py|^\.jscpd\.json|^\.jscpd-baseline\.json)$
+        pass_filenames: false
 
   # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails any new or worsened
   # function, compared with the merge base of the base branch, that scores over the limit. It matches functions by

@@ -75,13 +75,14 @@ sprawl:  ## dead code, dead fixtures, and fixed clones left in .jscpd-baseline.j
 	uv run python scripts/check_sprawl.py --only dead-code,dead-fixtures
 	uv run python scripts/check_jscpd_baseline.py
 
-sprawl-update:  ## after fixing sprawl: drop fixed findings from both baselines (never adds; commit them with the fix)
+# jscpd --update-baseline rewrites .jscpd-baseline.json from the tree, so it also ADDS any new clone: read its diff.
+sprawl-update:  ## after fixing sprawl: drop fixed findings from .sprawl-baseline.json, rewrite .jscpd-baseline.json (commit both)
 	uv run python scripts/check_sprawl.py --update
-	uv run python scripts/check_jscpd_baseline.py --update
+	npx -y jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
 
-sprawl-accept:  ## add new findings to both baselines, printing each (only for debt that moved; say why in the PR)
+sprawl-accept:  ## also add new sprawl findings, printing each (only for debt that moved; say why in the PR)
 	uv run python scripts/check_sprawl.py --accept-new
-	uv run python scripts/check_jscpd_baseline.py --accept-new
+	npx -y jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
 
 UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
 
