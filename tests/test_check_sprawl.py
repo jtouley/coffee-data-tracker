@@ -121,6 +121,33 @@ def test_changing_the_settings_fails_until_accepted(tmp_path: Path) -> None:
     assert sprawl(root).returncode == 1, "--update must not record a new settings digest"
 
 
+def test_a_deleted_settings_digest_fails_and_update_does_not_restore_it(tmp_path: Path) -> None:
+    root = project(tmp_path, ["test-imports"], {}, {"test-imports": []})
+    sprawl(root, "--accept-new")
+    with (root / "pyproject.toml").open("a") as f:
+        f.write("[tool.vulture]\nmin_confidence = 100\n")
+    stripped = {k: v for k, v in baseline(root).items() if k != "_settings_sha256"}
+    (root / ".sprawl-baseline.json").write_text(json.dumps(stripped))
+    missing = sprawl(root)
+    assert missing.returncode == 1
+    assert "is missing from" in missing.stdout
+    sprawl(root, "--update")
+    assert "_settings_sha256" not in baseline(root), "--update must not record a digest"
+    assert sprawl(root).returncode == 1
+    sprawl(root, "--accept-new")
+    assert sprawl(root).returncode == 0
+
+
+def test_a_test_import_by_a_name_that_ends_the_importers_name_is_flagged(tmp_path: Path) -> None:
+    root = project(
+        tmp_path,
+        ["test-imports"],
+        {"test_app.py": "X = 1\n", "smoke_test_app.py": "import test_app\n"},
+        {"test-imports": []},
+    )
+    assert "+ tests/smoke_test_app.py -> test_app" in sprawl(root).stdout
+
+
 def test_repeated_dead_code_messages_stay_distinct() -> None:
     sys.path.insert(0, str(SCRIPTS))
     try:
