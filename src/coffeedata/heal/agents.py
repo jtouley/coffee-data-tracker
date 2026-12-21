@@ -32,7 +32,8 @@ Rules (they are enforced after you finish; a change that breaks one is thrown aw
 - Never write to the Hugging Face Hub or any remote lake; never fetch a roaster's or importer's site.
 - The lake at $COFFEEDATA_LAKE is your own copy. Query it read-only with `uv run coffeedata heal sql "<query>"`
   (paths relative to the lake, e.g. select count(*) from 'snapshots/*/*.parquet').
-- Run the reproduction command until it passes. Don't commit; stop when it passes.
+- Run the reproduction command until it passes, then the test module for each file you changed. Don't run the
+  whole suite: the gates after you run the wider checks. Don't commit; stop when it passes.
 """
 
 
