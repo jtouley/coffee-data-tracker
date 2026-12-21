@@ -134,10 +134,12 @@
     "src/coffeedata/importers.py: unused method 'handle_startendtag'",
     "src/coffeedata/live_smoke.py: unused method 'redirect_request'",
     "src/coffeedata/models.py: unused method 'model_post_init'",
+    "src/coffeedata/models.py: unused method 'model_post_init' #2",
     "src/coffeedata/netguard.py: unused method 'connect_unix_socket'",
     "tests/test_forgot_send_off_path.py: unused method 'handle_async_request'",
     "tests/test_live_smoke.py: unused method 'send_error'",
     "tests/test_netguard.py: unused method 'connect_unix_socket'"
   ],
-  "dead-fixtures": []
+  "dead-fixtures": [],
+  "_settings_sha256": "12713b712158b4d20b77d4bdcd96b36909915d9f0f25a254583174b3c2fd4d85"
 }

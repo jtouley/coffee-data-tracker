@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint sprawl sprawl-update test test-only check-dbt test-dbt smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint sprawl sprawl-update sprawl-accept test test-only check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -71,12 +71,17 @@ lint:  ## the same checks as the pre-commit hooks, on every file, then the spraw
 	uv run pre-commit run --all-files
 	$(MAKE) --no-print-directory sprawl
 
-sprawl:  ## dead code (vulture) and dead fixtures (pytest --dead-fixtures) may not grow; the commit hooks run the rest
+sprawl:  ## dead code, dead fixtures, and fixed clones left in .jscpd-baseline.json; the commit hooks run the rest
 	uv run python scripts/check_sprawl.py --only dead-code,dead-fixtures
+	uv run python scripts/check_jscpd_baseline.py
 
-sprawl-update:  ## after fixing a sprawl finding: rewrite .sprawl-baseline.json and .jscpd-baseline.json (commit them with the fix)
+sprawl-update:  ## after fixing sprawl: drop fixed findings from both baselines (never adds; commit them with the fix)
 	uv run python scripts/check_sprawl.py --update
-	npx -y jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
+	uv run python scripts/check_jscpd_baseline.py --update
+
+sprawl-accept:  ## add new findings to both baselines, printing each (only for debt that moved; say why in the PR)
+	uv run python scripts/check_sprawl.py --accept-new
+	uv run python scripts/check_jscpd_baseline.py --accept-new
 
 UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
 

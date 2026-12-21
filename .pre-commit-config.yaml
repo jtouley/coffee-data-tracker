@@ -50,24 +50,25 @@ repos:
         pass_filenames: false
 
   # Test and code sprawl may not grow (scripts/check_sprawl.py; .sprawl-baseline.json only shrinks). At commit, the two
-  # AST checks (under a second): no test module importing another test module, no fixture name defined twice. CI's
-  # sprawl job adds vulture's dead code and pytest's dead fixtures.
+  # AST checks (under a second): no test module importing another test module, no fixture name defined twice.
+  # `make sprawl` (run by `make lint`, locally and in CI's lint job) adds vulture's dead code, pytest's dead fixtures
+  # and stale jscpd fingerprints.
   - repo: local
     hooks:
       - id: sprawl
         name: no new test-to-test imports or duplicated fixtures (scripts/check_sprawl.py)
         entry: uv run python scripts/check_sprawl.py
         language: system
-        files: ^(tests/.*\.py|\.sprawl-baseline\.json|scripts/check_sprawl\.py)$
+        files: ^(tests/.*\.py|\.sprawl-baseline\.json|scripts/check_sprawl\.py|pyproject\.toml|\.jscpd\.json)$
         pass_filenames: false
       # Copy-pasted blocks (.jscpd.json): a clone not in .jscpd-baseline.json fails; the baselined ones don't. A fixed
-      # clone leaves the baseline: `make sprawl-update` rewrites it.
+      # clone must leave the baseline (`make sprawl-update`); `make sprawl` fails until it does.
       - id: jscpd
         name: no new copy-pasted code (jscpd, against .jscpd-baseline.json)
         entry: jscpd --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
         language: node
         additional_dependencies: [jscpd@5.4.4]
-        types: [python]
+        files: (\.py|^\.jscpd\.json|^\.jscpd-baseline\.json)$
         pass_filenames: false
 
   # Cognitive complexity gate ([tool.complexipy] in pyproject.toml): complexipy --diff fails any new or worsened
