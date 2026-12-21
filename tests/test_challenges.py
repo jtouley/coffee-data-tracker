@@ -13,7 +13,7 @@ import respx
 from coffeedata import connectors, http, ingest, ratelimit, registry
 from coffeedata.http import PoliteClient
 from coffeedata.models import Roaster
-from tests.test_ratelimit import FAST, fake_time
+from tests.help_ratelimit import FAST, fake_time
 
 WEEK = "2026-11-02"
 # What SiteGround's challenge looked like (third-party reports; our probes from another IP got the 200 behind it).
@@ -324,7 +324,7 @@ def test_every_platform_limiter_is_set_up_like_shopifys(lake, monkeypatch):
 def test_the_squarespace_limiter_waits_in_the_deferred_rounds(lake, monkeypatch):
     """A 429 without Retry-After (a 20 s pause, over defer_after) defers the store in the main pass; in the deferred
     round the worker waits each new pause out instead of raising HostRateLimited at once."""
-    from tests.test_ratelimit import FakeTime
+    from tests.help_ratelimit import FakeTime
 
     clock = FakeTime()
     monkeypatch.setattr(ingest, "time", clock)

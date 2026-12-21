@@ -10,8 +10,9 @@ from coffeedata import connectors, control, registry
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
 
+from .help_connectors import _marts, _no_fuse_metadata_calls
+from .help_dbt import build
 from .lakehelp import needs_dbt, product, run
-from .test_dbt import build
 
 WEEK = "2026-11-02"
 HISTORY = [
@@ -30,26 +31,6 @@ def _lake(tmp_path, name) -> Lake:
     for d, rid, prods, adapter in HISTORY:
         run(lk, d, rid, prods, adapter=adapter)
     return lk
-
-
-def _marts(con) -> dict:
-    return {
-        "events": sorted(
-            con.execute(
-                "select run_date, coffee_id, event, price_usd, previous_price_usd from fct_price_event"
-            ).fetchall()
-        ),
-        "coffees": sorted(
-            con.execute(
-                "select coffee_id, is_listed, in_stock, first_seen, last_seen from dim_coffee"
-            ).fetchall()
-        ),
-        "complete": sorted(
-            con.execute(
-                "select run_date, roaster_id, attempted, ok, adapter, catalog_ok from run_completeness"
-            ).fetchall()
-        ),
-    }
 
 
 @needs_dbt
@@ -410,21 +391,6 @@ def test_a_partition_is_a_slice_or_a_test_never_both(tmp_path):
     with pytest.raises(ValueError):
         connectors.PartitionLake(lk, "shopify", WEEK, test="Bad/Id")
     assert connectors.PartitionLake(lk, "shopify", WEEK, test="t-2").part.name == "test=t-2"
-
-
-def _no_fuse_metadata_calls(monkeypatch) -> None:
-    """What GCSFuse (Cloud Run's /mnt/staging) refuses: chmod, chown, utime, links and file locks."""
-    import fcntl
-    import os
-
-    def refuse(*a, **k):
-        raise PermissionError(1, "Operation not permitted")
-
-    for name in ("chmod", "fchmod", "lchmod", "chown", "fchown", "lchown", "utime", "link", "symlink"):
-        if hasattr(os, name):
-            monkeypatch.setattr(os, name, refuse)
-    for name in ("flock", "lockf"):
-        monkeypatch.setattr(fcntl, name, refuse)
 
 
 def test_lake_init_works_where_chmod_is_refused(tmp_path, monkeypatch):

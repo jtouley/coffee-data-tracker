@@ -13,7 +13,7 @@ import pytest
 from coffeedata import prod_health as ph
 from coffeedata import triage
 
-from .test_triage import FakeGitHub
+from .help_triage import FakeGitHub
 
 COLUMNS = (
     "coffee_id varchar, platform varchar, is_listed boolean, is_wholesale boolean, origin_country varchar, "

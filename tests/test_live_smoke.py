@@ -15,11 +15,11 @@ from fastapi.testclient import TestClient
 from coffeedata import live_smoke
 from coffeedata.live_smoke import HELD, Traffic, rollout, run_checks, traffic
 
+from .help_admin import _app as admin_app
+from .help_admin import build_lake as admin_lake
+from .help_invites import accounts, app  # noqa: F401 - fixtures
 from .lakehelp import needs_dbt, product
 from .lakehelp import run as crawl
-from .test_admin import _app as admin_app
-from .test_admin import build_lake as admin_lake
-from .test_invites import accounts, app  # noqa: F401 - fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -511,7 +511,7 @@ def pages(folder: Path):
 def built_site(lake, tmp_path):
     from coffeedata import site
 
-    from .test_dbt import build
+    from .help_dbt import build
 
     crawl(lake, "2026-10-12", "onyxcoffeelab.com", [product("A"), product("B")])
     build(lake, tmp_path).close()

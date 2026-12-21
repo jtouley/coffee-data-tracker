@@ -313,7 +313,7 @@ def _priced(pid: str, price: float, currency: str | None) -> dict:
 
 @dbt
 def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, monkeypatch):
-    from .test_dbt import build
+    from .help_dbt import build
 
     us, za = "onyxcoffeelab.com", "aromacoffee.co.za"
     config = _config_with(tmp_path, {"roaster_id": za, "name": "Aroma", "final_host": za, "country": "ZA"})
@@ -378,7 +378,7 @@ def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, m
 @dbt
 def test_old_rows_of_a_us_roaster_publish_as_before(lake, tmp_path):
     """A lake with no currency anywhere (every row before raw 1.6.0) builds the same public prices as before."""
-    from .test_dbt import build
+    from .help_dbt import build
 
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
@@ -440,7 +440,7 @@ def test_the_datasets_schema_file_is_stale_when_it_lacks_a_nested_field(tmp_path
 def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch):
     """Every file, the zero-row schema file too, written before variants.currency existed: Lake() refreshes the
     schema file, so stg_snapshots binds v.currency and the build passes with the old prices as before."""
-    from .test_dbt import build
+    from .help_dbt import build
 
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
     current = lake_mod.SCHEMAS["snapshots"]
@@ -469,7 +469,7 @@ def test_a_us_defaulted_stores_first_stated_cad_while_a_bag_sells_out_passes_the
     """Old rows read as USD (no currency, a US roaster); the first 1.6.0 crawl states CAD and the bag sells out.
     The availability event keeps the previous USD price, which public_prices_are_usd checks against the run that
     price comes from, not the CAD run: the build passes."""
-    from .test_dbt import build
+    from .help_dbt import build
 
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid, platform="woocommerce")
@@ -490,7 +490,7 @@ def test_a_us_defaulted_stores_first_stated_cad_while_a_bag_sells_out_passes_the
 @dbt
 def test_a_usd_price_change_across_a_run_in_another_currency_is_an_event(lake, tmp_path):
     """20 USD, then 27 CAD, then 25 USD: run 3 is a price change from 20, the bag's previous USD price."""
-    from .test_dbt import build
+    from .help_dbt import build
 
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-11", rid, platform="woocommerce")

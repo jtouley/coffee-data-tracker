@@ -40,11 +40,6 @@ def accounts(tmp_path) -> Accounts:
     return new_accounts(tmp_path / "users")
 
 
-@pytest.fixture
-def app(lake, accounts):
-    return create_app(lake, Sessions(accounts))
-
-
 def client(app, **headers) -> TestClient:
     return TestClient(app, base_url="https://testserver", follow_redirects=False, headers=headers)
 

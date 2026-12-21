@@ -162,8 +162,8 @@ def test_the_plan_guard_passes_the_whole_admin_plan_with_the_switch_off_and_on(s
     plan, in each state: the first apply (both switches off), the plan that forgets the control plane's old root
     addresses, the PR that turns admin_control_plane and admin_enabled on (the module's resources with them), and
     all of it at once."""
-    from tests.test_admin import ADMIN_PLAN_OFF, ADMIN_PLAN_SWITCH, plan_guard_results
-    from tests.test_tf_plan_guard import ALLOWED_FORGETS
+    from tests.help_admin import ADMIN_PLAN_OFF, ADMIN_PLAN_SWITCH, plan_guard_results
+    from tests.help_tf_plan_guard import ALLOWED_FORGETS
 
     off, switch = ADMIN_PLAN_OFF + CONTROL_PLAN_OFF, ADMIN_PLAN_SWITCH + CONTROL_PLAN_SWITCH + MODULE_PLAN
     changes = {
@@ -231,7 +231,7 @@ def test_the_control_plane_is_a_module_behind_a_switch_that_is_off():
 def test_the_old_root_addresses_are_forgotten_never_destroyed_and_the_guard_allows_exactly_those():
     """One removed block per old root address, each with destroy = false; the guard's FORGET_ALLOWED is the same
     eight; each names a resource the module declares (the same type and name)."""
-    from tests.test_tf_plan_guard import guard
+    from tests.help_tf_plan_guard import guard
 
     removed = _removed(_code("admin_control.tf"))
     assert set(removed) == guard.FORGET_ALLOWED

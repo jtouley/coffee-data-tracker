@@ -10,7 +10,7 @@ import respx
 
 from coffeedata import http
 from coffeedata.adapters import shopify, squarespace, woocommerce
-from coffeedata.lake import Lake
+from coffeedata.lake import USER_TABLES, Lake
 from coffeedata.models import Roaster
 
 # The accuracy floors' report and annotations (tests/evalfloor.py, docs/TRIAGE.md).
@@ -21,6 +21,36 @@ from .evalfloor import (  # noqa: F401
     pytest_sessionfinish,
     pytest_terminal_summary,
 )
+
+# Shared test helpers (tests/help_*.py), moved out of the test modules other tests imported them from. As plugins
+# their fixtures resolve as they did (a test module's own definitions and imports still come first) and their
+# asserts are rewritten like a test module's.
+pytest_plugins = [
+    "tests.help_admin",
+    "tests.help_admin_actions",
+    "tests.help_admin_browser",
+    "tests.help_admin_sources",
+    "tests.help_app",
+    "tests.help_app_browser",
+    "tests.help_bags",
+    "tests.help_catalog_browser",
+    "tests.help_classifier_accuracy",
+    "tests.help_connectors",
+    "tests.help_contracts",
+    "tests.help_crashguard",
+    "tests.help_crawl_caps",
+    "tests.help_dbt",
+    "tests.help_flags",
+    "tests.help_importers",
+    "tests.help_invites",
+    "tests.help_quality",
+    "tests.help_ratelimit",
+    "tests.help_screen_rules",
+    "tests.help_smoke_web",
+    "tests.help_sources",
+    "tests.help_tf_plan_guard",
+    "tests.help_triage",
+]
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -35,6 +65,11 @@ def mock():
     with respx.mock(assert_all_called=False) as m:
         m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
         yield m
+
+
+@pytest.fixture
+def users(tmp_path) -> Lake:
+    return Lake(str(tmp_path / "users"), tables=USER_TABLES)
 
 
 @pytest.fixture

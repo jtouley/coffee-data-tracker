@@ -15,8 +15,8 @@ from app import photos
 from app.accounts import Accounts
 from app.auth import PUBLIC, LocalOwner, Sessions
 from app.main import create_app
-from coffeedata.lake import USER_TABLES, Lake
-from tests.test_bags import jpeg
+from coffeedata.lake import Lake
+from tests.help_bags import jpeg
 
 W = {"X-Requested-With": "test", "X-Expected-User": "owner"}
 CODE = "K7QD-M2XF-9RPA-T4WE"
@@ -26,11 +26,6 @@ SECRET = "s" * 40
 
 def accounts(users: Lake, secret: str = SECRET) -> Accounts:
     return Accounts(users, "pepper-" + "p" * 16, secret, CODE)
-
-
-@pytest.fixture
-def users(tmp_path) -> Lake:
-    return Lake(str(tmp_path / "users"), tables=USER_TABLES)
 
 
 @pytest.fixture

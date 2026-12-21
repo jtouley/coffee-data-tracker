@@ -13,9 +13,9 @@ from admin import writes as w
 from coffeedata import classify, decisions
 from coffeedata.lake import SCHEMAS, Lake
 
+from .help_admin import B1, W1, W3, _ops, build_lake, tree
+from .help_admin_actions import _draft_build, audit, chains_published, make, post
 from .lakehelp import build_rows
-from .test_admin import B1, W1, W3, _ops, build_lake, tree
-from .test_admin_actions import _draft_build, audit, chains_published, make, post
 
 # The served build B1's products. "apron" on titles newly excludes c1 (a public coffee Claude calls coffee), x2 (not
 # public; Claude calls it not coffee) and x7 (not public; no verdict yet); not x3 (the code already excludes a mug),
@@ -511,7 +511,7 @@ def test_the_filters_page_shows_the_weekly_check(tmp_path, lake, pg_url):
 
 
 def test_with_nothing_served_there_is_nothing_to_preview(tmp_path, pg_url):
-    from .test_admin import _release  # noqa: F401 - the empty lake below has no release at all
+    from .help_admin import _release  # noqa: F401 - the empty lake below has no release at all
 
     root = tmp_path / "empty"
     root.mkdir()

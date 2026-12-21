@@ -17,7 +17,7 @@ from coffeedata.http import RequestStats
 from coffeedata.lake import SCHEMAS, Lake
 from coffeedata.models import CatalogItem, Enrichment, Roaster
 
-from .test_contracts import _validator
+from .help_contracts import _validator
 
 
 @pytest.mark.parametrize("name", sorted(raw_contracts.CONTRACTS))

@@ -1093,7 +1093,7 @@ def test_a_burst_of_forgot_requests_doesnt_hold_up_the_rest_of_the_app(lake, tmp
     import concurrent.futures
 
     import app.accounts
-    from tests.test_app_browser import _serve
+    from tests.help_app_browser import _serve
 
     monkeypatch.setattr(
         app.accounts, "FORGOT_PER_IP", 10_000

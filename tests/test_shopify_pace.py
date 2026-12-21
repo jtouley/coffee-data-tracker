@@ -15,7 +15,7 @@ from coffeedata.adapters import fetch_catalog
 from coffeedata.http import PoliteClient
 from coffeedata.models import Roaster
 from coffeedata.ratelimit import CHALLENGE_PAUSE, PlatformLimiter, RateLimited
-from tests.test_ratelimit import FAST, FakeClock, FakeTime, _page
+from tests.help_ratelimit import FAST, FakeClock, FakeTime, _page
 
 CF = {"server": "cloudflare", "cf-mitigated": "challenge", "content-type": "text/html; charset=UTF-8"}
 

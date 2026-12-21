@@ -4,7 +4,7 @@ the build records and mart history that `coffeedata build-diff` compares."""
 import argparse
 import json
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -13,8 +13,9 @@ import pytest
 from coffeedata import quality
 from coffeedata.lake import Lake
 
+from .help_dbt import build, run_dbt
+from .help_quality import _passing_builds
 from .lakehelp import build_rows, manifest, needs_dbt, old_file, product, run
-from .test_dbt import build, run_dbt
 
 pytestmark = needs_dbt
 RID = "onyxcoffeelab.com"
@@ -383,19 +384,6 @@ def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week
                         "group by 1 order by 1").fetchall()  # fmt: skip
     assert weeks == [("h.com", 2, 30), ("p.com", 2, 30)]
     con.close()
-
-
-def _passing_builds(lake, metrics: list[dict], first: str = "2026-09-07"):
-    """One passing build per weekly run from `first` on, recording each dict of metrics."""
-    for i, m in enumerate(metrics):
-        d = date.fromisoformat(first) + timedelta(weeks=i)
-        b, now = f"h{d:%m%d}", datetime(d.year, d.month, d.day, 20, tzinfo=UTC)
-        lake.write("builds", f"builds/run_date={d}/build={b}.parquet", build_rows(
-            b, str(d),
-            {"kind": "build", "unique_id": "build", "status": "pass"},
-            *({"kind": "metric", "unique_id": k, "value": float(v)} for k, v in m.items()),
-            built_at=now,
-        ))  # fmt: skip
 
 
 def test_bands_pass_normal_noise(lake, tmp_path):

@@ -10,7 +10,7 @@ import pytest
 
 from coffeedata import beacon, site
 
-from .test_invites import PW, W, accounts, app, client, owner  # noqa: F401 - fixtures
+from .help_invites import PW, W, accounts, app, client, owner  # noqa: F401 - fixtures
 
 ROOT = Path(__file__).parent.parent
 USAGE_JS = (ROOT / "src/coffeedata/templates/_usage.js").read_text()

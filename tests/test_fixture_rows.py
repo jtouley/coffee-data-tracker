@@ -72,8 +72,8 @@ def test_build_rows_set_every_column_the_writer_does_and_the_same_on_every_machi
 def test_a_snapshot_row_added_to_a_build_never_makes_it_the_newest(tmp_path):
     """The admin's served build B1 gets its snapshot row after both builds are recorded (chains_published): the builds
     stay in the order they ran."""
-    from .test_admin import B1, B2, build_lake
-    from .test_admin_actions import chains_published
+    from .help_admin import B1, B2, build_lake
+    from .help_admin_actions import chains_published
 
     lake = build_lake(tmp_path / "lake")
     assert [b for b, _, _ in quality.builds(lake)] == [B1, B2]

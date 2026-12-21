@@ -116,4 +116,16 @@ ignore_decorators = [
     "@mcp.tool", "@field_validator", "@model_validator", "@property",
     "@pytest.fixture", "@pytest.hookimpl",
 ]
-ignore_names = ["pytest_*", "test_*", "Test*", "model_config", "do_GET", "do_POST", "log_message"]
+ignore_names = [
+    "pytest_*", "test_*", "Test*", "model_config", "do_GET", "do_POST", "log_message",
+    # Called by Python or a library, never by name in this repo:
+    "__getattr__",  # module __getattr__ (PEP 562), app/main.py's lazy app
+    "handle_data", "handle_endtag", "handle_startendtag",  # html.parser.HTMLParser callbacks
+    "redirect_request",  # urllib.request.HTTPRedirectHandler
+    "model_post_init",  # pydantic BaseModel hook
+    "connect_unix_socket",  # httpcore network backend interface
+    "handle_async_request",  # httpx.AsyncBaseTransport
+    "send_error",  # http.server.BaseHTTPRequestHandler
+    # Called from Jinja templates (admin/templates/part_sources.html):
+    "in_use", "sheet_sort",
+]

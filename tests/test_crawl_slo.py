@@ -15,9 +15,9 @@ import yaml
 from coffeedata import cli, triage
 from coffeedata import prod_health as ph
 
+from .help_dbt import FIX, build
+from .help_triage import FakeGitHub
 from .lakehelp import manifest, needs_dbt, product, run
-from .test_dbt import FIX, build
-from .test_triage import FakeGitHub
 
 ROOT = Path(__file__).resolve().parents[1]
 # The fixture registry (tests/fixtures/roasters.csv): six roasters, none opted out, each with a platform.

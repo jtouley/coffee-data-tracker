@@ -7,7 +7,7 @@ import respx
 
 from coffeedata import http, ingest
 from coffeedata.models import Roaster
-from tests.test_ratelimit import FAST, fake_time
+from tests.help_ratelimit import FAST, fake_time
 
 CLOSED_PAGE = "<html><body><h1>This store is unavailable</h1><p>Are you the store owner?</p></body></html>"
 

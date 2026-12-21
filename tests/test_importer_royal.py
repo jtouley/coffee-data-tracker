@@ -435,7 +435,7 @@ def test_a_real_drop_at_royal_is_accepted_for_one_week_by_the_owners_variable(
 def test_royal_goes_only_to_the_private_importers_dataset(tmp_path, monkeypatch):
     """#140's private-dataset checks cover Royal: its one raw file a week is committed to the private importers
     dataset, after the privacy check, and never to a dataset that isn't private."""
-    from tests.test_importers import FakeApi, _remote
+    from tests.help_importers import FakeApi, _remote
 
     _with_fake_store(monkeypatch)
     api = FakeApi()

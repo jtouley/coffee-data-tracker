@@ -11,8 +11,8 @@ from app.auth import Sessions
 from app.main import create_app
 from app.store import Store, response_key
 
-from .test_app import HeaderAuth, W
-from .test_invites import accounts, invite, join, owner  # noqa: F401 - fixtures
+from .help_app import HeaderAuth, W
+from .help_invites import accounts, invite, join, owner  # noqa: F401 - fixtures
 
 COFFEES = ("roaster-a.example:1", "roaster-b.example:2", "roaster-c.example:3")
 SLATE = "slate-1"
@@ -164,11 +164,6 @@ def test_only_members_who_joined_the_test_can_save_ratings(lake, accounts, owner
     assert maya.post("/api/ratings", json=body | {"rating": 2}, headers=me).status_code == 409
     assert maya.post("/api/ratings/r1/retract", headers=me).json()["written"] is True  # undo still works
     assert accounts.experiment(uid) is False
-
-
-@pytest.fixture
-def app(lake, accounts):  # noqa: F811
-    return create_app(lake, Sessions(accounts))
 
 
 # --- review fixes: concurrent saves, try-again answers, the limit counting refusals ------------------------------
@@ -343,7 +338,7 @@ def test_a_missing_slate_export_keeps_the_copy_held_and_failed_reads_back_off(la
 
 def member_in_test(lake, accounts):  # noqa: F811
     """The app with accounts, the owner signed in, and maya in the test with a rating and an answer."""
-    from .test_invites import PW, client
+    from .help_invites import PW, client
 
     catalog(lake)
     app = create_app(lake, Sessions(accounts))
@@ -417,7 +412,7 @@ def test_an_erasure_found_at_start_drops_records_still_on_disk(lake, accounts): 
 def test_turning_an_account_off_and_on_keeps_their_test_records(lake, accounts):  # noqa: F811
     # Re-check: the earlier fix dropped them from memory on every turn-off, so the next saves wrote wrong latest
     # records (a stored "want" replaced by null, a duplicate rating let through).
-    from .test_invites import client
+    from .help_invites import client
 
     app, boss, maya, uid, me = member_in_test(lake, accounts)
     assert boss.post(f"/api/people/{uid}", json={"disabled": True}, headers=W).status_code == 200

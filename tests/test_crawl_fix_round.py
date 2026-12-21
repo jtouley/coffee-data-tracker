@@ -15,10 +15,10 @@ from coffeedata import discover, http, ingest, registry, sitemap
 from coffeedata.adapters import generic, shopify, square_online, squarespace, woocommerce
 from coffeedata.http import FetchError, PartialCatalog, PoliteClient, block_status, challenged
 from coffeedata.ratelimit import HostRateLimited, PlatformLimiter
+from tests.help_crawl_caps import BASE, Site, _r, _urlset, _woo_store
+from tests.help_crawl_caps import clock as clock  # noqa: F401 - the fixture
+from tests.help_ratelimit import FakeTime
 from tests.lakehelp import product, run
-from tests.test_crawl_caps import BASE, Site, _r, _urlset, _woo_store
-from tests.test_crawl_caps import clock as clock  # noqa: F401 - the fixture
-from tests.test_ratelimit import FakeTime
 
 ROOT = Path(__file__).resolve().parents[1]
 SG = {"sg-captcha": "challenge"}
@@ -718,7 +718,7 @@ def test_r9_crawl_retry_end_row_counts_a_store_that_stopped_partial_again(tmp_pa
     from coffeedata import connectors, control
     from coffeedata.lake import Lake
     from coffeedata.models import Roaster
-    from tests.test_crashguard import _item
+    from tests.help_crashguard import _item
 
     lake = Lake(str(tmp_path / "lake"))
     shop = Roaster(roaster_id="shop.com", name="s", host="shop.com", platform="shopify")

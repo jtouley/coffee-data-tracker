@@ -12,8 +12,8 @@ import pytest
 from coffeedata import decisions, rules
 from coffeedata.lake import SCHEMAS, Lake
 
-from .test_admin import B1, W1, W3, build_lake, tree
-from .test_admin_actions import _draft_build, audit, chains_published, make, post
+from .help_admin import B1, W1, W3, build_lake, tree
+from .help_admin_actions import _draft_build, audit, chains_published, make, post
 
 
 def _flag(cid, rule, polarity, family, direction="", roaster="good.example", **kw):

@@ -16,10 +16,10 @@ import pytest
 from admin.sources import CHAIN_STORES
 from coffeedata import cli, decisions
 
-from .test_admin import B1, W1, build_lake
-from .test_admin_actions import audit, make, post
-from .test_admin_sources import RUN2
-from .test_sources import place
+from .help_admin import B1, W1, build_lake
+from .help_admin_actions import audit, make, post
+from .help_admin_sources import RUN2
+from .help_sources import place
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "dbt" / "seeds" / "chain_overrides.csv"
@@ -195,8 +195,8 @@ def test_publish_counts_the_public_coffees_a_chain_flag_moves(tmp_path, lake, pg
     the coffees release_changes shows joining or leaving with it."""
     from coffeedata.lake import SCHEMAS, Lake
 
-    from .test_admin import W3
-    from .test_admin_actions import _draft_build
+    from .help_admin import W3
+    from .help_admin_actions import _draft_build
 
     _, c, _ = make(tmp_path, lake.root, pg_url)
     post(
@@ -301,8 +301,8 @@ def test_publish_asks_for_the_typed_count_when_a_chain_flag_takes_over_50_rows_o
     reclassified), neither over 50 alone."""
     from coffeedata.lake import SCHEMAS, Lake
 
-    from .test_admin import W3
-    from .test_admin_actions import _draft_build
+    from .help_admin import W3
+    from .help_admin_actions import _draft_build
 
     app, c, fake = make(tmp_path, lake.root, pg_url)
     post(

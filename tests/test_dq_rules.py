@@ -5,10 +5,10 @@ import re
 
 import duckdb
 
+from .help_dbt import build, run_dbt
+from .help_quality import _passing_builds
 from .lakehelp import manifest, needs_dbt, run
 from .lakehelp import product as _product
-from .test_dbt import build, run_dbt
-from .test_quality import _passing_builds
 
 
 def product(*args, **kwargs) -> dict:
@@ -294,7 +294,7 @@ def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explaine
     back with its coffees (first_coffee, roaster_joined, coffee_joined)."""
     import csv
 
-    from .test_dbt import FIX
+    from .help_dbt import FIX
 
     def config(locations: str):
         d = tmp_path / f"config-{locations}"

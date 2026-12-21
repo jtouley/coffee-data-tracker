@@ -28,10 +28,10 @@ from app.auth import COOKIE, Sessions
 from app.main import create_app
 from coffeedata import site
 
-from .test_app_browser import BROWSER, PW, _accounts, _playwright, _serve
-from .test_catalog_browser import BUILD
-from .test_catalog_browser import render as render_catalog
-from .test_smoke_web import QuietFiles
+from .help_app_browser import BROWSER, PW, _accounts, _playwright, _serve
+from .help_catalog_browser import BUILD
+from .help_catalog_browser import render as render_catalog
+from .help_smoke_web import QuietFiles
 
 pytestmark = pytest.mark.skipif(
     not (_playwright() and shutil.which("openssl")) and not os.environ.get("REQUIRE_BROWSER"),

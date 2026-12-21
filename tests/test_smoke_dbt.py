@@ -16,8 +16,8 @@ import yaml
 
 from coffeedata import cli, connectors, public, quality, raw_contracts
 
+from .help_contracts import CONTRACTS, ROOT, _validator
 from .smoke import fixture_lake, require_dbt
-from .test_contracts import CONTRACTS, ROOT, _validator
 
 pytestmark = pytest.mark.smoke  # no module-wide dbt skip: the contracts test needs no dbt
 

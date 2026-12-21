@@ -4,7 +4,6 @@ each audited in its transaction and idempotent, and carried by the next draft's 
 
 import json
 import re
-from datetime import UTC, datetime
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -13,12 +12,11 @@ import pytest
 from coffeedata import decisions
 from coffeedata.lake import Lake
 
+from .help_admin import B1, W1, build_lake, tree
+from .help_admin_actions import audit, make, post
+from .help_admin_sources import RUN1, RUN2
+from .help_sources import place
 from .lakehelp import build_rows
-from .test_admin import B1, W1, build_lake, tree
-from .test_admin_actions import audit, make, post
-from .test_sources import place
-
-RUN1, RUN2 = datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 11, 1, tzinfo=UTC)
 
 
 @pytest.fixture

@@ -3,7 +3,6 @@ polarity is required and a doubt is never a vote to remove; the snapshot carries
 flags change nothing public: a build with them is the classifier's and the owner's decisions alone."""
 
 import argparse
-import json
 from pathlib import Path
 
 import duckdb
@@ -13,7 +12,8 @@ import yaml
 from coffeedata import cli, decisions, ingest, quality, rules
 from coffeedata.lake import Lake
 
-from .lakehelp import batch, build_rows, needs_dbt, product, run
+from .help_flags import _serve_snapshot
+from .lakehelp import batch, needs_dbt, product, run
 
 ROOT = Path(__file__).resolve().parent.parent
 RID = "onyxcoffeelab.com"
@@ -141,16 +141,6 @@ def test_the_snapshot_carries_settings_and_crawl_flags():
         decisions.check(doc | {"settings": _with(rules__shared_body__polarity="votes")})
     with pytest.raises(decisions.SnapshotError, match="roasters"):
         decisions.check(doc | {"roasters": [{"roaster_id": "x"}]})
-
-
-def _serve_snapshot(lake: Lake, build: str, doc: dict) -> None:
-    lake.write("builds", f"builds/run_date=2026-10-19/build={build}.parquet",
-               build_rows(build, "2026-10-19", {"kind": "snapshot", "unique_id": doc["snapshot_id"],
-                          "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}))  # fmt: skip
-    (lake.root / "marts").mkdir(exist_ok=True)
-    duckdb.connect().execute(
-        f"copy (select '{build}' as build_id, date '2026-10-19' as run_date) to '{lake.root}/marts/release.parquet'"
-    )
 
 
 def test_scheduled_crawls_skip_a_crawl_off_roaster_and_a_live_check_doesnt(lake, monkeypatch):

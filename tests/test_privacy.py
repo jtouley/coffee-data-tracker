@@ -14,8 +14,8 @@ from app import labels
 from coffeedata import erase
 from coffeedata.lake import LAKE_TABLES, PHOTO_TABLES, USER_TABLES, Lake
 
-from .test_bags import LABEL, FakeClient
-from .test_invites import PW, W, accounts, app, client, invite, join, owner  # noqa: F401 - fixtures
+from .help_bags import LABEL, FakeClient
+from .help_invites import PW, W, accounts, app, client, invite, join, owner  # noqa: F401 - fixtures
 
 ROOT = Path(__file__).parent.parent
 

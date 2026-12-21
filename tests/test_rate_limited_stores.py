@@ -15,7 +15,7 @@ import respx
 from coffeedata import connectors, http, ingest, registry
 from coffeedata.models import Roaster
 from coffeedata.ratelimit import PlatformLimiter
-from tests.test_ratelimit import FakeTime
+from tests.help_ratelimit import FakeTime
 
 WEEK = "2026-11-02"
 WAIT = "120"  # seconds: longer than http.MAX_RETRY_WAIT, so the client stops and the store must be deferred

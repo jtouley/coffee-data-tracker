@@ -17,7 +17,7 @@ from app.main import create_app
 from app.rules import check_email, check_password, check_username, clean_email, clean_label
 from coffeedata.lake import Lake
 from tests import signup_seed
-from tests.test_app_browser import BROWSER, _playwright, _serve
+from tests.help_app_browser import BROWSER, _playwright, _serve
 
 pytestmark = pytest.mark.skipif(
     not _playwright() and not os.environ.get("REQUIRE_BROWSER"), reason="Node with Playwright not installed"

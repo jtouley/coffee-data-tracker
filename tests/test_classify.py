@@ -257,7 +257,7 @@ def test_naming_the_rule_changes_no_decision_on_the_labeled_sets():
 
     from coffeedata.classify import decision
 
-    from .test_classifier_accuracy import _item
+    from .help_classifier_accuracy import _item
 
     rows = [
         json.loads(r)

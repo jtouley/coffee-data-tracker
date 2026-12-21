@@ -10,7 +10,6 @@ they aren't installed, except in CI (REQUIRE_BROWSER=1). ADMIN_SCREENSHOTS=<dir>
 import json
 import os
 import shutil
-import socket
 import subprocess
 import threading
 import time
@@ -18,19 +17,14 @@ from pathlib import Path
 
 import duckdb
 import pytest
-import uvicorn
 
-from admin.config import Settings
 from admin.main import Reader, create_app
 from admin.store import FileStore
 from coffeedata.lake import Lake
 
 from .admin_fixture import build_admin_lake
-from .test_app_browser import _playwright
-
-BROWSER = Path(__file__).parent / "browser"
-TOKEN = "enroll-token-for-the-browser-test-0123456789"
-SECRET = "session-secret-for-the-browser-test-0123456789"
+from .help_admin_browser import BROWSER, TOKEN, _port, _serve, _settings
+from .help_app_browser import _playwright
 
 pytestmark = [
     pytest.mark.dbt,  # the lake is built through `coffeedata build`
@@ -39,26 +33,6 @@ pytestmark = [
         reason="Node with Playwright, or dbt, not installed",
     ),
 ]
-
-
-def _port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def _serve(app, port: int):
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.05)
-    return server, thread
-
-
-def _settings(root: Path, origin: str, lake: Path, secret: str = SECRET) -> Settings:
-    return Settings(origin=origin, session_secret=secret, enroll_token=TOKEN, lake_url=str(lake),
-                    cache_dir=root / "cache", store=FileStore(root / "state")).check()  # fmt: skip
 
 
 def _expired_cookie(app) -> str:
@@ -220,7 +194,7 @@ def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
 
     from .admin_fakes import FakeJobs, Pipeline
     from .admin_fixture import flag_served_build, list_sources
-    from .test_admin_actions import chains_published
+    from .help_admin_actions import chains_published
 
     lake = tmp_path / "lake"
     shutil.copytree(built["lake"], lake)

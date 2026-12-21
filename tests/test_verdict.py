@@ -9,8 +9,8 @@ import pytest
 from coffeedata import verdict
 from coffeedata.lake import new_batch_id
 
+from .help_dbt import build
 from .lakehelp import build_rows, needs_dbt, probe, product, run
-from .test_dbt import build
 
 RID = "onyxcoffeelab.com"
 

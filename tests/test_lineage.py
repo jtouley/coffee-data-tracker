@@ -21,8 +21,8 @@ from coffeedata.registry import RoasterState
 from coffeedata.text import scrub_surrogates
 
 from .conftest import load
+from .help_ratelimit import fake_time
 from .lakehelp import old_file
-from .test_ratelimit import fake_time
 
 ONYX = Roaster(roaster_id="onyxcoffeelab.com", name="Onyx", host="onyxcoffeelab.com", platform="shopify")
 SLOW = Roaster(roaster_id="slow.com", name="Slow", host="slow.com", platform="shopify")

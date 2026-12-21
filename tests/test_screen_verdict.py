@@ -322,7 +322,7 @@ def test_scraped_text_is_fenced_and_an_injection_is_just_data(seeded):
 def test_the_rules_own_reseller_doubts_are_never_sent(seeded):
     from coffeedata import screen_rules as sr
 
-    from .test_screen_rules import KNOWN, coffee
+    from .help_screen_rules import KNOWN, coffee
 
     def tier_of(name, products, home):
         rows = [

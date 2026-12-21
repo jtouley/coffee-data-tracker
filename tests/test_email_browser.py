@@ -20,7 +20,7 @@ from app.accounts import Accounts
 from app.auth import Sessions
 from app.main import create_app
 from coffeedata.lake import USER_TABLES, Lake
-from tests.test_app_browser import BROWSER, _playwright, _serve
+from tests.help_app_browser import BROWSER, _playwright, _serve
 
 pytestmark = pytest.mark.skipif(
     not _playwright() and not os.environ.get("REQUIRE_BROWSER"), reason="Node with Playwright not installed"

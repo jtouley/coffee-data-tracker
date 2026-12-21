@@ -12,7 +12,7 @@ import pytest
 from coffeedata import importer_build_alert as alert
 from coffeedata import triage
 
-from .test_triage import FakeGitHub
+from .help_triage import FakeGitHub
 
 ROOT = Path(__file__).parent.parent
 

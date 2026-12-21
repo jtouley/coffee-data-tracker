@@ -6,24 +6,15 @@ These tests fail when the two disagree, so a change to a public table starts in 
 Both the contract and the ODPS product file must also be valid against Bitol's published JSON schemas.
 """
 
-import json
-from pathlib import Path
-
-import jsonschema
 import pytest
 import yaml
 
-ROOT = Path(__file__).parent.parent
-CONTRACTS = ROOT / "contracts"
+from .help_contracts import CONTRACTS, ROOT, _validator
+
 ODCS = yaml.safe_load((CONTRACTS / "public-catalog.odcs.yaml").read_text())
 ODPS = yaml.safe_load((CONTRACTS / "coffee-data.odps.yaml").read_text())
 DBT_MODELS = {m["name"]: m for m in yaml.safe_load((ROOT / "dbt/models/schema.yml").read_text())["models"]}
 DBT_VARS = yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text())["vars"]
-
-
-def _validator(name: str):
-    schema = json.loads((CONTRACTS / "schemas" / name).read_text())
-    return jsonschema.validators.validator_for(schema)(schema)
 
 
 @pytest.mark.parametrize(

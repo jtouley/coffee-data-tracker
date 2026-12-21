@@ -13,7 +13,7 @@ import yaml
 
 from coffeedata import cli, triage, usage_build
 
-from .test_triage import FakeGitHub
+from .help_triage import FakeGitHub
 
 ROOT = Path(__file__).resolve().parents[1]
 

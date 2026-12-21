@@ -7,7 +7,7 @@ import respx
 
 from coffeedata import control, http, ingest
 from coffeedata.models import Roaster
-from tests.test_ratelimit import FAST, fake_time
+from tests.help_ratelimit import FAST, fake_time
 
 FIELDS = {
     "status",

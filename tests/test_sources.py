@@ -4,7 +4,6 @@ probed or crawled (registry.current), and the build's stg_registry agrees."""
 
 import argparse
 import json
-from datetime import UTC, datetime
 
 import duckdb
 import pytest
@@ -12,16 +11,9 @@ import pytest
 from coffeedata import cli, decisions, discover, ingest, quality, registry
 from coffeedata.lake import Lake
 
+from .help_flags import _serve_snapshot
+from .help_sources import NOW, place
 from .lakehelp import needs_dbt, product, run
-from .test_flags import _serve_snapshot
-
-NOW = datetime(2026, 11, 1, tzinfo=UTC)
-
-
-def place(d, name, tags=("cafe",), roast=False, at=NOW, source="overture-2026-10"):
-    return {"added_at": at, "source": source, "roaster_id": d, "name": name, "city": "Portland", "state": "OR",
-            "website": f"https://{d}/", "locations": 1, "confidence": 0.9, "tags": list(tags),
-            "roast_in_name": roast}  # fmt: skip
 
 
 def test_discovery_records_every_place_and_keeps_roasters_as_before():
