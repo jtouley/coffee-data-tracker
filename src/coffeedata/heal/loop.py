@@ -190,7 +190,8 @@ def _git_env(sb: Sandbox) -> dict[str, str]:
 
 def _commit(sb: Sandbox, a: Attempt) -> None:
     inc = a.incident
-    msg = f"Heal: {inc.message[:60]}\n\nIncident {inc.id} ({inc.source}), reproduced with\n`{inc.repro}`.\n"
+    title = inc.why.rsplit(": ", 1)[-1] if inc.storm else inc.message
+    msg = f"Heal: {title[:60]}\n\nIncident {inc.id} ({inc.source}), reproduced with\n`{inc.repro}`.\n"
     out = sandbox.run(["git", "commit", "-q", "-m", msg], sb.worktree, _git_env(sb), 120)
     if not out.ok:
         raise SandboxError(f"git commit: {out.tail(300)}")
