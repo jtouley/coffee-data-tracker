@@ -94,20 +94,39 @@ def _size(files: list[FileDiff], g: dict[str, Any]) -> list[Finding]:
     return out
 
 
+def _related_stems(named: set[str]) -> set[str]:
+    """The modules a named test exercises by this repository's convention: tests/test_bag_weight.py ->
+    bag_weight (and test_bag_weight_accuracy.py -> bag_weight_accuracy, bag_weight)."""
+    stems = set()
+    for m in named:
+        name = PurePosixPath(m).stem
+        if name.startswith("test_"):
+            stem = name.removeprefix("test_")
+            stems |= {stem, *(stem.rsplit("_", k)[0] for k in (1, 2) if stem.count("_") >= k)}
+    return stems
+
+
 def isolation(files: list[FileDiff], mentioned: list[str]) -> list[Finding]:
-    """Every changed file is one the failure named, a test, or beside a file the failure named. Agents like to make
-    small changes everywhere; a fix stays on its problem. With nothing named, only the size limits apply."""
+    """Every changed file is one the failure named, a test, the module a named test is for, or beside a file the
+    failure named. Agents like to make small changes everywhere; a fix stays on its problem. With nothing named,
+    only the size limits apply."""
     if not mentioned:
         return []
     named = {_rel(m) for m in mentioned}
-    dirs = {str(PurePosixPath(m).parent) for m in named}
+    dirs = {str(PurePosixPath(m).parent) for m in named if not PurePosixPath(m).name.startswith("test_")}
+    stems = _related_stems(named)
     out = []
     for f in files:
         p = PurePosixPath(f.path)
         related = (
-            f.path in named or p.name.startswith("test_") or p.parts[0] == "tests" or str(p.parent) in dirs
+            f.path in named
+            or p.name.startswith("test_")
+            or p.parts[0] == "tests"
+            or str(p.parent) in dirs
+            or p.stem in stems
+            or any(f.path.endswith("/" + m) or m.endswith("/" + f.path) for m in named)
         )
-        if not related and not any(f.path.endswith("/" + m) or m.endswith("/" + f.path) for m in named):
+        if not related:
             out.append(Finding("not-isolated", f"{f.path} is outside the failure's files"))
     return out
 

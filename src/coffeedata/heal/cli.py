@@ -84,8 +84,10 @@ def cmd_watch(args: argparse.Namespace) -> int:
     records = loop.record(ctx.store, ctx.cfg, events, agents.tiebreaker(ctx.cfg))
     _print_records(records)
     if args.investigate:
-        for inc in {i.id: i for i, how in records if how == "new" or how == "storm"}.values():
-            loop.investigate(ctx, inc)
+        todo = {i.id: i for i, how in records if how in ("new", "storm")}
+        for inc in todo.values():
+            if inc.merged_into is None and inc.status == "new":  # not one a storm folded in
+                loop.investigate(ctx, inc)
     return code
 
 

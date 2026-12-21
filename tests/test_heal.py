@@ -44,6 +44,21 @@ def test_pytest_failures_become_one_event_each_with_a_narrow_repro():
     assert events[0].files == ["tests/test_bag_weight.py", "src/coffeedata/bag_weight.py"]
 
 
+def test_a_parametrized_id_with_spaces_stays_whole():
+    out = "FAILED tests/test_bag_weight.py::test_option_titles[12oz - 3 Pack / French Press-1021] - assert 1008 == 1021\n"
+    (e,) = parse_output("tests", "uv run pytest -q tests/test_bag_weight.py", 1, out)
+    assert (
+        e.message
+        == "tests/test_bag_weight.py::test_option_titles[12oz - 3 Pack / French Press-1021]: assert 1008 == 1021"
+    )
+    assert (
+        e.command
+        == "uv run pytest -q 'tests/test_bag_weight.py::test_option_titles[12oz - 3 Pack / French Press-1021]'"
+    )
+    (bare,) = parse_output("t", "pytest", 1, "FAILED tests/test_x.py::test_y[a b]\n")
+    assert bare.message == "tests/test_x.py::test_y[a b]: FAILED"
+
+
 def test_dbt_failures_and_tracebacks():
     dbt = parse_output(
         "build", "coffeedata build", 1, "12:00:01  Failure in test not_null_dim_coffee_price (models)"
@@ -184,6 +199,12 @@ def test_deleted_tests_and_size_and_scope():
     assert "too-many-files" in _rules(many)
     assert "not-isolated" in _rules(_diff("app/main.py", ["x"]), ["src/coffeedata/bag_weight.py"])
     assert "empty" in _rules("")
+
+
+def test_a_named_test_relates_its_module():
+    d = _diff("src/coffeedata/bag_weight.py", ["x"])
+    assert _rules(d, ["tests/test_bag_weight.py"]) == set()
+    assert "not-isolated" in _rules(_diff("src/coffeedata/lake.py", ["x"]), ["tests/test_bag_weight.py"])
 
 
 def test_isolation_reads_absolute_paths_as_repository_paths():

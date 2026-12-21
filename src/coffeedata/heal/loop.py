@@ -80,6 +80,10 @@ def _new_sandbox(ctx: Ctx, name: str, branch: str | None, base: str) -> Sandbox:
 def _reproduce(ctx: Ctx, a: Attempt, sb: Sandbox) -> Outcome:
     out = sb.run(a.incident.repro)
     a.step("reproduce", f"exit {out.exit_code}", tail=out.tail(3000))
+    if "pytest" in a.incident.repro and out.exit_code in (4, 5):
+        raise Stop(
+            "failed", f"the reproduction command is broken: pytest exit {out.exit_code} (no such test)"
+        )
     if out.ok:
         raise Stop("not-reproduced", "the reproduction passes on the base: nothing to fix (flaky or fixed)")
     return out

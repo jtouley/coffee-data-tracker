@@ -28,7 +28,7 @@ _SUBS: list[tuple[re.Pattern[str], str]] = [
 _PY_PATH = re.compile(
     r"""File "([^"]+\.py)", line \d+|(?<![\w/.])((?:[\w.-]+/)*[\w.-]+\.(?:py|sql|yml|yaml)):\d+"""
 )
-_PYTEST = re.compile(r"^(FAILED|ERROR) (\S+)(?: - (.*))?$")
+_PYTEST = re.compile(r"^(FAILED|ERROR) (\S.*)$")
 _DBT = re.compile(
     r"^(?:\S+\s+)?(Failure in test|Error in (?:model|test|seed|snapshot)|Database Error in \w+) (\S+)"
 )
@@ -95,11 +95,23 @@ def pytest_command(command: str, node: str) -> str:
     return shlex.join([*prefix, "-q", node])
 
 
+def split_node(rest: str) -> tuple[str, str]:
+    """A short-summary line's node id and reason. A parametrized id's brackets may hold spaces and " - "
+    (`test_x[12oz - 3 Pack]`), so the id runs to its closing bracket, then to the next space."""
+    depth = 0
+    for i, ch in enumerate(rest):
+        depth += {"[": 1, "]": -1}.get(ch, 0)
+        if ch == " " and depth == 0:
+            return rest[:i], rest[i:].removeprefix(" - ").strip()
+    return rest, ""
+
+
 def _pytest_events(source: str, command: str, lines: list[str], files: list[str]) -> list[Event]:
     out = []
     for line in lines:
         if m := _PYTEST.match(line.strip()):
-            node, reason = m.group(2), m.group(3) or m.group(1)
+            node, reason = split_node(m.group(2))
+            reason = reason or m.group(1)
             node_file = node.split("::")[0]
             out.append(
                 Event(source, pytest_command(command, node), f"{node}: {reason}", files=[node_file, *files])
