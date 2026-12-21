@@ -276,17 +276,6 @@ def row_weighted_levels(rows: list[tuple[int, int, str | None, str | None, str |
     return out
 
 
-def read_ranges(path: Path) -> list[tuple[int, int, str | None, str | None, str | None]]:
-    """A prepared range table back as sorted (start, end, country, region, city) rows, for measuring."""
-    t = pq.read_table(path).to_pydict()
-    return [
-        (int(a, 16), int(b, 16), c, r, x)
-        for a, b, c, r, x in zip(
-            t["ip_start"], t["ip_end"], t["country"], t["region"], t["city"], strict=True
-        )
-    ]
-
-
 def _admin1(text: str) -> dict[str, str]:
     """GeoNames admin1CodesASCII.txt: 'US.CO' -> 'Colorado'."""
     names = {}

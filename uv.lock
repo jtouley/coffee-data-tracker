@@ -774,11 +774,13 @@ dev = [
     { name = "pillow" },
     { name = "pre-commit" },
     { name = "pytest" },
+    { name = "pytest-deadfixtures" },
     { name = "pytest-xdist" },
     { name = "respx" },
     { name = "ruff" },
     { name = "snowflake-connector-python" },
     { name = "uvicorn" },
+    { name = "vulture" },
     { name = "webauthn" },
 ]
 
@@ -823,11 +825,13 @@ dev = [
     { name = "pillow", specifier = ">=11" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=8" },
+    { name = "pytest-deadfixtures", specifier = "==4.0.1" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "respx", specifier = ">=0.21" },
     { name = "ruff", specifier = ">=0.6" },
     { name = "snowflake-connector-python", specifier = ">=3.12" },
     { name = "uvicorn", specifier = ">=0.30" },
+    { name = "vulture", specifier = "==2.16" },
     { name = "webauthn", specifier = ">=3.0.1" },
 ]
 
@@ -2849,6 +2853,18 @@ wheels = [
 ]
 
 [[package]]
+name = "pytest-deadfixtures"
+version = "4.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/82/af/d478265f52a394058dba271d019d872c82c3f67dc91ade3c64d4823339ed/pytest_deadfixtures-4.0.1.tar.gz", hash = "sha256:d7fb08efae2d51c03d188e5da318f9aaff1d4763b3f41589f32dbdd6e1d3ce52", size = 16421, upload-time = "2026-12-14T13:55:08.986Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f7/33/0008c27d7c1a266d79ef67f9d76cb90587b6b48976c10f61525a946cd517/pytest_deadfixtures-4.0.1-py3-none-any.whl", hash = "sha256:7dac1a0d4ea2afae2eddffe840bd91021e3b7add8eacb5c2a00cf6e61814ed9f", size = 11037, upload-time = "2026-12-14T13:55:07.946Z" },
+]
+
+[[package]]
 name = "pytest-xdist"
 version = "3.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3498,6 +3514,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/70/aa/bff50daee0488e16d611258a9b6c5a1d0c9e128f8ca424e9f4e1c0444ef2/virtualenv-21.14.13.tar.gz", hash = "sha256:de5307ba4b9a0001d9c8ea02832d38f63ca432880f416c1bface61c4323fd905", size = 5570301, upload-time = "2026-10-22T20:10:16.952Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bb/a9/c10d8a44a29fb94a18b43fdf11f38caca53ae7c9406f11a72b1cb8f624f1/virtualenv-21.14.13-py3-none-any.whl", hash = "sha256:5fbb04138a4861580b78ba9110d529a26bc48fcc93c8ec36bc0202eeed96a788", size = 5557094, upload-time = "2026-10-22T20:10:15.096Z" },
+]
+
+[[package]]
+name = "vulture"
+version = "2.16"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/3e/4d08c5903b2c0c70cad583c170cc4a663fc6a61e2ad00b711fcda61358cd/vulture-2.16.tar.gz", hash = "sha256:f8d9f6e2af03011664a3c6c240c9765b3f392917d3135fddca6d6a68d359f717", size = 52680, upload-time = "2026-03-25T14:41:27.141Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/be/f935130312330614811dae2ea9df3f395f6d63889eb6c2e68c14507152ee/vulture-2.16-py3-none-any.whl", hash = "sha256:6e0f1c312cef1c87856957e5c2ca9608834a7c794c2180477f30bf0e4cc58eee", size = 26993, upload-time = "2026-03-25T14:41:26.21Z" },
 ]
 
 [[package]]

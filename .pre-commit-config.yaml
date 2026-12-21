@@ -48,3 +48,23 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+
+  # Test and code sprawl may not grow (scripts/check_sprawl.py; .sprawl-baseline.json only shrinks). At commit, the two
+  # AST checks (under a second): no test module importing another test module, no fixture name defined twice. CI's
+  # sprawl job adds vulture's dead code and pytest's dead fixtures.
+  - repo: local
+    hooks:
+      - id: sprawl
+        name: no new test-to-test imports or duplicated fixtures (scripts/check_sprawl.py)
+        entry: uv run python scripts/check_sprawl.py
+        language: system
+        files: ^(tests/.*\.py|\.sprawl-baseline\.json|scripts/check_sprawl\.py)$
+        pass_filenames: false
+      # Copy-pasted blocks (.jscpd.json): a clone the last commit didn't have fails; the existing ones don't.
+      - id: jscpd
+        name: no new copy-pasted code (jscpd, against HEAD)
+        entry: jscpd --baseline-from-ref HEAD --fail-on-new-clones --new-only
+        language: node
+        additional_dependencies: [jscpd@5.4.4]
+        types: [python]
+        pass_filenames: false
