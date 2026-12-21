@@ -63,13 +63,16 @@ make fmt       # ruff fix and format over src, app and tests
   `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
   with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
   downloads the hook repos, so it needs network once.
-- Sprawl may not grow (`scripts/check_sprawl.py`). At commit, the hooks refuse a test module that imports another
+- Sprawl may not grow (`scripts/check_sprawl.py`). At commit, the hooks refuse any module under `tests/` importing a
   test module (shared setup goes in `conftest.py` or a helper such as `tests/lakehelp.py`), a fixture name defined
   in a second file, and a block copied from elsewhere (jscpd, `.jscpd.json`). `make lint` then runs `make sprawl`:
   dead functions, methods and classes (vulture, `[tool.vulture]` in `pyproject.toml`) and fixtures no test uses. What
   was there when the checks started is listed in `.sprawl-baseline.json` and `.jscpd-baseline.json`; they only
-  shrink. After fixing one, run `make sprawl-update` (needs Node for jscpd) and commit the smaller baselines with the
-  fix. A function called only by name goes in `[tool.vulture]` `ignore_names`.
+  shrink: `make sprawl` also fails while either lists a finding that is gone. After fixing one, run
+  `make sprawl-update` (needs Node for jscpd), which only drops entries, and commit the smaller baselines with the
+  fix. When debt only moved (a duplicated fixture moved to a helper), `make sprawl-accept` adds it and prints each
+  entry it adds; say why in the PR. Changing `[tool.check_sprawl]`, `[tool.vulture]` or `.jscpd.json` fails until
+  `make sprawl-accept` records it. A function called only by name goes in `[tool.vulture]` `ignore_names`.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
   the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
   the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures;
