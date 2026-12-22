@@ -1,6 +1,6 @@
 # admin.registry.coffee: the owner's command center (docs/admin/README.md, docs/design/admin-registry.md §5.3).
 # The app's image, run as its own service, under its own service account. That account holds only:
-#   - read access to its three secrets (values are never in Terraform or its state; the owner adds them);
+#   - read access to its three secrets (values are never in Terraform or its state; admin-secrets.yml adds them);
 #   - create and read, never overwrite or delete, on the bucket that keeps its sign-in state (passkeys, sessions,
 #     recovery codes, the spent enrollment record), so the one-shot records it writes can't be rewritten by it: that
 #     bucket is the control plane's (admin_control.tf, modules/admin_control), off for now;
@@ -15,7 +15,8 @@
 # - admin_enabled: the service, its public invoker, its domain mapping and its alerts. The service mounts each of
 #   its three secrets at version latest, and Cloud Run refuses a revision whose secret has no version: with the
 #   switch off, an apply makes only the account, the empty secrets and their grants, and the job grants
-#   (admin_control.tf), which need no secret value. The owner adds the three values, then a PR turns the switch on.
+#   (admin_control.tf), which need no secret value. admin-secrets.yml adds the three values, then a PR turns the
+#   switch on.
 # - It needs admin_control_plane on as well (the service's precondition): the service's database, buckets and their
 #   grants are the control plane's.
 
@@ -28,6 +29,11 @@ locals {
     ADMIN_SESSION_SECRET = "ADMIN_SESSION_SECRET" # 32+ random characters: signs the session cookie
     ADMIN_ENROLL_TOKEN   = "ADMIN_ENROLL_TOKEN"   # 32+ random characters: enrolls the first passkey, once
     ADMIN_HF_TOKEN       = "HF_TOKEN"             # read-only on the lake dataset: never the app's HF_TOKEN
+  }
+  # What admin-secrets.yml's account holds on each of them (below).
+  admin_secrets_writer_roles = {
+    add_version = "roles/secretmanager.secretVersionAdder"
+    metadata    = "roles/secretmanager.viewer"
   }
 }
 
@@ -55,6 +61,22 @@ resource "google_secret_manager_secret_iam_member" "admin" {
   secret_id = each.value.id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.admin.email}"
+}
+
+# Who fills those three secrets: .github/workflows/admin-secrets.yml, on main, by hand, signed in as
+# registry-coffee-admin-secrets (the genesis root makes that account and its sign-in: genesis/admin_secrets.tf). On
+# each of these three secrets only: add a version (secretVersionAdder) and read the versions' metadata (viewer), so
+# the workflow skips a secret that already has an enabled version. Never a value (no secretAccessor), nothing
+# project-wide. The account is named by its fixed email: this root never makes it.
+resource "google_secret_manager_secret_iam_member" "admin_secrets_writer" {
+  # Keys "<SECRET>-add_version" and "<SECRET>-metadata": plain words, which the plan guard can print.
+  for_each = {
+    for pair in setproduct(sort(keys(local.admin_secrets)), keys(local.admin_secrets_writer_roles)) :
+    "${pair[0]}-${pair[1]}" => { secret = pair[0], role = local.admin_secrets_writer_roles[pair[1]] }
+  }
+  secret_id = google_secret_manager_secret.admin[each.value.secret].id
+  role      = each.value.role
+  member    = "serviceAccount:${var.service}-admin-secrets@${var.project_id}.iam.gserviceaccount.com"
 }
 
 resource "google_cloud_run_v2_service" "admin" {

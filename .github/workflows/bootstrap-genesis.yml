@@ -1,7 +1,8 @@
 # Genesis: the one run that applies src/terraform/genesis, the root of trust no pipeline account can change (docs/app/
 # RUNNING.md, "Genesis"). It imports the plan and apply identities the bootstrap made by hand and
-# creates the bootstrap's own plan and apply identities and the Play upload key's two sign-ins: exactly the lines of
-# src/terraform/genesis/expected-changes.txt (27 imports, 31 creates, nothing deleted or forgotten). Afterwards every bootstrap change goes through
+# creates the bootstrap's own plan and apply identities, the Play upload key's two sign-ins and the account that fills
+# the admin's secrets with its sign-in (src/terraform/genesis/admin_secrets.tf): exactly the lines of
+# src/terraform/genesis/expected-changes.txt (27 imports, 35 creates, nothing deleted or forgotten). Afterwards every bootstrap change goes through
 # bootstrap-apply.yml, and this workflow refuses to run.
 #
 # - Started by hand from main (workflow_dispatch), never by jtouleyrou (who approves it). Both jobs run in the
@@ -325,15 +326,15 @@ jobs:
           curl -fsS -o /dev/null -X DELETE -H @"$hdr" "$url" \
             || echo "::warning::Couldn't delete the applied plan; the bucket's lifecycle removes it within a day."
 
-          # The new identities exist: the two bootstrap accounts, their providers and the two Play providers (answers
-          # only; no names or numbers shown).
+          # The new identities exist: the two bootstrap accounts, the admin secrets' account, their providers and the
+          # two Play providers (answers only; no names or numbers shown).
           ok=1
-          for a in registry-coffee-tf-boot registry-coffee-tf-boot-plan; do
+          for a in registry-coffee-tf-boot registry-coffee-tf-boot-plan registry-coffee-admin-secrets; do
             c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
               "https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/$a@$PROJECT.iam.gserviceaccount.com") || c=error
             echo "account $a: $c"; [ "$c" = 200 ] || ok=0
           done
-          for p in github-tf-boot github-tf-boot-plan github-play-keygen github-play-sign; do
+          for p in github-tf-boot github-tf-boot-plan github-play-keygen github-play-sign github-admin-secrets; do
             c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
               "https://iam.googleapis.com/v1/projects/$PROJECT/locations/global/workloadIdentityPools/$p/providers/github") || c=error
             echo "provider $p: $c"; [ "$c" = 200 ] || ok=0
@@ -342,7 +343,7 @@ jobs:
           [ "$ok" = 1 ] || { echo "::error::Applied, but a bootstrap identity can't be read back (above)."; exit 1; }
           {
             echo
-            echo "Genesis applied and verified: both bootstrap accounts and providers exist. Next: delete the"
+            echo "Genesis applied and verified: the new accounts and providers exist. Next: delete the"
             echo "GENESIS_ACCESS_TOKEN secret, and merge the PR that adds src/terraform/genesis/APPLIED with this run's URL."
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Revoke the token

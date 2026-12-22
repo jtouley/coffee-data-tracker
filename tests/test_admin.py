@@ -1169,6 +1169,10 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
         ("google_service_account", "admin"),
         ("google_secret_manager_secret", "admin"),
         ("google_secret_manager_secret_iam_member", "admin"),
+        (
+            "google_secret_manager_secret_iam_member",
+            "admin_secrets_writer",
+        ),  # admin-secrets.yml's adder and viewer
     }
     # Nothing outside the gate reads the service: with the switch off there is no instance to read.
     assert not re.search(r"google_cloud_run_v2_service\.admin\.", code)
@@ -1190,15 +1194,18 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
 
 
 def test_the_docs_give_the_owners_order_for_the_first_apply():
-    """Off, the values, on, the apply, the deploy account's two hand grants, then GCP_ADMIN_SERVICE: in that order,
-    in the admin's README, and RUNNING.md points there."""
+    """Genesis and the bootstrap, the apply with the switch off, the values from admin-secrets.yml, on, the deploy
+    account's two hand grants, then GCP_ADMIN_SERVICE: in that order, in the admin's README, and RUNNING.md points
+    there."""
     root = os.path.dirname(os.path.dirname(_TF))
     with open(os.path.join(root, "docs", "admin", "README.md")) as f:
         readme = f.read()
     steps = readme[readme.index("### The first apply, in order") :]
     marks = [
-        "`admin_enabled = false`",
-        "gcloud secrets versions add ADMIN_SESSION_SECRET",
+        "**Genesis**",
+        "**`bootstrap-apply`**",
+        "**`terraform-apply`**",
+        "Actions → Admin secrets → Run workflow",
         "`admin_enabled = true`",
         "Cloud Run Developer",
         "Service Account User",
@@ -1207,6 +1214,7 @@ def test_the_docs_give_the_owners_order_for_the_first_apply():
     at = [steps.index(m) for m in marks]
     assert at == sorted(at), dict(zip(marks, at, strict=True))
     assert "registry-coffee-admin-run" in steps
+    assert "gcloud secrets" not in steps  # the values come from CI, never a shell
     with open(os.path.join(root, "docs", "app", "RUNNING.md")) as f:
         running = f.read()
     assert "`admin_enabled`" in running and "docs/admin/README.md" in running
@@ -1240,6 +1248,13 @@ ADMIN_PLAN_OFF = [
     *[_tf_create(f'google_secret_manager_secret_iam_member.admin["{s}"]', "google_secret_manager_secret_iam_member",
                  {"role": "roles/secretmanager.secretAccessor"}, {"member": True, "secret_id": True})
       for s in _ADMIN_SECRETS],
+    # admin-secrets.yml's account (made by genesis, named by its fixed email): add versions and read metadata.
+    *[_tf_create(f'google_secret_manager_secret_iam_member.admin_secrets_writer["{s}-{k}"]',
+                 "google_secret_manager_secret_iam_member",
+                 {"role": r, "member": "serviceAccount:registry-coffee-admin-secrets@coffee-data-tracker.iam.gserviceaccount.com"},
+                 {"secret_id": True})
+      for s in _ADMIN_SECRETS
+      for k, r in (("add_version", "roles/secretmanager.secretVersionAdder"), ("metadata", "roles/secretmanager.viewer"))],
 ]  # fmt: skip
 ADMIN_PLAN_SWITCH = [
     _tf_create("google_cloud_run_v2_service.admin[0]", "google_cloud_run_v2_service",

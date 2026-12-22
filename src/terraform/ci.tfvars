@@ -30,6 +30,12 @@ usage_image   = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/
 usage_enabled = true
 usage_token   = true
 
+# The admin's control plane (admin_control.tf): its Cloud SQL instance, database and IAM user, its two buckets and
+# their object grants, adopted from GCP by admin_control.tf's import blocks (never created or replaced). Its plan reads
+# them only once genesis and the bootstrap's apply have granted the plan and apply accounts those reads and writes
+# (docs/admin/README.md, "Deploying"); until then every plan of this root fails with a 403 and nothing is applied.
+admin_control_plane = true
+
 # The admin (admin.tf). admin_enabled: true once the three secrets the first apply made empty (ADMIN_SESSION_SECRET,
 # ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN) each have an enabled version; that apply then creates the service, its public
 # invoker, its domain mapping and its alerts. Before that, Cloud Run would refuse the service (it reads each secret

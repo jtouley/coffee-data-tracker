@@ -53,6 +53,12 @@ variable "play_sign_environment" {
   default     = "play-upload"
 }
 
+variable "admin_secrets_environment" {
+  description = "The GitHub environment admin-secrets.yml's job runs in: only that job's token may sign in as the account that fills the admin's secrets (admin_secrets.tf)."
+  type        = string
+  default     = "admin-secrets"
+}
+
 variable "state_bucket" {
   description = "The GCS bucket that holds every root's state (main under registry-coffee/, the bootstrap under registry-coffee-bootstrap/, this root under registry-coffee-genesis/)."
   type        = string

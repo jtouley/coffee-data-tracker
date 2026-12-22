@@ -1,7 +1,7 @@
 """The genesis root and the bootstrap's CI route (docs/app/RUNNING.md, "Changing the bootstrap" and "Genesis").
 
 - The genesis plan lies within src/terraform/genesis/expected-changes.txt: 27 imports (17 unchanged, 9 custom roles
-  updated in place, 1 grant replaced) and 31 creates (6 of them the Play upload key's sign-ins), read here from the code; `tf_plan_guard.py expect` refuses
+  updated in place, 1 grant replaced) and 35 creates (6 of them the Play upload key's sign-ins, 4 the admin secrets' account and its sign-in), read here from the code; `tf_plan_guard.py expect` refuses
   anything else, and lets a run after a partial apply finish the rest.
 - The boundary: the bootstrap apply account (tf_boot) holds nothing that creates or edits a role, changes an identity,
   a pool or provider, any service account's IAM, the state or plans buckets' IAM or billing; its project IAM
@@ -88,7 +88,7 @@ def _base(address: str) -> str:
     return address.split("[")[0]
 
 
-def test_the_expected_change_set_is_the_code_27_imports_and_31_creates():
+def test_the_expected_change_set_is_the_code_27_imports_and_35_creates():
     expected = _expected()
     assert len({a for _, a in expected}) == len(expected)
     by_action: dict[str, set[str]] = {}
@@ -104,7 +104,7 @@ def test_the_expected_change_set_is_the_code_27_imports_and_31_creates():
     assert len(by_action["import~update"]) == 9
     assert by_action["import+create+delete"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
     creates = by_action["create"]
-    assert creates == _genesis_addresses() - imports and len(creates) == 31
+    assert creates == _genesis_addresses() - imports and len(creates) == 35
     assert imports <= _genesis_addresses()
 
 
@@ -507,15 +507,15 @@ def _expect(changes: list[dict], tmp_path: Path) -> subprocess.CompletedProcess:
 def test_expect_passes_the_exact_genesis_plan(tmp_path):
     r = _expect(_genesis_plan(), tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout == "PASS expected-changes: 58 expected, 58 to apply, 0 already in the state\n"
+    assert r.stdout == "PASS expected-changes: 62 expected, 62 to apply, 0 already in the state\n"
 
 
 def test_expect_resumes_after_a_partial_apply_and_says_when_nothing_is_left(tmp_path):
     r = _expect(_genesis_plan(done=20), tmp_path)
-    assert r.returncode == 0 and r.stdout.endswith(": 58 expected, 38 to apply, 20 already in the state\n"), (
+    assert r.returncode == 0 and r.stdout.endswith(": 62 expected, 42 to apply, 20 already in the state\n"), (
         r.stdout
     )
-    r = _expect(_genesis_plan(done=58), tmp_path)
+    r = _expect(_genesis_plan(done=62), tmp_path)
     assert r.returncode == 0 and ", 0 to apply," in r.stdout  # the workflow refuses this one
 
 

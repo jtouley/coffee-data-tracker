@@ -164,3 +164,48 @@ run "admin_enabled_needs_the_control_plane" {
 
   expect_failures = [google_cloud_run_v2_service.admin]
 }
+
+# On (as ci.tfvars sets it), the import blocks adopt the live control plane into the module, and with it the build
+# job mounts the snapshots. Against the mock provider an import reads nothing real.
+run "control_plane_on_imports_into_the_module" {
+  command = plan
+
+  variables {
+    admin_control_plane = true
+  }
+
+  # A mock can't import: each adopted resource is overridden instead (terraform test's own advice).
+  override_resource {
+    target = module.admin_control[0].google_sql_database_instance.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_sql_database.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_sql_user.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket.admin_state
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket.admin_snapshots
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.admin_state
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots
+  }
+
+  assert {
+    condition     = length(module.admin_control) == 1
+    error_message = "On, the control plane is the module's."
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_job.ingest["build"].template[0].template[0].volumes) == 2
+    error_message = "On, the build job mounts the snapshots as well as the staging bucket."
+  }
+}
