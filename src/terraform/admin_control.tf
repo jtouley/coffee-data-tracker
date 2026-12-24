@@ -1,7 +1,7 @@
 # The admin's actions (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its control-plane database,
 # the snapshot bucket drafts are built from, and the right to start the named pipeline jobs. The admin's service
 # account (admin.tf) gets, beyond what admin.tf gives it:
-#   - while the control plane is on (module "admin_control" below, off for now): an IAM database user on its Cloud
+#   - while the control plane is on (module "admin_control" below, off in ci.tfvars for now): an IAM database user on its Cloud
 #     SQL instance (no password anywhere), and create and read, never overwrite or delete, on the snapshot bucket;
 #   - on each job in local.admin_jobs only: run it with argument overrides, cancel, and read its executions.
 # Nothing here grants it the lake (a Hugging Face dataset, written only by the jobs), the staging bucket, any other
@@ -23,42 +23,30 @@ resource "google_project_service" "admin_sqladmin" {
 }
 
 # The control plane (modules/admin_control): the Cloud SQL instance, its database and IAM user, the sign-in state
-# bucket, the snapshot bucket, and the object grants on both. Off (var.admin_control_plane, default false), and so
-# not managed by Terraform:
+# bucket, the snapshot bucket, and the object grants on both. Once on (var.admin_control_plane, set in ci.tfvars), they
+# are adopted by the import blocks below rather than created:
 # - The owner's break-glass apply of 2026-12-11 made the instance and both buckets. GitHub's plan and apply accounts
-#   hold no Cloud SQL permission and no role on those buckets, so refreshing them failed every plan with a 403
-#   (storage.buckets.get on each bucket; the instance's read), and the owner has ruled out another bootstrap apply.
-# - The removed blocks below take those addresses out of the state without a read: from Terraform 1.9.3
-#   (hashicorp/terraform#35458; provider.tf requires it) a forget is planned without refreshing the object and
-#   applied as a state edit, and the plan guard allows exactly these forgets, never one moved in from another address
-#   (FORGET_ALLOWED in scripts/tf_plan_guard.py). The objects, and the grants on them, stay in GCP as they are;
-#   nothing is deleted.
-# - So while it is off, these stay live and unmanaged (no plan shows them): the instance, both buckets, and five
-#   bucket grants, the admin account's objectCreator and objectViewer on <p>-admin-state and on <p>-admin-snapshots,
-#   and the ingest account's objectViewer on <p>-admin-snapshots. They are harmless with no admin service, but if
-#   the control plane stays off for long, revoke the grants by hand or import them when it is turned back on.
-# - Turning it back on is one PR, once the bootstrap grants the plan and apply accounts these objects' reads and
-#   writes (Cloud SQL instances.get/update, databases.get/create/update, users.list/create/update; the two buckets'
-#   tfPlanBucketReader and tfApplyBucketAdmin) and the apply account actAs on the admin's account: set
-#   admin_control_plane = true in ci.tfvars and add an import block for each live object, so the plan adopts them
-#   instead of creating them (ids as the provider's import docs give them, <p> the project):
-#     module.admin_control[0].google_sql_database_instance.admin          projects/<p>/instances/registry-coffee-admin
-#     module.admin_control[0].google_sql_database.admin  projects/<p>/instances/registry-coffee-admin/databases/admin
-#     module.admin_control[0].google_sql_user.admin      <p>/registry-coffee-admin/registry-coffee-admin-run@<p>.iam
-#     module.admin_control[0].google_storage_bucket.admin_state           <p>-admin-state
-#     module.admin_control[0].google_storage_bucket.admin_snapshots       <p>-admin-snapshots
-#   and the five bucket grants, live and unmanaged (each id "b/<bucket> <role> serviceAccount:<email>"):
-#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["creator"]       roles/storage.objectCreator
-#     module.admin_control[0].google_storage_bucket_iam_member.admin_state["viewer"]        roles/storage.objectViewer
-#       (both on <p>-admin-state, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
-#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["creator"]   roles/storage.objectCreator
-#     module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["viewer"]    roles/storage.objectViewer
-#       (both on <p>-admin-snapshots, to registry-coffee-admin-run@<p>.iam.gserviceaccount.com)
-#     module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots             roles/storage.objectViewer
-#       (on <p>-admin-snapshots, to registry-coffee-ingest@<p>.iam.gserviceaccount.com)
-#   The first plan without them (#291's) forgot the instance, both buckets and these five grants; the database and
-#   IAM user were never in the state, so they are imported only if they exist live, and otherwise created. The
-#   removed blocks below stay (they then match nothing in the state).
+#   held no Cloud SQL permission and no role on those buckets, so refreshing them failed every plan with a 403, and
+#   #291 took them out of the state with the removed blocks below (forgotten, never destroyed; the plan guard allows
+#   exactly those forgets, FORGET_ALLOWED in scripts/tf_plan_guard.py). They stayed live in GCP as they were.
+# - The reads and writes they need are granted outside this root, which never writes project IAM:
+#     genesis (src/terraform/genesis/iam.tf, bootstrap-genesis.yml): the custom roles tfPlanCloudSql
+#       (instances.get, databases.get, users.list) and tfApplyCloudSql (those, plus instances.update,
+#       databases.create/update, users.create/update), and the apply account's actAs on the admin's account;
+#     the bootstrap (src/terraform/bootstrap/iam.tf, bootstrap-apply.yml): those two roles to the plan and apply
+#       accounts, and tfPlanBucketReader and tfApplyBucketAdmin on both buckets.
+#   So this root's plan reads them only after genesis and the bootstrap's apply have run (docs/admin/README.md,
+#   "Deploying"), and the switch goes on only then, in a PR of its own: before that, every plan would fail with the
+#   same 403.
+# - Each import block below adopts one live object at its module address, ids as the google provider's import docs
+#   give them. A plan imports each unchanged, or with an in-place update at most: the plan guard refuses any delete
+#   or replace, so a setting that would force a new instance or bucket stops the plan instead. The database and IAM
+#   user were never in the state (#291's plan forgot the instance, both buckets and the five grants only): if either
+#   doesn't exist live, the plan would fail with "Cannot import non-existent remote object". The genesis run's summary
+#   says whether each exists; the switch's PR drops the import block of one that doesn't (it is then created). The removed blocks stay: they match nothing in the state once the forgets of #291
+#   are applied, and forget, never destroy, any root address still there.
+# - Each block is for_each over the switch, so a plan with it off (terraform test, a local plan without ci.tfvars)
+#   imports nothing into a module that isn't there.
 module "admin_control" {
   source = "./modules/admin_control"
   count  = var.admin_control_plane ? 1 : 0
@@ -70,6 +58,82 @@ module "admin_control" {
   ingest_email = google_service_account.ingest.email
 
   depends_on = [google_project_service.admin_sqladmin, google_project_service.admin_storage]
+}
+
+# --- Adopt the live control plane (see above). <p> is var.project_id, <s> var.service. ------------------------------
+
+locals {
+  admin_control_import  = var.admin_control_plane ? toset(["on"]) : toset([])
+  admin_import_instance = "${var.service}-admin"
+  admin_import_account  = "${var.service}-admin-run@${var.project_id}.iam.gserviceaccount.com"
+  admin_import_ingest   = "${var.service}-ingest@${var.project_id}.iam.gserviceaccount.com"
+  admin_import_buckets  = { state = "${var.project_id}-admin-state", snapshots = "${var.project_id}-admin-snapshots" }
+}
+
+# projects/<p>/instances/<s>-admin
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_sql_database_instance.admin
+  id       = "projects/${var.project_id}/instances/${local.admin_import_instance}"
+}
+
+# projects/<p>/instances/<s>-admin/databases/admin
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_sql_database.admin
+  id       = "projects/${var.project_id}/instances/${local.admin_import_instance}/databases/admin"
+}
+
+# <p>/<s>-admin/<s>-admin-run@<p>.iam: an IAM user has no host, and its name is the account's email without
+# ".gserviceaccount.com" (the module's local.admin_db_user).
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_sql_user.admin
+  id       = "${var.project_id}/${local.admin_import_instance}/${trimsuffix(local.admin_import_account, ".gserviceaccount.com")}"
+}
+
+# <p>-admin-state and <p>-admin-snapshots, by name.
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket.admin_state
+  id       = local.admin_import_buckets.state
+}
+
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket.admin_snapshots
+  id       = local.admin_import_buckets.snapshots
+}
+
+# The five object grants: "b/<bucket> <role> serviceAccount:<email>".
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket_iam_member.admin_state["creator"]
+  id       = "b/${local.admin_import_buckets.state} roles/storage.objectCreator serviceAccount:${local.admin_import_account}"
+}
+
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket_iam_member.admin_state["viewer"]
+  id       = "b/${local.admin_import_buckets.state} roles/storage.objectViewer serviceAccount:${local.admin_import_account}"
+}
+
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["creator"]
+  id       = "b/${local.admin_import_buckets.snapshots} roles/storage.objectCreator serviceAccount:${local.admin_import_account}"
+}
+
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots["viewer"]
+  id       = "b/${local.admin_import_buckets.snapshots} roles/storage.objectViewer serviceAccount:${local.admin_import_account}"
+}
+
+import {
+  for_each = local.admin_control_import
+  to       = module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots
+  id       = "b/${local.admin_import_buckets.snapshots} roles/storage.objectViewer serviceAccount:${local.admin_import_ingest}"
 }
 
 # The control plane's addresses before the module, forgotten (never destroyed), whichever of them are in the state.

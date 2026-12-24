@@ -1140,6 +1140,7 @@ _TF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 ADMIN_GATED = {
     ("google_cloud_run_v2_service", "admin"),
     ("google_cloud_run_v2_service_iam_member", "admin_public"),
+    ("google_cloud_run_v2_service_iam_member", "admin_deploy"),
     ("google_cloud_run_domain_mapping", "admin"),
     ("google_monitoring_alert_policy", "admin_errors"),
     ("google_monitoring_alert_policy", "admin_passkeys"),
@@ -1169,6 +1170,10 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
         ("google_service_account", "admin"),
         ("google_secret_manager_secret", "admin"),
         ("google_secret_manager_secret_iam_member", "admin"),
+        (
+            "google_secret_manager_secret_iam_member",
+            "admin_secrets_writer",
+        ),  # admin-secrets.yml's adder and viewer
     }
     # Nothing outside the gate reads the service: with the switch off there is no instance to read.
     assert not re.search(r"google_cloud_run_v2_service\.admin\.", code)
@@ -1190,23 +1195,26 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
 
 
 def test_the_docs_give_the_owners_order_for_the_first_apply():
-    """Off, the values, on, the apply, the deploy account's two hand grants, then GCP_ADMIN_SERVICE: in that order,
-    in the admin's README, and RUNNING.md points there."""
+    """Genesis and the bootstrap, the control plane on, the values from admin-secrets.yml, the admin on (its domain's
+    owner first), then GCP_ADMIN_SERVICE: in that order, in the admin's README, and RUNNING.md points
+    there."""
     root = os.path.dirname(os.path.dirname(_TF))
     with open(os.path.join(root, "docs", "admin", "README.md")) as f:
         readme = f.read()
     steps = readme[readme.index("### The first apply, in order") :]
     marks = [
-        "`admin_enabled = false`",
-        "gcloud secrets versions add ADMIN_SESSION_SECRET",
-        "`admin_enabled = true`",
-        "Cloud Run Developer",
-        "Service Account User",
+        "**Genesis**",
+        "**`bootstrap-apply`**",
+        "**A small PR sets `admin_control_plane = true`**",
+        "Actions → Admin secrets → Run workflow",
+        "**A small PR sets `admin_enabled = true`**",
+        "Search Console",
         "`GCP_ADMIN_SERVICE`",
     ]
     at = [steps.index(m) for m in marks]
     assert at == sorted(at), dict(zip(marks, at, strict=True))
-    assert "registry-coffee-admin-run" in steps
+    # the values come from CI and the deploy account's grants from Terraform, never a shell
+    assert "gcloud secrets" not in steps and "add-iam-policy-binding" not in steps
     with open(os.path.join(root, "docs", "app", "RUNNING.md")) as f:
         running = f.read()
     assert "`admin_enabled`" in running and "docs/admin/README.md" in running
@@ -1226,7 +1234,7 @@ _ADMIN_SECRETS = ("ADMIN_ENROLL_TOKEN", "ADMIN_HF_TOKEN", "ADMIN_SESSION_SECRET"
 _ADMIN_LOG = 'resource.type="cloud_run_revision" AND resource.labels.service_name="registry-coffee-admin"'
 # What `terraform plan` shows for admin.tf on a project that has the rest already. With admin_enabled off: the
 # storage API, the account, the three empty secrets and their grants. With it on,
-# six more. Values Terraform learns only at apply (the account's email, the secrets' ids) are unknown, as in a real
+# seven more. Values Terraform learns only at apply (the account's email, the secrets' ids) are unknown, as in a real
 # plan. Invented values only.
 ADMIN_PLAN_OFF = [
     _tf_create("google_project_service.admin_storage", "google_project_service",
@@ -1240,6 +1248,14 @@ ADMIN_PLAN_OFF = [
     *[_tf_create(f'google_secret_manager_secret_iam_member.admin["{s}"]', "google_secret_manager_secret_iam_member",
                  {"role": "roles/secretmanager.secretAccessor"}, {"member": True, "secret_id": True})
       for s in _ADMIN_SECRETS],
+    # admin-secrets.yml's account (made by genesis, named by its fixed email): add versions and read metadata. Once
+    # the control plane is on.
+    *[_tf_create(f'google_secret_manager_secret_iam_member.admin_secrets_writer["{s}-{k}"]',
+                 "google_secret_manager_secret_iam_member",
+                 {"role": r, "member": "serviceAccount:registry-coffee-admin-secrets@coffee-data-tracker.iam.gserviceaccount.com"},
+                 {"secret_id": True})
+      for s in _ADMIN_SECRETS
+      for k, r in (("add_version", "roles/secretmanager.secretVersionAdder"), ("metadata", "roles/secretmanager.viewer"))],
 ]  # fmt: skip
 ADMIN_PLAN_SWITCH = [
     _tf_create("google_cloud_run_v2_service.admin[0]", "google_cloud_run_v2_service",
@@ -1251,6 +1267,9 @@ ADMIN_PLAN_SWITCH = [
     _tf_create("google_cloud_run_v2_service_iam_member.admin_public[0]", "google_cloud_run_v2_service_iam_member",
                {"name": "registry-coffee-admin", "location": "us-central1", "role": "roles/run.invoker",
                 "member": "allUsers"}),
+    _tf_create("google_cloud_run_v2_service_iam_member.admin_deploy[0]", "google_cloud_run_v2_service_iam_member",
+               {"name": "registry-coffee-admin", "location": "us-central1", "role": "roles/run.developer",
+                "member": "serviceAccount:registry-coffee-deploy@coffee-data-tracker.iam.gserviceaccount.com"}),
     _tf_create("google_cloud_run_domain_mapping.admin[0]", "google_cloud_run_domain_mapping",
                {"name": "admin.registry.coffee", "location": "us-central1",
                 "spec": [{"route_name": "registry-coffee-admin"}]}, {"status": True}),

@@ -142,7 +142,7 @@ def test_the_sign_environment_is_the_sign_jobs():
 
 
 def test_genesis_preflight_checks_the_play_accounts_exist():
-    run = _steps(WORKFLOWS / "bootstrap-genesis.yml", "plan")["The eleven objects genesis grants on exist"][
+    run = _steps(WORKFLOWS / "bootstrap-genesis.yml", "plan")["The twelve objects genesis grants on exist"][
         "run"
     ]
     assert "play-keygen play-sign" in run
