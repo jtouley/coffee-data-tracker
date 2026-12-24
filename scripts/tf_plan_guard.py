@@ -817,9 +817,6 @@ def _real_changes(rc: dict) -> list[str]:
     return sorted(k if ATTRIBUTE.fullmatch(k) else "(unprintable)" for k in differ)
 
 
-ATTRIBUTE = re.compile(r"[a-z][a-z0-9_]{0,60}")
-
-
 def _any_true(value) -> bool:
     if isinstance(value, dict | list):
         return any(_any_true(v) for v in (value.values() if isinstance(value, dict) else value))

@@ -610,6 +610,12 @@ def test_an_import_terraform_calls_an_update_may_change_only_its_own_record(
         assert "changes location, terraform_labels\n" in r.stdout and "EU" not in r.stdout
 
 
+def test_the_guard_defines_each_module_name_once():
+    """A second ATTRIBUTE further down once loosened what the scrubber prints in public plan comments."""
+    names = re.findall(r"^([A-Z][A-Z_]+)\s*(?::[^=\n]+)?=[^=]", SCRIPT.read_text(), re.M)
+    assert "ATTRIBUTE" in names and sorted(names) == sorted(set(names))
+
+
 def _with_data_read(changes):
     return changes + [_rc("data.google_project.this", ["read"], {})]
 
