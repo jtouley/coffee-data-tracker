@@ -8,7 +8,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 6.0" # was ~> 3.5: 3.x has no Cloud Run v2, Workload Identity Federation or current Artifact Registry
+      version = "~> 7.20" # 7.20 is the first with google_sql_user.database_roles (modules/admin_control)
     }
   }
   # State lives in a GCS bucket the owner creates once (see docs/app/RUNNING.md):

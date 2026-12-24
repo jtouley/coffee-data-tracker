@@ -9,7 +9,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 6.0" # the main root's constraint; .terraform.lock.hcl is a copy of its lock file
+      version = "~> 6.0" # 6.50.0 by its lock file; the main root moved to 7 on its own (#339)
     }
   }
   # The main root's state bucket, under its own prefix:
