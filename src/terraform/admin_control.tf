@@ -1,7 +1,7 @@
 # The admin's actions (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its control-plane database,
 # the snapshot bucket drafts are built from, and the right to start the named pipeline jobs. The admin's service
 # account (admin.tf) gets, beyond what admin.tf gives it:
-#   - while the control plane is on (module "admin_control" below, on in ci.tfvars): an IAM database user on its Cloud
+#   - while the control plane is on (module "admin_control" below, off in ci.tfvars for now): an IAM database user on its Cloud
 #     SQL instance (no password anywhere), and create and read, never overwrite or delete, on the snapshot bucket;
 #   - on each job in local.admin_jobs only: run it with argument overrides, cancel, and read its executions.
 # Nothing here grants it the lake (a Hugging Face dataset, written only by the jobs), the staging bucket, any other
@@ -23,8 +23,8 @@ resource "google_project_service" "admin_sqladmin" {
 }
 
 # The control plane (modules/admin_control): the Cloud SQL instance, its database and IAM user, the sign-in state
-# bucket, the snapshot bucket, and the object grants on both. On (var.admin_control_plane, set in ci.tfvars), adopted
-# by the import blocks below rather than created:
+# bucket, the snapshot bucket, and the object grants on both. Once on (var.admin_control_plane, set in ci.tfvars), they
+# are adopted by the import blocks below rather than created:
 # - The owner's break-glass apply of 2026-12-11 made the instance and both buckets. GitHub's plan and apply accounts
 #   held no Cloud SQL permission and no role on those buckets, so refreshing them failed every plan with a 403, and
 #   #291 took them out of the state with the removed blocks below (forgotten, never destroyed; the plan guard allows
@@ -36,13 +36,14 @@ resource "google_project_service" "admin_sqladmin" {
 #     the bootstrap (src/terraform/bootstrap/iam.tf, bootstrap-apply.yml): those two roles to the plan and apply
 #       accounts, and tfPlanBucketReader and tfApplyBucketAdmin on both buckets.
 #   So this root's plan reads them only after genesis and the bootstrap's apply have run (docs/admin/README.md,
-#   "Deploying"); before that it fails with the same 403 as before, and nothing is applied.
+#   "Deploying"), and the switch goes on only then, in a PR of its own: before that, every plan would fail with the
+#   same 403.
 # - Each import block below adopts one live object at its module address, ids as the google provider's import docs
 #   give them. A plan imports each unchanged, or with an in-place update at most: the plan guard refuses any delete
 #   or replace, so a setting that would force a new instance or bucket stops the plan instead. The database and IAM
 #   user were never in the state (#291's plan forgot the instance, both buckets and the five grants only): if either
-#   doesn't exist live, the plan fails with "Cannot import non-existent remote object", and that import block goes
-#   (the object is then created). The removed blocks stay: they match nothing in the state once the forgets of #291
+#   doesn't exist live, the plan would fail with "Cannot import non-existent remote object". The genesis run's summary
+#   says whether each exists; the switch's PR drops the import block of one that doesn't (it is then created). The removed blocks stay: they match nothing in the state once the forgets of #291
 #   are applied, and forget, never destroy, any root address still there.
 # - Each block is for_each over the switch, so a plan with it off (terraform test, a local plan without ci.tfvars)
 #   imports nothing into a module that isn't there.

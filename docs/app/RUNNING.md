@@ -85,25 +85,25 @@ back, below) ends with a warning on the run, and leaves the admin where it is.
 **The admin's first apply** takes two applies, like the app's secrets (Owner's steps, 5): its service reads three
 secrets at version `latest`, and Cloud Run refuses a service whose secret has no version. `admin_enabled` in
 `src/terraform/ci.tfvars` (off by default) holds back the service, its public invoker, its domain mapping and its
-alerts. A second switch, `admin_control_plane` (`src/terraform/variables.tf`; on in `ci.tfvars`), manages the
+alerts. A second switch, `admin_control_plane` (`src/terraform/variables.tf`; off for now in `ci.tfvars`), manages the
 control plane: the Cloud SQL instance, its database and IAM user, the state and snapshot buckets and their object
 grants (`src/terraform/modules/admin_control`). The instance and buckets already exist (the break-glass apply of
-2026-12-11), so `admin_control.tf`'s import blocks adopt them; the plan and apply accounts can read and manage them
+2026-12-11), so `admin_control.tf`'s import blocks adopt them once it is on; the plan and apply accounts can read and manage them
 only once genesis and `bootstrap-apply` have run, and `admin_enabled = true` fails the service's precondition
 without the control plane. In order, all through GitHub (the details are in docs/admin/README.md, "The first apply,
 in order"):
 
 1. genesis, then the PR that adds `src/terraform/genesis/APPLIED`, then `bootstrap-apply` by hand: the Cloud SQL
    roles, the admin buckets' grants, and the account and sign-in that fill the admin's secrets;
-2. `terraform-apply` by hand: it imports the control plane and grants `registry-coffee-admin-secrets` version adder
+2. a small PR sets `admin_control_plane = true` in `ci.tfvars` (never before step 1: every plan of main would fail);
+   its apply imports the control plane and grants `registry-coffee-admin-secrets` version adder
    and metadata viewer on the three secrets, with `admin_enabled = false`;
 3. Actions → Admin secrets (`.github/workflows/admin-secrets.yml`, environment `admin-secrets`): it fills
    `ADMIN_SESSION_SECRET`, `ADMIN_ENROLL_TOKEN` and `ADMIN_HF_TOKEN`; no value is typed in a shell;
 4. a small PR sets `admin_enabled = true` in `ci.tfvars`; its apply makes the service (on Google's sample image),
-   the invoker, the domain mapping and the alerts;
-5. by hand, the deploy account's two grants: Cloud Run Developer on the admin service only, and Service Account User
-   on `registry-coffee-admin-run` only;
-6. set `GCP_ADMIN_SERVICE`; the next deploy puts the app's image on the admin.
+   the invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the alerts. First,
+   `registry-coffee-tf-apply` must be a verified owner of the domain in Search Console;
+5. set `GCP_ADMIN_SERVICE`; the next deploy puts the app's image on the admin.
 
 Once the deploy job has pushed the app's image, the same run does two more things, neither of which deploys
 anything, and both whether or not the rollout then succeeded:
@@ -566,7 +566,7 @@ else (the guard refuses any member but the three pipeline accounts). Read the su
 **Genesis** (`src/terraform/genesis/`, `.github/workflows/bootstrap-genesis.yml`): the one run that sets up the root
 of trust in CI. It replaces the owner's shell applies of the bootstrap.
 - **What it does, exactly** (`src/terraform/genesis/expected-changes.txt`; the run refuses anything outside it):
-  **62 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced, new grant first) and 35 created; nothing else deleted
+  **63 resources: 27 imported (17 unchanged, 9 updated in place, 1 replaced, new grant first) and 36 created; nothing else deleted
   or forgotten.**
   - Imported unchanged (made by the bootstrap from a shell): the plan and apply accounts, their pools, providers and
     sign-in grants, the plans bucket, their state grants, the apply account's billing grant, and its `actAs` grants on
@@ -580,7 +580,8 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
     pools, providers and sign-in grants; their bootstrap-state and `bootstrap/` plans grants; the apply account's two
     read roles and three conditional `projectIamAdmin` bindings; the roles `tfBootstrapResourceIam`, `tfPlanCloudSql`
     and `tfApplyCloudSql`; `tfBootstrapResourceIam` on the repository and three buckets; the apply account's `actAs`
-    on the admin account; and the Play upload key's sign-ins (`src/terraform/genesis/play.tf`): pools
+    on the admin account, and the deploy account's (deploy.yml puts the app's image on the admin's service, which runs
+    as it); and the Play upload key's sign-ins (`src/terraform/genesis/play.tf`): pools
     `github-play-keygen` and `github-play-sign`, their providers, and their grants on `registry-coffee-play-keygen`
     and `registry-coffee-play-sign`. keygen accepts only `play-upload-key.yml` on main, dispatched; sign only
     `android.yml` on main, dispatched, in its sign job (environment `play-upload`). Both pin the repository and owner
@@ -590,10 +591,10 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
     `admin-secrets.yml` on main, dispatched, in environment `admin-secrets`. Genesis makes this account itself (the
     main root's plan can read the admin's control plane only after genesis), and the main root grants it on the three
     secrets only (docs/admin/README.md, "Deploying").
-  - What it grants on must exist first (the run checks all eleven and refuses otherwise): the image repository, the
+  - What it grants on must exist first (the run checks all twelve and refuses otherwise): the image repository, the
     staging bucket, the five runtime accounts (`registry-coffee-run`, `-ingest`, `-ingest-sched`, `-usage`,
-    `-admin-run`) and the two Play accounts (`-play-keygen`, `-play-sign`), all made by the main root's
-    `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`, the Play accounts in `play.tf`, none behind
+    `-admin-run`), the deploy account (`-deploy`) and the two Play accounts (`-play-keygen`, `-play-sign`), all made by
+    the main root's `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`, `-deploy` in `deploy.tf`, the Play accounts in `play.tf`, none behind
     a flag), and the two admin buckets, made by the owner's break-glass apply of the admin control
     plane. If one is missing, run the main root's apply first; genesis never creates them.
 - **Before it** (the owner, once, as settings, not applies):
@@ -614,7 +615,7 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   the same way (step 3; revoking the first may have signed Cloud Shell's `gcloud` out, so run `gcloud auth login`
   first if `print-access-token` asks for it), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
   apply refuses with under twenty minutes left. To stop: reject approval 2 and set nothing; no live token remains.
-  The apply job checks the environment, two approvals, that `APPLIED` is absent, the eleven targets, the plan's hash,
+  The apply job checks the environment, two approvals, that `APPLIED` is absent, the twelve targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
 - **If the apply fails part way:** Terraform keeps what it finished in the genesis state. Fix the cause (a PR if it is

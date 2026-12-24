@@ -258,7 +258,7 @@ resource "google_storage_bucket_iam_member" "tf_boot" {
 
 # actAs: the service runs as the runtime account, the jobs as the ingest account, the schedule calls them as the
 # scheduler account, the usage collector as its own, the admin's service as the admin's (once admin_enabled is on: here
-# now, so turning it on needs no second bootstrap apply). No other account, and never IAM on any account: deploy.tf's two
+# now, so turning it on needs no second genesis). No other account, and never IAM on any account: deploy.tf's two
 # account bindings (who may act as the deploy account, and the deploy account acting as the runtime one) stay changes
 # by hand, and the guard refuses them.
 resource "google_service_account_iam_member" "tf_apply_acts_as" {
@@ -266,6 +266,14 @@ resource "google_service_account_iam_member" "tf_apply_acts_as" {
   service_account_id = local.runtime_accounts[each.value]
   role               = "roles/iam.serviceAccountUser"
   member             = local.apply_member
+}
+
+# The deploy account acts as the admin's account: deploy.yml's deploy-admin puts the app's image on the admin's service,
+# which runs as it. That service and account only; its Cloud Run Developer on the service is the main root's (admin.tf).
+resource "google_service_account_iam_member" "deploy_acts_as_admin" {
+  service_account_id = local.runtime_accounts["admin"]
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.service}-deploy@${var.project_id}.iam.gserviceaccount.com"
 }
 
 # --- Every custom role the pipeline holds is defined here, never in the bootstrap -----------------------------------

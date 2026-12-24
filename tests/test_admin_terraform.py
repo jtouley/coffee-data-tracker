@@ -197,8 +197,9 @@ def _removed(code: str) -> dict[str, str]:
 
 def test_the_control_plane_is_a_module_behind_a_switch_that_ci_turns_on():
     """The instance, database, user, both buckets and their grants are the module's, made only with
-    admin_control_plane on; it is off by default (terraform test, a local plan without ci.tfvars) and ci.tfvars, which
-    every CI plan loads, turns it on."""
+    admin_control_plane on. It is off by default and in ci.tfvars, which every CI plan loads: genesis and the
+    bootstrap must grant the plan and apply accounts these objects first, or every plan of main fails (a PR of its own
+    turns it on, docs/admin/README.md)."""
     module = _module_code()
     assert set(re.findall(r'^resource "(\w+)" "(\w+)"', module, re.M)) == {
         ("google_sql_database_instance", "admin"),
@@ -227,7 +228,7 @@ def test_the_control_plane_is_a_module_behind_a_switch_that_ci_turns_on():
         r'variable "admin_control_plane" \{[^}]*type\s*=\s*bool[^}]*default\s*=\s*false', variables, re.S
     )
     tfvars = (TF / "ci.tfvars").read_text()
-    assert re.findall(r"^\s*admin_control_plane\s*=\s*(\S+)\s*$", tfvars, re.M) == ["true"]
+    assert re.findall(r"^\s*admin_control_plane\s*=\s*(\S+)\s*$", tfvars, re.M) == ["false"]
     # The service stays off here: its secrets get values only after this apply (docs/admin/README.md, Deploying).
     assert re.findall(r"^\s*admin_enabled\s*=\s*(\S+)\s*$", tfvars, re.M) == ["false"]
 
@@ -335,6 +336,8 @@ def test_the_secrets_writer_adds_versions_to_the_three_admin_secrets_only():
         re.M | re.S,
     ).group(1)
     assert "setproduct(sort(keys(local.admin_secrets)), keys(local.admin_secrets_writer_roles))" in block
+    # Only with the control plane on: before genesis the account doesn't exist, and a grant to it fails the apply.
+    assert re.search(r"\n    if var\.admin_control_plane\n  \}", block)
     assert "secret_id = google_secret_manager_secret.admin[each.value.secret].id" in block
     assert (
         'member    = "serviceAccount:${var.service}-admin-secrets@${var.project_id}.iam.gserviceaccount.com"'
@@ -355,6 +358,48 @@ def test_the_secrets_writer_adds_versions_to_the_three_admin_secrets_only():
     root = "\n".join(_code(f.name) for f in sorted(TF.glob("*.tf")))
     assert root.count("-admin-secrets@") == 1
     assert '"${var.service}-admin-secrets"' not in root
+
+
+def test_the_deploy_account_may_deploy_the_admin_service_and_only_genesis_lets_it_act_as_the_admin():
+    """deploy-admin needs two grants, each on one resource: Cloud Run Developer on the admin's service (here, which the
+    plan guard allows) and acting as the admin's account (genesis; the guard refuses it in this root's plan)."""
+    from tests.test_admin import ADMIN_PLAN_OFF, plan_guard_results
+
+    block = re.search(
+        r'^resource "google_cloud_run_v2_service_iam_member" "admin_deploy" \{\n(.*?)^\}',
+        _code("admin.tf"),
+        re.M | re.S,
+    ).group(1)
+    assert "count = local.admin_count" in block
+    assert "google_cloud_run_v2_service.admin[0].name" in block and '"roles/run.developer"' in block
+    assert "google_service_account.deploy.email" in block
+    genesis = (TF / "genesis/iam.tf").read_text()
+    acts = re.search(
+        r'^resource "google_service_account_iam_member" "deploy_acts_as_admin" \{\n(.*?)^\}',
+        genesis,
+        re.M | re.S,
+    ).group(1)
+    assert 'local.runtime_accounts["admin"]' in acts and '"roles/iam.serviceAccountUser"' in acts
+    assert '"serviceAccount:${var.service}-deploy@${var.project_id}.iam.gserviceaccount.com"' in acts
+
+    def grant(kind: str, label: str, role: str, **on) -> dict:
+        after = {"role": role, "member": f"serviceAccount:{S}-deploy@{P}.iam.gserviceaccount.com", **on}
+        return {
+            "address": f"{kind}.{label}", "mode": "managed", "type": kind, "name": label,
+            "change": {"actions": ["create"], "before": None, "after": after, "after_unknown": {}},
+        }  # fmt: skip
+
+    ok = grant(
+        "google_cloud_run_v2_service_iam_member", "admin_deploy", "roles/run.developer", name=f"{S}-admin"
+    )
+    results = plan_guard_results([*ADMIN_PLAN_OFF, ok], {})
+    assert results and all(bad == [] for bad in results.values()), results
+    refused = grant(
+        "google_service_account_iam_member", "deploy_acts_as_admin", "roles/iam.serviceAccountUser",
+        service_account_id=f"projects/{P}/serviceAccounts/{ADMIN_SA}",
+    )  # fmt: skip
+    results = plan_guard_results([*ADMIN_PLAN_OFF, refused], {})
+    assert ["google_service_account_iam_member.deploy_acts_as_admin"] in results.values()
 
 
 def test_the_old_root_addresses_are_forgotten_never_destroyed_and_the_guard_allows_exactly_those():

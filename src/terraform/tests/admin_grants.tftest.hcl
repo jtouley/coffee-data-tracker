@@ -165,9 +165,10 @@ run "admin_enabled_needs_the_control_plane" {
   expect_failures = [google_cloud_run_v2_service.admin]
 }
 
-# On (as ci.tfvars sets it), the import blocks adopt the live control plane into the module, and with it the build
-# job mounts the snapshots. Against the mock provider an import reads nothing real.
-run "control_plane_on_imports_into_the_module" {
+# On, the control plane is the module's, the build job mounts the snapshots, and admin-secrets.yml's account gets its
+# grants. The import blocks aren't tested here (overridden: a mock can't import); tests/test_admin_terraform.py checks
+# each one's address and id.
+run "control_plane_on_makes_the_module_and_the_writer_grants" {
   command = plan
 
   variables {
@@ -207,5 +208,9 @@ run "control_plane_on_imports_into_the_module" {
   assert {
     condition     = length(google_cloud_run_v2_job.ingest["build"].template[0].template[0].volumes) == 2
     error_message = "On, the build job mounts the snapshots as well as the staging bucket."
+  }
+  assert {
+    condition     = length(google_secret_manager_secret_iam_member.admin_secrets_writer) == 6
+    error_message = "On, the secrets' writer holds its two roles on each of the three secrets."
   }
 }

@@ -67,12 +67,14 @@ resource "google_secret_manager_secret_iam_member" "admin" {
 # registry-coffee-admin-secrets (the genesis root makes that account and its sign-in: genesis/admin_secrets.tf). On
 # each of these three secrets only: add a version (secretVersionAdder) and read the versions' metadata (viewer), so
 # the workflow skips a secret that already has an enabled version. Never a value (no secretAccessor), nothing
-# project-wide. The account is named by its fixed email: this root never makes it.
+# project-wide. The account is named by its fixed email: this root never makes it, so the grants wait for the control
+# plane's switch, which goes on only after genesis has run (a grant to an account that doesn't exist is refused).
 resource "google_secret_manager_secret_iam_member" "admin_secrets_writer" {
   # Keys "<SECRET>-add_version" and "<SECRET>-metadata": plain words, which the plan guard can print.
   for_each = {
     for pair in setproduct(sort(keys(local.admin_secrets)), keys(local.admin_secrets_writer_roles)) :
     "${pair[0]}-${pair[1]}" => { secret = pair[0], role = local.admin_secrets_writer_roles[pair[1]] }
+    if var.admin_control_plane
   }
   secret_id = google_secret_manager_secret.admin[each.value.secret].id
   role      = each.value.role
@@ -198,8 +200,20 @@ resource "google_cloud_run_v2_service_iam_member" "admin_public" {
   member   = "allUsers"
 }
 
-# Before this applies: the domain is verified for the applying account and its CAA record allows pki.goog, as for
-# the app (docs/app/RUNNING.md). Afterwards: the CNAME admin -> ghs.googlehosted.com.
+# deploy-admin (deploy.yml) puts the app's image on this service: Cloud Run Developer, on this service only. The other
+# half, acting as the admin's account, is genesis's (genesis/iam.tf, deploy_acts_as_admin): no pipeline account may
+# grant that, and the plan guard refuses it here.
+resource "google_cloud_run_v2_service_iam_member" "admin_deploy" {
+  count = local.admin_count
+
+  name     = google_cloud_run_v2_service.admin[0].name
+  location = var.region
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+# Before this applies: registry-coffee-tf-apply, the account that applies, is a verified owner of the domain in Search
+# Console (Google checks the caller, not the project) and the CAA record allows pki.goog (docs/admin/README.md). Afterwards: the CNAME admin -> ghs.googlehosted.com.
 resource "google_cloud_run_domain_mapping" "admin" {
   count = local.admin_count
 

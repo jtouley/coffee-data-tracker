@@ -15,6 +15,9 @@
 
 locals {
   admin_secrets_workflow = "${local.workflows}/admin-secrets.yml@refs/heads/main"
+  # Not a variable: the plan guard refuses to print an address that contains a variable's value, and this one's would
+  # be in every admin_secrets address, so `expect` would hide which line of the plan is wrong.
+  admin_secrets_environment = "admin-secrets"
 }
 
 resource "google_service_account" "admin_secrets" {
@@ -41,7 +44,7 @@ resource "google_iam_workload_identity_pool_provider" "admin_secrets" {
     local.on_main_by_hand,
     "assertion.workflow_ref == '${local.admin_secrets_workflow}'",
     "assertion.job_workflow_ref == '${local.admin_secrets_workflow}'",
-    "assertion.environment == '${var.admin_secrets_environment}'",
+    "assertion.environment == '${local.admin_secrets_environment}'",
   ])
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

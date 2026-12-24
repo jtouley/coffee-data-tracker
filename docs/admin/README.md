@@ -281,9 +281,9 @@ is version 2, which an older pipeline image refuses, so a draft never records fl
 Terraform: `src/terraform/admin.tf` (the service, its own service account, the three empty secrets and who may
 add their versions, the domain mapping, and alerts on errors, passkey changes and the cold start);
 `admin_control.tf` (the Cloud SQL API, the job grants, an alert on every write, the switch's module call, the import
-blocks that adopt the live control plane and the `removed` blocks); and the module it calls,
+blocks that adopt the live control plane once the switch is on, and the `removed` blocks); and the module it calls,
 `src/terraform/modules/admin_control` (the Cloud SQL instance, its database and IAM user, the state and snapshot
-buckets and their object grants), managed while `admin_control_plane` is on (`ci.tfvars`). Everything goes through
+buckets and their object grants), managed while `admin_control_plane` is on (`ci.tfvars`; off for now). Everything goes through
 GitHub: a PR's `terraform-plan`, then `terraform-apply` on main after `jtouleyrou`'s approval, and three runs by hand
 (`bootstrap-genesis`, `bootstrap-apply`, `admin-secrets`), in the order below. The admin account's two Cloud SQL
 project grants (`cloudsql.client` and `cloudsql.instanceUser`, conditioned on its instance), and the plan and apply
@@ -296,79 +296,68 @@ The service's first apply runs Google's sample image with no command. `deploy-ad
 
 ### The first apply, in order
 
-**The control plane is on** (`admin_control_plane = true` in `src/terraform/ci.tfvars`) and **adopted, not made**:
-the owner's break-glass apply of 2026-12-11 made the Cloud SQL instance and both buckets (#291 then forgot them from
-the state, never destroying them), and `admin_control.tf`'s import blocks adopt them, the database, the IAM user and
-the five bucket grants at the module's addresses. Their plan imports each, with in-place updates at most: the plan
-guard refuses any delete or replace. It reads those objects as the plan account, which can only once genesis and the
-bootstrap have run (steps 1 to 3); until then every plan of the main root fails with a 403 on them and nothing is
-applied. If the database or the IAM user turns out not to exist, the plan says "Cannot import non-existent remote
-object": a PR drops that one import block and the plan creates it instead.
+**The control plane is off for now** (`admin_control_plane = false` in `src/terraform/ci.tfvars`), and will be
+**adopted, not made**: the owner's break-glass apply of 2026-12-11 made the Cloud SQL instance and both buckets (#291
+then forgot them from the state, never destroying them), and `admin_control.tf`'s import blocks adopt them, the
+database, the IAM user and the five bucket grants once the switch is on. That plan imports each, with in-place updates
+at most: the plan guard refuses any delete or replace. The plan account can read those objects only once genesis and
+the bootstrap have run (steps 1 and 2), so the switch goes on after them, in a PR of its own (step 3). On any earlier,
+every plan of the main root would fail with a 403 and no other infrastructure change could ship.
 
 The service reads its three secrets at version `latest`, and Cloud Run refuses to create a service whose secret has
 no version. Terraform makes the secrets empty (their values are never in Terraform or its state), so the service
 can't come in the same apply. `admin_enabled` (`src/terraform/ci.tfvars`, off) holds back the service and what names
 it: its public invoker, the domain mapping and the alerts (the alert on every write included).
 
-0. **Main's apply, before the PR that turns the control plane on merges:** a `terraform-apply` of main as it was
-   (Actions → terraform-apply → Run workflow, branch `main`; `jtouleyrou` approves) has applied, so the two Play
-   accounts (`play.tf`) exist: genesis refuses unless every account it grants on exists. Once that PR is on main,
-   main's plans fail on the control plane's reads until step 2 is done, and nothing is applied.
-1. **Genesis** (docs/app/RUNNING.md, "Genesis", the whole procedure: environments, token, two approvals). It now also
-   makes `registry-coffee-admin-secrets`, its pool `github-admin-secrets` and provider, and its sign-in grant
-   (`src/terraform/genesis/admin_secrets.tf`; 35 creates in all), with the roles `tfPlanCloudSql` and
-   `tfApplyCloudSql` and the apply account's `actAs` on the admin account. Then the PR that adds
-   `src/terraform/genesis/APPLIED`.
+`terraform-apply` refuses from Sunday 23:00 UTC through Tuesday, and from 02:00 to 05:00 UTC on the 1st, so plan
+steps 3 and 5 outside those times.
+
+1. **Genesis** (docs/app/RUNNING.md, "Genesis", the whole procedure: environments, token, two approvals). Among its
+   36 creates: the roles `tfPlanCloudSql` and `tfApplyCloudSql`; the apply account's and the deploy account's `actAs`
+   on the admin account; and `registry-coffee-admin-secrets` with its pool `github-admin-secrets`, provider and
+   sign-in grant (`src/terraform/genesis/admin_secrets.tf`). **Its summary says whether the admin's database and IAM
+   user exist:** step 3 needs that. Then the PR that adds `src/terraform/genesis/APPLIED`, and nothing else.
 2. **`bootstrap-apply`**, by hand from main (Actions → bootstrap-apply → Run workflow; `jtouleyrou` approves): it
    grants the plan and apply accounts those two roles and `tfPlanBucketReader`/`tfApplyBucketAdmin` on both admin
    buckets, and the admin account its two Cloud SQL grants.
-3. **`terraform-apply`**, by hand from main (Actions → terraform-apply → Run workflow; `jtouleyrou` approves after
-   reading the summary). Its plan should show only: the imports of the instance, the database, the IAM user, both
-   buckets and the five bucket grants (in-place updates at most); six creates, `admin_secrets_writer` (version adder
-   and metadata viewer on each of the three secrets, for `registry-coffee-admin-secrets`); and an in-place update of
-   the build job, which gains the snapshot mount. No destroy, no replace. Anything else: don't approve.
+3. **A small PR sets `admin_control_plane = true`** in `src/terraform/ci.tfvars`, and drops the import block of the
+   database or the IAM user if genesis said it is missing (the plan then creates it; importing it would fail). Its
+   plan, on the PR, should show only: the imports of the instance, the database, the IAM user, both buckets and the
+   five bucket grants (in-place updates at most); six creates, `admin_secrets_writer` (version adder and metadata
+   viewer on each of the three secrets, for `registry-coffee-admin-secrets`); and an in-place update of the build job,
+   which gains the snapshot mount. No destroy, no replace. Anything else: don't merge. Merge it, and `jtouleyrou`
+   approves the `terraform-apply` run.
 4. **Fill the three secrets, from CI** (`.github/workflows/admin-secrets.yml`). Once, in Settings → Environments,
    create the environment `admin-secrets` like `terraform-apply`: `jtouleyrou` alone as required reviewer,
    self-review prevented, no administrator bypass, deployment branches `main` only (the run refuses otherwise). Add
    its secrets:
    - `ADMIN_HF_TOKEN` (required): a fine-grained Hugging Face token with read access to the lake dataset only, never
      the app's `HF_TOKEN`;
-   - `ADMIN_ENROLL_TOKEN` (recommended): 32 or more characters, no spaces, made and kept in your password manager.
-     That is how you hold the token to enroll without reading Secret Manager. Without it the run makes one, and you
-     read it once in the Cloud console (Security → Secret Manager → `ADMIN_ENROLL_TOKEN` → the version → View secret
-     value): the admin has no other way to hand it over.
+   - `ADMIN_ENROLL_TOKEN` (required): 32 or more characters, no spaces, made and kept in your password manager. You
+     type it once to enroll the first passkey.
 
    Then Actions → Admin secrets → Run workflow, branch `main`, `rotate` = `none`; `jtouleyrou` approves. It makes
    `ADMIN_SESSION_SECRET` itself, adds a version to each secret that has none, keeps any that has one, and prints only
    "added" or "kept". Afterwards delete the environment's two secrets (Settings → Environments → `admin-secrets`).
    Re-running it changes nothing; `rotate` set to one secret adds a new version of it (the service reads it at its
-   next start).
-5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`, and nothing else. Its plan adds seven
-   resources: the service, its invoker, the domain mapping and the four alerts. Before it merges, the domain is
-   verified for the account that applies and its CAA record allows `pki.goog`, as for the app
-   (docs/app/RUNNING.md, Owner's steps, 3). Never before step 4: Cloud Run refuses the service and the apply stops
-   there.
+   next start; after a leak, also disable the old version).
+5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`, and nothing else. Its plan adds eight
+   resources: the service, its invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the four
+   alerts. Never before step 4: Cloud Run refuses the service and the apply stops there. Before it merges:
+   - **the account that applies is a verified owner of the domain.** Google lets only a verified owner map a domain and
+     checks the caller, which is now `registry-coffee-tf-apply`, not you: in Search Console, the `registry.coffee`
+     property → Settings → Users and permissions → add
+     `registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com` as an owner. Without it the apply stops at
+     the domain mapping;
+   - the domain's CAA record allows `pki.goog`, as for the app (docs/app/RUNNING.md, Owner's steps, 3).
 6. **Apply** (that PR's merge). The service starts on the sample image. Then DNS: `CNAME admin ->
    ghs.googlehosted.com.`
-7. **The deploy account's two grants, by hand** (the plan guard refuses them in Terraform), each on one resource
-   only. Cloud Run Developer on the admin service, and Service Account User on `registry-coffee-admin-run`:
+7. **Set the repository variable `GCP_ADMIN_SERVICE`** to `registry-coffee-admin`. The next deploy run puts the
+   app's image on the admin with its entrypoint (the deploy account's two grants came with steps 1 and 5). Then open
+   `https://admin.registry.coffee` and enroll.
 
-   ```bash
-   gcloud run services add-iam-policy-binding registry-coffee-admin --region us-central1 \
-     --member "serviceAccount:registry-coffee-deploy@<project>.iam.gserviceaccount.com" --role roles/run.developer
-   gcloud iam service-accounts add-iam-policy-binding registry-coffee-admin-run@<project>.iam.gserviceaccount.com \
-     --member "serviceAccount:registry-coffee-deploy@<project>.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser
-   ```
-
-   Never on the project. Without them `deploy-admin` fails with a 403.
-8. **Set the repository variable `GCP_ADMIN_SERVICE`** to `registry-coffee-admin`. The next deploy run puts the
-   app's image on the admin with its entrypoint. Then open `https://admin.registry.coffee` and enroll.
-
-Steps 7 and the database grant below are still outside CI: the plan guard refuses the deploy account's grants in
-Terraform, and Terraform has no reviewed route to run SQL as `postgres`.
-
-**Once, after step 3 and before step 8:** the admin's IAM database user needs the right to
-create its schema in the `admin` database. As the `postgres` user (Cloud SQL Studio, or `gcloud sql connect
+**Once, after step 3 and before step 7, and still outside CI** (#339 replaces it): the admin's IAM database user needs
+the right to create its schema in the `admin` database. As the `postgres` user (Cloud SQL Studio, or `gcloud sql connect
 registry-coffee-admin --user=postgres --database=admin` after setting that user's password in the console):
 
 ```sql

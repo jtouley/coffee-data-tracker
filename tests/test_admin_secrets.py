@@ -5,8 +5,7 @@ admin-secrets.yml, on main, by hand, in the admin-secrets environment, signed in
   workflow file on main, dispatched, in its environment; the main root grants it version adder and metadata viewer on
   the three secrets only (tests/test_admin_terraform.py).
 - The workflow refuses off main and in an unprotected environment, before anything signs in; it generates the session
-  secret (and the enrollment token unless the environment holds one), takes the Hugging Face token from the
-  environment, keeps any secret that already has an enabled version unless `rotate` names it, and never prints,
+  secret, takes the enrollment token and the Hugging Face token from the environment, keeps any secret that already has an enabled version unless `rotate` names it, and never prints,
   passes as an argument or leaves on disk a value or the access token.
 
 The end-to-end tests run the step's script as written, with stand-ins for curl (Secret Manager) and gh.
@@ -15,6 +14,7 @@ The end-to-end tests run the step's script as written, with stand-ins for curl (
 import base64
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -74,7 +74,7 @@ def test_the_account_signs_in_only_from_this_workflow_on_main_by_hand_in_its_env
         "local.on_main_by_hand",
         "\"assertion.workflow_ref == '${local.admin_secrets_workflow}'\"",
         "\"assertion.job_workflow_ref == '${local.admin_secrets_workflow}'\"",
-        "\"assertion.environment == '${var.admin_secrets_environment}'\"",
+        "\"assertion.environment == '${local.admin_secrets_environment}'\"",
     ]
     grant = res["google_service_account_iam_member.admin_secrets_from_github"]
     assert "service_account_id = google_service_account.admin_secrets.name" in grant
@@ -82,15 +82,10 @@ def test_the_account_signs_in_only_from_this_workflow_on_main_by_hand_in_its_env
     assert "google_iam_workload_identity_pool.admin_secrets.name" in grant
     # Not the deploy account's pool, and nothing else in genesis grants this account anything.
     assert "google_iam_workload_identity_pool.github" not in code
-    others = "\n".join(
-        _code(p) for p in GENESIS.glob("*.tf") if p.name not in ("admin_secrets.tf", "variables.tf")
-    )
+    others = "\n".join(_code(p) for p in GENESIS.glob("*.tf") if p.name != "admin_secrets.tf")
     assert "admin_secrets" not in others and "admin-secrets" not in others
-    default = re.search(
-        r'variable "admin_secrets_environment" \{.*?default\s*=\s*"([^"]+)"',
-        _code(GENESIS / "variables.tf"),
-        re.S,
-    )
+    # In the code, not a variable: tests/test_genesis.py, test_a_wrong_genesis_plan_names_every_line_it_gets_wrong.
+    default = re.search(r'admin_secrets_environment = "([^"]+)"', code)
     assert default and default.group(1) == _wf()["jobs"]["fill"]["environment"] == "admin-secrets"
 
 
@@ -142,9 +137,21 @@ def test_no_line_prints_a_value_or_the_token():
 
 # --- Running the scripts ------------------------------------------------------------------------------------------
 
+# Every external command the fill step runs is first in the PATH as this: it records its arguments, then runs the real
+# one (or, for curl, the stand-in below).
+SPY = r"""#!/usr/bin/env bash
+printf '%s\n' "NAME $*" >> "$FAKE/args"
+exec REAL "$@"
+"""
+SPIED = ("jq", "base64", "python3", "mktemp", "shred", "find")
+
 FAKE_CURL = r"""#!/usr/bin/env bash
 # Secret Manager, for the tests: $FAKE/<secret>.versions (one state per line), payloads in $FAKE/<secret>.N.
+# As curl does, an HTTP error (FAKE_403: a secret whose add is refused) fails only with --fail; FAKE_STALE: the list
+# never shows a version just added.
 set -euo pipefail
+printf '%s\n' "curl $*" >> "$FAKE/args"
+fail=""; for a in "$@"; do [ "$a" != --fail ] || fail=1; done
 out=""; data=""; url=""; hdr=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -156,8 +163,8 @@ while [ $# -gt 0 ]; do
     *) url=$1; shift ;;
   esac
 done
-printf '%s\n' "$url" >> "$FAKE/args"
 grep -q '^Authorization: Bearer ya29.fake$' "$hdr"
+stat -c '%a' "$hdr" >> "$FAKE/modes"
 case "$url" in
   */secrets/*/versions\?pageSize=100)
     s=${url%/versions*}; s=${s##*/}; touch "$FAKE/$s.versions"
@@ -165,10 +172,13 @@ case "$url" in
   */secrets/*:addVersion)
     [ "$data" = @- ]
     s=${url%:addVersion}; s=${s##*/}; touch "$FAKE/$s.versions"
+    if [ "${FAKE_403:-}" = "$s" ]; then
+      cat > /dev/null; [ -z "$fail" ] || exit 22
+      echo '{"error": {"code": 403}}' > "$out"; exit 0
+    fi
     n=$(( $(wc -l < "$FAKE/$s.versions") + 1 ))
     jq -er '.payload.data' > "$FAKE/$s.$n"
-    echo ENABLED >> "$FAKE/$s.versions"
-    [ -z "${FAKE_RACE:-}" ] || echo ENABLED >> "$FAKE/$s.versions"
+    [ -n "${FAKE_STALE:-}" ] || echo ENABLED >> "$FAKE/$s.versions"
     echo '{"name": "projects/1/secrets/x/versions/1", "state": "ENABLED"}' > "$out" ;;
   *) exit 22 ;;
 esac
@@ -204,7 +214,11 @@ def fake(tmp_path):
     for name, body in (("curl", FAKE_CURL), ("gh", FAKE_GH)):
         (bindir / name).write_text(body)
         (bindir / name).chmod(0o755)
+    for name in SPIED:
+        (bindir / name).write_text(SPY.replace("NAME", name).replace("REAL", shutil.which(name)))
+        (bindir / name).chmod(0o755)
     (tmp_path / "rt").mkdir()
+    (tmp_path / "tmp").mkdir()
     (tmp_path / "summary").write_text("")
     (tmp_path / "env.json").write_text(json.dumps(PROTECTED))
     (tmp_path / "branches").write_text("branch:main\n")
@@ -217,6 +231,7 @@ def fake(tmp_path):
         "GITHUB_REPOSITORY": "jtouley/coffee-data-tracker",
         **{k: str(v) for k, v in _wf()["jobs"]["fill"]["env"].items()},
         "HOME": str(tmp_path),
+        "TMPDIR": str(tmp_path / "tmp"),
     }
     return tmp_path, env
 
@@ -225,7 +240,7 @@ def _run(script: str, env: dict, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-e", "-c", script], env=env, cwd=cwd, capture_output=True, text=True)
 
 
-def _fill(env: dict, tmp: Path, rotate: str = "none", hf: str = HF, enroll: str = "", **extra):
+def _fill(env: dict, tmp: Path, rotate: str = "none", hf: str = HF, enroll: str = ENROLL, **extra):
     run = _steps()[FILL]["run"]
     return _run(
         run, {**env, "TOKEN": "ya29.fake", "ROTATE": rotate, "HF_IN": hf, "ENROLL_IN": enroll, **extra}, tmp
@@ -304,6 +319,13 @@ def _never_shown(r: subprocess.CompletedProcess, tmp: Path, *values: str) -> Non
     for v in (*values, "ya29.fake"):
         assert v not in shown
     assert list((tmp / "rt").iterdir()) == []  # nothing left behind
+    # Nor written anywhere else: only the stand-in's own record of a payload (base64) may hold one.
+    left = [p for p in tmp.rglob("*") if p.is_file() and p.parent.name != "bin"]
+    for f in (p for p in left if not re.fullmatch(r"ADMIN_\w+\.\d+", p.name)):
+        assert not any(v in f.read_text() for v in (*values, "ya29.fake")), f
+    modes = tmp / "modes"
+    assert not modes.exists() or set(modes.read_text().split()) == {"600"}  # the token's header file
+    assert not modes.exists() or "shred -u" in (tmp / "args").read_text()
 
 
 def test_fills_the_three_empty_secrets_then_keeps_them(fake):
@@ -311,31 +333,21 @@ def test_fills_the_three_empty_secrets_then_keeps_them(fake):
     r = _fill(env, tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     session, enroll, hf = (_value(tmp, s, 1) for s in SECRETS)
-    assert re.fullmatch(r"[A-Za-z0-9_-]{64}", session) and re.fullmatch(r"[A-Za-z0-9_-]{64}", enroll)
-    assert session != enroll and hf == HF
+    assert re.fullmatch(r"[A-Za-z0-9_-]{64}", session) and enroll == ENROLL and hf == HF
     assert [ln for ln in r.stdout.splitlines() if ln.startswith("ADMIN_")] == [
         "ADMIN_SESSION_SECRET: added a version (generated here)",
-        "ADMIN_ENROLL_TOKEN: added a version (generated here: read it once in Secret Manager to enroll)",
+        "ADMIN_ENROLL_TOKEN: added a version (from the environment's ADMIN_ENROLL_TOKEN)",
         "ADMIN_HF_TOKEN: added a version (from the environment's ADMIN_HF_TOKEN)",
     ]
     _never_shown(r, tmp, session, enroll, hf)
 
-    # Again: every secret holds an enabled version, so nothing is written, and the HF token isn't needed.
-    r = _fill(env, tmp, hf="")
+    # Again: every secret holds an enabled version, so nothing is written, and neither token is needed.
+    r = _fill(env, tmp, hf="", enroll="")
     assert r.returncode == 0, r.stdout + r.stderr
     assert [ln for ln in r.stdout.splitlines() if ln.startswith("ADMIN_")] == [
         f"{s}: kept (it holds an enabled version)" for s in SECRETS
     ]
     assert not any((tmp / f"{s}.2").exists() for s in SECRETS)
-
-
-def test_the_enrollment_token_comes_from_the_environment_when_set(fake):
-    tmp, env = fake
-    r = _fill(env, tmp, enroll=ENROLL)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert _value(tmp, "ADMIN_ENROLL_TOKEN", 1) == ENROLL
-    assert "ADMIN_ENROLL_TOKEN: added a version (from the environment's ADMIN_ENROLL_TOKEN)" in r.stdout
-    _never_shown(r, tmp, ENROLL, HF)
 
 
 def test_rotate_adds_a_version_to_that_secret_only(fake):
@@ -362,12 +374,13 @@ def test_a_secret_with_only_disabled_versions_is_filled(fake):
 @pytest.mark.parametrize(
     ("hf", "enroll", "message"),
     [
-        ("", "", "set the ADMIN_HF_TOKEN secret of the admin-secrets environment"),
-        ("not-a-token", "", "isn't a Hugging Face token"),
+        ("", ENROLL, "set the ADMIN_HF_TOKEN secret of the admin-secrets environment"),
+        ("not-a-token", ENROLL, "isn't a Hugging Face token"),
+        (HF, "", "set the ADMIN_ENROLL_TOKEN secret of the admin-secrets environment"),
         (HF, "short", "32 or more characters"),
         (HF, "with a space " + "x" * 32, "32 or more characters"),
     ],
-    ids=["hf-missing", "hf-malformed", "enroll-short", "enroll-space"],
+    ids=["hf-missing", "hf-malformed", "enroll-missing", "enroll-short", "enroll-space"],
 )
 def test_refuses_before_writing_anything(fake, hf, enroll, message):
     tmp, env = fake
@@ -377,8 +390,24 @@ def test_refuses_before_writing_anything(fake, hf, enroll, message):
     _never_shown(r, tmp, *(v for v in (hf, enroll) if len(v) > 8))
 
 
-def test_reports_a_race(fake):
+def test_a_version_list_that_lags_behind_the_adds_fails_nothing(fake):
+    """Secret Manager's list of versions is eventually consistent: a version just added may not be in it yet."""
     tmp, env = fake
-    r = _fill(env, tmp, FAKE_RACE="1")
-    assert r.returncode == 1 and "another run added one too" in r.stdout
-    assert list((tmp / "rt").iterdir()) == []
+    r = _fill(env, tmp, FAKE_STALE="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert all((tmp / f"{s}.1").exists() for s in SECRETS)
+    _never_shown(r, tmp, _value(tmp, "ADMIN_SESSION_SECRET", 1), ENROLL, HF)
+
+
+def test_a_refused_add_stops_the_run_and_the_next_run_finishes(fake):
+    tmp, env = fake
+    r = _fill(env, tmp, FAKE_403="ADMIN_ENROLL_TOKEN")
+    assert r.returncode != 0
+    assert "ADMIN_SESSION_SECRET: added" in r.stdout and "ADMIN_ENROLL_TOKEN: added" not in r.stdout
+    assert (tmp / "summary").read_text() == ""  # never says all three are filled
+    _never_shown(r, tmp, _value(tmp, "ADMIN_SESSION_SECRET", 1), ENROLL, HF)
+
+    r = _fill(env, tmp)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "ADMIN_SESSION_SECRET: kept" in r.stdout
+    assert _value(tmp, "ADMIN_ENROLL_TOKEN", 1) == ENROLL and _value(tmp, "ADMIN_HF_TOKEN", 1) == HF
