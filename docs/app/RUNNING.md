@@ -467,7 +467,8 @@ gate is not managed by what it gates: they have their own workflows, below); sec
 DNS are set by the owner in the console or with `gcloud secrets versions add`; neither is a Terraform apply.
 
 **Residual risk.**
-- Google issues the apply token to any job that runs in the `terraform-apply` environment. It can't see who approved.
+- Google issues the apply token to a job of `terraform-apply.yml` on `main` that runs in the `terraform-apply`
+  environment, and to no other workflow there. It can't see who approved.
 - An account with admin rights on this repository, including any tool that holds such a credential, could loosen
   the environment's reviewers.
 - The workflow's checks are code on `main`. `main`'s ruleset (27800573, as of 2026-12-11) requires a pull request
@@ -530,6 +531,8 @@ in as the owner, Settings, Environments, New environment, `terraform-apply`:
 
 `bootstrap-genesis`, `bootstrap-apply` and Admin secrets run in it too, so there is one environment to keep right. What
 each may do is told apart in Google: every sign-in pins its own workflow file on main.
+The environment's secrets are not: any job in it can read them once approved. So while a setup secret is set, approve
+only the run it is for, and delete it right after.
 
 The apply job reads these back and refuses if any differs.
 
@@ -611,8 +614,9 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   token. `jtouleyrou` approves the plan job (approval 1: run the plan with the token). Read the run's summary (the
   plan's SHA-256 and the expected lines it covers), then `jtouleyrou` approves the apply job (approval 2). The same
   token does both, so approve within about forty minutes of setting it; the apply refuses with under twenty minutes
-  left, and then a new run needs a fresh token. To stop: reject approval 2; the token expires within its hour, and
-  deleting the secret takes it from GitHub at once.
+  left, and then a new run needs a fresh token. To stop: reject approval 2 and delete the secret. That takes the token
+  from GitHub, but it stays valid at Google until its hour ends: no step runs after a rejection to revoke it. To end
+  it at once, run `gcloud auth revoke` in the same Cloud Shell.
   The apply job checks the environment, two approvals, that `APPLIED` is absent, the twelve targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.

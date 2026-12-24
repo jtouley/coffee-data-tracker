@@ -317,10 +317,18 @@ def test_the_bootstrap_identities_sign_in_only_from_their_own_workflows():
     )
     for wf in ("bootstrap-plan.yml", "bootstrap-apply.yml"):
         assert (WORKFLOWS / wf).exists()
-    # The two applies and the admin's secrets share one environment, so each sign-in must pin its own workflow file.
-    for term in ("apply_workflow", "boot_workflow"):
+    # The two applies and the admin's secrets share one environment, so each sign-in must pin its own workflow file:
+    # the claims are in a local, and the provider's own condition must use it.
+    for role, workflow in (("apply", "terraform-apply.yml"), ("boot", "bootstrap-apply.yml")):
+        assert re.search(
+            rf'{role}_workflow\s*= "\$\{{local\.workflows\}}/{re.escape(workflow)}@refs/heads/main"', main
+        )
+        pin = re.search(rf"^\s*{role}_file\s*=\s*(.+)$", main, re.M).group(1)
         for claim in ("workflow_ref", "job_workflow_ref"):
-            assert f"assertion.{claim} == '${{local.{term}}}'" in main, (term, claim)
+            assert f"assertion.{claim} == '${{local.{role}_workflow}}'" in pin, (role, claim)
+        provider = main.split(f'resource "google_iam_workload_identity_pool_provider" "tf_{role}" {{', 1)[1]
+        condition = re.search(r'attribute_condition = join\(" && ", \[(.*?)\]\)', provider, re.S).group(1)
+        assert f"local.{role}_file," in condition and "local.on_main," in condition, role
 
 
 # --- The bootstrap guards -----------------------------------------------------------------------------------------
