@@ -1,6 +1,6 @@
 # The admin's control plane (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its Cloud SQL
 # database, the bucket of its sign-in state, the bucket drafts' decisions snapshots go to, and the object grants on
-# both. Called from admin_control.tf only while var.admin_control_plane is on (off: see there).
+# both. Called from admin_control.tf only while var.admin_control_plane is on.
 #
 # The admin's service account (admin.tf) gets, beyond what admin.tf gives it:
 #   - Cloud SQL: an IAM database user on this one instance (no password anywhere);

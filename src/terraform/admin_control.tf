@@ -1,7 +1,7 @@
 # The admin's actions (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its control-plane database,
 # the snapshot bucket drafts are built from, and the right to start the named pipeline jobs. The admin's service
 # account (admin.tf) gets, beyond what admin.tf gives it:
-#   - while the control plane is on (module "admin_control" below, off in ci.tfvars for now): an IAM database user on its Cloud
+#   - while the control plane is on (module "admin_control" below, var.admin_control_plane): an IAM database user on its Cloud
 #     SQL instance (no password anywhere), and create and read, never overwrite or delete, on the snapshot bucket;
 #   - on each job in local.admin_jobs only: run it with argument overrides, cancel, and read its executions.
 # Nothing here grants it the lake (a Hugging Face dataset, written only by the jobs), the staging bucket, any other
@@ -41,10 +41,8 @@ resource "google_project_service" "admin_sqladmin" {
 # - Each import block below adopts one live object at its module address, ids as the google provider's import docs
 #   give them. A plan imports each unchanged, or with an in-place update at most: the plan guard refuses any delete
 #   or replace, so a setting that would force a new instance or bucket stops the plan instead. The database and IAM
-#   user were never in the state (#291's plan forgot the instance, both buckets and the five grants only): if either
-#   doesn't exist live, the plan would fail with "Cannot import non-existent remote object". The genesis run's summary
-#   says whether each exists; the switch's PR drops the import block of one that doesn't (it is then created). The removed blocks stay: they match nothing in the state once the forgets of #291
-#   are applied, and forget, never destroy, any root address still there.
+#   user never existed, so they have no import block and are created. The removed blocks stay: they match nothing in
+#   the state once the forgets of #291 are applied, and forget, never destroy, any root address still there.
 # - Each block is for_each over the switch, so a plan with it off (terraform test, a local plan without ci.tfvars)
 #   imports nothing into a module that isn't there.
 module "admin_control" {
@@ -77,20 +75,8 @@ import {
   id       = "projects/${var.project_id}/instances/${local.admin_import_instance}"
 }
 
-# projects/<p>/instances/<s>-admin/databases/admin
-import {
-  for_each = local.admin_control_import
-  to       = module.admin_control[0].google_sql_database.admin
-  id       = "projects/${var.project_id}/instances/${local.admin_import_instance}/databases/admin"
-}
-
-# <p>/<s>-admin/<s>-admin-run@<p>.iam: an IAM user has no host, and its name is the account's email without
-# ".gserviceaccount.com" (the module's local.admin_db_user).
-import {
-  for_each = local.admin_control_import
-  to       = module.admin_control[0].google_sql_user.admin
-  id       = "${var.project_id}/${local.admin_import_instance}/${trimsuffix(local.admin_import_account, ".gserviceaccount.com")}"
-}
+# No import for the database or its IAM user: neither existed when genesis looked (its run's summary; the run is in
+# genesis/APPLIED), so the plan creates both.
 
 # <p>-admin-state and <p>-admin-snapshots, by name.
 import {

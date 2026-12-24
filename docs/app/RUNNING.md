@@ -85,10 +85,10 @@ back, below) ends with a warning on the run, and leaves the admin where it is.
 **The admin's first apply** takes two applies, like the app's secrets (Owner's steps, 5): its service reads three
 secrets at version `latest`, and Cloud Run refuses a service whose secret has no version. `admin_enabled` in
 `src/terraform/ci.tfvars` (off by default) holds back the service, its public invoker, its domain mapping and its
-alerts. A second switch, `admin_control_plane` (`src/terraform/variables.tf`; off for now in `ci.tfvars`), manages the
+alerts. A second switch, `admin_control_plane` (`src/terraform/variables.tf`; on in `ci.tfvars` since genesis and `bootstrap-apply` ran), manages the
 control plane: the Cloud SQL instance, its database and IAM user, the state and snapshot buckets and their object
 grants (`src/terraform/modules/admin_control`). The instance and buckets already exist (the break-glass apply of
-2026-12-11), so `admin_control.tf`'s import blocks adopt them once it is on; the plan and apply accounts can read and manage them
+2026-12-11), so `admin_control.tf`'s import blocks adopt them, and the database and its user are created; the plan and apply accounts can read and manage them
 only once genesis and `bootstrap-apply` have run, and `admin_enabled = true` fails the service's precondition
 without the control plane. In order, all through GitHub (the details are in docs/admin/README.md, "The first apply,
 in order"):
@@ -96,7 +96,7 @@ in order"):
 1. genesis, then the PR that adds `src/terraform/genesis/APPLIED`, then `bootstrap-apply` by hand: the Cloud SQL
    roles, the admin buckets' grants, and the account and sign-in that fill the admin's secrets;
 2. a small PR sets `admin_control_plane = true` in `ci.tfvars` (never before step 1: every plan of main would fail);
-   its apply imports the control plane and grants `registry-coffee-admin-secrets` version adder
+   its apply imports the control plane, creates its database and IAM user, and grants `registry-coffee-admin-secrets` version adder
    and metadata viewer on the three secrets, with `admin_enabled = false`;
 3. Actions → Admin secrets (`.github/workflows/admin-secrets.yml`, environment `terraform-apply`): it fills
    `ADMIN_SESSION_SECRET`, `ADMIN_ENROLL_TOKEN` and `ADMIN_HF_TOKEN`; no value is typed in a shell;
@@ -630,8 +630,9 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   (After it, step 2).
 - **After it:**
   1. Delete the secret: Settings → Environments → `terraform-apply` → `GENESIS_ACCESS_TOKEN` → Remove (or
-     `gh secret delete GENESIS_ACCESS_TOKEN --env terraform-apply -R jtouley/coffee-data-tracker`). It is revoked
-     and expires anyway. Revoking can also sign out Cloud Shell's `gcloud`: sign in again there if it asks.
+     `gh secret delete GENESIS_ACCESS_TOKEN --env terraform-apply -R jtouley/coffee-data-tracker`). The token in it
+     expires within its hour. The run also tries to revoke it, but Google answered 400 to that for every Cloud Shell
+     token so far, so count on the expiry only.
   2. Merge a PR that adds `src/terraform/genesis/APPLIED` holding the run's URL. From then genesis refuses to run,
      and `bootstrap-plan` and `bootstrap-apply` start running (they skip until it exists). Genesis also refuses on
      its own once every expected change is in its state.
@@ -642,8 +643,8 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
 - **The token's risk, contained:** it carries the owner's full access for at most an hour. It is readable only by a
   job in `terraform-apply`, which runs from `main` only, after `jtouleyrou` approves, with no
   administrator bypass; it is never printed or passed on a command line (curl reads it from a 0600 header file), is
-  masked by GitHub and scrubbed from Terraform's error summaries, and is revoked when the plan fails or the apply
-  ends, whatever the outcome. What remains: code on `main` running in that environment during that hour (anyone who can merge to
+  masked by GitHub and scrubbed from Terraform's error summaries. The run tries to revoke it when the plan fails or the
+  apply ends, but Google has refused that for Cloud Shell's tokens (400), so it lives until its hour ends. What remains: code on `main` running in that environment during that hour (anyone who can merge to
   `main` and get `jtouleyrou`'s approval), and GitHub itself.
 - **Changing genesis later** (a custom role's permissions, a new role, an identity) is changing the root of trust:
   a reviewed PR that changes the root, records the change in `expected-changes.txt` (a role's permissions: change its

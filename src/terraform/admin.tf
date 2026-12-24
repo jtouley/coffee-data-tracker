@@ -3,7 +3,7 @@
 #   - read access to its three secrets (values are never in Terraform or its state; admin-secrets.yml adds them);
 #   - create and read, never overwrite or delete, on the bucket that keeps its sign-in state (passkeys, sessions,
 #     recovery codes, the spent enrollment record), so the one-shot records it writes can't be rewritten by it: that
-#     bucket is the control plane's (admin_control.tf, modules/admin_control), off for now;
+#     bucket is the control plane's (admin_control.tf, modules/admin_control);
 #   - nothing on the lake in GCP: the lake is a Hugging Face dataset, read with ADMIN_HF_TOKEN, a fine-grained token
 #     the owner makes with read access to the lake dataset only;
 #   - and, for its writes (admin_control.tf): its Cloud SQL database, the snapshot bucket, and starting the named
