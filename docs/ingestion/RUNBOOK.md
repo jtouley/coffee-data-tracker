@@ -103,6 +103,12 @@ Don't pin an older commit's image to get past this without meaning to run that o
 that commit. **Re-run failed jobs** on the run builds, pushes and signs it again. Until the script prints an image,
 pin nothing.
 
+**When the pin falls behind.** Merging a pipeline change doesn't move the pin, so the weekly build doesn't have it
+yet. `.github/workflows/ingest-pin.yml` checks after every deploy and once a day: it reads the commit the pinned image
+was built from out of its provenance, and keeps one `stale-ingest-pin` issue open with the later commits on main that
+change what the image runs. The issue closes itself once a merged pin has them all. It judges the pin on main; one that
+is merged but not applied shows up as drift (docs/app/RUNNING.md, "Drift alerts").
+
 What the check proves: this digest was built by `deploy.yml` on main, from that commit. It does not prove ci
 passed on the commit: a manual deploy with `force` builds and signs too.
 
