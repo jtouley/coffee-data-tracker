@@ -359,4 +359,6 @@ steps 3 and 5 outside those times.
 **The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
 `cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. The admin
 then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
-`permission denied for database admin`, the role isn't there: Terraform doesn't read roles back, so a plan won't say so.
+`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it has on
+this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
+`postgres`, is `GRANT CREATE ON DATABASE admin TO "registry-coffee-admin-run@<project>.iam";`.
