@@ -47,6 +47,6 @@ admin_enabled = false
 # commit but deploys none. Read the digest for a commit with docs/ingestion/verified-ingest-image.sh (RUNBOOK.md
 # section 1). Where terraform.tfvars also sets ingest_image, this value wins; a `-var ingest_image=...` by hand wins
 # over both, for that one plan only.
-# Pinned: deploy.yml run 49348275416 on main at 0c7a1610 (#299), ingest-image job's push; its attest step signed this
-# digest (provenance: deploy.yml, refs/heads/main, commit 0c7a1610).
-ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:1b9b2e9247f4aa759b9044e619cbc04d5e912d9356fadb9a4c15ef3dd4575cc2"
+# Pinned: deploy.yml run 50719254653 on main at eaa0b6d1 (#330), ingest-image job's push; its attest step signed this
+# digest (attestation 84381480: deploy.yml, refs/heads/main, commit eaa0b6d1).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:39cd6cdc598d1feccad0a3b781c01541f3fb3cba0542bebc03787aad279b10b7"
