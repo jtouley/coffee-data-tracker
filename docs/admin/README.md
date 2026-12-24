@@ -357,7 +357,9 @@ steps 3 and 5 outside those times.
    `https://admin.registry.coffee` and enroll.
 
 **The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
-`cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. The admin
+`cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. If that
+apply fails on `google_sql_user.admin`, don't trust a clean plan afterwards: Terraform records the role even when Cloud
+SQL didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again. The admin
 then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
 `permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it has on
 this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
