@@ -577,7 +577,9 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   or forgotten.**
   - Imported unchanged (made by the bootstrap from a shell): the plan and apply accounts, their pools, providers and
     sign-in grants, the plans bucket, their state grants, the apply account's billing grant, and its `actAs` grants on
-    four runtime accounts.
+    four runtime accounts. Terraform calls two of them updates, the billing grant (its account number becomes marked
+    sensitive) and the plans bucket (`terraform_labels`, the provider's own record, catches up with the label the
+    bucket has); the run accepts those two only while no other value differs.
   - Imported and updated in place: the nine custom roles the bootstrap made, now genesis's, with their permissions as
     the code has them (the bootstrap can no longer edit them).
   - Replaced: the plan account's grant on the plans bucket, which gains a condition (the main root's plans only, not
