@@ -96,10 +96,20 @@ def test_the_expected_change_set_is_the_code_27_imports_and_36_creates():
     for act, a in expected:
         by_action.setdefault(act, set()).add(a)
     # no delete, forget or move, ever; one replace, of a grant gaining a condition
-    assert set(by_action) == {"import", "import~update", "import+create+delete", "create"}
-    imports = by_action["import"] | by_action["import~update"] | by_action["import+create+delete"]
+    assert set(by_action) == {"import", "import~update", "import~record", "import+create+delete", "create"}
+    # the two whose import Terraform calls an update, as the first real plan showed; each other import is a no-op
+    assert by_action["import~record"] == {
+        "google_storage_bucket.tf_plans",
+        "google_billing_account_iam_member.tf_apply",
+    }
+    imports = (
+        by_action["import"]
+        | by_action["import~record"]
+        | by_action["import~update"]
+        | by_action["import+create+delete"]
+    )
     assert imports == set(_imports()) and len(imports) == 27
-    assert len(by_action["import"]) == 17
+    assert len(by_action["import"] | by_action["import~record"]) == 17  # nothing real changes
     # only custom roles may change on import: genesis's definition replaces what the bootstrap set
     assert {_base(a).split(".")[0] for a in by_action["import~update"]} == {"google_project_iam_custom_role"}
     assert len(by_action["import~update"]) == 9
@@ -488,7 +498,7 @@ def test_the_main_guard_still_refuses_role_keys_in_its_root():
 # --- expect: the genesis plan, exactly ----------------------------------------------------------------------------
 
 
-FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]),
+FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]), "import~record": (True, ["update"]),
              "import+create+delete": (True, ["create", "delete"]), "create": (False, ["create"])}  # fmt: skip
 
 
@@ -501,7 +511,7 @@ def _genesis_plan(done: int = 0) -> list[dict]:
             importing, acts = False, ["no-op"]
         rc = _rc(address, acts, {})
         if importing:
-            rc["change"]["importing"] = {"id": "x"}
+            rc["change"] |= {"importing": {"id": "x"}, "before": {}}  # an import reads the object first
         out.append(rc)
     return out
 
@@ -558,6 +568,46 @@ def test_an_imported_role_may_stay_unchanged_but_never_be_replaced(tmp_path):
     assert _expect(plan, tmp_path).returncode == 0
     plan[i]["change"]["actions"] = ["delete", "create"]
     assert _expect(plan, tmp_path).returncode == 1
+
+
+LABEL = {"goog-terraform-provisioned": "true"}
+BUCKET = {"name": "b", "location": "US", "labels": {}, "effective_labels": LABEL, "terraform_labels": {}}
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "unknown", "ok"),
+    [
+        (BUCKET, dict(BUCKET, terraform_labels=LABEL), {}, True),  # what the provider plans for the bucket
+        ({"role": "r", "member": "m"}, {"role": "r", "member": "m"}, {}, True),  # only marked sensitive
+        (BUCKET, dict(BUCKET, terraform_labels=LABEL, location="EU"), {}, False),  # a real value too
+        (BUCKET, dict(BUCKET, terraform_labels={"x": "y"}), {}, False),  # a label the bucket doesn't have
+        (dict(BUCKET, effective_labels={}), dict(BUCKET, terraform_labels=LABEL), {}, False),  # a new label
+        ({"role": "r"}, {"role": "owner"}, {}, False),
+        (
+            BUCKET,
+            dict(BUCKET, terraform_labels=LABEL),
+            {"soft_delete_policy": [{"effective_time": True}]},
+            False,
+        ),
+        (None, BUCKET, {}, False),
+    ],
+)
+@pytest.mark.parametrize(
+    "importing", [True, False]
+)  # the first run, and one resumed after the import was recorded
+def test_an_import_terraform_calls_an_update_may_change_only_its_own_record(
+    before, after, unknown, ok, importing, tmp_path
+):
+    plan = _genesis_plan()
+    rc = next(rc for rc in plan if rc["address"] == "google_storage_bucket.tf_plans")
+    rc["change"] |= {"before": before, "after": after, "after_unknown": unknown}
+    if not importing:
+        del rc["change"]["importing"]
+    r = _expect(plan, tmp_path)
+    assert r.returncode == (0 if ok else 1), r.stdout
+    assert ok or "+update google_storage_bucket.tf_plans changes " in r.stdout
+    if after.get("location") == "EU":  # a refusal names what differs, never its value
+        assert "changes location, terraform_labels\n" in r.stdout and "EU" not in r.stdout
 
 
 def _with_data_read(changes):
