@@ -168,7 +168,8 @@ stat -c '%a' "$hdr" >> "$FAKE/modes"
 case "$url" in
   */secrets/*/versions\?pageSize=100)
     s=${url%/versions*}; s=${s##*/}; touch "$FAKE/$s.versions"
-    jq -Rn '{versions: [inputs | select(length > 0) | {state: .}]}' < "$FAKE/$s.versions" > "$out" ;;
+    jq -Rn '{versions: [inputs | select(length > 0)] | to_entries
+      | map({name: "projects/1/secrets/x/versions/\(.key + 1)", state: .value}) | reverse}' < "$FAKE/$s.versions" > "$out" ;;
   */secrets/*:addVersion)
     [ "$data" = @- ]
     s=${url%:addVersion}; s=${s##*/}; touch "$FAKE/$s.versions"
@@ -345,7 +346,7 @@ def test_fills_the_three_empty_secrets_then_keeps_them(fake):
     r = _fill(env, tmp, hf="", enroll="")
     assert r.returncode == 0, r.stdout + r.stderr
     assert [ln for ln in r.stdout.splitlines() if ln.startswith("ADMIN_")] == [
-        f"{s}: kept (it holds an enabled version)" for s in SECRETS
+        f"{s}: kept (its newest version is enabled)" for s in SECRETS
     ]
     assert not any((tmp / f"{s}.2").exists() for s in SECRETS)
 
@@ -361,9 +362,13 @@ def test_rotate_adds_a_version_to_that_secret_only(fake):
     _never_shown(r, tmp, _value(tmp, "ADMIN_SESSION_SECRET", 2))
 
 
-def test_a_secret_with_only_disabled_versions_is_filled(fake):
+@pytest.mark.parametrize(
+    "states", ["DISABLED\nDESTROYED\n", "ENABLED\nDISABLED\n"], ids=["none", "newest-disabled"]
+)
+def test_a_secret_whose_newest_version_isnt_enabled_is_filled(fake, states):
+    """The service reads `latest`, the newest version whatever its state: an older enabled one doesn't help it."""
     tmp, env = fake
-    (tmp / "ADMIN_SESSION_SECRET.versions").write_text("DISABLED\nDESTROYED\n")
+    (tmp / "ADMIN_SESSION_SECRET.versions").write_text(states)
     (tmp / "ADMIN_ENROLL_TOKEN.versions").write_text("ENABLED\n")
     (tmp / "ADMIN_HF_TOKEN.versions").write_text("ENABLED\n")
     r = _fill(env, tmp, hf="")

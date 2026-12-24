@@ -337,7 +337,7 @@ steps 3 and 5 outside those times.
      type it once to enroll the first passkey.
 
    Then Actions → Admin secrets → Run workflow, branch `main`, `rotate` = `none`; `jtouleyrou` approves. It makes
-   `ADMIN_SESSION_SECRET` itself, adds a version to each secret that has none, keeps any that has one, and prints only
+   `ADMIN_SESSION_SECRET` itself, adds a version to each secret whose newest version is missing or disabled, keeps the rest, and prints only
    "added" or "kept". Afterwards delete the environment's two secrets (Settings → Environments → `admin-secrets`).
    Re-running it changes nothing; `rotate` set to one secret adds a new version of it (the service reads it at its
    next start; after a leak, also disable the old version).

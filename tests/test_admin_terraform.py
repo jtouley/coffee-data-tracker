@@ -195,7 +195,7 @@ def _removed(code: str) -> dict[str, str]:
     }
 
 
-def test_the_control_plane_is_a_module_behind_a_switch_that_ci_turns_on():
+def test_the_control_plane_is_a_module_behind_a_switch_that_waits_for_genesis():
     """The instance, database, user, both buckets and their grants are the module's, made only with
     admin_control_plane on. It is off by default and in ci.tfvars, which every CI plan loads: genesis and the
     bootstrap must grant the plan and apply accounts these objects first, or every plan of main fails (a PR of its own
@@ -228,9 +228,11 @@ def test_the_control_plane_is_a_module_behind_a_switch_that_ci_turns_on():
         r'variable "admin_control_plane" \{[^}]*type\s*=\s*bool[^}]*default\s*=\s*false', variables, re.S
     )
     tfvars = (TF / "ci.tfvars").read_text()
-    assert re.findall(r"^\s*admin_control_plane\s*=\s*(\S+)\s*$", tfvars, re.M) == ["false"]
-    # The service stays off here: its secrets get values only after this apply (docs/admin/README.md, Deploying).
-    assert re.findall(r"^\s*admin_enabled\s*=\s*(\S+)\s*$", tfvars, re.M) == ["false"]
+    (plane,) = re.findall(r"^\s*admin_control_plane\s*=\s*(true|false)\s*$", tfvars, re.M)
+    (enabled,) = re.findall(r"^\s*admin_enabled\s*=\s*(true|false)\s*$", tfvars, re.M)
+    # On only once genesis has run, and the service only on top of it (docs/admin/README.md, Deploying).
+    assert plane == "false" or (TF / "genesis/APPLIED").exists()
+    assert enabled == "false" or plane == "true"
 
 
 # What each import block must adopt (admin_control.tf), with the project and service CI plans: the provider's import
@@ -299,7 +301,11 @@ def test_each_live_object_of_the_control_plane_is_imported_at_its_module_address
         )  # nothing imported with the switch off
         assert fields["to"] not in found, fields["to"]
         found[fields["to"]] = _render(fields["id"], values)
-    assert found == EXPECTED_IMPORTS
+    # Neither the database nor its user was ever in the state: genesis says whether each exists, and the PR that turns
+    # the switch on drops the import of one that doesn't.
+    may_go = {M + "google_sql_database.admin", M + "google_sql_user.admin"}
+    assert found.items() <= EXPECTED_IMPORTS.items()
+    assert EXPECTED_IMPORTS.keys() - found.keys() <= may_go
     # Only this file imports, and only into the module.
     others = "\n".join(_code(f.name) for f in sorted(TF.glob("*.tf")) if f.name != "admin_control.tf")
     assert not re.search(r"^import \{", others, re.M)
