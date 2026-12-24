@@ -31,11 +31,11 @@ usage_enabled = true
 usage_token   = true
 
 # The admin's control plane (admin_control.tf): its Cloud SQL instance, database and IAM user, its two buckets and
-# their object grants, adopted from GCP by admin_control.tf's import blocks (never created or replaced). Off until
-# genesis and the bootstrap's apply have granted the plan and apply accounts those reads and writes
-# (docs/admin/README.md, "Deploying"): turned on before that, every plan of this root fails with a 403. Then a PR of
-# its own sets true, and its plan lists the imports before it merges.
-admin_control_plane = false
+# their object grants. admin_control.tf's import blocks adopt the instance, the buckets and the grants; the database
+# and the user didn't exist, so Terraform makes them. On since genesis and the bootstrap's apply gave the plan and apply
+# accounts those reads and writes (docs/admin/README.md, "Deploying"): without them every plan of this root fails with
+# a 403. Turning it off again would plan the destroy of all of it, which the plan guard refuses.
+admin_control_plane = true
 
 # The admin (admin.tf). admin_enabled: true once the three secrets the first apply made empty (ADMIN_SESSION_SECRET,
 # ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN) each have an enabled version; that apply then creates the service, its public

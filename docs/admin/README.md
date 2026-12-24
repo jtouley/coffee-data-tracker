@@ -283,7 +283,7 @@ add their versions, the domain mapping, and alerts on errors, passkey changes an
 `admin_control.tf` (the Cloud SQL API, the job grants, an alert on every write, the switch's module call, the import
 blocks that adopt the live control plane once the switch is on, and the `removed` blocks); and the module it calls,
 `src/terraform/modules/admin_control` (the Cloud SQL instance, its database and IAM user, the state and snapshot
-buckets and their object grants), managed while `admin_control_plane` is on (`ci.tfvars`; off for now). Everything goes through
+buckets and their object grants), managed while `admin_control_plane` is on (`ci.tfvars`). Everything goes through
 GitHub: a PR's `terraform-plan`, then `terraform-apply` on main after `jtouleyrou`'s approval, and three runs by hand
 (`bootstrap-genesis`, `bootstrap-apply`, `admin-secrets`), in the order below. The admin account's two Cloud SQL
 project grants (`cloudsql.client` and `cloudsql.instanceUser`, conditioned on its instance), and the plan and apply
@@ -296,13 +296,13 @@ The service's first apply runs Google's sample image with no command. `deploy-ad
 
 ### The first apply, in order
 
-**The control plane is off for now** (`admin_control_plane = false` in `src/terraform/ci.tfvars`), and will be
-**adopted, not made**: the owner's break-glass apply of 2026-12-11 made the Cloud SQL instance and both buckets (#291
-then forgot them from the state, never destroying them), and `admin_control.tf`'s import blocks adopt them, the
-database, the IAM user and the five bucket grants once the switch is on. That plan imports each, with in-place updates
-at most: the plan guard refuses any delete or replace. The plan account can read those objects only once genesis and
-the bootstrap have run (steps 1 and 2), so the switch goes on after them, in a PR of its own (step 3). On any earlier,
-every plan of the main root would fail with a 403 and no other infrastructure change could ship.
+**The control plane is mostly adopted, not made** (`admin_control_plane` in `src/terraform/ci.tfvars`): the owner's
+break-glass apply of 2026-12-11 made the Cloud SQL instance and both buckets (#291 then forgot them from the state,
+never destroying them), and `admin_control.tf`'s import blocks adopt them and the five bucket grants. The database and
+the IAM user never existed (genesis's summary), so Terraform creates them. The plan guard refuses any delete or
+replace. The plan account can read those objects only once genesis and the bootstrap have run (steps 1 and 2), so the
+switch goes on after them, in a PR of its own (step 3). On any earlier, every plan of the main root would fail with a
+403 and no other infrastructure change could ship.
 
 The service reads its three secrets at version `latest`, and Cloud Run refuses to create a service whose secret has
 no version. Terraform makes the secrets empty (their values are never in Terraform or its state), so the service
@@ -320,10 +320,10 @@ steps 3 and 5 outside those times.
 2. **`bootstrap-apply`**, by hand from main (Actions → bootstrap-apply → Run workflow; `jtouleyrou` approves): it
    grants the plan and apply accounts those two roles and `tfPlanBucketReader`/`tfApplyBucketAdmin` on both admin
    buckets, and the admin account its two Cloud SQL grants.
-3. **A small PR sets `admin_control_plane = true`** in `src/terraform/ci.tfvars`, and drops the import block of the
-   database or the IAM user if genesis said it is missing (the plan then creates it; importing it would fail). Its
-   plan, on the PR, should show only: the imports of the instance, the database, the IAM user, both buckets and the
-   five bucket grants (in-place updates at most; the IAM user's adds its database role); six creates, `admin_secrets_writer` (version adder and metadata
+3. **A small PR sets `admin_control_plane = true`** in `src/terraform/ci.tfvars`, and drops the import blocks of the
+   database and the IAM user (genesis said both are missing; importing them would fail). Its plan, on the PR, should
+   show only: the imports of the instance, both buckets and the five bucket grants (in-place updates at most); eight
+   creates, the database, the IAM user with its database role, and `admin_secrets_writer` (version adder and metadata
    viewer on each of the three secrets, for `registry-coffee-admin-secrets`); and an in-place update of the build job,
    which gains the snapshot mount. No destroy, no replace. Anything else: don't merge. Merge it, and `jtouleyrou`
    approves the `terraform-apply` run.
@@ -356,9 +356,18 @@ steps 3 and 5 outside those times.
 
 **The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
 `cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. If that
-apply fails on `google_sql_user.admin`, don't trust a clean plan afterwards: Terraform records the role even when Cloud
-SQL didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again. The admin
-then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
-`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it has on
-this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
+apply fails on `google_sql_user.admin`, look at how the next plan shows it:
+- **create again**: Cloud SQL never made the user. Fix the cause and apply again.
+- **replace** (it is tainted: Cloud SQL made the user, then the operation failed). The plan guard refuses that, rightly,
+  and the apply account can't delete a user, so nothing else in this root can ship until it's cleared. Two PRs, no
+  shell: one takes the user out of the module with a `removed` block (`destroy = false`), and changes the guard to
+  allow that one forget (`allowed_forget` allows none inside a module today); the next puts it back with an import
+  block (`<project>/registry-coffee-admin/registry-coffee-admin-run@<project>.iam`), whose plan should show an update
+  that adds the role.
+- **nothing**, after a later update of the role failed: don't trust it. Terraform records the role even when Cloud SQL
+  didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again.
+
+The admin then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
+`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it
+has on this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
 `postgres`, is `GRANT CREATE ON DATABASE admin TO "registry-coffee-admin-run@<project>.iam";`.

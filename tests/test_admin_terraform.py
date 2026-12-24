@@ -197,9 +197,9 @@ def _removed(code: str) -> dict[str, str]:
 
 def test_the_control_plane_is_a_module_behind_a_switch_that_waits_for_genesis():
     """The instance, database, user, both buckets and their grants are the module's, made only with
-    admin_control_plane on. It is off by default and in ci.tfvars, which every CI plan loads: genesis and the
-    bootstrap must grant the plan and apply accounts these objects first, or every plan of main fails (a PR of its own
-    turns it on, docs/admin/README.md)."""
+    admin_control_plane on. It is off by default, and on in ci.tfvars, which every CI plan loads, only since genesis
+    and the bootstrap ran: they must grant the plan and apply accounts these objects first, or every plan of main
+    fails (a PR of its own turns it on, docs/admin/README.md)."""
     module = _module_code()
     assert set(re.findall(r'^resource "(\w+)" "(\w+)"', module, re.M)) == {
         ("google_sql_database_instance", "admin"),
@@ -236,14 +236,14 @@ def test_the_control_plane_is_a_module_behind_a_switch_that_waits_for_genesis():
 
 
 # What each import block must adopt (admin_control.tf), with the project and service CI plans: the provider's import
-# ids for the live objects, at the module's addresses. Every resource instance the module declares, and nothing else.
+# ids for the live objects, at the module's addresses: every resource instance the module declares, but for the two
+# that never existed (genesis's summary said so), which the plan creates.
+CREATED = {M + "google_sql_database.admin", M + "google_sql_user.admin"}
 P, S = "coffee-data-tracker", "registry-coffee"
 ADMIN_SA = f"{S}-admin-run@{P}.iam.gserviceaccount.com"
 INGEST_SA = f"{S}-ingest@{P}.iam.gserviceaccount.com"
 EXPECTED_IMPORTS = {
     M + "google_sql_database_instance.admin": f"projects/{P}/instances/{S}-admin",
-    M + "google_sql_database.admin": f"projects/{P}/instances/{S}-admin/databases/admin",
-    M + "google_sql_user.admin": f"{P}/{S}-admin/{S}-admin-run@{P}.iam",
     M + "google_storage_bucket.admin_state": f"{P}-admin-state",
     M + "google_storage_bucket.admin_snapshots": f"{P}-admin-snapshots",
     M + 'google_storage_bucket_iam_member.admin_state["creator"]':
@@ -301,11 +301,8 @@ def test_each_live_object_of_the_control_plane_is_imported_at_its_module_address
         )  # nothing imported with the switch off
         assert fields["to"] not in found, fields["to"]
         found[fields["to"]] = _render(fields["id"], values)
-    # Neither the database nor its user was ever in the state: genesis says whether each exists, and the PR that turns
-    # the switch on drops the import of one that doesn't.
-    may_go = {M + "google_sql_database.admin", M + "google_sql_user.admin"}
-    assert found.items() <= EXPECTED_IMPORTS.items()
-    assert EXPECTED_IMPORTS.keys() - found.keys() <= may_go
+    assert found == EXPECTED_IMPORTS
+    assert found.keys() | CREATED == {rc["address"] for rc in MODULE_PLAN} and not found.keys() & CREATED
     # Only this file imports, and only into the module.
     others = "\n".join(_code(f.name) for f in sorted(TF.glob("*.tf")) if f.name != "admin_control.tf")
     assert not re.search(r"^import \{", others, re.M)
@@ -320,11 +317,14 @@ def _imported(rc: dict, actions: list[str]) -> dict:
 
 
 def test_the_plan_guard_passes_the_adoption_and_refuses_a_replace_of_the_instance():
-    """The plan this PR's switch makes, once the accounts can read: the module's resources imported, unchanged or
-    updated in place. A replace of the imported instance (a setting that forces a new one) is refused."""
+    """The plan the switch makes, once the accounts can read: the module's resources imported, unchanged or updated in
+    place, and the database and its user created. A replace of the imported instance (a setting that forces a new one) is refused."""
     from tests.test_admin import ADMIN_PLAN_OFF, plan_guard_results
 
-    adopted = [_imported(rc, ["no-op"] if i % 2 else ["update"]) for i, rc in enumerate(MODULE_PLAN)]
+    adopted = [
+        rc if rc["address"] in CREATED else _imported(rc, ["no-op"] if i % 2 else ["update"])
+        for i, rc in enumerate(MODULE_PLAN)
+    ]
     results = plan_guard_results(ADMIN_PLAN_OFF + CONTROL_PLAN_OFF + adopted, CONTROL_CONFIGURATION)
     assert results and all(bad == [] for bad in results.values()), results
     replaced = [_imported(MODULE_PLAN[0], ["delete", "create"]), *adopted[1:]]
