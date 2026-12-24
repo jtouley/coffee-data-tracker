@@ -356,9 +356,18 @@ steps 3 and 5 outside those times.
 
 **The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
 `cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. If that
-apply fails on `google_sql_user.admin`, don't trust a clean plan afterwards: Terraform records the role even when Cloud
-SQL didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again. The admin
-then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
-`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it has on
-this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
+apply fails on `google_sql_user.admin`, look at how the next plan shows it:
+- **create again**: Cloud SQL never made the user. Fix the cause and apply again.
+- **replace** (it is tainted: Cloud SQL made the user, then the operation failed). The plan guard refuses that, rightly,
+  and the apply account can't delete a user, so nothing else in this root can ship until it's cleared. Two PRs, no
+  shell: one takes the user out of the module with a `removed` block (`destroy = false`), and changes the guard to
+  allow that one forget (`allowed_forget` allows none inside a module today); the next puts it back with an import
+  block (`<project>/registry-coffee-admin/registry-coffee-admin-run@<project>.iam`), whose plan should show an update
+  that adds the role.
+- **nothing**, after a later update of the role failed: don't trust it. Terraform records the role even when Cloud SQL
+  didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again.
+
+The admin then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
+`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it
+has on this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
 `postgres`, is `GRANT CREATE ON DATABASE admin TO "registry-coffee-admin-run@<project>.iam";`.
