@@ -70,6 +70,11 @@ resource "google_sql_user" "admin" {
   name     = local.admin_db_user
   instance = google_sql_database_instance.admin.name
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+  # The right to create its schema (admin/controlplane.py) in the database above, which this role owns. It is the only
+  # predefined role Cloud SQL lets an IAM user have, and wider than that one right: it also covers any other database
+  # on this instance, which holds only the admin's. The provider never reads roles back, so a plan can't show one
+  # revoked by hand.
+  database_roles = ["cloudsqlsuperuser"]
 }
 
 # Connect (cloudsql.client) and log in as its IAM user (cloudsql.instanceUser), on this instance only: two project
