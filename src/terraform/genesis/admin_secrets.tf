@@ -1,12 +1,12 @@
 # Who may fill the admin's three secrets (ADMIN_SESSION_SECRET, ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN; admin.tf): only
-# .github/workflows/admin-secrets.yml on main, run by hand, in its job of the `admin-secrets` environment
+# .github/workflows/admin-secrets.yml on main, run by hand, in its job of the `terraform-apply` environment
 # (docs/admin/README.md, "Deploying"). The main root (admin.tf) grants this account, on those three secrets only, the
 # right to add versions and read their metadata: never a value (no secretAccessor), nothing project-wide.
 #
 # Its own pool, like the Play upload key's (play.tf) and for the same reason: not the main root's `github` pool, whose
 # grant lets every identity in it act as the deploy account. The provider pins the repository and owner ids, a
 # GitHub-hosted runner, a dispatch from main, workflow_ref and job_workflow_ref to that one file on main, and the
-# token's `environment` claim to admin-secrets (present only for a job that passed that environment's protection).
+# token's `environment` claim to terraform-apply (present only for a job that passed that environment's protection).
 # The environment's required reviewer, set in GitHub, is an extra gate the code can't read here (no GitHub provider).
 #
 # Unlike the Play accounts, the account is made here, not by the main root: the main root's plan reads the admin's
@@ -17,7 +17,7 @@ locals {
   admin_secrets_workflow = "${local.workflows}/admin-secrets.yml@refs/heads/main"
   # Not a variable: the plan guard refuses to print an address that contains a variable's value, and this one's would
   # be in every admin_secrets address, so `expect` would hide which line of the plan is wrong.
-  admin_secrets_environment = "admin-secrets"
+  admin_secrets_environment = "terraform-apply"
 }
 
 resource "google_service_account" "admin_secrets" {

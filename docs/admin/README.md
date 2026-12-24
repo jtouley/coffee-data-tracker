@@ -327,10 +327,8 @@ steps 3 and 5 outside those times.
    viewer on each of the three secrets, for `registry-coffee-admin-secrets`); and an in-place update of the build job,
    which gains the snapshot mount. No destroy, no replace. Anything else: don't merge. Merge it, and `jtouleyrou`
    approves the `terraform-apply` run.
-4. **Fill the three secrets, from CI** (`.github/workflows/admin-secrets.yml`). Once, in Settings → Environments,
-   create the environment `admin-secrets` like `terraform-apply`: `jtouleyrou` alone as required reviewer,
-   self-review prevented, no administrator bypass, deployment branches `main` only (the run refuses otherwise). Add
-   its secrets:
+4. **Fill the three secrets, from CI** (`.github/workflows/admin-secrets.yml`). It runs in the `terraform-apply`
+   environment, so there is none to create. Give that environment two secrets:
    - `ADMIN_HF_TOKEN` (required): a fine-grained Hugging Face token with read access to the lake dataset only, never
      the app's `HF_TOKEN`;
    - `ADMIN_ENROLL_TOKEN` (required): 32 or more characters, no spaces, made and kept in your password manager. You
@@ -338,7 +336,7 @@ steps 3 and 5 outside those times.
 
    Then Actions → Admin secrets → Run workflow, branch `main`, `rotate` = `none`; `jtouleyrou` approves. It makes
    `ADMIN_SESSION_SECRET` itself, adds a version to each secret whose newest version is missing or disabled, keeps the rest, and prints only
-   "added" or "kept". Afterwards delete the environment's two secrets (Settings → Environments → `admin-secrets`).
+   "added" or "kept". Afterwards delete the environment's two secrets (Settings → Environments → `terraform-apply`).
    Re-running it changes nothing; `rotate` set to one secret adds a new version of it (the service reads it at its
    next start; after a leak, also disable the old version).
 5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`, and nothing else. Its plan adds eight

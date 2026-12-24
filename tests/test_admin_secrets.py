@@ -1,5 +1,5 @@
 """The admin's three secrets are filled from CI only (docs/admin/README.md, "Deploying"): .github/workflows/
-admin-secrets.yml, on main, by hand, in the admin-secrets environment, signed in as registry-coffee-admin-secrets.
+admin-secrets.yml, on main, by hand, in the terraform-apply environment, signed in as registry-coffee-admin-secrets.
 
 - Genesis (src/terraform/genesis/admin_secrets.tf) makes that account, its own pool and provider, pinned to this one
   workflow file on main, dispatched, in its environment; the main root grants it version adder and metadata viewer on
@@ -86,7 +86,7 @@ def test_the_account_signs_in_only_from_this_workflow_on_main_by_hand_in_its_env
     assert "admin_secrets" not in others and "admin-secrets" not in others
     # In the code, not a variable: tests/test_genesis.py, test_a_wrong_genesis_plan_names_every_line_it_gets_wrong.
     default = re.search(r'admin_secrets_environment = "([^"]+)"', code)
-    assert default and default.group(1) == _wf()["jobs"]["fill"]["environment"] == "admin-secrets"
+    assert default and default.group(1) == _wf()["jobs"]["fill"]["environment"] == "terraform-apply"
 
 
 def test_genesis_checks_the_new_account_and_provider_after_applying():
@@ -111,7 +111,7 @@ def test_dispatch_only_from_main_with_least_permissions_in_its_environment():
     assert wf["permissions"] == {}
     assert list(wf["jobs"]) == ["fill"]
     job = wf["jobs"]["fill"]
-    assert job["environment"] == "admin-secrets"
+    assert job["environment"] == "terraform-apply"
     assert job["permissions"] == {"contents": "read", "actions": "read", "id-token": "write"}
     assert list(_steps())[0] == GATE  # before anything signs in
     uses = [s["uses"] for s in job["steps"] if "uses" in s]
@@ -379,9 +379,9 @@ def test_a_secret_whose_newest_version_isnt_enabled_is_filled(fake, states):
 @pytest.mark.parametrize(
     ("hf", "enroll", "message"),
     [
-        ("", ENROLL, "set the ADMIN_HF_TOKEN secret of the admin-secrets environment"),
+        ("", ENROLL, "set the ADMIN_HF_TOKEN secret of the terraform-apply environment"),
         ("not-a-token", ENROLL, "isn't a Hugging Face token"),
-        (HF, "", "set the ADMIN_ENROLL_TOKEN secret of the admin-secrets environment"),
+        (HF, "", "set the ADMIN_ENROLL_TOKEN secret of the terraform-apply environment"),
         (HF, "short", "32 or more characters"),
         (HF, "with a space " + "x" * 32, "32 or more characters"),
     ],

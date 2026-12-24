@@ -1,4 +1,4 @@
-# Apply src/terraform/bootstrap from main, only after jtouleyrou approves it in the `bootstrap-apply` environment
+# Apply src/terraform/bootstrap from main, only after jtouleyrou approves it in the `terraform-apply` environment
 # (docs/app/RUNNING.md, "Changing the infrastructure"). terraform-apply.yml's pattern: plan, saved plan, hash, approval,
 # drift check, apply that saved plan.
 #
@@ -6,13 +6,13 @@
 #   (-refresh=false: that account reads nothing else), runs the bootstrap guards (tf_plan_guard.py check --root
 #   bootstrap), writes the scrubbed change list and the plan's SHA-256 to the run's summary, and saves the plan under
 #   bootstrap/ in the private plans bucket (create-only). No changes: the run ends.
-# - `apply` (the bootstrap apply account, registry-coffee-tf-boot) runs in the `bootstrap-apply` environment, so GitHub
+# - `apply` (the bootstrap apply account, registry-coffee-tf-boot) runs in the `terraform-apply` environment, so GitHub
 #   holds it until jtouleyrou approves. It refuses unless the environment's protection reads back exactly as expected,
 #   this is attempt 1 and jtouleyrou approved it, the plan is under a day old and no newer bootstrap commit is on main,
 #   the plan has the SHA-256 shown before the approval, the bootstrap state hasn't changed since, the guards pass
 #   again, and a fresh refreshed plan shows the same change set (no drift). It applies that saved plan and deletes it.
 # - The apply account's Workload Identity condition (src/terraform/genesis/main.tf) accepts only this file, on main,
-#   in a job of the `bootstrap-apply` environment. What it may change is limited in IAM by the genesis root: custom
+#   in a job of the `terraform-apply` environment. What it may change is limited in IAM by the genesis root: custom
 #   roles, and project grants of the roles the bootstrap grants (a condition on its projectIamAdmin), plus IAM on the
 #   repository, three buckets and five runtime accounts. It can't touch a pool, a provider, a pipeline account, the
 #   state or plans buckets' IAM, the billing account or its own grants (tests/test_genesis.py).
@@ -40,7 +40,7 @@ env:
   TF_IN_AUTOMATION: "1"
   TF_STATE_PREFIX: registry-coffee-bootstrap  # the bootstrap root's backend prefix (versions.tf)
   PLAN_PREFIX: bootstrap/  # the bootstrap accounts' part of the plans bucket (their IAM conditions)
-  ENVIRONMENT: bootstrap-apply
+  ENVIRONMENT: terraform-apply
   APPROVER: jtouleyrou
   GUARD: scripts/tf_plan_guard.py
 jobs:
@@ -169,7 +169,7 @@ jobs:
     if: needs.plan.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: bootstrap-apply  # waits here for the approval
+    environment: terraform-apply  # waits here for the approval
     permissions:
       contents: read
       actions: read    # the run's approvals and the environment's settings

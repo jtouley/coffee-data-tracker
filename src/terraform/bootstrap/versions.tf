@@ -1,5 +1,5 @@
 # Applied only by .github/workflows/bootstrap-apply.yml (as registry-coffee-tf-boot, after jtouleyrou's approval in the
-# bootstrap-apply environment) and planned by bootstrap-plan.yml on pull requests. No root is applied from a shell
+# terraform-apply environment) and planned by bootstrap-plan.yml on pull requests. No root is applied from a shell
 # (docs/app/RUNNING.md, "Changing the infrastructure"). The gate is never managed by what it gates: the accounts that
 # plan and apply this root, and the pipeline's identities, are the genesis root's.
 terraform {
