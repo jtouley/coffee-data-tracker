@@ -323,7 +323,7 @@ steps 3 and 5 outside those times.
 3. **A small PR sets `admin_control_plane = true`** in `src/terraform/ci.tfvars`, and drops the import block of the
    database or the IAM user if genesis said it is missing (the plan then creates it; importing it would fail). Its
    plan, on the PR, should show only: the imports of the instance, the database, the IAM user, both buckets and the
-   five bucket grants (in-place updates at most); six creates, `admin_secrets_writer` (version adder and metadata
+   five bucket grants (in-place updates at most; the IAM user's adds its database role); six creates, `admin_secrets_writer` (version adder and metadata
    viewer on each of the three secrets, for `registry-coffee-admin-secrets`); and an in-place update of the build job,
    which gains the snapshot mount. No destroy, no replace. Anything else: don't merge. Merge it, and `jtouleyrou`
    approves the `terraform-apply` run.
@@ -354,13 +354,11 @@ steps 3 and 5 outside those times.
    app's image on the admin with its entrypoint (the deploy account's two grants came with steps 1 and 5). Then open
    `https://admin.registry.coffee` and enroll.
 
-**Once, after step 3 and before step 7, and still outside CI** (#339 replaces it): the admin's IAM database user needs
-the right to create its schema in the `admin` database. As the `postgres` user (Cloud SQL Studio, or `gcloud sql connect
-registry-coffee-admin --user=postgres --database=admin` after setting that user's password in the console):
-
-```sql
-GRANT CREATE ON DATABASE admin TO "registry-coffee-admin-run@<project>.iam";
-```
-
-(`terraform output admin_db_user` prints the name.) The admin then creates the `control` schema and its tables at
-its next start, and owns them. Nothing else is granted to it.
+**The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
+`cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. If that
+apply fails on `google_sql_user.admin`, don't trust a clean plan afterwards: Terraform records the role even when Cloud
+SQL didn't assign it. A PR that removes `database_roles`, then one that puts it back, assigns it again. The admin
+then creates the `control` schema and its tables at its next start, and owns them. If that start fails with
+`permission denied for database admin`, the role is missing or isn't enough (Google's docs don't say which rights it has on
+this database, and a plan can't show it: Terraform doesn't read roles back). Then report it on #339; the fallback, as
+`postgres`, is `GRANT CREATE ON DATABASE admin TO "registry-coffee-admin-run@<project>.iam";`.

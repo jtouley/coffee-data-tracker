@@ -87,7 +87,7 @@ MODULE_PLAN = [
             {"name": "admin", "instance": "registry-coffee-admin"}),
     _create(M + "google_sql_user.admin", "google_sql_user",
             {"type": "CLOUD_IAM_SERVICE_ACCOUNT", "instance": "registry-coffee-admin", "password": None,
-             "password_policy": []}, {"name": True}),
+             "password_policy": [], "database_roles": ["cloudsqlsuperuser"]}, {"name": True}),
     *[_create(M + f"google_storage_bucket.admin_{b}", "google_storage_bucket",
               {"name": f"coffee-data-tracker-admin-{b}", "location": "US-CENTRAL1", "force_destroy": False,
                "uniform_bucket_level_access": True, "public_access_prevention": "enforced"})

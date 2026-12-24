@@ -88,6 +88,10 @@ run "admin_database_is_iam_only_and_scoped" {
     error_message = "The admin's database user is its IAM identity, with no password."
   }
   assert {
+    condition     = google_sql_user.admin.database_roles == tolist(["cloudsqlsuperuser"])
+    error_message = "The admin's database user gets its rights here, not from a GRANT typed by hand."
+  }
+  assert {
     condition = anytrue([for f in google_sql_database_instance.admin.settings[0].database_flags :
     f.name == "cloudsql.iam_authentication" && f.value == "on"])
     error_message = "IAM database authentication must be on."
