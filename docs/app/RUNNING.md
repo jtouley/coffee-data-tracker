@@ -614,9 +614,8 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   token. `jtouleyrou` approves the plan job (approval 1: run the plan with the token). Read the run's summary (the
   plan's SHA-256 and the expected lines it covers), then `jtouleyrou` approves the apply job (approval 2). The same
   token does both, so approve within about forty minutes of setting it; the apply refuses with under twenty minutes
-  left, and then a new run needs a fresh token. To stop: reject approval 2 and delete the secret. That takes the token
-  from GitHub, but it stays valid at Google until its hour ends: no step runs after a rejection to revoke it. To end
-  it at once, run `gcloud auth revoke` in the same Cloud Shell.
+  left, and then a new run needs a fresh token. To stop: reject approval 2 and delete the secret. GitHub then holds no
+  copy, but the token stays valid at Google until its hour ends: no step runs after a rejection to revoke it.
   The apply job checks the environment, two approvals, that `APPLIED` is absent, the twelve targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
