@@ -10,7 +10,7 @@
   custom role and none of genesis's resources, and forgets exactly the ones genesis adopts.
 - The bootstrap guards (`check --root bootstrap`) refuse a plan that crosses that line (the review's reproductions).
 - bootstrap-genesis.yml refuses once genesis has run or a target is missing, its owner token never reaches the log, a
-  step summary or an output, and each job revokes it.
+  step summary or an output, and it is revoked.
 """
 
 import importlib.util
@@ -312,11 +312,15 @@ def test_the_bootstrap_identities_sign_in_only_from_their_own_workflows():
     assert re.search(r'for f in \["terraform-plan\.yml", "bootstrap-plan\.yml"\]', main)
     assert "bootstrap_environment" in (GENESIS / "variables.tf").read_text()
     assert re.search(
-        r'variable "bootstrap_environment" \{[^}]*default\s*=\s*"bootstrap-apply"',
+        r'variable "bootstrap_environment" \{[^}]*default\s*=\s*"terraform-apply"',
         (GENESIS / "variables.tf").read_text(),
     )
     for wf in ("bootstrap-plan.yml", "bootstrap-apply.yml"):
         assert (WORKFLOWS / wf).exists()
+    # The two applies and the admin's secrets share one environment, so each sign-in must pin its own workflow file.
+    for term in ("apply_workflow", "boot_workflow"):
+        for claim in ("workflow_ref", "job_workflow_ref"):
+            assert f"assertion.{claim} == '${{local.{term}}}'" in main, (term, claim)
 
 
 # --- The bootstrap guards -----------------------------------------------------------------------------------------
@@ -605,7 +609,7 @@ def test_genesis_runs_only_by_hand_from_main_in_its_environment():
     assert wf["permissions"] == {}
     assert set(wf["jobs"]) == {"plan", "apply"}
     for job in wf["jobs"].values():
-        assert job["environment"] == "bootstrap-genesis"
+        assert job["environment"] == wf["env"]["ENVIRONMENT"] == "terraform-apply"
         assert "id-token" not in job["permissions"]
     assert "refs/heads/main" in wf["jobs"]["plan"]["if"]
     assert wf["jobs"]["apply"]["env"]["NEED_APPROVALS"] == "2"
@@ -787,14 +791,15 @@ def test_genesis_refuses_a_plan_with_nothing_left_to_apply():
     assert "genesis is done" in plan
 
 
-def test_each_job_revokes_the_token_whatever_happens():
+def test_one_token_does_the_run_and_is_revoked_whatever_happens():
+    """The plan job keeps the token only when a plan now waits for approval 2; the apply job always revokes it."""
     wf = _wf("bootstrap-genesis.yml")
-    for job, name in (
-        ("plan", "Revoke the token (approval 2 needs a fresh one)"),
-        ("apply", "Revoke the token"),
+    for job, name, when in (
+        ("plan", "Revoke the token, unless the plan now waits for approval 2", "${{ !success() }}"),
+        ("apply", "Revoke the token", "always()"),
     ):
         steps = wf["jobs"][job]["steps"]
-        assert steps[-1]["name"] == name and steps[-1]["if"] == "always()", job
+        assert steps[-1]["name"] == name and steps[-1]["if"] == when, job
         assert "oauth2.googleapis.com/revoke" in steps[-1]["run"]
     assert wf["env"]["MIN_TOKEN_SECONDS"] == "1200"
 
@@ -825,7 +830,7 @@ def test_the_bootstrap_workflows_wait_for_genesis_and_use_their_own_accounts():
         assert "-refresh=false" in text  # the plan account reads only its state
         assert "--root bootstrap" in text
     apply = _wf("bootstrap-apply.yml")
-    assert apply["jobs"]["apply"]["environment"] == "bootstrap-apply"
+    assert apply["jobs"]["apply"]["environment"] == apply["env"]["ENVIRONMENT"] == "terraform-apply"
     assert (
         "apply_provider=$pool/github-tf-boot/providers/github"
         in (WORKFLOWS / "bootstrap-apply.yml").read_text()

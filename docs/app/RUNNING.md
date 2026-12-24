@@ -98,7 +98,7 @@ in order"):
 2. a small PR sets `admin_control_plane = true` in `ci.tfvars` (never before step 1: every plan of main would fail);
    its apply imports the control plane and grants `registry-coffee-admin-secrets` version adder
    and metadata viewer on the three secrets, with `admin_enabled = false`;
-3. Actions → Admin secrets (`.github/workflows/admin-secrets.yml`, environment `admin-secrets`): it fills
+3. Actions → Admin secrets (`.github/workflows/admin-secrets.yml`, environment `terraform-apply`): it fills
    `ADMIN_SESSION_SECRET`, `ADMIN_ENROLL_TOKEN` and `ADMIN_HF_TOKEN`; no value is typed in a shell;
 4. a small PR sets `admin_enabled = true` in `ci.tfvars`; its apply makes the service (on Google's sample image),
    the invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the alerts. First,
@@ -359,8 +359,8 @@ is a deliberate pause to read the plan before it applies (the same person, not a
 | Root | What it holds | Planned on PRs by | Applied by (environment) |
 |---|---|---|---|
 | `src/terraform/` | the app, ingestion, usage, admin | `terraform-plan.yml` | `terraform-apply.yml` (`terraform-apply`) |
-| `src/terraform/bootstrap/` | what the plan and apply accounts may do: custom roles and their grants | `bootstrap-plan.yml` | `bootstrap-apply.yml` (`bootstrap-apply`) |
-| `src/terraform/genesis/` | who the four pipeline accounts are, their sign-in, state and plans access, the billing grant | (none) | `bootstrap-genesis.yml`, once (`bootstrap-genesis`) |
+| `src/terraform/bootstrap/` | what the plan and apply accounts may do: custom roles and their grants | `bootstrap-plan.yml` | `bootstrap-apply.yml` (`terraform-apply`) |
+| `src/terraform/genesis/` | who the four pipeline accounts are, their sign-in, state and plans access, the billing grant | (none) | `bootstrap-genesis.yml`, once (`terraform-apply`) |
 
 Older hand Terraform plan and apply commands in this file and in `docs/ingestion/RUNBOOK.md` record how things were
 done before; don't run them. Make the same change in a PR, and let the workflow apply it.
@@ -525,17 +525,21 @@ in as the owner, Settings, Environments, New environment, `terraform-apply`:
 1. Required reviewers: on, `jtouleyrou` alone. Prevent self-review: on.
 2. Allow administrators to bypass configured protection rules: off.
 3. Deployment branches and tags: Selected branches and tags, add the rule `main` (branch).
-4. No wait timer, no environment secrets or variables: the workflow uses repository ones.
+4. No wait timer, no variables, and no secrets except while a setup run needs one (genesis's one-hour token, the
+   admin's two values): `terraform-apply.yml` uses repository ones.
+
+`bootstrap-genesis`, `bootstrap-apply` and Admin secrets run in it too, so there is one environment to keep right. What
+each may do is told apart in Google: every sign-in pins its own workflow file on main.
 
 The apply job reads these back and refuses if any differs.
 
 **Changing the bootstrap** (`src/terraform/bootstrap/`: the grants of the plan, apply and admin accounts; the custom
-roles they grant are genesis's). Same shape as the main root, with its own accounts and environment:
+roles they grant are genesis's). Same shape as the main root, with its own accounts:
 1. **Open a PR.** `bootstrap-plan.yml` plans it as `registry-coffee-tf-boot-plan`, which reads the bootstrap's state
    and nothing else, so the plan is made from the state alone (no refresh), and comments the bootstrap guards'
    verdicts and the change list (`<!-- bootstrap-plan -->`).
 2. **Merge.** `bootstrap-apply.yml` plans main the same way, runs the guards, saves the plan under `bootstrap/` in the
-   plans bucket and writes its SHA-256 and change list to the run's summary. Then it waits on `bootstrap-apply`.
+   plans bucket and writes its SHA-256 and change list to the run's summary. Then it waits on `terraform-apply`.
 3. **Approve, signed in as `jtouleyrou`**, after reading the summary and the diff.
 4. **The apply job** (`registry-coffee-tf-boot`) refuses unless the environment reads back as set, `jtouleyrou`
    approved attempt 1, the plan is under a day old with no newer bootstrap commit on main, its SHA-256 matches, the
@@ -588,7 +592,7 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
     ids, a GitHub-hosted runner, and `workflow_ref` and `job_workflow_ref` to that file (android/README.md).
     And the account that fills the admin's three secrets, `registry-coffee-admin-secrets`, with its pool
     `github-admin-secrets`, provider and sign-in grant (`src/terraform/genesis/admin_secrets.tf`): only
-    `admin-secrets.yml` on main, dispatched, in environment `admin-secrets`. Genesis makes this account itself (the
+    `admin-secrets.yml` on main, dispatched, in environment `terraform-apply`. Genesis makes this account itself (the
     main root's plan can read the admin's control plane only after genesis), and the main root grants it on the three
     secrets only (docs/admin/README.md, "Deploying").
   - What it grants on must exist first (the run checks all twelve and refuses otherwise): the image repository, the
@@ -597,24 +601,18 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
     the main root's `terraform-apply` (`-admin-run` in `admin.tf`, `-usage` in `usage.tf`, `-deploy` in `deploy.tf`, the Play accounts in `play.tf`, none behind
     a flag), and the two admin buckets, made by the owner's break-glass apply of the admin control
     plane. If one is missing, run the main root's apply first; genesis never creates them.
-- **Before it** (the owner, once, as settings, not applies):
-  1. Merge the PR that adds it.
-  2. Create two environments, Settings → Environments → New environment, `bootstrap-genesis` and `bootstrap-apply`,
-     each exactly like `terraform-apply` above: `jtouleyrou` alone as required reviewer, self-review prevented, no
-     administrator bypass, deployment branches `main` only, no wait timer. Create them in settings first: `gh secret
-     set --env` and a first run can create an environment on the fly, but with no protection, and both workflows
-     refuse an environment that doesn't read back as set.
-  3. Right before starting the run, put a one-hour token in the environment's secret. In Cloud Shell, signed in to
-     `gh` once (`gh auth login`; Cloud Shell has `gh` but isn't signed in to GitHub):
-     `gcloud auth print-access-token | gh secret set GENESIS_ACCESS_TOKEN --env bootstrap-genesis -R jtouley/coffee-data-tracker`.
-     That is the owner's only act outside CI. The token goes from stdin to GitHub's encrypted store; it never sits on
-     the command line or in a file.
-- **The run:** Actions → bootstrap-genesis → Run workflow, branch `main`, as the main account. `jtouleyrou` approves
-  the plan job (approval 1: run the plan with the token). The plan job revokes that token when it ends, whatever
-  happened. Read the run's summary (the plan's SHA-256 and the expected lines it covers). To apply: set a fresh token
-  the same way (step 3; revoking the first may have signed Cloud Shell's `gcloud` out, so run `gcloud auth login`
-  first if `print-access-token` asks for it), then `jtouleyrou` approves the apply job (approval 2) within the hour that token lives; the
-  apply refuses with under twenty minutes left. To stop: reject approval 2 and set nothing; no live token remains.
+- **Before it** (the owner, once): put a one-hour token in the `terraform-apply` environment's secret. In Cloud Shell,
+  signed in to `gh` as the main account (`gh auth login`):
+  `gcloud auth print-access-token | gh secret set GENESIS_ACCESS_TOKEN --env terraform-apply -R jtouley/coffee-data-tracker`.
+  That is the owner's only act outside CI, and the one that can't move into it: genesis gives CI its rights, so CI
+  can't have them yet. The token goes from stdin to GitHub's encrypted store; it never sits on the command line or in
+  a file.
+- **The run:** Actions → bootstrap-genesis → Run workflow, branch `main`, as the main account, right after setting the
+  token. `jtouleyrou` approves the plan job (approval 1: run the plan with the token). Read the run's summary (the
+  plan's SHA-256 and the expected lines it covers), then `jtouleyrou` approves the apply job (approval 2). The same
+  token does both, so approve within about forty minutes of setting it; the apply refuses with under twenty minutes
+  left, and then a new run needs a fresh token. To stop: reject approval 2; the token expires within its hour, and
+  deleting the secret takes it from GitHub at once.
   The apply job checks the environment, two approvals, that `APPLIED` is absent, the twelve targets, the plan's hash,
   the unchanged genesis state, the expected set on the saved and a fresh plan, then applies the saved plan, checks the
   new accounts and providers exist, and revokes the token, also when it fails or is cancelled.
@@ -626,8 +624,8 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
   the run, and the expected lines need a PR. A plan with nothing left is refused: genesis is done, so record it
   (After it, step 2).
 - **After it:**
-  1. Delete the secret: Settings → Environments → `bootstrap-genesis` → `GENESIS_ACCESS_TOKEN` → Remove (or
-     `gh secret delete GENESIS_ACCESS_TOKEN --env bootstrap-genesis -R jtouley/coffee-data-tracker`). It is revoked
+  1. Delete the secret: Settings → Environments → `terraform-apply` → `GENESIS_ACCESS_TOKEN` → Remove (or
+     `gh secret delete GENESIS_ACCESS_TOKEN --env terraform-apply -R jtouley/coffee-data-tracker`). It is revoked
      and expires anyway. Revoking can also sign out Cloud Shell's `gcloud`: sign in again there if it asks.
   2. Merge a PR that adds `src/terraform/genesis/APPLIED` holding the run's URL. From then genesis refuses to run,
      and `bootstrap-plan` and `bootstrap-apply` start running (they skip until it exists). Genesis also refuses on
@@ -637,19 +635,16 @@ of trust in CI. It replaces the owner's shell applies of the bootstrap.
 - **What to note, for debugging later:** the run's URL (in `APPLIED`), the plan's SHA-256 from its summary, and the
   commit it ran (its `expected-changes.txt`).
 - **The token's risk, contained:** it carries the owner's full access for at most an hour. It is readable only by a
-  job of this workflow in `bootstrap-genesis`, which runs from `main` only, after `jtouleyrou` approves, with no
+  job in `terraform-apply`, which runs from `main` only, after `jtouleyrou` approves, with no
   administrator bypass; it is never printed or passed on a command line (curl reads it from a 0600 header file), is
-  masked by GitHub and scrubbed from Terraform's error summaries, and is revoked when each job ends, whatever the
-  outcome. What remains: code on `main` running in that environment during that hour (anyone who can merge to
+  masked by GitHub and scrubbed from Terraform's error summaries, and is revoked when the plan fails or the apply
+  ends, whatever the outcome. What remains: code on `main` running in that environment during that hour (anyone who can merge to
   `main` and get `jtouleyrou`'s approval), and GitHub itself.
 - **Changing genesis later** (a custom role's permissions, a new role, an identity) is changing the root of trust:
   a reviewed PR that changes the root, records the change in `expected-changes.txt` (a role's permissions: change its
   line to `update <address>`; a new resource: add a `create` line; every other line then reads as already in the
   state) and removes `APPLIED`; then a new run with a new token; then a PR that puts `APPLIED` back with the new
   run's URL.
-
-**The `bootstrap-apply` and `bootstrap-genesis` environments** are set exactly as `terraform-apply`, above; both
-workflows read them back and refuse if any setting differs.
 
 **Revoking the pipeline's access**, fastest first:
 - stop applies at once: `gcloud iam service-accounts disable registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com`
