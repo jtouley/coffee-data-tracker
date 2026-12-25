@@ -76,8 +76,8 @@ it, in `src/terraform/` (the original GCP setup's place and style):
 for `ci` to pass on the push, then pushes the image and deploys it by digest, once the variables below are set. It
 deploys only main's newest commit, so an older commit whose `ci` finished late never replaces a newer one, and it
 deploys after docs-only merges too (the same app, restarted). Running the workflow by hand from `main` deploys main's
-newest commit if `ci` passed on it; with `force` checked, even if it didn't. With the variable `GCP_ADMIN_SERVICE`
-set, the same image then goes to the admin service, through the `admin` environment, where a required reviewer can
+newest commit if `ci` passed on it; with `force` checked, even if it didn't. The same image
+then goes to the admin service (`registry-coffee-admin`), through the `admin` environment, where a required reviewer can
 be added in the repository's settings, as long as the app still runs that image (a later run's deploy carries on
 from there), so the app and the admin never stay on different images. A deploy while traffic is pinned (Rolling
 back, below) ends with a warning on the run, and leaves the admin where it is.
@@ -103,7 +103,7 @@ in order"):
 4. a small PR sets `admin_enabled = true` in `ci.tfvars`; its apply makes the service (on Google's sample image),
    the invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the alerts. First,
    `registry-coffee-tf-apply` must be a verified owner of the domain in Search Console;
-5. set `GCP_ADMIN_SERVICE`; the next deploy puts the app's image on the admin.
+5. the next deploy puts the app's image on the admin, with nothing to set.
 
 Once the deploy job has pushed the app's image, the same run does two more things, neither of which deploys
 anything, and both whether or not the rollout then succeeded:
@@ -307,8 +307,8 @@ repository variables `GCP_SERVICE` or `GCP_REGION` set, use their values instead
 `us-central1` below.
 
 **App and admin together.** They run the same image, so a bad change in shared code (anything outside `admin/`)
-is bad in both: roll back both, to revisions with the same image. The admin service (`registry-coffee-admin`, when
-`GCP_ADMIN_SERVICE` is set) rolls back the same way, with its own name in place of `registry-coffee`.
+is bad in both: roll back both, to revisions with the same image. The admin service (`registry-coffee-admin`)
+rolls back the same way, with its own name in place of `registry-coffee`.
 
 **Stored data.** A rollback changes the code, not the data. Before going back past a change to what the app writes
 (the users dataset's tables, `USER_TABLES` in `src/coffeedata/lake.py`, or the shot and bag records), check that

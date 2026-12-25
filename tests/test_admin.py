@@ -1125,6 +1125,11 @@ def test_the_admin_service_starts_on_the_placeholder_and_the_deploy_sets_its_ent
     wf = yaml.safe_load((root / ".github/workflows/deploy.yml").read_text())
     (step,) = [s for s in wf["jobs"]["deploy-admin"]["steps"] if s.get("name") == "Deploy"]
     assert '--image "$IMAGE_REF"' in step["run"]
+    # The service Terraform makes, by name: no repository variable to set before the first deploy.
+    assert 'admin_service = "${var.service}-admin"' in tf
+    assert re.search(r'variable "service" \{[^}]*default\s*=\s*"registry-coffee"', (root / "src/terraform/variables.tf").read_text())  # fmt: skip
+    assert step["env"]["SERVICE"] == "registry-coffee-admin"
+    assert "vars." not in wf["jobs"]["deploy-admin"]["if"]
     # The = form: the value starts with "-c", which the two-word form could read as a flag of gcloud's own.
     assert '--command sh --args="$ADMIN_ARGS"' in step["run"] and "--args " not in step["run"]
     args = step["env"]["ADMIN_ARGS"].split(",")
@@ -1196,7 +1201,7 @@ def test_the_admin_service_and_what_names_it_wait_for_admin_enabled():
 
 def test_the_docs_give_the_owners_order_for_the_first_apply():
     """Genesis and the bootstrap, the control plane on, the values from admin-secrets.yml, the admin on (its domain's
-    owner first), then GCP_ADMIN_SERVICE: in that order, in the admin's README, and RUNNING.md points
+    owner first), then the next deploy: in that order, in the admin's README, and RUNNING.md points
     there."""
     root = os.path.dirname(os.path.dirname(_TF))
     with open(os.path.join(root, "docs", "admin", "README.md")) as f:
@@ -1209,7 +1214,7 @@ def test_the_docs_give_the_owners_order_for_the_first_apply():
         "Actions → Admin secrets → Run workflow",
         "**A small PR sets `admin_enabled = true`**",
         "Search Console",
-        "`GCP_ADMIN_SERVICE`",
+        "**The next deploy** (`deploy-admin`",
     ]
     at = [steps.index(m) for m in marks]
     assert at == sorted(at), dict(zip(marks, at, strict=True))
