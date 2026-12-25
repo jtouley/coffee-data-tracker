@@ -42,6 +42,7 @@ from .catalog import FACETS, Catalog, Filters, PrefilterReader
 from .config import Settings, from_env
 from .controlplane import Conflict, ControlPlaneError
 from .health import flags as crawl_health
+from .lakecopy import open_lake
 from .logs import emit
 from .runjobs import JobsError
 from .sources import CHAIN_STORES, COLUMNS, SORTS, SourceFilters, SourceList
@@ -320,7 +321,7 @@ def create_app(
         )
     else:
         emit("ERROR", event="admin_switched_off", problems=settings.problems)
-    lake = Lake(settings.lake_url, read_only=True)
+    lake = open_lake(settings.lake_url, settings.cache_dir / "lake")
     reader = reader or Reader(lake, settings.lake_timeout_s)
     catalog = Catalog(reader.lake, settings.cache_dir)
     sources = SourceList(reader.lake, settings.cache_dir)

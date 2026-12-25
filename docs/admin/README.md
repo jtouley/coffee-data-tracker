@@ -236,7 +236,7 @@ bucket when hosted, in a local folder on a laptop. It is not lake data.
 | `ADMIN_STATE_DIR` | a local folder instead, on a laptop only | refused |
 | `HF_TOKEN` | the repository's Hugging Face token, `HF_TOKEN`, copied to the secret `ADMIN_HF_TOKEN`; the admin only reads with it | required |
 | `COFFEEDATA_LAKE` | the lake (the image's default is the production dataset) | |
-| `ADMIN_CACHE_DIR` | where the Catalog's per-build files go | `/tmp/admin-cache` |
+| `ADMIN_CACHE_DIR` | where the Catalog's per-build files go, and copies of the lake's log tables (`lake/`, about 10 MB: `admin/lakecopy.py`) | `/tmp/admin-cache` |
 | `ADMIN_DB_INSTANCE`, `ADMIN_DB_USER`, `ADMIN_DB_NAME` | the control plane: Cloud SQL connection name, the IAM database user, the database | set by Terraform |
 | `ADMIN_DATABASE_URL` | a local Postgres instead (`postgresql://user@host:port/db`), on a laptop only | refused |
 | `GOOGLE_CLOUD_PROJECT`, `ADMIN_RUN_REGION` | where the pipeline's Cloud Run jobs are | set by Terraform |
