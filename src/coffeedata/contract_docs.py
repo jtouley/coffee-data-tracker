@@ -14,7 +14,7 @@ TABLES: dict[str, str] = {
     "then one row when the batch is collected. Raw, append-only and private, as screens.",
     "screen_verdicts": "Claude's decision on one screen the rules left undecided, from that screen's stored evidence "
     "only: per model and prompt version (definition). Raw, append-only and private; never public.",
-    "snapshots": "Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product).",
+    "snapshots": "One row per fetch batch and product: every product a store listed at that fetch, coffee or not.",
     "bodies": "Product descriptions as text, once per distinct description (body_hash).",
     "fetches": "One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store.",
     "run_manifests": "What an ingest set out to fetch, written before its first request: one row per roaster.",

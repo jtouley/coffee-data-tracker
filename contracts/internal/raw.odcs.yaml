@@ -22,7 +22,7 @@ schema:
 - name: snapshots
   physicalName: snapshots
   physicalType: table
-  description: 'Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product).'
+  description: 'One row per fetch batch and product: every product a store listed at that fetch, coffee or not.'
   properties:
   - name: run_date
     logicalType: date
@@ -670,4 +670,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 3437ab2505ea2ba8
 - property: docsFingerprint
-  value: 66e594df836d4786
+  value: 985e69cdfc36758a

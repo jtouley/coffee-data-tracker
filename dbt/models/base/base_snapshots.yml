@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: base_snapshots
-  description: 'Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product).'
+  description: 'One row per fetch batch and product: every product a store listed at that fetch, coffee
+    or not.'
   config:
     contract:
       enforced: true
