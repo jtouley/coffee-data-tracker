@@ -1,5 +1,5 @@
-# The image takes only pyproject.toml, uv.lock, README.md, src/, app/ and config/ (app/Dockerfile); keep the rest out
-# of the build context.
+# The image takes only pyproject.toml, uv.lock, README.md, src/, app/, config/, admin/, dbt/ and contracts/
+# (app/Dockerfile); keep the rest out of the build context.
 .git
 .venv
 .claude
@@ -7,7 +7,8 @@ build
 lake
 lake-*
 docs
-dbt
+dbt/target
+dbt/logs
 tests
 **/__pycache__
 **/*.pyc
