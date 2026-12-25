@@ -259,6 +259,44 @@ def test_a_retried_task_attempt_stays_inside_its_executions_window(tmp_path, mon
     assert connectors._window_left(lake, "crawl", "generic", WEEK, 225) == 225
 
 
+@pytest.mark.parametrize("job", ["crawl", "crawl-retry"])
+@pytest.mark.parametrize("started", [True, False])
+@pytest.mark.parametrize("connector", ["shopify", "woocommerce", "generic", "squarespace"])
+def test_cloud_runs_retry_asks_stores_only_if_no_attempt_had_started(
+    tmp_path, monkeypatch, connector, started, job
+):
+    """crawl-shopify and crawl-generic, 2026-12-21 15:19: the staging mount failed, so no attempt ran. A retry of that
+    is the pass; a retry of an attempt that had started would re-ask the stores that just refused its IP."""
+    lake = Lake(str(tmp_path / "lake"))
+    shop = Roaster(roaster_id="shop.com", name="s", host="shop.com", platform=connector)
+    due = [registry.RoasterState(shop, "active", None)]
+    monkeypatch.setattr(ingest, "select_states", lambda *a, **k: (due, "full"))
+    monkeypatch.setattr(ingest, "select_parked", lambda *a, **k: (due, {}))
+    asked: list[str] = []
+
+    def fetch(client, roaster, resume=None, known=None):
+        asked.append(roaster.roaster_id)
+        return [_item(roaster)]
+
+    monkeypatch.setattr(ingest, "fetch_catalog", fetch)
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "0")
+    monkeypatch.setenv("CLOUD_RUN_EXECUTION", "crawl-other")  # another execution's rows never count
+    control.start(lake, job, WEEK, connector, 1, detail=control.execution())
+    monkeypatch.setenv("CLOUD_RUN_EXECUTION", "crawl-dlscf")
+    if started:
+        control.start(lake, job, WEEK, connector, 1, detail=control.execution())  # attempt 0, which then died
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "1")
+    run = connectors.crawl if job == "crawl" else connectors.crawl_retry
+    # Squarespace leaves from Cloud Run's shared IPs, so its retry resumes, started or not.
+    if started and connector != "squarespace":
+        with pytest.raises(connectors.AlreadyStarted):
+            run(lake, connector, WEEK)
+        assert asked == [] and [r["status"] for r in control.rows(lake, WEEK)] == ["running", "running"]
+    else:
+        run(lake, connector, WEEK)
+        assert asked == ["shop.com"]
+
+
 def test_crawl_retry_resumes_only_its_connectors_parked_stores_with_control_rows(tmp_path, monkeypatch):
     lake = Lake(str(tmp_path / "lake"))
     shop = Roaster(roaster_id="shop.com", name="s", host="shop.com", platform="shopify")
