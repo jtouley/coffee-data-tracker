@@ -297,6 +297,19 @@ def test_cloud_runs_retry_asks_stores_only_if_no_attempt_had_started(
         assert asked == ["shop.com"]
 
 
+def test_a_retry_after_midnight_on_sunday_still_finds_the_attempt_that_started(tmp_path, monkeypatch):
+    lake = Lake(str(tmp_path / "lake"))
+    monkeypatch.setattr(ingest, "fetch_catalog", lambda *a, **k: pytest.fail("asked a store again"))
+    monkeypatch.setenv("CLOUD_RUN_EXECUTION", "crawl-generic-abc12")
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "0")
+    control.start(
+        lake, "crawl", "2026-12-21", "generic", 1, detail=control.execution()
+    )  # Sunday the 27th's week
+    monkeypatch.setenv("CLOUD_RUN_TASK_ATTEMPT", "1")
+    with pytest.raises(connectors.AlreadyStarted):
+        connectors.crawl(lake, "generic", "2026-12-28")
+
+
 def test_crawl_retry_resumes_only_its_connectors_parked_stores_with_control_rows(tmp_path, monkeypatch):
     lake = Lake(str(tmp_path / "lake"))
     shop = Roaster(roaster_id="shop.com", name="s", host="shop.com", platform="shopify")

@@ -248,20 +248,22 @@ class AlreadyStarted(RuntimeError):
     """Cloud Run retried a crawl whose earlier attempt had started, on an IP that must not re-ask its stores."""
 
 
-def _refuse_restart(lake: Lake, job: str, connector: str, week: str) -> None:
+def _refuse_restart(lake: Lake, job: str, connector: str) -> None:
     """Stop Cloud Run's retry of a crawl that had already started, for the connectors with an egress IP of their own.
 
-    Their stores refuse by IP, so a retry straight after a failure would re-ask the ones that just refused; the next
-    slot does that, hours later. But an attempt that died before its running row (its staging mount failed, 2026-12-07
-    and 2026-12-21; a read of the lake raised) asked no store anything, and its retry is the pass. The running row is
-    written before the first fetch, so its absence says which one this is. A read of the rows that fails raises too:
-    no fetch without knowing. The execution still ends failed, and emails the owner."""
+    Their stores refuse by IP, so a retry straight after a failure would re-ask the ones that just refused. But an
+    attempt that died before its running row (its staging mount failed, 2026-12-07 and 2026-12-21; a read of the lake
+    raised) asked no store anything, and its retry is the pass. The running row is written before the first fetch, so
+    its absence, in any week, says which one this is; an attempt that died between the two is refused as well. A read
+    of the rows that fails raises too: no fetch without knowing. The execution still ends failed, and emails the owner.
+    The retry gets a full window: only an attempt that hung for over two hours before its row would let its retry
+    reach the next slot, which is accepted."""
     if CONNECTORS[connector].egress != "dedicated":
         return
-    if earlier := control.this_execution(lake, week, job, connector):
+    if earlier := control.this_execution(lake, None, job, connector):
         raise AlreadyStarted(
-            f"{job} {connector}: attempt {earlier[0]['attempt_id']} of this execution had started; not asking its "
-            "stores again now (the next slot does)"
+            f"{job} {connector}: this execution's attempt {earlier[0]['attempt_id']} had started, so its retry asks no "
+            "store again. Its own log says why it failed"
         )
 
 
@@ -318,7 +320,7 @@ def crawl(
     if rps is not None:
         c = dataclasses.replace(c, rps=rps)
     week = week_of(day)
-    _refuse_restart(lake, "crawl", connector, week)
+    _refuse_restart(lake, "crawl", connector)
     plake = PartitionLake(lake, connector, week, slice=part, test=test)
     compact(plake.part)  # a killed attempt's checkpoints, before deciding what is left
     if test and not only:
@@ -461,7 +463,7 @@ def crawl_retry(
     starting stores at deadline_min (default the connector's, under the job's 240-minute limit). test (an id): its
     test crawl's own test=<id> sub-partition, as crawl's."""
     week = week_of(day)
-    _refuse_restart(lake, "crawl-retry", connector, week)
+    _refuse_restart(lake, "crawl-retry", connector)
     plake = PartitionLake(lake, connector, week, test=test)
     compact(plake.part)
     states, resume = ingest.select_parked(plake, week, adapter=connector, test=bool(test))
