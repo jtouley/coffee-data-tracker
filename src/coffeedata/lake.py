@@ -994,9 +994,6 @@ OPS_GLOBS = {
         "screen_scores",
     )
 }
-# Files a read-only remote lake reads at once. The wait is the network's, not the CPU's.
-REMOTE_READ_THREADS = 16
-
 # Where each table's zero-row schema file lives, so a glob over an empty lake still resolves.
 SCHEMA_FILES = {
     "snapshots": "snapshots/run_date=0000-00-00/batch=schema.parquet",
@@ -1389,9 +1386,6 @@ class Lake:
             token = os.environ.get("HF_TOKEN")
             if token:
                 con.execute("CREATE OR REPLACE SECRET hf (TYPE huggingface, TOKEN ?)", [token])
-            if self.read_only:
-                # DuckDB reads one file per thread, and by default has one thread per CPU: the admin has 1.
-                con.execute(f"SET threads = {REMOTE_READ_THREADS}")
         return con
 
     # --- publishing ----------------------------------------------------------------------------------

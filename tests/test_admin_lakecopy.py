@@ -1,16 +1,20 @@
 """The admin's local copies of the lake's log tables (admin/lakecopy.py), against a stand-in for the Hub."""
 
+import asyncio
+import hashlib
 import shutil
+import threading
+import time
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
+import duckdb
 import httpx
 import pytest
-from huggingface_hub.errors import RemoteEntryNotFoundError
-from huggingface_hub.hf_api import RepoFile
 
 from admin import lakecopy, queries
-from admin.lakecopy import CopiedLake
+from admin.lakecopy import CopiedLake, CopyError
+from admin.main import Reader
 from coffeedata.lake import Lake, no_files
 
 W1, W2 = "2026-12-14", "2026-12-21"
@@ -28,47 +32,61 @@ def _fetch(week: str, roaster: str, status: str) -> dict:
 
 
 class Hub:
-    """Lists and serves the files of a local lake folder, counting what is asked for."""
+    """Lists (two files a page) and serves the files of a local lake folder, counting what is asked for. `answers`
+    are given first to downloads, `lists` to listings: a response, or an error to raise."""
 
     def __init__(self, root):
-        self.root, self.listed, self.got, self.answers = root, [], [], []
+        self.root, self.got, self.answers, self.lists, self.hold = root, [], [], [], None
 
-    def list_repo_tree(self, repo, folder, *, repo_type, revision, recursive):
-        assert (repo, repo_type, revision, recursive) == ("o/lake", "dataset", "main", True)
-        self.listed.append(folder)
-        if not (self.root / folder).exists():
-            gone = httpx.Response(404, request=httpx.Request("GET", "https://hub.example"))
-            raise RemoteEntryNotFoundError("404", response=gone)
-        for p in sorted((self.root / folder).rglob("*.parquet")):
+    def tree(self, request: httpx.Request) -> httpx.Response:
+        folder = self.root / request.url.path.split("/tree/main/")[1]
+        if not folder.exists():
+            return httpx.Response(404)
+        at = int(request.url.params.get("cursor") or 0)
+        files = sorted(folder.rglob("*.parquet"))
+        rows = [{"type": "directory", "path": "d", "oid": "0", "size": 0}]
+        for p in files[at : at + 2]:
             b = p.read_bytes()
-            yield RepoFile(path=str(p.relative_to(self.root)), size=len(b), oid=f"{hash(b) & 0xFFFFFFFF:x}")
+            rows.append({"type": "file", "path": str(p.relative_to(self.root)), "size": len(b),
+                         "oid": hashlib.sha1(b).hexdigest()})  # fmt: skip
+        more = (
+            {"link": f'<{request.url.copy_merge_params({"cursor": at + 2})}>; rel="next"'}
+            if files[at + 2 :]
+            else {}
+        )
+        return httpx.Response(200, json=rows, headers=more)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        path = request.url.path.split("/resolve/main/")[1]
-        self.got.append(path)
-        if self.answers:
-            answer = self.answers.pop(0)
+        listing = "/tree/" in request.url.path
+        path = request.url.path.split("/resolve/main/")[-1]
+        if not listing:
+            self.got.append(path)
+            if self.hold:
+                self.hold.wait(10)
+        given = self.lists if listing else self.answers
+        if given:
+            answer = given.pop(0)
             if isinstance(answer, Exception):
                 raise answer
             return answer
-        return httpx.Response(200, content=(self.root / path).read_bytes())
+        if listing:
+            return self.tree(request)
+        file = self.root / path
+        return httpx.Response(200, content=file.read_bytes()) if file.exists() else httpx.Response(404)
 
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setattr(lakecopy, "WAITS", (0.0, 0.0))
     source = Lake(str(tmp_path / "hub"))
     source.write_partition("fetches", W1, "a", [_fetch(W1, "x.com", "error"), _fetch(W1, "y.com", "ok")])
     source.write_partition("fetches", W2, "b", [_fetch(W2, "x.com", "error"), _fetch(W2, "y.com", "ok")])
     hub = Hub(source.root)
-    clock = SimpleNamespace(now=1000.0)
-    monkeypatch.setattr(lakecopy.time, "monotonic", lambda: clock.now)
     lake = CopiedLake("hf://datasets/o/lake", tmp_path / "copies")
-    lake.api, lake.http = hub, httpx.Client(transport=httpx.MockTransport(hub))
-    monkeypatch.setattr(
-        CopiedLake, "connect", lambda self: __import__("duckdb").connect()
-    )  # no httpfs, no network
-    return SimpleNamespace(source=source, hub=hub, clock=clock, lake=lake)
+    lake.http = httpx.Client(transport=httpx.MockTransport(hub))
+    monkeypatch.setattr(CopiedLake, "connect", lambda self: duckdb.connect())  # no httpfs, no network
+    return SimpleNamespace(source=source, hub=hub, lake=lake, expire=lake._listed.clear)
 
 
 def _data(got):
@@ -102,7 +120,7 @@ def test_new_replaced_and_removed_files_are_seen_after_the_listing_expires(world
     assert count() == 4
     world.source.write_partition(table, W2, "c", [_fetch(W2, "z.com", "ok")])
     assert count() == 4
-    world.clock.now += lakecopy.LISTED_S + 1
+    world.expire()
     world.hub.got.clear()
     assert count() == 5
     assert world.hub.got == [f"fetches/run_date={W2}/batch=c.parquet"]
@@ -111,7 +129,7 @@ def test_new_replaced_and_removed_files_are_seen_after_the_listing_expires(world
         world.source.root / f"fetches/run_date={w}/batch={b}.parquet" for w, b in ((W1, "a"), (W2, "b"))
     )
     shutil.copy(old, new)  # a file whose content changed under the same name
-    world.clock.now += lakecopy.LISTED_S + 1
+    world.expire()
     assert count() == 4
     assert con.execute(f"select distinct run_date::varchar from {world.lake.scan(table)}").fetchall() == [
         (W1,)
@@ -129,23 +147,76 @@ def test_a_week_or_table_with_no_files_reads_as_none(world):
     ]  # fails as before
 
 
-def test_a_failed_download_is_tried_again_then_named_without_its_signed_address(world):
-    world.hub.answers = [httpx.ConnectError("reset")]
+def test_a_refused_file_or_listing_is_tried_again_then_named_without_an_address(world):
+    world.hub.lists = [httpx.Response(429, headers={"retry-after": "0"}), httpx.ReadTimeout("slow")]
+    world.hub.answers = [
+        httpx.ConnectError("reset"),
+        httpx.Response(429),
+    ]  # both may meet one file: it has three tries
     assert world.lake.sources("fetches")
     world.source.write_partition("fetches", W2, "d", [_fetch(W2, "z.com", "ok")])
-    world.clock.now += lakecopy.LISTED_S + 1
-    for answers in (
-        [httpx.Response(503)] * 2,
-        [httpx.Response(200, content=b"cut")] * 2,
-        [httpx.Response(403)],
-    ):
+    world.expire()
+    for answers in ([httpx.Response(503)] * 3, [httpx.Response(200, content=b"cut")], [httpx.Response(403)]):
         world.hub.answers = list(answers)
-        with pytest.raises(OSError, match=r"couldn't copy fetches/.*batch=d\.parquet") as e:
+        with pytest.raises(CopyError, match=r"couldn't read fetches/.*batch=d\.parquet") as e:
             world.lake.sources("fetches")
-        assert "http" not in str(e.value).replace("HTTP", "")
-        assert world.hub.answers == []
-    assert not list(world.lake.folder.rglob("*batch=d*"))  # no part of a cut-off file is ever read
+        assert "://" not in str(e.value) and world.hub.answers == []
+    assert not list(world.lake.folder.rglob("*.part"))  # no part of a cut-off file is ever read
     assert any("batch=d" in p for p in world.lake.sources("fetches"))
+    world.expire()
+    world.hub.lists = [httpx.Response(500)] * 3
+    with pytest.raises(CopyError, match="couldn't read the list of fetches: the Hub answered 500"):
+        world.lake.names("fetches", None)
+
+
+def test_a_file_removed_since_its_listing_is_an_error_not_an_empty_week(world):
+    assert queries.weeks(world.lake, None) == [W2, W1]
+    (world.source.root / f"fetches/run_date={W2}/batch=b.parquet").unlink()
+    with pytest.raises(CopyError) as e:
+        queries._empty_ok(lambda: world.lake.scan_week("fetches", W2), [])
+    assert not no_files(e.value)
+    assert "batch=b" not in world.lake.scan_week("fetches", W2)  # listed again
+
+
+def test_a_listings_next_page_off_the_hub_is_refused(world):
+    world.hub.lists = [
+        httpx.Response(200, json=[], headers={"link": '<https://elsewhere.example/x>; rel="next"'})
+    ]
+    with pytest.raises(CopyError, match="isn't on the Hub"):
+        world.lake.names("fetches", None)
+
+
+def test_a_read_out_of_time_frees_its_thread_and_the_week_list_never_waits_for_a_copy(world, monkeypatch):
+    world.hub.hold = threading.Event()  # the Hub answers no download until it is set
+    started = time.monotonic()
+    token = lakecopy.DEADLINE.set(started + 0.3)
+    try:
+        with pytest.raises(CopyError, match="still to be copied"):
+            world.lake.sources("fetches")
+        monkeypatch.setattr(lakecopy, "READ_S", 5.0)
+        lakecopy.DEADLINE.set(None)
+        slow = threading.Thread(target=world.lake.sources, args=("fetches",))
+        slow.start()
+        while not world.lake._copying["fetches"].locked():
+            time.sleep(0.01)
+        assert queries.weeks(world.lake, None) == [W2, W1]  # while the copy holds its lock
+        lakecopy.DEADLINE.set(time.monotonic() + 0.1)
+        with pytest.raises(CopyError, match="still copying"):
+            world.lake.sources("fetches")
+        assert time.monotonic() - started < 4
+    finally:
+        lakecopy.DEADLINE.reset(token)
+        world.hub.hold.set()
+    slow.join(10)
+    con = world.lake.connect()  # both reads' downloads finished at once: each file is whole
+    assert con.execute(f"select count(*) from {world.lake.scan('fetches')}").fetchone() == (4,)
+
+
+def test_the_page_parts_deadline_reaches_the_reading_thread(tmp_path):
+    seen = []
+    reader = Reader(Lake(str(tmp_path / "lake")), timeout_s=7.0)
+    asyncio.run(reader.run(lambda _lake, _con: seen.append(lakecopy.DEADLINE.get() - time.monotonic())))
+    assert 5 < seen[0] <= 7
 
 
 def test_other_tables_are_read_in_place(world):
