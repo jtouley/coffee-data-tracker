@@ -41,7 +41,7 @@ admin_control_plane = true
 # ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN) each have an enabled version; that apply then creates the service, its public
 # invoker, its domain mapping and its alerts. Before that, Cloud Run would refuse the service (it reads each secret
 # at version latest) and the apply would fail partway. The order: docs/admin/README.md, "Deploying".
-admin_enabled = false
+admin_enabled = true
 
 # The image every ingest job runs, by digest (ingestion.tf's ingest_image; the ingest-image-pinned guard checks it).
 # Bumping it here, in a PR, is how the jobs move to a new build: deploy.yml builds and signs an ingest image for each
