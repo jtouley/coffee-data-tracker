@@ -61,6 +61,8 @@ dev = [
     "pg8000>=1.31",
     "cloud-sql-python-connector[pg8000]>=1.18",
     "dbterd==1.35.3",
+    "vulture==2.16",
+    "pytest-deadfixtures==4.0.1",
     "complexipy==9.0.0",
 ]
 
@@ -94,6 +96,28 @@ markers = [
     "dbt: builds dbt over a fixture lake (lakehelp.needs_dbt; `make test-dbt`); set from the dbt_installed fixture",
     "private_eval: an accuracy floor over private lake inputs (eval/floor_inputs.py); CI's eval-floors job runs these",
 ]
+
+# scripts/check_sprawl.py: test-to-test imports, duplicated fixtures, dead code and dead fixtures may not grow
+# (.sprawl-baseline.json holds what was there when it started; it only shrinks).
+[tool.check_sprawl]
+tests = "tests"
+baseline = ".sprawl-baseline.json"
+checks = ["test-imports", "fixture-dupes", "dead-code", "dead-fixtures"]
+# Unused variables and attributes are left to ruff (F841): here most are pydantic and dataclass fields, a schema
+# vulture can't see read, so a new model field would fail the check.
+dead_code_kinds = ["unused function", "unused method", "unused class", "unused property"]
+
+[tool.vulture]
+paths = ["src", "app", "admin", "scripts", "eval", "dbt_importers", "tests"]
+exclude = ["eval/sealed/", "eval/*/sealed/", "tests/fixtures/", ".venv/"]
+min_confidence = 60
+# Code that frameworks call by registration, not by name.
+ignore_decorators = [
+    "@app.get", "@app.post", "@app.middleware", "@app.exception_handler", "@*.route",
+    "@mcp.tool", "@field_validator", "@model_validator", "@property",
+    "@pytest.fixture", "@pytest.hookimpl",
+]
+ignore_names = ["pytest_*", "test_*", "Test*", "model_config", "do_GET", "do_POST", "log_message"]
 
 # Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
 # may score over the limit, and no function it edits may score higher than at the merge base when it is over the

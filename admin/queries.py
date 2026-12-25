@@ -747,10 +747,6 @@ def registry_ids(lake: Lake, con, build_id: str) -> set[str] | None:
         f"select roaster_id from read_parquet('{f.replace(chr(39), chr(39) * 2)}', hive_partitioning = false)").fetchall()}  # fmt: skip
 
 
-def to_json(value: Any) -> str:
-    return json.dumps(value, default=str)
-
-
 def prefilter_eval(lake: Lake, con, build_id: str) -> dict:
     """A draft build's census of its keyword filter change (ops eval_prefilter and eval_prefilter_summary): the
     counts per direction, and the excluded products the owner reviews over 50 (Claude calls them coffee, or has no

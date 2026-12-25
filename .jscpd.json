@@ -1,0 +1,9 @@
+{
+  "path": ["src", "app", "admin", "scripts", "eval", "dbt_importers", "tests"],
+  "format": ["python"],
+  "minTokens": 40,
+  "minLines": 5,
+  "ignore": ["**/sealed/**", "**/fixtures/**", "**/.venv/**"],
+  "reporters": ["console"],
+  "absolute": false
+}

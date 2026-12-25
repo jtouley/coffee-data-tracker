@@ -49,13 +49,6 @@ def _page(ids):
 
 
 @pytest.fixture
-def mock():
-    with respx.mock(assert_all_called=False) as m:
-        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
-        yield m
-
-
-@pytest.fixture
 def no_retry_sleep(monkeypatch):
     """PoliteClient's own per-request backoff, separate from the limiter's (fake) clock."""
     monkeypatch.setattr(http.time, "sleep", lambda s: None)

@@ -4,8 +4,11 @@ import os
 import subprocess
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 
+from coffeedata import http
 from coffeedata.adapters import shopify, squarespace, woocommerce
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
@@ -24,6 +27,29 @@ FIX = Path(__file__).parent / "fixtures"
 
 def load(name: str):
     return json.loads((FIX / name).read_text())
+
+
+@pytest.fixture
+def mock():
+    """respx over every request, with robots.txt answered 404 (no rules) on any host."""
+    with respx.mock(assert_all_called=False) as m:
+        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
+        yield m
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    """Every sleep the client asks for, on a fake clock that each sleep moves on (no real sleeping)."""
+    out: list[float] = []
+    now = [1000.0]
+
+    def sleep(s: float) -> None:
+        out.append(s)
+        now[0] += s
+
+    monkeypatch.setattr(http.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(http.time, "sleep", sleep)
+    return out
 
 
 @pytest.fixture(autouse=True)

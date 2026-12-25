@@ -85,28 +85,6 @@ def shopify_site(n: int = 3, host: str = "a.com") -> dict:
                                            headers={"set-cookie": "cart_currency=USD; path=/"})}  # fmt: skip
 
 
-def made_up_web() -> dict:
-    """Four invented places for a local build (never a test's own web): a roaster under its own name, a café that
-    resells a registry roaster, a site whose robots.txt refuses us, and a platform the screen doesn't read."""
-    roaster = [
-        shopify_product(i, title=f"{o} Single Origin Coffee", body_html=f"<p>Origin: {o}. Roast: Light.</p>")
-        for i, o in enumerate(["Ethiopia", "Colombia", "Kenya", "Peru", "Guatemala", "Rwanda"], 1)
-    ]
-    resold = [
-        shopify_product(i, vendor="Counter Culture Coffee", title=f"Counter Culture Blend {i} Coffee")
-        for i in range(1, 7)
-    ]
-    cafe_home = "<html><script src='https://cdn.shopify.com/x.js'></script>Proudly serving Counter Culture Coffee.</html>"
-    return (
-        {"a.com/robots.txt": ROBOTS_OK, "a.com/": httpx.Response(200, text=SHOPIFY_HOME),
-         "a.com" + P250: httpx.Response(200, json={"products": roaster})}
-        | {"cafe.com/robots.txt": ROBOTS_OK, "cafe.com/": httpx.Response(200, text=cafe_home),
-           "cafe.com" + P250: httpx.Response(200, json={"products": resold})}
-        | {"b.com/robots.txt": httpx.Response(200, text="User-agent: *\nDisallow: /\n")}
-        | {"c.com/robots.txt": ROBOTS_OK, "c.com/": httpx.Response(200, text=WIX_HOME)}
-    )  # fmt: skip
-
-
 # --- the request order, per platform (section 3.1) ------------------------------------------------------------------
 
 

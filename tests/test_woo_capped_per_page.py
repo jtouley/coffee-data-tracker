@@ -383,21 +383,6 @@ def test_the_deadline_mid_paging_is_a_deadline_stop(mock):
     assert ingest.stopped_by_deadline(e.value) and "deadline" in str(e.value)
 
 
-@pytest.fixture
-def sleeps(monkeypatch):
-    """Every sleep the client asks for, on a fake clock that each sleep moves on (no real sleeping)."""
-    out: list[float] = []
-    now = [1000.0]
-
-    def sleep(s: float) -> None:
-        out.append(s)
-        now[0] += s
-
-    monkeypatch.setattr(http.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(http.time, "sleep", sleep)
-    return out
-
-
 def test_every_page_at_the_stores_size_keeps_the_hosts_crawl_delay(sleeps):
     with respx.mock(assert_all_called=False) as m:
         m.get(f"https://{HOST}/robots.txt").mock(

@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint test test-only check-dbt test-dbt smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint sprawl sprawl-update sprawl-accept test test-only check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -67,8 +67,22 @@ erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixt
 	ERD_WRITE=1 REQUIRE_DBT=1 uv run pytest -q -m smoke -p no:cacheprovider \
 		tests/test_smoke_dbt.py::test_the_fixture_lake_builds_passes_the_gate_and_is_served
 
-lint:  ## the same checks as the pre-commit hooks, on every file
+lint:  ## the same checks as the pre-commit hooks, on every file, then the sprawl checks too slow for a commit
 	uv run pre-commit run --all-files
+	$(MAKE) --no-print-directory sprawl
+
+sprawl:  ## dead code, dead fixtures, and fixed clones left in .jscpd-baseline.json; the commit hooks run the rest
+	uv run python scripts/check_sprawl.py --only dead-code,dead-fixtures
+	uv run python scripts/check_jscpd_baseline.py
+
+# jscpd --update-baseline rewrites .jscpd-baseline.json from the tree, so it also ADDS any new clone: read its diff.
+sprawl-update:  ## after fixing sprawl: drop fixed findings from .sprawl-baseline.json, rewrite .jscpd-baseline.json (commit both)
+	uv run python scripts/check_sprawl.py --update
+	npx -y jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
+
+sprawl-accept:  ## also add new sprawl findings, printing each (only for debt that moved; say why in the PR)
+	uv run python scripts/check_sprawl.py --accept-new
+	npx -y jscpd@5.4.4 --baseline .jscpd-baseline.json --update-baseline
 
 UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
 

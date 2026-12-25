@@ -12,7 +12,6 @@ from pathlib import Path
 import duckdb
 import httpx
 import pytest
-import respx
 
 from coffeedata import lake as lake_mod
 from coffeedata.adapters import generic, shopify, square_online, squarespace, woocommerce
@@ -25,13 +24,6 @@ from .lakehelp import needs_dbt, probe, product, run
 
 def _r(host="x.com", platform="shopify", rid=None):
     return Roaster(roaster_id=rid or host, name="X", host=host, platform=platform)
-
-
-@pytest.fixture
-def mock():
-    with respx.mock(assert_all_called=False) as m:
-        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
-        yield m
 
 
 # --- the raw value, as stated ---------------------------------------------------------------------

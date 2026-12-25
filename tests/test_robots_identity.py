@@ -9,7 +9,7 @@ import httpx
 import pytest
 import respx
 
-from coffeedata import http, ingest
+from coffeedata import ingest
 from coffeedata.http import (
     MAX_CRAWL_DELAY,
     USER_AGENT,
@@ -23,21 +23,6 @@ from coffeedata.http import (
 from coffeedata.models import Roaster
 
 PAGE = "https://a.com/products.json"
-
-
-@pytest.fixture
-def sleeps(monkeypatch):
-    """Every sleep the client asks for, on a fake clock that each sleep moves on (no real sleeping)."""
-    out: list[float] = []
-    now = [1000.0]
-
-    def sleep(s: float) -> None:
-        out.append(s)
-        now[0] += s
-
-    monkeypatch.setattr(http.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(http.time, "sleep", sleep)
-    return out
 
 
 @pytest.fixture
