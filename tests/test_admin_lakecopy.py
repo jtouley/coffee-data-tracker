@@ -212,6 +212,23 @@ def test_a_read_out_of_time_frees_its_thread_and_the_week_list_never_waits_for_a
     assert con.execute(f"select count(*) from {world.lake.scan('fetches')}").fetchone() == (4,)
 
 
+def test_no_request_or_wait_outlives_the_reads_deadline(world, monkeypatch):
+    monkeypatch.setattr(lakecopy, "WAITS", (30.0, 30.0))
+    asked = []
+    get = world.lake.http.get
+    monkeypatch.setattr(world.lake.http, "get", lambda url, timeout: asked.append(timeout) or get(url))
+    world.hub.lists = [httpx.Response(503)] * 3
+    started = time.monotonic()
+    token = lakecopy.DEADLINE.set(started + 0.3)
+    try:
+        with pytest.raises(CopyError, match="the Hub answered 503"):
+            world.lake.names("fetches", None)
+    finally:
+        lakecopy.DEADLINE.reset(token)
+    assert time.monotonic() - started < 2
+    assert len(asked) == 1 and asked[0] <= 0.3
+
+
 def test_the_page_parts_deadline_reaches_the_reading_thread(tmp_path):
     seen = []
     reader = Reader(Lake(str(tmp_path / "lake")), timeout_s=7.0)

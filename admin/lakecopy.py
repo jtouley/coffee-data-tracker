@@ -31,6 +31,7 @@ LISTED_S = 10.0  # one page's reads share a listing; the next page sees files pu
 DOWNLOADS = 32  # at once: small files, so the wait is the network's
 WAITS = (0.5, 2.0)  # seconds before each retry; a Retry-After is honoured up to RETRY_AFTER_MAX
 RETRY_AFTER_MAX = 5.0
+REQUEST_S = 10.0
 READ_S = 25.0  # a read outside a page part
 
 # When (time.monotonic) the page part being read gives up. Reader (main.py) sets it, also in the thread that reads.
@@ -64,7 +65,6 @@ class CopiedLake(Lake):
         token = os.environ.get("HF_TOKEN")
         self.http = httpx.Client(
             follow_redirects=True,  # to the Hub's file store; httpx drops the token when the host changes
-            timeout=10,
             headers={"authorization": f"Bearer {token}"} if token else {},
             limits=httpx.Limits(max_connections=DOWNLOADS, max_keepalive_connections=DOWNLOADS),
         )
@@ -74,13 +74,17 @@ class CopiedLake(Lake):
         self._copying = {t: threading.Lock() for t in COPIED}
         self._listed: dict[str, tuple[float, list[HubFile]]] = {}
 
-    def _get(self, url: str, what: str) -> httpx.Response:
-        """The Hub's answer, 200 or 404. A dropped connection, a 408, 429 or 5xx is tried again after a wait."""
-        problem = ""
+    def _get(self, url: str, what: str, deadline: float) -> httpx.Response:
+        """The Hub's answer, 200 or 404. A dropped connection, a 408, 429 or 5xx is tried again after a wait, while
+        the read that wants it still has time."""
+        problem = "out of time"
         for pause in (*WAITS, None):
             asked = 0.0
+            left = _left(deadline)
+            if not left:
+                break
             try:
-                r = self.http.get(url)
+                r = self.http.get(url, timeout=min(REQUEST_S, left))
                 if r.status_code in (200, 404):
                     return r
                 problem = f"the Hub answered {r.status_code}"
@@ -91,14 +95,14 @@ class CopiedLake(Lake):
             except httpx.TransportError as e:
                 problem = type(e).__name__
             if pause is not None:
-                time.sleep(max(pause, asked))
+                time.sleep(min(max(pause, asked), _left(deadline)))
         raise CopyError(f"couldn't read {what}: {problem}")
 
-    def _tree(self, table: str) -> list[HubFile]:
+    def _tree(self, table: str, deadline: float) -> list[HubFile]:
         files: list[HubFile] = []
         url = f"{HUB}/api/datasets/{self.repo}/tree/{self.rev}/{table}?recursive=true"
         while url:
-            r = self._get(url, f"the list of {table}")
+            r = self._get(url, f"the list of {table}", deadline)
             if r.status_code == 404:  # nothing was ever published to this table
                 return []
             files += [
@@ -120,7 +124,7 @@ class CopiedLake(Lake):
         try:
             at, files = self._listed.get(table, (0.0, []))
             if table not in self._listed or time.monotonic() - at > LISTED_S:
-                files = self._tree(table)
+                files = self._tree(table, deadline)
                 self._listed[table] = (time.monotonic(), files)
             return files
         finally:
@@ -129,9 +133,9 @@ class CopiedLake(Lake):
     def _path(self, file: HubFile) -> Path:
         return self.folder / file.blob / file.path
 
-    def _copy(self, file: HubFile) -> None:
+    def _copy(self, file: HubFile, deadline: float) -> None:
         url = hf_hub_url(self.repo, file.path, repo_type="dataset", revision=self.rev, endpoint=HUB)
-        r = self._get(url, file.path)
+        r = self._get(url, file.path, deadline)
         if r.status_code == 404:  # removed since it was listed: the next read lists again
             self._listed.pop(file.path.split("/")[0], None)
             raise CopyError(f"{file.path} was just removed from the lake; try again")
@@ -155,7 +159,7 @@ class CopiedLake(Lake):
             files = [f for f in files if f.path.startswith(folder) or f.path == SCHEMA_FILES[table]]
         self._locked(self._copying[table], table, deadline)
         try:
-            jobs = [self.pool.submit(self._copy, f) for f in files if not self._path(f).exists()]
+            jobs = [self.pool.submit(self._copy, f, deadline) for f in files if not self._path(f).exists()]
             done, waiting = wait(jobs, timeout=_left(deadline), return_when=FIRST_EXCEPTION)
             for job in waiting:
                 job.cancel()
