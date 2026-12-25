@@ -190,7 +190,7 @@ erDiagram
 | `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | grain test: coffee_id, variant_id, run_date, event | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `fct_shot` | marts | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique: shot_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `dim_equipment` | marts | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique: equipment_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `base_snapshots` | base | 18 | One row per record in the lake's snapshots files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
+| `base_snapshots` | base | 18 | Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product). | none tested | [dbt/models/base/base_snapshots.yml](../dbt/models/base/base_snapshots.yml) |
 
 ## Derived keys
 

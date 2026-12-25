@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-raw
-version: 1.8.0
+version: 1.9.0
 name: Coffee Data internal raw contract
 status: active
 domain: coffee
@@ -155,12 +155,12 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_snapshots.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
+      value: dbt base_snapshots (enforced contract)
   - id: snapshots_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -200,12 +200,12 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_bodies.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
+      value: dbt base_bodies (enforced contract)
   - id: bodies_writer_columns
     description: a writer writes exactly the contract's columns.
     type: custom
@@ -500,12 +500,12 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_fetches.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_snapshots, base_bodies, base_fetches (enforced contract)
+      value: dbt base_fetches (enforced contract)
   - id: fetch_status_values
     description: fetches.status is one of the contract's values.
     type: custom
@@ -670,4 +670,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 3437ab2505ea2ba8
 - property: docsFingerprint
-  value: 581ea08c195d3593
+  value: 66e594df836d4786

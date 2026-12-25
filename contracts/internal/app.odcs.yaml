@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-app
-version: 1.0.0
+version: 1.1.0
 name: Coffee Data internal app contract
 status: active
 domain: coffee
@@ -154,18 +154,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_shots.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_shots, base_equipment, base_bags (enforced contract)
+      value: dbt base_shots (enforced contract)
   - id: shots_required_not_null
     description: 'shots.shot_id, logged_at are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_shots.yml
       model: base_shots
       columns:
       - shot_id
@@ -274,18 +274,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_equipment.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_shots, base_equipment, base_bags (enforced contract)
+      value: dbt base_equipment (enforced contract)
   - id: equipment_required_not_null
     description: 'equipment.equipment_id, logged_at are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_equipment.yml
       model: base_equipment
       columns:
       - equipment_id
@@ -389,18 +389,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_bags.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_shots, base_equipment, base_bags (enforced contract)
+      value: dbt base_bags (enforced contract)
   - id: bags_required_not_null
     description: 'bags.bag_id, logged_at are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_bags.yml
       model: base_bags
       columns:
       - bag_id
@@ -458,4 +458,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 65e1ff462d2729fd
 - property: docsFingerprint
-  value: 6d68f6bd7aa08580
+  value: 2cbd57cb633cd655

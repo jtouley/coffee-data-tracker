@@ -7,10 +7,12 @@ updates:
     schedule: {interval: monthly}
     groups:
       actions: {patterns: ["*"]}
+  # Weekly, so that covenant's release is not a month away. It comes in a pull request of its own.
   - package-ecosystem: uv
     directory: /
-    schedule: {interval: monthly}
+    schedule: {interval: weekly}
     groups:
+      covenant: {patterns: [odcs-covenant]}
       python: {patterns: ["*"]}
   # The images pinned by digest in ingest.Dockerfile (/) and app/Dockerfile (/app): Python's base and uv. Weekly,
   # because the pin now decides how long a Debian security fix takes to reach a build. For Python only the digest

@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-discovery
-version: 1.0.0
+version: 1.1.0
 name: Coffee Data internal discovery contract
 status: active
 domain: coffee
@@ -90,18 +90,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_registry.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_registry, base_candidates, base_probes (enforced contract)
+      value: dbt base_registry (enforced contract)
   - id: registry_required_not_null
     description: 'registry.roaster_id, added_at, source are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_registry.yml
       model: base_registry
       columns:
       - roaster_id
@@ -198,12 +198,12 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_candidates.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_registry, base_candidates, base_probes (enforced contract)
+      value: dbt base_candidates (enforced contract)
   - id: candidates_append_only
     description: 'a run only adds files: a re-probe or a later discovery record is a new row.'
     type: text
@@ -303,18 +303,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_probes.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_registry, base_candidates, base_probes (enforced contract)
+      value: dbt base_probes (enforced contract)
   - id: probes_required_not_null
     description: 'probes.run_date, probed_at, roaster_id are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_probes.yml
       model: base_probes
       columns:
       - run_date
@@ -372,4 +372,4 @@ customProperties:
 - property: interfaceFingerprint
   value: a3893e25bbcf27dd
 - property: docsFingerprint
-  value: 2ba9b1c04bcec3f5
+  value: 15e8e4d1e09b4144

@@ -58,10 +58,10 @@ fmt:
 	uv run ruff check --fix src app admin tests
 	uv run ruff format src app admin tests
 
-contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt models generated from the contracts and dbt/staging.yml (dbt/models/base/, dbt/models/staging/generated/); then `make erd` if a model changed
+contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt files covenant generates from the contracts and dbt/staging.yml (dbt/models/base/, dbt/models/staging/generated/, dbt/macros/covenant/); then `make erd` if a model changed
 	uv run python -m coffeedata.raw_contracts --all
 	uv run python -m app.usage_events --write
-	uv run python -m coffeedata.dbt_codegen --write
+	uv run covenant generate
 
 erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixture dbt build, dbt docs generate, then dbterd and scripts/erd.py over its manifest and catalog. The smoke dbt test fails while they are stale
 	ERD_WRITE=1 REQUIRE_DBT=1 uv run pytest -q -m smoke -p no:cacheprovider \
@@ -79,7 +79,7 @@ test-only:  ## `make test` without the lint first: CI's test job (ci's lint job 
 	$(UNIT_TESTS)
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
-	tests/test_dbt_codegen.py
+	tests/test_generated_models.py
 
 check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS (about 2 min): fixture rows, contracts, the smoke dbt build, dbt's unit tests
 	@export REQUIRE_DBT=1; s=0; \

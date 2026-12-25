@@ -461,7 +461,8 @@ def eval_alerts(
         # every name a set goes by (its checks' set, the test's parameter) whose tests all passed in this run
         names: dict[str, set[str]] = {}
         for t in measured:
-            for set_name in {t["set"], _param(t["nodeid"]), *(c.get("set") for c in t["checks"])} - {None}:
+            goes_by: set[Any] = {t["set"], _param(t["nodeid"]), *(c.get("set") for c in t["checks"])} - {None}
+            for set_name in goes_by:
                 names.setdefault(set_name, set()).add(t["outcome"])
         passed_sets = sorted(n for n, outcomes in names.items() if outcomes == {"passed"})
         sets = sorted({c["set"] for c in checks if c["status"] not in OK})

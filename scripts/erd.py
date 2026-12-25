@@ -363,7 +363,7 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                 e.description = e.description or " ".join(str(node.get("description") or "").split())
                 for t in _tests(node):
                     tname, args = _test_name_args(t)
-                    if tname == "grain" and not e.grain:
+                    if tname in ("grain", "unique_key") and not e.grain:
                         a = args.get("arguments") or args
                         e.grain = [str(c) for c in a.get("columns") or []]
                         e.grain_nullable = [str(c) for c in a.get("nullable") or []]

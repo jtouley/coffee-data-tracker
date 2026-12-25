@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-enrichment
-version: 1.1.0
+version: 1.2.0
 name: Coffee Data internal enrichment contract
 status: active
 domain: coffee
@@ -123,7 +123,7 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_enrichments.yml
     dimension: conformity
     severity: error
     customProperties:
@@ -185,4 +185,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 476da22198cd35e9
 - property: docsFingerprint
-  value: 5e3e8bc503fa95a5
+  value: ef47505b5f37ed9d

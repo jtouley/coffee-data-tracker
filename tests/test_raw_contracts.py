@@ -302,7 +302,10 @@ def _dbt_tests(model: str, column: str, file: str = "models/schema.yml") -> list
     """The tests a model's column carries in the properties file the rule names."""
     models = {m["name"]: m for m in yaml.safe_load((_ROOT / "dbt" / file).read_text())["models"]}
     col = next(c for c in models[model]["columns"] if c["name"] == column)
-    return [t if isinstance(t, str) else next(iter(t)) for t in col.get("data_tests") or []]
+    # covenant hangs an enum's check on the model and names its column in the test's meta
+    on_model = [t["odcs_check"] for t in models[model].get("data_tests") or [] if "odcs_check" in t]
+    checked = ["odcs_check" for t in on_model if t["config"]["meta"].get("column") == column]
+    return [t if isinstance(t, str) else next(iter(t)) for t in col.get("data_tests") or []] + checked
 
 
 @pytest.mark.parametrize("name", sorted(raw_contracts.CONTRACTS))

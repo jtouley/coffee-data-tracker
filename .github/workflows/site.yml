@@ -38,6 +38,9 @@ permissions:
 concurrency:
   group: ${{ github.event_name == 'schedule' && 'site-weekly' || 'site' }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
+env:
+  UV_NO_DEV: "1"  # only what the images install: no development tool in a job that holds a secret
+
 jobs:
   build:
     runs-on: ubuntu-latest

@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Full history: the complexipy hook compares each function with the merge base of the base branch.
+      # Full history: the complexity gate compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
@@ -93,7 +93,7 @@ jobs:
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
         name: the contracts and the dbt files generated from them are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/
+        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/ dbt/macros/covenant/
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:

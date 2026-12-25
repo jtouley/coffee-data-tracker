@@ -61,8 +61,9 @@ make fmt       # ruff fix and format over src, app and tests
   skipped without them, except in CI.
 - `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/`, `eval/sealed/` and
   `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
-  with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
-  downloads the hook repos, so it needs network once.
+  with `pyproject.toml`, and [covenant](https://github.com/jtouley/covenant)'s gates: ruff, ruff format, mypy, cognitive
+  complexity, the contracts with the dbt files generated from them, and their versions. The first run downloads the
+  hook repos, so it needs network once.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
   the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
   the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures;

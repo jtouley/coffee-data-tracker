@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-release
-version: 1.0.0
+version: 1.1.0
 name: Coffee Data internal release contract
 status: active
 domain: coffee
@@ -161,18 +161,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_builds.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+      value: dbt base_builds (enforced contract)
   - id: builds_required_not_null
     description: 'builds.build_id, built_at, run_date, kind, unique_id are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_builds.yml
       model: base_builds
       columns:
       - build_id
@@ -254,18 +254,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_serving_log.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+      value: dbt base_serving_log (enforced contract)
   - id: serving_log_required_not_null
     description: 'serving_log.served_at, action, build_id, run_date, reason are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_serving_log.yml
       model: base_serving_log
       columns:
       - served_at
@@ -284,16 +284,16 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_serving_log.yml
       model: base_serving_log
       columns:
       - action
-      test: accepted_values
+      test: odcs_check
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_serving_log accepted_values
+      value: dbt base_serving_log odcs_check (enum)
   customProperties:
   - property: lakeGlob
     value: serving_log/*.parquet
@@ -346,18 +346,18 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_run_overrides.yml
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_builds, base_serving_log, base_run_overrides (enforced contract)
+      value: dbt base_run_overrides (enforced contract)
   - id: run_overrides_required_not_null
     description: 'run_overrides.added_at, roaster_id, run_date, action, reason are not null: every writer sets them.'
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_run_overrides.yml
       model: base_run_overrides
       columns:
       - added_at
@@ -376,16 +376,16 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_run_overrides.yml
       model: base_run_overrides
       columns:
       - action
-      test: accepted_values
+      test: odcs_check
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_run_overrides accepted_values
+      value: dbt base_run_overrides odcs_check (enum)
   customProperties:
   - property: lakeGlob
     value: run_overrides/*.parquet
@@ -420,4 +420,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 966778364860c2f1
 - property: docsFingerprint
-  value: 294e7dc6a4e71662
+  value: 84dc278dcda695d5

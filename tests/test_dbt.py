@@ -1807,7 +1807,7 @@ def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
     """docs/dbt/CONVENTION.md, sections 5 and 7, held for the next model too: every model of the public project has
     a description and a grain test, either `grain` on the model or `unique` and `not_null` on one of its columns,
     and no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
-    coffeedata.dbt_codegen) are the exception: they mirror append-only raw, one row per raw record, so they claim
+    which covenant generates) are the exception: they mirror append-only raw, one row per raw record, so they claim
     no key, and staging, which reads them, carries each table's grain test."""
     nodes = _manifest_nodes(lake, tmp_path, "parse")
     base = {uid for uid, n in nodes.items() if n["resource_type"] == "model" and n["fqn"][1:2] == ["base"]}
@@ -1821,7 +1821,7 @@ def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
         column = n.get("column_name") or (n["test_metadata"].get("kwargs") or {}).get("column_name") or ""
         if test == "unique" and "||" in column:
             joined.append(n["name"])
-        if test == "grain":
+        if test in ("grain", "unique_key"):  # covenant's, on a staging model it generates
             grain.add(n["attached_node"])
         elif test in ("unique", "not_null") and re.fullmatch(r"\w+", column):
             single.setdefault((n["attached_node"], column), set()).add(test)
