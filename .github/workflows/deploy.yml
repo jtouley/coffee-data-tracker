@@ -28,7 +28,7 @@ on:
     types: [completed]
     branches: [main]
   pull_request:
-    paths: ["app/**", "admin/**", "src/**", "pyproject.toml", "uv.lock", "src/terraform/**", ".github/workflows/deploy.yml"]
+    paths: ["app/**", "admin/**", "src/**", "pyproject.toml", "uv.lock", "src/terraform/**", ".dockerignore", ".github/workflows/deploy.yml"]
   workflow_dispatch:
     inputs:
       force:
@@ -52,6 +52,17 @@ jobs:
         with: {persist-credentials: false}
       - name: Build the image
         run: docker build -f app/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" -t registry-coffee:check .
+      # The image itself, not the checkout: a file the code reads but the image lacks stops the admin before Cloud Run's
+      # startup probe (/health) ever answers. Made-up settings; nothing here reaches GCP or the lake.
+      - name: The admin starts in the image
+        run: |
+          fake=$(printf 'x%.0s' {1..40})
+          docker run -d --name admin -p 8080:8080 -e PORT=8080 -e K_SERVICE=check -e ADMIN_ORIGIN=https://admin.registry.coffee \
+            -e ADMIN_STATE_BUCKET=check-state -e ADMIN_CACHE_DIR=/tmp/admin-cache -e ADMIN_SESSION_SECRET="$fake" \
+            -e ADMIN_ENROLL_TOKEN="$fake" -e HF_TOKEN=hf_check registry-coffee:check \
+            sh -c 'exec uvicorn --factory admin.main:create_app --host 0.0.0.0 --port "$PORT" --no-proxy-headers'
+          curl -sS --fail --retry 30 --retry-delay 1 --retry-all-errors --max-time 5 http://localhost:8080/health \
+            || { docker logs admin 2>&1 | tail -30; echo "::error::The admin doesn't start in the image."; exit 1; }
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
         with: {terraform_version: "1.9.8"}
       - name: Check the Terraform

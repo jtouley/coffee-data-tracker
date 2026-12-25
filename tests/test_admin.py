@@ -1096,11 +1096,44 @@ def test_a_sign_in_with_a_next_that_isnt_text_still_lands_on_the_admin(tmp_path,
     assert r.status_code == 200 and r.json()["next"] == "/week"
 
 
-def test_the_admin_image_runs_the_admin(tmp_path):
+def test_the_admin_starts_with_only_the_files_the_image_holds(tmp_path):
+    """The image holds what app/Dockerfile copies, not the checkout: a file the code opens at start but the image lacks
+    stops the admin before it listens. So lay out only those files, and start the admin (and import the app and the
+    usage collector, which run from the same image) there. deploy.yml's check starts the built image itself."""
+    import shutil
+    import subprocess
+    import sys
     from pathlib import Path
 
-    docker = (Path(__file__).parents[1] / "app" / "Dockerfile").read_text()
-    assert "COPY --chown=user admin ./admin" in docker
+    root = Path(__file__).resolve().parents[1]
+    lines = (root / "app" / "Dockerfile").read_text().splitlines()
+    copied = [src for ln in lines if ln.startswith("COPY --chown=user ") for src in ln.split()[2:-1]]
+    assert "admin" in copied and "src" in copied
+    ignored = [ln.strip() for ln in (root / ".dockerignore").read_text().splitlines()]
+    assert not set(copied) & set(ignored)  # an ignored folder isn't in the build context, so its COPY fails
+    for src in copied:
+        if (root / src).is_dir():
+            junk = shutil.ignore_patterns("__pycache__", "target", "logs")
+            shutil.copytree(root / src, tmp_path / src, ignore=junk)
+        else:
+            shutil.copy(root / src, tmp_path / src)
+    code = (
+        "import app.main, app.usage, coffeedata.registry as r\n"
+        "from fastapi.testclient import TestClient\n"
+        "from admin.main import create_app\n"
+        "answer = TestClient(create_app()).get('/health')\n"
+        "print(r.__file__, answer.status_code)"
+    )
+    env = {
+        "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": f"{tmp_path}{os.pathsep}{tmp_path / 'src'}",
+        "K_SERVICE": "check", "ADMIN_ORIGIN": "https://admin.registry.coffee", "ADMIN_STATE_BUCKET": "check-state",
+        "ADMIN_CACHE_DIR": str(tmp_path / "cache"), "ADMIN_SESSION_SECRET": "s" * 40, "ADMIN_ENROLL_TOKEN": "e" * 40,
+        "HF_TOKEN": "hf_check", "COFFEEDATA_LAKE": "hf://datasets/none/none",
+    }  # fmt: skip
+    r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    where, status = r.stdout.split()[-2:]
+    assert Path(where).is_relative_to(tmp_path) and status == "200"
 
 
 def test_the_admin_service_starts_on_the_placeholder_and_the_deploy_sets_its_entrypoint():
