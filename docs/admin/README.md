@@ -341,8 +341,8 @@ steps 3 and 5 outside those times.
    "added" or "kept". Afterwards delete the environment's `ADMIN_ENROLL_TOKEN` (Settings → Environments → `terraform-apply`).
    Re-running it changes nothing; `rotate` set to one secret adds a new version of it (the service reads it at its
    next start; after a leak, also disable the old version).
-5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`, and nothing else. Its plan adds eight
-   resources: the service, its invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the four
+5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`. Its plan adds eight
+   resources and nothing else: the service, its invoker, the deploy account's Cloud Run Developer on it, the domain mapping and the four
    alerts. Never before step 4: Cloud Run refuses the service and the apply stops there. Before it merges:
    - **the account that applies is a verified owner of the domain.** Google lets only a verified owner map a domain and
      checks the caller, which is now `registry-coffee-tf-apply`, not you: in Search Console, the `registry.coffee`
@@ -350,11 +350,14 @@ steps 3 and 5 outside those times.
      `registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com` as an owner. Without it the apply stops at
      the domain mapping;
    - the domain's CAA record allows `pki.goog`, as for the app (docs/app/RUNNING.md, Owner's steps, 3).
-6. **Apply** (that PR's merge). The service starts on the sample image. Then DNS: `CNAME admin ->
-   ghs.googlehosted.com.`
-7. **Set the repository variable `GCP_ADMIN_SERVICE`** to `registry-coffee-admin`. The next deploy run puts the
-   app's image on the admin with its entrypoint (the deploy account's two grants came with steps 1 and 5). Then open
-   `https://admin.registry.coffee` and enroll.
+6. **Apply** (that PR's merge). Approve it either before `ci` passes on the merge (20 to 40 minutes) or after the
+   deploy that follows: a deploy between the plan and the approval changes the app's revision, and the apply then
+   refuses. If a deploy came between, run `terraform-apply` from main again and approve that run instead. The service
+   starts on the sample image. DNS, now or earlier: `CNAME admin -> ghs.googlehosted.com.`
+7. **The next deploy** (`deploy-admin`, once `ci` passes on that merge) puts the app's image on the admin with its
+   entrypoint; there is no variable to set (the deploy account's two grants came with steps 1 and 5). If it runs
+   before the apply, or before the domain answers over HTTPS, it fails and the admin stays as it was: re-run it once
+   both are ready. Then open `https://admin.registry.coffee` and enroll.
 
 **The database's rights come with step 3**, not from a `GRANT` typed by hand: the module gives the admin's IAM user
 `cloudsqlsuperuser`, the only predefined role Cloud SQL lets an IAM user have, on the admin's own instance. If that

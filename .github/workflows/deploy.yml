@@ -11,7 +11,7 @@
 #   (`queue: max`): with GitHub's default, a late older commit's job would replace the tip's and then skip itself.
 # - workflow_dispatch from main deploys main's tip (a redeploy, or the first deploy once the variables are set), but
 #   only if ci passed on it: a manual redeploy is most wanted when the tip is red. `force` deploys it anyway.
-# - The image goes out by digest: to the app, then to the admin service once GCP_ADMIN_SERVICE is set, only while
+# - The image goes out by digest: to the app, then to the admin service (admin_enabled in ci.tfvars), only while
 #   the app still serves the revision this run made live. The two run the same image except when the admin's own
 #   smoke test fails: then the app has the new image and the admin keeps the old one until a later deploy passes
 #   (RUNNING.md, "A failed smoke test"). A required reviewer for the admin can be added to the `admin` environment
@@ -237,7 +237,7 @@ jobs:
   # The admin (admin.registry.coffee) runs the same image as its own service: the same digest, after the app.
   deploy-admin:
     needs: deploy
-    if: vars.GCP_ADMIN_SERVICE != '' && needs.deploy.outputs.image != ''
+    if: needs.deploy.outputs.image != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency: {group: deploy-admin-main, cancel-in-progress: false, queue: max}
@@ -279,7 +279,7 @@ jobs:
       - name: Deploy
         if: steps.tip.outputs.current == 'true'
         env:
-          SERVICE: ${{ vars.GCP_ADMIN_SERVICE }}
+          SERVICE: registry-coffee-admin  # Terraform's (admin.tf): until its apply makes it, this step fails, nothing deployed
           ADMIN_ARGS: -c,exec uvicorn --factory admin.main:create_app --host 0.0.0.0 --port "$PORT" --no-proxy-headers
           TAG: deploy-${{ github.run_id }}-${{ github.run_attempt }}
           PYTHONPATH: src
