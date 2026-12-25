@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A weekly US specialty-coffee catalog plus a personal shot log, modeled with dbt + DuckDB."
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.12"
+requires-python = ">=3.13,<3.14"
 dependencies = [
     "httpx>=0.27",
     "pydantic>=2.7",
@@ -71,14 +71,14 @@ build-backend = "hatchling.build"
 [tool.ruff]
 extend-exclude = ["eval/sealed", "eval/*/sealed"]  # sealed test sets: kept byte-for-byte (SHA256SUMS)
 line-length = 110
-target-version = "py312"
+target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 files = ["src", "app", "admin"]
 warn_unused_ignores = true
 
