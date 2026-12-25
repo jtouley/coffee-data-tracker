@@ -82,11 +82,10 @@ def weeks(lake: Lake, con) -> list[str]:
     """Every week with fetches, job rows or builds, newest first, from the files' names alone (no file is read)."""
     found: set[str] = set()
     for table in ("fetches", "job_manifests", "builds"):
-        for src in lake.sources(table):
-            for (f,) in _empty_ok(lambda s=src: con.execute("select file from glob(?)", [s]).fetchall(), []):
-                m = WEEK.search(f)
-                if m and m.group(1) != "0000-00-00":
-                    found.add(m.group(1))
+        for f in _empty_ok(lambda t=table: lake.names(t, con), []):
+            m = WEEK.search(f)
+            if m and m.group(1) != "0000-00-00":
+                found.add(m.group(1))
     return sorted(found, reverse=True)
 
 
@@ -95,16 +94,17 @@ def builds(lake: Lake, con, run_date: str | None = None, drafts: bool = False) -
     is left out unless `drafts` (Release lists them): it isn't the week's build or a passing baseline, the rule of
     stg_builds and quality.unpublished_drafts."""
     where = "and run_date = ?" if run_date else ""
+    scan = lake.scan_week("builds", run_date) if run_date else lake.scan("builds")
     if not drafts:
         where += f""" and build_id not in (
-            select build_id from {lake.scan("builds")} where kind = 'draft' and build_id is not null
+            select build_id from {scan} where kind = 'draft' and build_id is not null
             except select build_id from {lake.scan("serving_log")} where build_id is not null)"""
     sql = f"""
         select build_id, any_value(run_date)::varchar as run_date, max(built_at) as built_at,
                {PASSED} as passed,
                any_value(git_sha) as git_sha, any_value(ci_run_url) as ci_run_url,
                any_value(dbt_version) as dbt_version, max(duration_s) as duration_s
-        from {lake.scan("builds")} where build_id is not null {where}
+        from {scan} where build_id is not null {where}
         group by build_id order by max(built_at) desc, build_id desc"""
     rows = _empty_ok(lambda: _rows(con.execute(sql, [date.fromisoformat(run_date)] if run_date else [])), [])
     for r in rows:
@@ -154,7 +154,7 @@ def week_build(lake: Lake, con, week: str) -> dict | None:
 
 def job_rows(lake: Lake, con, run_date: str) -> list[dict]:
     """control.rows through this connection: the latest row per attempt (only a 'running' row: it died)."""
-    q = f"""select * from {lake.scan("job_manifests")} where run_date = ?
+    q = f"""select * from {lake.scan_week("job_manifests", run_date)} where run_date = ?
             qualify row_number() over (partition by attempt_id order by (status <> 'running') desc,
                                        ended_at desc nulls last) = 1"""
     return [r for r in _rows(con.execute(q, [date.fromisoformat(run_date)])) if r["attempt_id"]]
@@ -254,9 +254,9 @@ def _fields(con, scan: str, column: str) -> str:
     return next((typ for name, typ in rows if name == column), "")  # files from before the column: none
 
 
-def _challenge_sql(con, lake: Lake) -> str:
+def _challenge_sql(con, scan: str) -> str:
     """dbt stg_fetches' challenge rule, on the fields this lake's fetches have."""
-    t = _fields(con, lake.scan("fetches"), "blocks")
+    t = _fields(con, scan, "blocks")
     arms = []
     if "sg_captcha" in t:
         arms.append(
@@ -275,7 +275,7 @@ def failures(lake: Lake, con, run_date: str) -> dict:
     """Which stores failed this week and why: fetch counts by status and by HTTP status (fetches), challenge,
     partial and quarantined from the week's build's run_completeness when it has one (else from fetches, by the same
     rule), and every failed store with its evidence."""
-    scan = lake.scan("fetches")
+    scan = lake.scan_week("fetches", run_date)
     d = date.fromisoformat(run_date)
     status = _empty_ok(
         lambda: dict(
@@ -300,7 +300,7 @@ def failures(lake: Lake, con, run_date: str) -> dict:
     )
     build = week_build(lake, con, run_date)
     ops = quality.ops_files(lake, build["build_id"]) if build else {}
-    challenge = _challenge_sql(con, lake) if status else "null"
+    challenge = _challenge_sql(con, scan) if status else "null"
     # Each roaster's week: its latest attempt, and every HTTP status it saw across attempts.
     stores = _empty_ok(
         lambda: _rows(
