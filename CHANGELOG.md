@@ -210,6 +210,11 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Changed
 
+- **Python 3.13 and DuckDB 2.0.1 everywhere,** with dbt-core 1.12.8, dbt-duckdb 1.12.0, pyarrow 27 and
+  huggingface-hub 2.8. DuckDB 2.0.1 rounds a half cent by the number's exact stored value, where 2.0.0 mostly rounded
+  it as written: 6.795 is now 6.79 and was 6.80. On the lake of 2026-12-22 that moves one price in `public_coffee`
+  and 25 figures in 22 rows of `public_market_weekly` by one cent. `release_changes` calls those 22 rows unexplained,
+  once.
 - **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
   3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
   ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores),
