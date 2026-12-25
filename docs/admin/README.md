@@ -348,8 +348,10 @@ steps 3 and 5 outside those times.
      `registry-coffee-tf-apply@coffee-data-tracker.iam.gserviceaccount.com` as an owner. Without it the apply stops at
      the domain mapping;
    - the domain's CAA record allows `pki.goog`, as for the app (docs/app/RUNNING.md, Owner's steps, 3).
-6. **Apply** (that PR's merge), as soon as its plan is ready. The service starts on the sample image. DNS, now or
-   earlier: `CNAME admin -> ghs.googlehosted.com.`
+6. **Apply** (that PR's merge). Approve it either before `ci` passes on the merge (20 to 40 minutes) or after the
+   deploy that follows: a deploy between the plan and the approval changes the app's revision, and the apply then
+   refuses. If a deploy came between, run `terraform-apply` from main again and approve that run instead. The service
+   starts on the sample image. DNS, now or earlier: `CNAME admin -> ghs.googlehosted.com.`
 7. **The next deploy** (`deploy-admin`, once `ci` passes on that merge) puts the app's image on the admin with its
    entrypoint; there is no variable to set (the deploy account's two grants came with steps 1 and 5). If it runs
    before the apply, or before the domain answers over HTTPS, it fails and the admin stays as it was: re-run it once
