@@ -18,6 +18,12 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- Self-healing pipelines, `coffeedata heal` (docs/HEAL.md): a failed run's errors become incidents (fingerprints, a
+  fuzzy match, an optional LLM tiebreak, error storms), and a policy sends crawler refusals, credentials and floors to
+  a person. A fix incident is reproduced in a git worktree with a private lake copy and no secrets, fixed by headless
+  Claude Code, and then has to pass a deterministic gate (forbidden paths and lines, deleted tests, size, isolation),
+  a fresh re-run with no new failures, a read-only reviewer and a facts-only approver. It ships as a local branch or a
+  draft PR, and every attempt writes a guide that the next fix reads.
 - A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
   revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
   health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the
