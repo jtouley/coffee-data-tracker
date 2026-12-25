@@ -234,7 +234,7 @@ bucket when hosted, in a local folder on a laptop. It is not lake data.
 | `ADMIN_ENROLL_TOKEN` | 32+ random characters; enrolls the first passkey, once | required until enrolled (Secret Manager) |
 | `ADMIN_STATE_BUCKET` | the bucket that holds the sign-in state | required |
 | `ADMIN_STATE_DIR` | a local folder instead, on a laptop only | refused |
-| `HF_TOKEN` | a fine-grained Hugging Face token with read access to the lake dataset only (secret `ADMIN_HF_TOKEN`) | required |
+| `HF_TOKEN` | the repository's Hugging Face token, `HF_TOKEN`, copied to the secret `ADMIN_HF_TOKEN`; the admin only reads with it | required |
 | `COFFEEDATA_LAKE` | the lake (the image's default is the production dataset) | |
 | `ADMIN_CACHE_DIR` | where the Catalog's per-build files go | `/tmp/admin-cache` |
 | `ADMIN_DB_INSTANCE`, `ADMIN_DB_USER`, `ADMIN_DB_NAME` | the control plane: Cloud SQL connection name, the IAM database user, the database | set by Terraform |
@@ -328,15 +328,17 @@ steps 3 and 5 outside those times.
    which gains the snapshot mount. No destroy, no replace. Anything else: don't merge. Merge it, and `jtouleyrou`
    approves the `terraform-apply` run.
 4. **Fill the three secrets, from CI** (`.github/workflows/admin-secrets.yml`). It runs in the `terraform-apply`
-   environment, so there is none to create. Give that environment two secrets:
-   - `ADMIN_HF_TOKEN` (required): a fine-grained Hugging Face token with read access to the lake dataset only, never
-     the app's `HF_TOKEN`;
-   - `ADMIN_ENROLL_TOKEN` (required): 32 or more characters, no spaces, made and kept in your password manager. You
-     type it once to enroll the first passkey.
+   environment, so there is none to create. Give that environment one secret, `ADMIN_ENROLL_TOKEN` (required): 32 or
+   more characters, no spaces, made and kept in your password manager. You type it once to enroll the first passkey.
+   `ADMIN_HF_TOKEN` is filled from the repository's `HF_TOKEN` secret, with nothing to make. That token can write your
+   datasets, so a takeover of the admin could too; to narrow it later, add a read-only token as the repository secret
+   `HF_READ_TOKEN`, which is used first when it exists, and run this with `rotate` = `ADMIN_HF_TOKEN`. Do the same after
+   rotating `HF_TOKEN`: this is a copy, so the old token must stay valid until the admin has restarted on the new one
+   (the order: runbook/first-run.md, "Upkeep").
 
    Then Actions → Admin secrets → Run workflow, branch `main`, `rotate` = `none`; `jtouleyrou` approves. It makes
    `ADMIN_SESSION_SECRET` itself, adds a version to each secret whose newest version is missing or disabled, keeps the rest, and prints only
-   "added" or "kept". Afterwards delete the environment's two secrets (Settings → Environments → `terraform-apply`).
+   "added" or "kept". Afterwards delete the environment's `ADMIN_ENROLL_TOKEN` (Settings → Environments → `terraform-apply`).
    Re-running it changes nothing; `rotate` set to one secret adds a new version of it (the service reads it at its
    next start; after a leak, also disable the old version).
 5. **A small PR sets `admin_enabled = true`** in `src/terraform/ci.tfvars`, and nothing else. Its plan adds eight
