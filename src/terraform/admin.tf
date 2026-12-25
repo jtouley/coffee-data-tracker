@@ -4,8 +4,9 @@
 #   - create and read, never overwrite or delete, on the bucket that keeps its sign-in state (passkeys, sessions,
 #     recovery codes, the spent enrollment record), so the one-shot records it writes can't be rewritten by it: that
 #     bucket is the control plane's (admin_control.tf, modules/admin_control);
-#   - nothing on the lake in GCP: the lake is a Hugging Face dataset, read with ADMIN_HF_TOKEN, a fine-grained token
-#     the owner makes with read access to the lake dataset only;
+#   - nothing on the lake in GCP: the lake is a Hugging Face dataset, read with ADMIN_HF_TOKEN, which holds
+#     the repository's HF_TOKEN (admin-secrets.yml; the owner's choice). That token can write the owner's datasets,
+#     so whoever took over the admin could too: the code only reads, and nothing in GCP limits it;
 #   - and, for its writes (admin_control.tf): its Cloud SQL database, the snapshot bucket, and starting the named
 #     pipeline jobs, which alone write the lake.
 # Sign-in is in code (passkeys), as for the app, so the service itself is public. Every route but /health and the
@@ -28,7 +29,7 @@ locals {
   admin_secrets = {
     ADMIN_SESSION_SECRET = "ADMIN_SESSION_SECRET" # 32+ random characters: signs the session cookie
     ADMIN_ENROLL_TOKEN   = "ADMIN_ENROLL_TOKEN"   # 32+ random characters: enrolls the first passkey, once
-    ADMIN_HF_TOKEN       = "HF_TOKEN"             # read-only on the lake dataset: never the app's HF_TOKEN
+    ADMIN_HF_TOKEN       = "HF_TOKEN"             # the repository's HF_TOKEN: reads the lake
   }
   # What admin-secrets.yml's account holds on each of them (below).
   admin_secrets_writer_roles = {
