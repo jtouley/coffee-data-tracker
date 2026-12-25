@@ -331,8 +331,10 @@ steps 3 and 5 outside those times.
    environment, so there is none to create. Give that environment one secret, `ADMIN_ENROLL_TOKEN` (required): 32 or
    more characters, no spaces, made and kept in your password manager. You type it once to enroll the first passkey.
    `ADMIN_HF_TOKEN` is filled from the repository's `HF_TOKEN` secret, with nothing to make. That token can write your
-   datasets, so a takeover of the admin could too; to narrow it later, change `HF_IN` in the workflow to a read-only
-   token's secret. After rotating `HF_TOKEN`, run this with `rotate` = `ADMIN_HF_TOKEN`.
+   datasets, so a takeover of the admin could too; to narrow it later, add a read-only token as the repository secret
+   `HF_READ_TOKEN`, which is used first when it exists, and run this with `rotate` = `ADMIN_HF_TOKEN`. Do the same after
+   rotating `HF_TOKEN`: this is a copy, so the old token must stay valid until the admin has restarted on the new one
+   (the order: runbook/first-run.md, "Upkeep").
 
    Then Actions → Admin secrets → Run workflow, branch `main`, `rotate` = `none`; `jtouleyrou` approves. It makes
    `ADMIN_SESSION_SECRET` itself, adds a version to each secret whose newest version is missing or disabled, keeps the rest, and prints only

@@ -121,7 +121,8 @@ def test_dispatch_only_from_main_with_least_permissions_in_its_environment():
 def test_no_line_prints_a_value_or_the_token():
     text = WF.read_text()
     # GitHub secrets only in the fill step's env, never interpolated into a script
-    assert re.findall(r"\$\{\{\s*secrets\.(\w+)\s*\}\}", text) == ["HF_TOKEN", "ADMIN_ENROLL_TOKEN"]
+    used = [re.findall(r"secrets\.(\w+)", e) for e in re.findall(r"\$\{\{(.*?)\}\}", text)]
+    assert [u for u in used if u] == [["HF_READ_TOKEN", "HF_TOKEN"], ["ADMIN_ENROLL_TOKEN"]]
     fill = _steps()[FILL]
     assert set(fill["env"]) == {"TOKEN", "ROTATE", "HF_IN", "ENROLL_IN"}
     for s in _wf()["jobs"]["fill"]["steps"]:
@@ -338,7 +339,7 @@ def test_fills_the_three_empty_secrets_then_keeps_them(fake):
     assert [ln for ln in r.stdout.splitlines() if ln.startswith("ADMIN_")] == [
         "ADMIN_SESSION_SECRET: added a version (generated here)",
         "ADMIN_ENROLL_TOKEN: added a version (from the environment's ADMIN_ENROLL_TOKEN)",
-        "ADMIN_HF_TOKEN: added a version (from the repository's HF_TOKEN)",
+        "ADMIN_HF_TOKEN: added a version (from the repository's Hugging Face token)",
     ]
     _never_shown(r, tmp, session, enroll, hf)
 
