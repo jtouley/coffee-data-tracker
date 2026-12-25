@@ -1128,7 +1128,7 @@ def test_the_admin_starts_with_only_the_files_the_image_holds(tmp_path):
         "PATH": os.environ["PATH"], "HOME": str(tmp_path), "PYTHONPATH": f"{tmp_path}{os.pathsep}{tmp_path / 'src'}",
         "K_SERVICE": "check", "ADMIN_ORIGIN": "https://admin.registry.coffee", "ADMIN_STATE_BUCKET": "check-state",
         "ADMIN_CACHE_DIR": str(tmp_path / "cache"), "ADMIN_SESSION_SECRET": "s" * 40, "ADMIN_ENROLL_TOKEN": "e" * 40,
-        "HF_TOKEN": "hf_check", "COFFEEDATA_LAKE": "hf://datasets/none/none",
+        "COFFEEDATA_LAKE": "hf://datasets/none/none",
     }  # fmt: skip
     r = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-1500:]
