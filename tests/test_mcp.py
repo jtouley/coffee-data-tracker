@@ -155,6 +155,23 @@ async def test_an_unexpected_failure_stays_hidden(lake, monkeypatch, error):
     assert r.is_error and r.content[0].text == "Error executing tool log_shot"
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", ["IOException", "OutOfMemoryException", "InternalException"])
+async def test_a_database_failure_stays_hidden(monkeypatch, error):
+    """Only DuckDB's errors about the query itself are passed on."""
+    from unittest.mock import MagicMock
+
+    import duckdb
+    from mcp import Client
+
+    con = MagicMock()
+    con.execute.side_effect = getattr(duckdb, error)("/private/coffee.duckdb")
+    monkeypatch.setattr(duckdb, "connect", lambda *args, **kwargs: con)
+    async with Client(mcp_server.mcp) as client:
+        r = await client.call_tool("run_sql", {"sql": "select 1"})
+    assert r.is_error and r.content[0].text == "Error executing tool run_sql"
+
+
 @pytest.mark.parametrize(
     "with_status", [True, False], ids=["current export", "export from before catalog_status"]
 )
