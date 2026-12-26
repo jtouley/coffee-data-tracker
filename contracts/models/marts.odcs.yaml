@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:

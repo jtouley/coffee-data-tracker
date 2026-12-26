@@ -3162,7 +3162,7 @@
   },
   {
    "id": "coffee-data-internal-release",
-   "version": "1.2.0",
+   "version": "1.2.1",
    "path": "contracts/internal/release.odcs.yaml",
    "name": "Coffee Data internal release contract",
    "description": {
@@ -4699,7 +4699,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -8044,7 +8044,7 @@
   },
   {
    "id": "coffee-data-public-catalog",
-   "version": "3.5.0",
+   "version": "3.6.0",
    "path": "contracts/public-catalog.odcs.yaml",
    "name": "Coffee Data public catalog",
    "description": {

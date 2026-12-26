@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: public_price_event
-    contract_version: 3.5.0
+    contract_version: 3.6.0
   columns:
   - name: run_date
     data_type: date

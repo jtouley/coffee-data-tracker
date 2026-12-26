@@ -12,7 +12,7 @@ models:
     materialized: table
   meta:
     contract: run_overrides
-    contract_version: 1.2.0
+    contract_version: 1.2.1
   columns:
   - name: added_at
     data_type: timestamp with time zone
