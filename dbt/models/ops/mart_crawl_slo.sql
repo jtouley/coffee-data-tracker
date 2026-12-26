@@ -41,9 +41,14 @@ select
     cast(roasters - ok as bigint) as failed,
     round(ok / roasters, 6) as sli,
     {%- for name, sign in [('sli_low', '-'), ('sli_high', '+')] %}
-    round((ok / roasters + {{ z * z }} / (2 * roasters)
-           {{ sign }} {{ z }} * sqrt(ok / roasters * (1 - ok / roasters) / roasters + {{ z * z }} / (4 * roasters * roasters)))
-          / (1 + {{ z * z }} / roasters), 6) as {{ name }},
+    round(
+        (
+            ok / roasters + {{ z * z }} / (2 * roasters)
+            {{ sign }} {{ z }} * sqrt(
+                ok / roasters * (1 - ok / roasters) / roasters + {{ z * z }} / (4 * roasters * roasters)
+            )
+        ) / (1 + {{ z * z }} / roasters), 6
+    ) as {{ name }},
     {%- endfor %}
     cast({{ target }} as double) as target,
     ok / roasters > {{ target }} as met,

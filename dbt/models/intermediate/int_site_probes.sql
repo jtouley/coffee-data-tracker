@@ -5,7 +5,7 @@
 select
     roaster_id, probed_at, status, final_host, platform,
     row_number() over (
-        partition by roaster_id, status = 'ok' order by probed_at desc, status, final_host, platform
+        partition by roaster_id, status = 'ok' order by probed_at desc, status asc, final_host asc, platform asc
     ) as probes_back
 from {{ ref('stg_probes') }}
 where status not in ('robots_unavailable', 'http_429', 'http_430') and not starts_with(status, 'pause_')

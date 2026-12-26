@@ -274,9 +274,16 @@ Every SQL model with a rule (a `case`, a window, a non-key join or a filter) has
 
 ## 11. SQL style
 
-For new and touched code: an explicit join type (`inner join`, `left join`), `as` for every alias, one CTE per
-step. This is the importers project's style, the newer and more readable of the two; the public project is not
-reformatted wholesale.
+Each pattern is written one way, the one [covenant's list](https://github.com/jtouley/covenant/blob/main/docs/sql.md)
+gives, and `make lint` holds the public project to it (`covenant lint sql`, settings under `sql:` in `covenant.yaml`):
+
+- a rule or a query stands in one place: a column or a model that others read;
+- a model is one step. Its CTEs read tables, not each other: what a second step needs is a model of its own;
+- a row is picked with `qualify row_number()` over an order that ends in a key, presence is `exists`, a choice is
+  `case when`, a union is `union all by name`, and a join says what it is `on`.
+
+An exception names its model and why it is an algorithm. A model written by hand that a contract could describe is a
+warning for now.
 
 ## 12. Where the projects stand
 
@@ -296,7 +303,7 @@ Not yet met, each for a change of its own:
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (`base_builds` and `base_run_manifests`); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_escaped_tags`, `int_escaped_tag_inputs`, `int_fetch_product_inputs`; over builds: `int_past_builds`, `int_build_marks`, `int_metric_bands`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values`; `stg_roaster_seed` reads `config/roasters.csv` undeclared |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
 | 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
