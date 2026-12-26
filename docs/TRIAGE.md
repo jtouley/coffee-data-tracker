@@ -445,7 +445,8 @@ closes on the next build that passes. The issue gives the build's status, the ru
   status (model, test, unit_test) and, when sent, the lots, lots per importer, weeks and latest week. dbt's own output
   went to a file on the runner, never printed or uploaded, since a failing query's error can quote a lot's value.
 - **Reproduce** with read access to the private dataset:
-  `COFFEEDATA_IMPORTERS=<its hf:// URL> uv run coffeedata importer-build` prints dbt's output on your own console.
+  `COFFEEDATA_IMPORTERS=<its hf:// URL> uv run coffeedata importer-build`, then read `build/importers-dbt.log`: dbt's
+  output never goes to the console.
   In the issue and its comments, give the failing model or test and the kind of error, never a value.
 - **Recover.** Fix it on main. The next Wednesday's run builds again; to build sooner, dispatch
   `gh workflow run importers` (a dispatch never fetches Royal, and stored weeks are skipped). Never re-run a

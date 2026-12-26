@@ -1,7 +1,7 @@
 version: 2
 
 # The importers' derived view. Private: this project builds only into its own database file
-# (COFFEEDATA_IMPORTERS_DB), which nothing public opens. Not evaluated yet: the rules' values need a CLAUDE.md
+# (build/importers.duckdb), which nothing public opens. Not evaluated yet: the rules' values need a CLAUDE.md
 # evaluation (held-out split, double labels, Wilson intervals) before anything relies on them.
 
 models:

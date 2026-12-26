@@ -79,13 +79,3 @@ views_layer: staging
 contracted_layers: [marts, personal, public, ops]
 layer_exceptions:
   int_current_catalog: "reads the mart dim_coffee"
-# What covenant should do for every repository and doesn't yet, each with its issue there.
-workarounds:
-  src/coffeedata/importers.py:
-    issue: 3
-    reason: starts dbt for the private importers project
-    kinds: [dbt]
-  src/coffeedata/usage_build.py:
-    issue: 3
-    reason: starts dbt for the usage project
-    kinds: [dbt]

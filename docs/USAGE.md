@@ -158,7 +158,7 @@ you pass `--public`).
 | `make build` / `make site` | `coffeedata build` / `site` | dbt build and mart export / the static site (runs `build` first) |
 | `make publish` | `coffeedata publish` | Upload staged files to a remote lake |
 | `make mcp` | `coffeedata mcp` | Run the MCP server over stdio |
-| `make contracts` | `python -m app.usage_events --write`, `covenant generate` | After a change to a contract or `dbt/staging.yml`: rewrite dbt's models and tests, `contracts/facts.json` and the usage wire schema from it |
+| `make contracts` | `python -m app.usage_events --write`, `covenant generate` for `dbt/` and the two private projects | After a change to a contract or `dbt/staging.yml`: rewrite dbt's models and tests, `contracts/facts.json` and the usage wire schema from it |
 | `make erd` | the fixture dbt build, `dbt docs generate`, then `scripts/erd.py --write` | Regenerate docs/ERD.md and docs/ERD-internal.md: dbterd over the build's manifest and catalog, with keys and prose from scripts/erd.py |
 
 The CLI also has `build-diff`, `build-hashes`, `override`, `export-public --to <dir|hf://|s3://|gs://>`, `load-snowflake` (`make install` includes the
@@ -180,7 +180,6 @@ Everything is set through environment variables. Nothing is required for a local
 | `COFFEEDATA_PHOTOS` | `lake-photos` | A separate private dataset for the app's bag photos |
 | `COFFEEDATA_USERS` | `lake-users` | A separate private dataset for the app's accounts and invites |
 | `COFFEEDATA_IMPORTERS` | `lake-importers` | A separate private dataset for weekly snapshots of green importers' public offer lists (`coffeedata importer-snapshot`, `.github/workflows/importers.yml`); never read by the main dbt project or released. Only the private one (`dbt_importers/`, `coffeedata importer-build`) reads it, and `coffeedata importer-build --publish` keeps its latest `importer_offers` there under `derived/` |
-| `COFFEEDATA_IMPORTERS_DB` | none | The private importers project's database file. `coffeedata importer-build` sets it to `build/importers.duckdb` under the checkout (whatever the working directory; dbt runs from there), its only allowed value; the project refuses any other, and the command refuses a public database, a link (the file or its `build/` folder), or a file holding tables it doesn't own (dbt's own work tables for its models, left by an interrupted build, aside) |
 | `SESSION_SECRET`, `AUTH_PEPPER`, `OWNER_SETUP_CODE` | none | The app's sign-in; see [`docs/app/RUNNING.md`](app/RUNNING.md) |
 | `COFFEEDATA_LABEL_MODEL` | `DEFAULT_MODEL` in `app/labels.py` | The model that reads bag labels (`app/eval/bag_read.py` compares Opus and Haiku) |
 | `COFFEEDATA_OWNER_ID` | `owner` | The owner's `user_id`; shots, bags and equipment with no `user_id` are the owner's |

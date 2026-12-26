@@ -20,7 +20,8 @@ product: every cell of its row under the page's header, and the lot's own page U
 out by their header (a header-less column, by what all its cells say), and a currency amount in any kept cell fails
 the run, so no price is ever stored. No page HTML or images either.
 
-Derived (transform): a private dbt project of its own (dbt_importers/, `build()`, `coffeedata importer-build`) reads
+Derived (transform): a private dbt project of its own (dbt_importers/, `build()`, `coffeedata importer-build`; built
+by covenant, private_build.py) reads
 the whole raw history into its own database file (build/importers.duckdb) and derives each lot's stated fields
 (`stated`, called from a dbt Python model) and our model's normalized values (SQL rules over importer_rules'
 vocabulary), so a better rule re-derives every week. Those rules abstain when unsure and aren't evaluated yet
@@ -78,7 +79,7 @@ from .http import (
     challenge_error,
     challenged,
 )
-from .lake import Lake, _same_file
+from .lake import GLOBS, Lake, _same_file
 
 log = logging.getLogger(__name__)
 
@@ -676,9 +677,12 @@ SCHEDULE_ONLY = (ROYAL,)
 
 DBT_PROJECT = "dbt_importers"
 # The private database's one name and place, relative to the checkout (ROOT), wherever the command runs from: the
-# build writes nowhere else, and the project itself refuses any other target (dbt_importers/macros/private_target.sql;
-# importers.build runs dbt from ROOT).
+# build writes nowhere else but covenant's folder beside it while it runs (BUILDS), and the project itself refuses any
+# other target (dbt_importers/macros/private_target.sql).
 DB = "build/importers.duckdb"
+BUILDS = "build/importers-build"
+# Where dbt's output goes by default: never the console (importers.build).
+DBT_LOG = "build/importers-dbt.log"
 # Databases and folders a public job reads or uploads: the main build's database (cli.cmd_build's default and
 # COFFEEDATA_DB; the MCP server's run_sql reads it), the served release's (the site and the public export), the site
 # and the public export's folders. The private database is never one of them, nor inside one, whether they are read
@@ -725,9 +729,9 @@ def private_db() -> Path:
     and that it is none of the public databases or folders, read from the checkout and from the working directory.
     ValueError otherwise."""
     root = ROOT.resolve()
-    db = root / DB
+    db, builds = root / DB, root / BUILDS
     rel = Path(DB)
-    for part in (rel, *list(rel.parents)[:-1]):
+    for part in (rel, Path(BUILDS), *list(rel.parents)[:-1]):
         if (root / part).is_symlink():
             raise ValueError(
                 f"{root / part} is a link; the importers' private database is a file of its own, at {db}"
@@ -740,7 +744,7 @@ def private_db() -> Path:
     folders = [(b / f).resolve() for b in bases for f in PUBLIC_FOLDERS]
     if (export := os.environ.get("PUBLIC_EXPORT_URL")) and "://" not in export:
         folders.append(Path(export).resolve())
-    if any(db.is_relative_to(f) for f in folders):
+    if any(p.is_relative_to(f) for f in folders for p in (db, builds)):
         raise ValueError(f"{db} is inside a folder a public job uploads")
     return db
 
@@ -755,13 +759,13 @@ def build(lake: Lake, target: Path | None = None, unit_tests: bool = False, log:
     The rules are SQL over fixed patterns, so they don't fail lot by lot as the Python rules could: an error in one
     (a pattern RE2 rejects, a model that no longer compiles) fails the whole build, loudly, and leaves no database
     behind, so no stale or half-built view is ever read. dbt's unit tests check the rules over hand-written rows, so
-    they run only when asked (the tests). With `log`, dbt's own output goes to that file instead of the console:
-    dbt prints a failing query's error, and a DuckDB error can quote a value it read, so the workflow (a public log)
-    keeps it on the runner and prints only `run_counts`. Returns whether every model and check passed."""
-    import json
-    import subprocess
-
+    they run only when asked (the tests). dbt's own output goes to `log` (DBT_LOG by default), never the console: dbt
+    prints a failing query's error, and a DuckDB error can quote a value it read, so the workflow (a public log)
+    keeps it on the runner and prints only `run_counts`, from the results in `target`. Returns whether every model and
+    check passed."""
     import duckdb
+
+    from . import private_build
 
     db = private_db()
     if db.exists():
@@ -774,28 +778,19 @@ def build(lake: Lake, target: Path | None = None, unit_tests: bool = False, log:
             raise ValueError(
                 f"{db} holds tables the importers project doesn't own ({', '.join(sorted(foreign))})"
             )
-        db.unlink()  # derived: always rebuilt from raw
-    db.with_name(db.name + ".wal").unlink(missing_ok=True)  # a killed build's write-ahead log, never replayed
-    db.parent.mkdir(parents=True, exist_ok=True)
-    # dbt runs from the checkout, where DB is the one relative path the project accepts; everything else it's given
-    # is absolute, so the caller's working directory doesn't matter
-    env = {k: v for k, v in os.environ.items() if k != "COFFEEDATA_DB"} | {"COFFEEDATA_IMPORTERS_DB": DB}
-    project_dir = str(_project_dir().resolve())
-    where = ["--target-path", str(target.resolve())] if target else []
-    skip = [] if unit_tests else ["--exclude", "resource_type:unit_test"]
-    files = [s if "://" in s else str(Path(s).resolve()) for s in lake.sources("importer_raw")]
-    sources = json.dumps({"importer_sources": files})
-    cmd = ["dbt", "build", *skip, "--project-dir", project_dir, "--profiles-dir", project_dir, *where, "--vars", sources]  # fmt: skip
-    if log is None:
-        r = subprocess.run(cmd, env=env, cwd=ROOT)
-    else:
-        log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("w") as out:
-            r = subprocess.run(cmd, env=env, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
-    if r.returncode != 0:
-        db.unlink(missing_ok=True)  # never leave a half-built view
-        db.with_name(db.name + ".wal").unlink(missing_ok=True)
-    return r.returncode == 0
+    builds = ROOT.resolve() / BUILDS
+    private_build.clear(db, builds)  # derived: always rebuilt from raw
+    glob = GLOBS["importer_raw"]
+    # A week can be both staged here and in the dataset (a publish whose response was lost): stg_importer_lots reads
+    # it once, so both copies are given.
+    files = {f"staged/{n}": p for n, p in private_build.under(lake.root, glob).items()}
+    if lake.remote and lake.remote_has("importer_raw"):
+        files |= {f"stored/{n}": p for n, p in private_build.fetched(lake.url, glob, builds).items()}
+    given = private_build.Private(DBT_PROJECT, db, builds, {"importer_raw": files})
+    ended = private_build.build(given, target=target, log=log or ROOT / DBT_LOG, unit_tests=unit_tests)
+    if not ended.passed:
+        private_build.clear(db, builds)  # never leave a half-built view, nor one whose check failed
+    return ended.passed
 
 
 def run_counts(target: Path) -> dict[str, dict[str, int]]:

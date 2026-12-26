@@ -1,0 +1,26 @@
+# The private importers project as covenant (github.com/jtouley/covenant) sees it: a project of its own, whose build
+# `coffeedata importer-build` starts (src/coffeedata/private_build.py). Paths are the checkout's:
+# `covenant --root . --config dbt_importers/covenant.yaml check`.
+version: 1
+name: coffeedata_importers
+contracts: ["dbt_importers/contracts/*.odcs.yaml"]
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+dbt: dbt_importers
+raw: {dir: null, read: typed, macro: importer_raw}  # checked, with no table of its own: stg_importer_lots reads it
+handwritten: allow
+enum_severity: error
+required:
+  contract: [description.purpose, description.usage, description.limitations]
+  table: [description]
+custom_properties: [audience, consumers, lakeGlob, producer]
+layers:
+  staging: {dir: staging, reads_lake: true}
+  intermediate: {dir: intermediate}
+  marts: {dir: marts}
+contracted_layers: []
+build:
+  private: true  # what dbt says can quote a lot's value, so it stays in a file
+  tests: with  # what reads a model whose check failed isn't built: no database is kept then
+  unit_tests: false  # the tests run them (importers.build(unit_tests=True))
+  packages: [coffeedata]  # its Python models' code
+  command: coffeedata importer-build

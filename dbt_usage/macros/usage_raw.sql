@@ -12,17 +12,13 @@ select
 where false
 {%- endmacro %}
 
-{#- Every raw event file: var('usage_sources'), the globs usage_build.sources() gives (events/day=*/batch=*.parquet
-    under the staged root, and the Hub's when it is remote). Read only in staging. -#}
+{#- Every raw event file (day=*/batch=*.parquet), from the folder covenant lays out for this build (COVENANT_STAGED, one
+    folder per table; usage_build.build names the files). Read only in staging. -#}
 {% macro usage_raw() -%}
-{%- set paths = [] -%}
-{%- for p in var('usage_sources') -%}
-  {%- do paths.append("'" ~ p ~ "'") -%}
-{%- endfor -%}
 ({{ usage_raw_columns() }}
-{%- if paths %}
+{%- if var('usage_stored') %}
 union all by name
-select * from read_parquet([{{ paths | join(', ') }}], union_by_name = true, hive_partitioning = false, filename = true)
+select * from read_parquet('{{ env_var("COVENANT_STAGED", "none") }}/usage_events/*/*.parquet', union_by_name = true, hive_partitioning = false, filename = true)
 {%- endif %})
 {%- endmacro %}
 

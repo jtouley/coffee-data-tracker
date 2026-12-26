@@ -31,6 +31,8 @@ DAYS = 56
 CANARY_IP_PREFIX = "203.0.113.0/24"  # where the collector would have masked 203.0.113.77
 CANARY_TOWN = "Canary Gulch"  # an invented town in the test geo file, too small for the city table
 CANARY_EMAIL = "canary@example.com"
+# Models dbt writes into what reads them: they leave no table and have no result of their own.
+EPHEMERAL = {"stg_geo_cities", "stg_geo_ranges", "stg_usage_catalog", "stg_usage_ip_prefixes"}
 HARVEST_SEARCHES = ("gesha 2023 2024", "2022 2023 2024 2025", "kenya aa 2024", "decaf 1/2 lb 12 oz 2025")
 
 # The synthetic geo database: ranges as (first, last, country, region, city), and the city table.
@@ -317,7 +319,9 @@ def test_the_usage_build_on_synthetic_raw(checkout):
     models = json.loads((target / "run_results.models.json").read_text())["results"]
     assert models and {r["status"] for r in models} == {"success"}
     counts = usage_build.run_counts(target)
-    assert counts["model"] == {"success": len(usage_build.models())} and counts["test"]["fail"] == 1
+    assert (
+        counts["model"] == {"success": len(usage_build.models() - EPHEMERAL)} and counts["test"]["fail"] == 1
+    )
     assert CANARY_EMAIL not in text and "303-555-0100" not in text  # dbt's output never shows a search
     con = duckdb.connect(str(db), read_only=True)
     try:
@@ -420,7 +424,12 @@ def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.Completed
     )
     project = str(usage_build.PROJECT)
     env = {k: v for k, v in __import__("os").environ.items() if k != "COFFEEDATA_DB"}
-    env["COFFEEDATA_USAGE_DB"] = usage_build.DB
+    env["COVENANT_WAREHOUSE"] = usage_build.DB
+    # the raw files, laid out as covenant does for a build
+    env["COVENANT_STAGED"] = str(checkout / "staged")
+    (checkout / "staged").mkdir(exist_ok=True)
+    if not (checkout / "staged/usage_events").exists():
+        (checkout / "staged/usage_events").symlink_to(checkout / "usage/events")
     return subprocess.run(
         ["dbt", "test", "--select", select, "--project-dir", project, "--profiles-dir", project,
          "--target-path", str(target), "--vars", json.dumps(variables)],
@@ -664,7 +673,7 @@ def test_two_builds_of_the_same_raw_and_lock_have_the_same_rows(checkout, tmp_pa
 def _manifest(project: Path, target: Path) -> dict:
     subprocess.run(
         ["dbt", "parse", "--project-dir", str(project), "--profiles-dir", str(project), "--target-path", str(target)],
-        check=True, capture_output=True, env={**__import__("os").environ, "COFFEEDATA_USAGE_DB": usage_build.DB,
+        check=True, capture_output=True, env={**__import__("os").environ, "COVENANT_WAREHOUSE": usage_build.DB,
                                               "COFFEEDATA_DB": "build/coffee.duckdb"},
         cwd=REPO,
     )  # fmt: skip
@@ -700,7 +709,7 @@ def test_usage_models_never_reach_a_public_model_export_or_share(tmp_path):
     main_text = json.dumps(main).lower()
     for word in (
         "coffee-usage",
-        "usage_sources",
+        "usage_stored",
         "geo_db",
         "dbt_usage",
         "usage_raw",
@@ -764,7 +773,7 @@ def test_the_usage_project_builds_only_into_its_own_database():
     assert main["profile"] != private["profile"] and main["name"] != private["name"]
     profile = yaml.safe_load((REPO / "dbt_usage/profiles.yml").read_text())
     outputs = profile[private["profile"]]["outputs"]
-    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COFFEEDATA_USAGE_DB') }}"]
+    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COVENANT_WAREHOUSE') }}"]
     assert private["on-run-start"] == ["{{ refuse_unless_private_target() }}"]
     assert f"set fixed = '{usage_build.DB}'" in (REPO / "dbt_usage/macros/private_target.sql").read_text()
     # no failing row of any test is ever stored (the detector's would be search text)

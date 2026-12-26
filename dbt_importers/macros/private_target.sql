@@ -1,15 +1,15 @@
-{#- Run first (on-run-start), so a run aimed anywhere else never writes a table: the private database is only ever
-    build/importers.duckdb, relative to the checkout, where importers.build runs dbt (importers.DB; importers.build
-    checks the same file isn't a public database, a link or inside a public folder), and holds nothing but this
-    project's own models and dbt's work tables for them (<model>__dbt_tmp, <model>__dbt_backup), which an
-    interrupted build can leave behind. A
-    COFFEEDATA_IMPORTERS_DB naming the main build's database, the served release's, a public folder or any other
-    file stops the run here. -#}
+{#- Run first (on-run-start), so a run aimed anywhere else never writes a table. The private database is only ever
+    build/importers.duckdb, relative to the checkout (importers.DB; importers.private_db checks that it isn't a public
+    database, a link or inside a public folder), and while it is built covenant's warehouse in the folder beside it
+    (importers.BUILDS). It holds nothing but this project's own models and dbt's work tables for them
+    (<model>__dbt_tmp, <model>__dbt_backup), which an interrupted build can leave behind. A COVENANT_WAREHOUSE naming
+    the main build's database, the served release's, a public folder or any other file stops the run here. -#}
 {% macro refuse_unless_private_target() %}
     {%- set fixed = 'build/importers.duckdb' -%}
-    {%- if target.path != fixed -%}
+    {%- set building = '/build/importers-build/builds/build-[0-9a-f]{64}/warehouse[.]duckdb$' -%}
+    {%- if target.path != fixed and not modules.re.search(building, target.path) -%}
         {{ exceptions.raise_compiler_error(
-            "COFFEEDATA_IMPORTERS_DB is " ~ target.path ~ ": the importers project builds only into " ~ fixed
+            "COVENANT_WAREHOUSE is " ~ target.path ~ ": the importers project builds only into " ~ fixed
             ~ ", never the main build's, the served release's or a public folder's database"
         ) }}
     {%- endif -%}
