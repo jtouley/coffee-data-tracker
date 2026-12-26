@@ -101,7 +101,7 @@ def test_state_codes_from_the_issue_form():
      ("US-CA", "AU", "US-CA"), ("NSW", "AU", "NSW"), ("Michigan", "US", "Michigan")],
 )  # fmt: skip
 def test_usps_state_is_one_rule_in_python_and_dbt(state, country, want):
-    """discover.usps_state (what discovery writes) and dbt's macro usps_state (what stg_registry and STATE_SQL read
+    """discover.usps_state (what discovery writes) and dbt's macro usps_state (what int_registry and STATE_SQL read
     the lake's older records with) give the same code. A roaster outside the US keeps its value; a US value that is
     no code ("Michigan") is kept for the gate (tests/public_states_are_usps.sql) to catch."""
     from coffeedata.discover import usps_state
@@ -293,7 +293,7 @@ def test_an_alias_is_never_crawled():
 )
 def test_open_sources_match_whole_names(sources, roaster_open, record_open):
     """macros/roaster_alias.sql: is_open_source (a roaster's sources, joined with +: public_roaster's rule and
-    stg_registry's) and is_open_record_source (one registry record's source) match whole source names only."""
+    int_registry's) and is_open_record_source (one registry record's source) match whole source names only."""
     m = registry.alias_macros()
     con = duckdb.connect()
     got = con.execute(f"select {m.is_open_source('?')}, {m.is_open_record_source('?')}", [sources, sources])

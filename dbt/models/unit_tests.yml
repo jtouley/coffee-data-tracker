@@ -8,9 +8,9 @@ unit_tests:
       Suspect means below suspect_drop_ratio (0.5) of the median of the last counted weeks, once that median is at
       least suspect_min_products (20). No history is never suspect, and neither is a partial run (a catalog read only
       in part is short by design).
-    model: stg_run_quality
+    model: int_run_quality
     given:
-      - input: ref('stg_run_walk')
+      - input: ref('int_run_walk')
         rows:
           - {run_date: 2026-10-05, products: 0, history: "[]"}
           - {run_date: 2026-10-06, products: 20, history: "[52]"}  # one counted week before it, as most have
@@ -45,7 +45,7 @@ unit_tests:
       - input: ref('dim_coffee')
         format: sql
         rows: select unnest(['r:A', 'r:B', 'r:C', 'r:D']) as coffee_id
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select *, null::varchar as decision from (values
@@ -60,10 +60,10 @@ unit_tests:
               ('r:D', 'r', date '2026-10-19', 'h', [{'variant_id': 'D', 'price_usd': 16.0, 'available': true, 'is_usd': true}])
           ) t(coffee_id, roaster_id, run_date, input_hash, variants)
           cross join (select timestamptz '2026-10-05 12:00:00+00' as fetched_at)
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: h, is_coffee: true}
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-05, prev_complete_run: null, next_complete_run: 2026-10-12}
           - {roaster_id: r, run_date: 2026-10-12, prev_complete_run: 2026-10-05, next_complete_run: 2026-10-19}
@@ -92,7 +92,7 @@ unit_tests:
       - input: ref('dim_coffee')
         format: sql
         rows: select unnest(['r:P', 'r:Q', 'r:R', 'r:S']) as coffee_id
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select *, null::varchar as decision from (values
@@ -106,10 +106,10 @@ unit_tests:
               ('r:S', 'r', date '2026-10-19', 'h', [{'variant_id': 'S', 'price_usd': 12.0, 'available': true, 'is_usd': true}])
           ) t(coffee_id, roaster_id, run_date, input_hash, variants)
           cross join (select timestamptz '2026-10-05 12:00:00+00' as fetched_at)
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: h, is_coffee: true}
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-05, prev_complete_run: null, next_complete_run: 2026-10-19}
           - {roaster_id: r, run_date: 2026-10-12, prev_complete_run: 2026-10-05, next_complete_run: 2026-10-19}
@@ -127,11 +127,11 @@ unit_tests:
 
   - name: run_sequence_skips_partial_runs_for_complete_neighbours
     description: >-
-      prev/next_complete_run are the roaster's nearest counted runs that weren't partial (stg_runs). Roaster q has no
+      prev/next_complete_run are the roaster's nearest counted runs that weren't partial (int_runs). Roaster q has no
       partial run: they equal prev/next_run.
-    model: stg_runs
+    model: int_runs
     given:
-      - input: ref('stg_run_quality')
+      - input: ref('int_run_quality')
         rows:
           - {roaster_id: p, run_date: 2026-10-05, partial: false, counted: true}
           - {roaster_id: p, run_date: 2026-10-12, partial: true, counted: true}
@@ -154,9 +154,9 @@ unit_tests:
       didn't read as they were. Roaster p: complete 10-05, complete 10-12, then partial 10-19 and 10-26, so every run
       since 10-12 is current (a product last seen on 10-12 stays listed). Roaster q has no partial run: only its
       latest run is current, as before. Roaster s has only partial runs: all of them are current.
-    model: stg_runs
+    model: int_runs
     given:
-      - input: ref('stg_run_quality')
+      - input: ref('int_run_quality')
         rows:
           - {roaster_id: p, run_date: 2026-10-05, partial: false, counted: true}
           - {roaster_id: p, run_date: 2026-10-12, partial: false, counted: true}
@@ -261,7 +261,7 @@ unit_tests:
       - input: ref('dim_roaster')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as status, null::varchar as platform where false
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
       - input: ref('base_run_manifests')
@@ -293,7 +293,7 @@ unit_tests:
       - input: ref('dim_roaster')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as status, null::varchar as platform where false
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
       - input: ref('base_run_manifests')
@@ -333,15 +333,15 @@ unit_tests:
 
   - name: snapshot_tags_are_decoded
     description: >-
-      stg_snapshots decodes HTML entities in tags (decode_html_entities), as the real lake has them: WooCommerce's
+      int_snapshots decodes HTML entities in tags (decode_html_entities), as the real lake has them: WooCommerce's
       escaped term names ("Parts &amp; Equipment", "Coffee &gt; Single Origin"), a tag escaped twice
       (decode_html_entities runs exactly three rounds, so up to three levels of escaping are undone), and a number.
       A bare '&' and an unknown name stay as they are, and null and empty lists stay so. input_hash stays over the
       raw tags, so stored verdicts and enrichments still join (the hashes are md5 over the raw values).
-    model: stg_snapshots
+    model: int_snapshots
     given:
       # The lake's snapshots, through their base model (models/base/, generated from the raw contract): every
-      # column of it, as format sql needs. stg_snapshots reads it twice (the rows, and the tags to decode).
+      # column of it, as format sql needs. int_snapshots reads it twice (the rows, and the tags to decode).
       - input: ref('base_snapshots')
         format: sql
         rows: |
@@ -364,10 +364,10 @@ unit_tests:
           select null::varchar as decision_id, null::varchar as subject_kind, null::varchar as subject,
                  null::varchar as action, null::varchar as subject_key
           where false
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r.com, run_date: 2026-10-19, batch_id: b1, fetched_at: "2026-10-19 12:00:00+00"}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r.com, country: US}
     expect:
@@ -440,17 +440,17 @@ unit_tests:
       rules made.
     model: product_decisions
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         rows:
           - {coffee_id: "r:A", roaster_id: r, product_id: A, title: Kenya, run_date: 2026-10-12, input_hash: a1}
           - {coffee_id: "r:A", roaster_id: r, product_id: A, title: Kenya Mug, run_date: 2026-10-19, input_hash: a2}
           - {coffee_id: "r:B", roaster_id: r, product_id: B, title: Tote, run_date: 2026-10-12, input_hash: b1}
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: a1, is_coffee: true, classified_by: rules, reason: country}
           - {input_hash: a2, is_coffee: false, classified_by: rules, reason: "excluded:not_coffee_words"}
           - {input_hash: b1, is_coffee: false, classified_by: rules, reason: "signals:0"}
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-12, is_current: false}
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
@@ -482,7 +482,7 @@ unit_tests:
           - {coffee_id: "r:G", input_hash: g, is_listed: true, verdict_label: coffee, is_coffee: true, reason: "decision:include"}
           - {coffee_id: "r:H", input_hash: h, is_listed: true, verdict_label: coffee, is_coffee: false, reason: "decision:exclude"}
           - {coffee_id: "r:I", input_hash: i, is_listed: false, verdict_label: coffee, is_coffee: false, reason: "excluded:keyword:title:apron"}
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: a, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
           - {input_hash: b, prefilter: "keyword:title:apron", prefilter_new: true, prefilter_restored: false}
@@ -547,9 +547,9 @@ unit_tests:
 
   - name: readiness_needs_two_families_and_no_doubt
     description: >-
-      int_catalog_decided: a removal is ready with supports from two families and no doubt (E); not with a coverage
+      dec_catalog_decided: a removal is ready with supports from two families and no doubt (E); not with a coverage
       problem at the store (F) or with an open doubt (G), and never from a doubt or a restore alone (A, B).
-    model: int_catalog_decided
+    model: dec_catalog_decided
     overrides:
       vars:
         rules:
@@ -559,7 +559,7 @@ unit_tests:
             non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {"": supports}}
           readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
     given:
-      - input: ref('int_catalog_candidates')
+      - input: ref('dec_catalog_candidates')
         rows:
           - {coffee_id: A, roaster_id: r, decision: null, is_coffee: false, was_public: true}
           - {coffee_id: B, roaster_id: r, decision: null, is_coffee: false, was_public: true}
@@ -610,7 +610,7 @@ unit_tests:
             non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts, glasses, boxes]}, polarity: {"": supports}}
           readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
     given:
-      - input: ref('int_catalog_candidates')
+      - input: ref('dec_catalog_candidates')
         rows:
           - {coffee_id: A, roaster_id: r, product_type: "Drink Mixes", relevant: true}
           - {coffee_id: B, roaster_id: r, product_type: "Nut", relevant: true}
@@ -632,13 +632,13 @@ unit_tests:
         - {coffee_id: J, evidence_key: glasses}
   - name: one_store_one_canonical_roaster
     description: >-
-      int_roaster_state.canonical_roaster_id (eval/roaster_dedup, macros/roaster_alias.sql): ids whose resolved hosts
+      dec_roaster_state.canonical_roaster_id (eval/roaster_dedup, macros/roaster_alias.sql): ids whose resolved hosts
       share a key serve one store. Jones: three ids, one host spelled www.Jonescoffeeroasters.com, so case must not
       matter; all were first read in the same run, so the canonical is the id equal to the host. wonderstate/kickapoo:
       a rebrand, both curated, so curated can't decide; the id equal to the host does. Union: no id equals
       unionroasters.com, so the one sharing its first label. Two white-label stores (one supplier's catalog, separate
       businesses on their own domains) are not aliases.
-    model: int_roaster_state
+    model: dec_roaster_state
     given:
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
@@ -646,7 +646,7 @@ unit_tests:
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: jonescoffee.com, sources: overture, seed_host: www.Jonescoffeeroasters.com, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: jonescoffeeroasters.com, sources: overture, seed_host: www.jonescoffeeroasters.com, seed_platform: shopify, opted_out: false, country: US}
@@ -702,7 +702,7 @@ unit_tests:
       whatever their status. A hand-checked alias_of (a rebrand that doesn't redirect) decides over the host. An
       OSM-only id equal to the key never hides a publishable one (L2). A seed-only id (first_added null: the oldest)
       is canonical before one the lake added later (L1).
-    model: int_roaster_state
+    model: dec_roaster_state
     given:
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
@@ -710,7 +710,7 @@ unit_tests:
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: thecafeconnection.com, sources: overture, seed_host: www.coffeemasters.shop, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: coffeemasters.shop, sources: overture, seed_host: www.coffeemasters.shop, seed_platform: shopify, first_added: "2026-11-01 06:00:00+00", opted_out: false, country: US}
@@ -763,7 +763,7 @@ unit_tests:
       vervecoffeeroasters.com stays its alias. intelligentsia.com opted out: the opt-out covers the store, so its
       other domain is an alias, never crawled or published. javaboulevard.com (its shop is shop.magnumcoffee.com)
       read a catalog and magnumcoffee.com never did (no_catalog): the store's id is the one that read it.
-    model: int_roaster_state
+    model: dec_roaster_state
     given:
       - input: ref('chain_overrides')  # no override: every roaster's count decides
         rows: []
@@ -771,7 +771,7 @@ unit_tests:
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: wonderstate.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: kickapoocoffee.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
@@ -821,12 +821,12 @@ unit_tests:
 
   - name: coffee_prices_use_the_rules_grams_by_position
     description: >-
-      dim_coffee prices bags with stg_variant_grams's grams, matched to the variants by position (1-based): the
+      dim_coffee prices bags with int_variant_grams's grams, matched to the variants by position (1-based): the
       crawler stored 907 g for a "1/2 lb" option and none for a 5 lb one; the rules read 227 g and 2268 g. A coffee
-      whose version has no stg_variant_grams row keeps its stored grams (variant_grams_are_valid fails that build).
+      whose version has no int_variant_grams row keeps its stored grams (variant_grams_are_valid fails that build).
     model: dim_coffee
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select *, null::varchar as decision from (values
@@ -837,21 +837,21 @@ unit_tests:
           cross join (select 'r' as roaster_id, date '2026-10-19' as run_date, 'h' as input_hash, 'b' as body_hash,
               'h' as handle, 'https://r/p' as url, null::varchar as image, 'shopify' as platform,
               []::varchar[] as tags, null::timestamptz as published_at)
-      - input: ref('stg_variant_grams')
+      - input: ref('int_variant_grams')
         format: sql
         rows: select 'kA' as grams_key, 2 as options, [227, 2268]::integer[] as grams
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: h, is_coffee: true, classified_by: rules, is_wholesale: false, clean_title: Kenya}
       - input: ref('stg_enrichments')
         rows: []
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r, roaster_name: R, country: US}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
       - input: ref('int_origin_country')  # no origins in these cases
@@ -869,11 +869,11 @@ unit_tests:
   - name: rules_complete_is_false_for_an_owner_included_non_coffee
     description: >-
       dim_coffee.rules_complete is never null. O1: the owner included a product the rules call not coffee
-      (stg_products.needs_llm is null: the rules extracted nothing), so it is false, with enrichment_method rules.
+      (int_products.needs_llm is null: the rules extracted nothing), so it is false, with enrichment_method rules.
       R1: a rules coffee they describe fully (needs_llm false) is true; R2: one they don't (needs_llm true) is false.
     model: dim_coffee
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select decision, coffee_id, 'r' as roaster_id, split_part(coffee_id, ':', 2) as product_id,
@@ -882,23 +882,23 @@ unit_tests:
                  coffee_id as input_hash, 'b' as body_hash, coffee_id as grams_key,
                  [{'variant_id': 'a', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true}] as variants
           from (values ('r:O1', 'include'), ('r:R1', null), ('r:R2', null)) t(coffee_id, decision)
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: "r:O1", is_coffee: false, needs_llm: null, classified_by: rules, is_wholesale: false}
           - {input_hash: "r:R1", is_coffee: true, needs_llm: false, classified_by: rules, is_wholesale: false}
           - {input_hash: "r:R2", is_coffee: true, needs_llm: true, classified_by: rules, is_wholesale: false}
       - input: ref('stg_enrichments')
         rows: []
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r, roaster_name: R, country: US}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
-      - input: ref('stg_variant_grams')
+      - input: ref('int_variant_grams')
         format: sql
         rows: select null::varchar as grams_key, null::integer as options, null::integer[] as grams where false
       - input: ref('int_origin_country')
@@ -926,7 +926,7 @@ unit_tests:
       available one ($4.00) counts; P9 wholesale; P10 priced 0 and unpriced; P11 availability unknown; P12 sold out.
     model: dim_coffee
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select null::varchar as decision, coffee_id, roaster_id, split_part(coffee_id, ':', 2) as product_id, date '2026-10-19' as run_date,
@@ -951,7 +951,7 @@ unit_tests:
               ('r:P11', 'r', [{'variant_id': 'a', 'title': 'Bag', 'price_usd': 17.0, 'grams': 340, 'available': null}]),
               ('r:P12', 'r', [{'variant_id': 'a', 'title': 'Bag', 'price_usd': 20.0, 'grams': 340, 'available': false}])
           ) t(coffee_id, roaster_id, variants)
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: "r:P1", is_coffee: true, is_wholesale: false}
           - {input_hash: "r:P2", is_coffee: true, is_wholesale: false}
@@ -967,16 +967,16 @@ unit_tests:
           - {input_hash: "r:P12", is_coffee: true, is_wholesale: false}
       - input: ref('stg_enrichments')
         rows: []
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r, roaster_name: R, country: US}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
-      - input: ref('stg_variant_grams')  # no row: every variant keeps its stored grams
+      - input: ref('int_variant_grams')  # no row: every variant keeps its stored grams
         format: sql
         rows: select null::varchar as grams_key, null::integer as options, null::integer[] as grams where false
       - input: ref('int_origin_country')  # no origins in these cases
@@ -1008,7 +1008,7 @@ unit_tests:
       empty list, never null. (The lookup is case-sensitive today: flavor_lookup_ignores_case, a suspected bug.)
     model: dim_coffee
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select null::varchar as decision, coffee_id, 'r' as roaster_id, split_part(coffee_id, ':', 2) as product_id,
@@ -1017,7 +1017,7 @@ unit_tests:
                  coffee_id as input_hash, 'b' as body_hash, coffee_id as grams_key,
                  [{'variant_id': 'a', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true}] as variants
           from (values ('r:F1'), ('r:F2'), ('r:F3'), ('r:F4')) t(coffee_id)
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: "r:F1", is_coffee: true, is_wholesale: false, tasting_notes: "['milk chocolate', 'blackberry', 'chocolate', 'lemon', 'not a note']"}
           - {input_hash: "r:F2", is_coffee: true, is_wholesale: false, tasting_notes: "['lemon', 'jasmine']"}
@@ -1025,16 +1025,16 @@ unit_tests:
           - {input_hash: "r:F4", is_coffee: true, is_wholesale: false, tasting_notes: null}
       - input: ref('stg_enrichments')
         rows: []
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r, roaster_name: R, country: US}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
-      - input: ref('stg_variant_grams')  # no row: every variant keeps its stored grams
+      - input: ref('int_variant_grams')  # no row: every variant keeps its stored grams
         format: sql
         rows: select null::varchar as grams_key, null::integer as options, null::integer[] as grams where false
       - input: ref('int_origin_country')  # no origins in these cases
@@ -1119,7 +1119,7 @@ unit_tests:
         rows: []
       - input: ref('dim_coffee')
         rows: []
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -1147,7 +1147,7 @@ unit_tests:
           - {shot_id: s4, user_id: u, bag_id: null, extraction_time_bucket: target, time_s: 30.0, rating: 5}
       - input: ref('dim_coffee')
         rows: []
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -1165,7 +1165,7 @@ unit_tests:
     config:
       tags: [suspected_bug]
     given:
-      - input: ref('stg_snapshots')
+      - input: ref('int_snapshots')
         format: sql
         rows: |
           select null::varchar as decision, 'r:F1' as coffee_id, 'r' as roaster_id, 'F1' as product_id, date '2026-10-19' as run_date,
@@ -1173,21 +1173,21 @@ unit_tests:
                  []::varchar[] as tags, null::timestamptz as published_at, 'r:F1' as input_hash, 'b' as body_hash,
                  'r:F1' as grams_key,
                  [{'variant_id': 'a', 'title': '12 oz', 'price_usd': 20.0, 'grams': 340, 'available': true}] as variants
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {input_hash: "r:F1", is_coffee: true, is_wholesale: false, tasting_notes: "['Lemon', 'Jasmine']"}
       - input: ref('stg_enrichments')
         rows: []
-      - input: ref('stg_runs')
+      - input: ref('int_runs')
         rows:
           - {roaster_id: r, run_date: 2026-10-19, is_current: true}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: r, roaster_name: R, country: US}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         format: sql
         rows: select null::varchar as roaster_id, null::varchar as canonical_roaster_id, null::boolean as is_chain where false
-      - input: ref('stg_variant_grams')  # no row: every variant keeps its stored grams
+      - input: ref('int_variant_grams')  # no row: every variant keeps its stored grams
         format: sql
         rows: select null::varchar as grams_key, null::integer as options, null::integer[] as grams where false
       - input: ref('int_origin_country')  # no origins in these cases
@@ -1218,7 +1218,7 @@ unit_tests:
         rows: []
       - input: ref('dim_coffee')
         rows: []
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -1228,10 +1228,10 @@ unit_tests:
 
   - name: a_chain_has_more_than_20_stores_unless_overridden
     description: >-
-      The owner's rule: a chain is anything with over 20 stores (stg_registry.locations). 20 stores is not a chain;
+      The owner's rule: a chain is anything with over 20 stores (int_registry.locations). 20 stores is not a chain;
       21 is. seeds/chain_overrides.csv decides over the count either way: a chain of cafes whose count reads 1 (the
       count reads roastery places only), and a roaster the count calls a chain that isn't one.
-    model: int_roaster_state
+    model: dec_roaster_state
     given:
       - input: ref('shared_hosts')
         rows: []
@@ -1239,7 +1239,7 @@ unit_tests:
         rows:
           - {roaster_id: cafes.com, is_chain: true, reason: "hundreds of cafes, one roastery place"}
           - {roaster_id: notachain.com, is_chain: false, reason: "a wholesaler's warehouses, not stores"}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: twenty.com, locations: 20, sources: overture, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: twentyone.com, locations: 21, sources: overture, seed_platform: shopify, opted_out: false, country: US}
@@ -1266,7 +1266,7 @@ unit_tests:
       Once the build's snapshot carries chain flags (var chain_flags, the admin's Sources page), they are the
       overrides and the seed is not read: peets.com, a chain only by the seed, is decided by its count again, and a
       flag either way decides over the count.
-    model: int_roaster_state
+    model: dec_roaster_state
     overrides:
       vars:
         chain_flags:
@@ -1278,7 +1278,7 @@ unit_tests:
       - input: ref('chain_overrides')
         rows:
           - {roaster_id: peets.com, is_chain: true, reason: "the seed's override"}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: peets.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: one.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
@@ -1303,7 +1303,7 @@ unit_tests:
       chain_flags is [] when the owner has cleared every chain flag and published it: no override at all, so the
       store count decides every roaster. It is not "no snapshot": the seed is not read (peets.com, a chain only by
       the seed, is not a chain).
-    model: int_roaster_state
+    model: dec_roaster_state
     overrides:
       vars:
         chain_flags: []
@@ -1313,7 +1313,7 @@ unit_tests:
       - input: ref('chain_overrides')
         rows:
           - {roaster_id: peets.com, is_chain: true, reason: "the seed's override"}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: peets.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
           - {roaster_id: twentyone.com, locations: 21, sources: overture, seed_platform: shopify, opted_out: false, country: US}
@@ -1398,7 +1398,7 @@ unit_tests:
       seed's name where it has one, else the ISO short name. Only Claude's rows (method llm) count from stg_enrichments.
     model: int_origin_country
     given:
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {origin_country: Brazil}
           - {origin_country: Puerto Rico}
@@ -1476,7 +1476,7 @@ unit_tests:
     overrides:
       vars: {origin_names: iso}
     given:
-      - input: ref('stg_products')
+      - input: ref('int_products')
         rows:
           - {origin_country: Tanzania}
       - input: ref('stg_enrichments')
@@ -1495,10 +1495,10 @@ unit_tests:
     description: >-
       Field-level provenance (#90). A roaster known from an open source (Overture, the curated seed, a manual add)
       takes its name, city and state from open sources only: a later OpenStreetMap record (ODbL) never replaces
-      them, and a value only OpenStreetMap gave stays null. These columns pass unchanged through int_roaster_state
+      them, and a value only OpenStreetMap gave stays null. These columns pass unchanged through dec_roaster_state
       and dim_roaster to public_roaster and public_coffee. A roaster known only from OpenStreetMap, which
       public_roaster leaves out, keeps the newest values, as before.
-    model: stg_registry
+    model: int_registry
     given:
       - input: ref('stg_roaster_seed')
         rows:
@@ -1549,12 +1549,12 @@ unit_tests:
 
   - name: roaster_locations_are_cleaned
     description: >-
-      stg_registry writes a US roaster's state as its USPS code (macro usps_state) and cleans its city once
+      int_registry writes a US roaster's state as its USPS code (macro usps_state) and cleans its city once
       (macros/clean_city.sql): a trailing state, one-case text and spacing are tidied, and the Census Gazetteer's
       spelling of the place in the roaster's own state is used when its key matches exactly one place there. A
       city with no such place, or one only another state has, is kept as tidied: never matched across states. A
       roaster outside the US keeps its state as written. The picks stay as state_raw and city_raw.
-    model: stg_registry
+    model: int_registry
     given:
       - input: ref('stg_roaster_seed')
         rows:

@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: mart_build_profile
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: metric
     data_type: varchar

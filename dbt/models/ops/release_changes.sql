@@ -54,7 +54,7 @@ prev_run as (
 ),
 coffee_records as (
     select s.coffee_id, s.run_date, {{ decided('s.decision', 'p.is_coffee') }} as is_coffee, s.decision
-    from {{ ref('stg_snapshots') }} s join {{ ref('stg_products') }} p using (input_hash)
+    from {{ ref('int_snapshots') }} s join {{ ref('int_products') }} p using (input_hash)
 ),
 latest as (
     select coffee_id, is_coffee, decision, min(run_date) over (partition by coffee_id) as first_record

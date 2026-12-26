@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-ops
 name: Coffee Data ops tables
-version: 1.0.0
+version: 1.0.1
 status: active
 domain: coffee
 tags:
@@ -138,11 +138,11 @@ schema:
   - name: is_listed
     logicalType: boolean
     physicalType: boolean
-    description: Its latest record is from the roaster's current run (stg_runs.is_current).
+    description: Its latest record is from the roaster's current run (int_runs.is_current).
   - name: input_hash
     logicalType: string
     physicalType: varchar
-    description: The product version the decision is about (stg_products).
+    description: The product version the decision is about (int_products).
   - name: is_coffee
     logicalType: boolean
     physicalType: boolean
@@ -167,19 +167,19 @@ schema:
   - name: reason
     logicalType: string
     physicalType: varchar
-    description: Why (stg_products.reason).
+    description: Why (int_products.reason).
     required: true
   - name: tags
     logicalType: array
     physicalType: varchar[]
-    description: 'The store''s tags on its latest record, decoded (stg_snapshots.tags): what a keyword filter on tags
+    description: 'The store''s tags on its latest record, decoded (int_snapshots.tags): what a keyword filter on tags
       is matched against in the admin''s preview.'
     items:
       logicalType: string
   - name: unfiltered_is_coffee
     logicalType: boolean
     physicalType: boolean
-    description: 'stg_products.unfiltered_is_coffee for the latest version, before any decision: whether a product a keyword
+    description: 'int_products.unfiltered_is_coffee for the latest version, before any decision: whether a product a keyword
       filter excludes would be coffee without it (the admin''s removal preview).'
   customProperties:
   - property: reportOnly
@@ -317,7 +317,7 @@ schema:
   - name: reason
     logicalType: string
     physicalType: varchar
-    description: Why the classifier answered as it did (stg_products.reason).
+    description: Why the classifier answered as it did (int_products.reason).
   - name: url
     logicalType: string
     physicalType: varchar
@@ -588,7 +588,7 @@ schema:
 - name: mart_crawl_slo
   physicalName: mart_crawl_slo
   physicalType: table
-  description: 'One row per scored run (int_crawl_slo_roasters) and platform: ''all'' is the crawl success SLO, the share
+  description: 'One row per scored run (dec_crawl_slo_roasters) and platform: ''all'' is the crawl success SLO, the share
     of known roasters fetched ok, and each connector shows where a miss comes from. With its Wilson 95% interval, whether
     it met the target (var crawl_slo_target, 0.99), the burn rate, and the error budget left over the window that ends
     at that run (it and the scored runs before it, crawl_slo_window_runs in all). A benchmark: nothing fails a build on
@@ -610,7 +610,7 @@ schema:
   - name: platform
     logicalType: string
     physicalType: varchar
-    description: '''all'' for the SLO itself, else a connector (int_crawl_slo_roasters.platform).'
+    description: '''all'' for the SLO itself, else a connector (dec_crawl_slo_roasters.platform).'
     primaryKey: true
     primaryKeyPosition: 2
     required: true
@@ -707,7 +707,7 @@ schema:
     physicalType: varchar
     description: crawl_slo_roasters, crawl_slo_ok, crawl_slo_share and crawl_slo_met, each also per platform (crawl_slo_met:shopify);
       crawl_slo_burn_rate, crawl_slo_budget_remaining and crawl_slo_window_runs overall; crawl_slo_not_fetched:<outcome>,
-      the counted roasters the run didn't fetch ok by int_crawl_slo_roasters.outcome (unavailable, quarantined, challenged,
+      the counted roasters the run didn't fetch ok by dec_crawl_slo_roasters.outcome (unavailable, quarantined, challenged,
       failed, not_attempted; 0 included).
     primaryKey: true
     primaryKeyPosition: 1

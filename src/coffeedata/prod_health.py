@@ -120,7 +120,7 @@ SLO_PLATFORMS = tuple(
 SLO_FAST_BURN = 4.0
 SLO_RULE = "crawl-slo"
 SLO_REPORTED = "build:" + SLO_PLATFORM_PREFIX
-# How the run left the roasters it didn't fetch (int_crawl_slo_roasters.outcome, counted by mart_crawl_slo_profile;
+# How the run left the roasters it didn't fetch (dec_crawl_slo_roasters.outcome, counted by mart_crawl_slo_profile;
 # tests/test_crawl_slo.py ties the two lists). Report only, like the per-platform met: an alert the SLO opened lists
 # the outcomes that have any roaster, so a miss says why (docs/TRIAGE.md has what each means).
 SLO_OUTCOME_PREFIX = "crawl_slo_not_fetched:"

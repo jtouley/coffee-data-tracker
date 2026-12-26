@@ -1,7 +1,7 @@
 -- The lake's registry records (raw registry: roasters added by discovery or by hand), one row per raw record, each
 -- with whether its source may feed the public tables (is_open_source: the record's whole source is Overture,
 -- curated or manual; never OpenStreetMap, which is ODbL, a name that only starts like an open one, or several
--- sources at once). stg_registry picks each roaster's values from these; the test public_values_have_open_provenance
+-- sources at once). int_registry picks each roaster's values from these; the test public_values_have_open_provenance
 -- checks every published registry value against them.
 -- A row without a roaster_id (the lake's zero-row schema file reads as none) is left out.
 -- The places of the source list (`candidates`) the build's snapshot flags as roasters (var source_roasters; the

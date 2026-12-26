@@ -51,7 +51,7 @@ snap as (
     select roaster_id, run_date, count(distinct product_id) as products,
            count(distinct product_id) filter (where list_bool_or(list_transform(variants, lambda v: v.price_usd > 0)))
                as priced
-    from stg_snapshots group by all
+    from int_snapshots group by all
 )
 select rc.roaster_id, rc.adapter, rc.attempted, rc.ok, rc.catalog_ok, t.products,
        p.products as prev_products, s.priced, s.products as snap_products, ps.priced as prev_priced,

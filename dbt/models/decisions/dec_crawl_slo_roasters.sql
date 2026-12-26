@@ -25,11 +25,11 @@
 -- never raises the share. A partial pull (an --only, "Pull now", sample or retry_failed manifest, or an ad-hoc run)
 -- never makes a roaster known: a roaster only such a pull touched has no row in that run or any later one. Nor
 -- does the registry alone: a roaster no scored run has listed has no row, and one removed from the registry (no
--- int_roaster_state row now) has no row in the runs that didn't list it. That removal, like an alias, is read as
+-- dec_roaster_state row now) has no row in the runs that didn't list it. That removal, like an alias, is read as
 -- it is now (raw has no date for it).
 --
 -- counted is false, with excluded_reason, only for a roaster the run didn't list:
---   opted_out  it had opted out before the run started (stg_registry.opted_out_at; an opt-out stated in the seed
+--   opted_out  it had opted out before the run started (int_registry.opted_out_at; an opt-out stated in the seed
 --              list has no date and counts from the start);
 --   alias      another roaster_id serves the same store, which is counted once, as itself. The one attribute read
 --              as it is now, not as it was at the run: raw records no date for it.
@@ -128,8 +128,8 @@ judged as (
     join first_listed f on f.run_date <= r.run_date
     left join listed l on l.run_date = r.run_date and l.roaster_id = f.roaster_id
     asof left join connectors p on p.roaster_id = f.roaster_id and p.run_date < r.run_date
-    left join {{ ref('int_roaster_state') }} s on s.roaster_id = f.roaster_id
-    left join {{ ref('stg_registry') }} g on g.roaster_id = f.roaster_id
+    left join {{ ref('dec_roaster_state') }} s on s.roaster_id = f.roaster_id
+    left join {{ ref('int_registry') }} g on g.roaster_id = f.roaster_id
     where l.roaster_id is not null or s.roaster_id is not null
 )
 select run_date, roaster_id, platform, status, excluded_reason is null as counted, excluded_reason,

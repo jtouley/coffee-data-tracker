@@ -12,7 +12,7 @@ Flags change nothing public by themselves: a removal is the owner's decision, pu
 kept doubted classifier removals public was evaluated and cut: eval/guard/RESULTS.md.)
 
 Adding a rule type touches four places: its `RuleType` entry here; its model,
-`dbt/models/intermediate/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
+`dbt/models/decisions/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
 a rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
 identity, so equal evidence groups)); its `schema.yml` entry; and its default in `dbt_project.yml`'s `rules` var
 (tests/test_flags.py checks it matches DEFAULTS). The settings schema, the defaults, the Queue and the Case come from

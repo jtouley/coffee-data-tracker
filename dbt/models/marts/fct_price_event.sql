@@ -1,6 +1,6 @@
 -- Changes between consecutive *successful* fetches of a roaster, per bag size. Derived entirely from the raw
 -- snapshots, so a failed fetch can never look like a delisting and re-running a week changes nothing.
--- Prices are USD only (stg_snapshots: price_usd is null for a price in another currency, is_usd false): a price
+-- Prices are USD only (int_snapshots: price_usd is null for a price in another currency, is_usd false): a price
 -- event needs both sides in USD, so a currency the store states for the first time never reads as a price change.
 -- A USD price is compared with the bag's previous USD observation (window wu), so a run priced in another currency
 -- in between doesn't hide a USD to USD change. previous_price_run is the run previous_price_usd comes from.
@@ -11,8 +11,8 @@
 with obs as (
     select s.coffee_id, s.roaster_id, s.run_date, s.fetched_at, v.variant_id, v.price_usd, v.is_usd,
            coalesce(v.available, true) as available
-    from {{ ref('stg_snapshots') }} s
-    join {{ ref('stg_products') }} p using (input_hash), unnest(s.variants) as t(v)
+    from {{ ref('int_snapshots') }} s
+    join {{ ref('int_products') }} p using (input_hash), unnest(s.variants) as t(v)
     where {{ decided('s.decision', 'p.is_coffee') }}
       and s.coffee_id in (select coffee_id from {{ ref('dim_coffee') }})
 ),
@@ -27,7 +27,7 @@ o as (
 ),
 j as (
     select o.*, r.prev_complete_run, r.next_complete_run
-    from o join {{ ref('stg_runs') }} r using (roaster_id, run_date)
+    from o join {{ ref('int_runs') }} r using (roaster_id, run_date)
 ),
 events as (
     select run_date, fetched_at, coffee_id, roaster_id, variant_id, {{ price_event() }} as event,
@@ -38,12 +38,12 @@ events as (
     from j
     union all
     -- Gone from the roaster's next complete successful fetch: removed as of that run. A partial run in between
-    -- (a catalog read only in part) can't show a bag is gone, so it never removes one (stg_runs.next_complete_run;
+    -- (a catalog read only in part) can't show a bag is gone, so it never removes one (int_runs.next_complete_run;
     -- without partial runs it is next_run).
     select r.run_date, r.fetched_at, j.coffee_id, j.roaster_id, j.variant_id, 'removed', null, j.price_usd,
         j.run_date, false
     from j
-    join {{ ref('stg_runs') }} r on r.roaster_id = j.roaster_id and r.run_date = j.next_complete_run
+    join {{ ref('int_runs') }} r on r.roaster_id = j.roaster_id and r.run_date = j.next_complete_run
     where j.next_complete_run is not null and (j.next_obs_run is null or j.next_obs_run > j.next_complete_run)
 )
 select *, {{ release_columns() }} from events where event is not null

@@ -43,7 +43,7 @@ models:
       - name: partial
         description: >-
           True when an ok fetch read only part of the catalog: the products it didn't read keep their listing
-          (stg_runs.is_current). False for files from before raw contract 1.2.0.
+          (int_runs.is_current). False for files from before raw contract 1.2.0.
         data_tests: [not_null]
       - name: challenge
         description: >-
@@ -129,7 +129,7 @@ models:
           arguments: {columns: [roaster_id, product_id, input_hash], may_be_empty: []}
     columns:
       - name: input_hash
-        description: The product-version key, over the raw tags (as stg_snapshots.input_hash).
+        description: The product-version key, over the raw tags (as int_snapshots.input_hash).
         data_tests: [not_null]
       - name: raw_tags
         description: The tags as the lake has them.
@@ -182,7 +182,7 @@ models:
         data_tests: [not_null]
   - name: int_origin_country
     description: >-
-      One row per origin spelling the lake holds as captured (stg_products' rules, stg_enrichments' Claude rows),
+      One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows),
       resolved to ISO 3166-1 through the origin_country_iso seed (macros/origin_iso.sql): kind country with its codes,
       short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a
       multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else.
@@ -204,34 +204,6 @@ models:
         description: "The sub-national place the spelling names (Hawaii, Sumatra), if any."
       - name: display_name
         description: "What the site shows: the origin_display_name seed's name under var origin_names common, else iso_short_name."
-  - name: int_roaster_state
-    description: >-
-      One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
-      (canonical_roaster_id, macros/roaster_alias.sql). registry.STATE_SQL decides both the same way for the crawl.
-      Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts. Also where is_chain is
-      decided (dbt only: the crawl reads every roaster alike, chains included).
-    columns:
-      - name: roaster_id
-        description: The roaster's normalized domain (registry roaster_id).
-        data_tests: [unique, not_null]
-      - name: is_chain
-        description: "A chain: more than chain_store_threshold (20) stores (stg_registry.locations), unless seeds/chain_overrides.csv says otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of every public output."
-        data_tests: [not_null]
-      - name: host
-        description: "The store's host: the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it."
-      - name: first_catalog_run
-        description: "The first run that read a catalog (an ok fetch with products); null: never. History, so it only ever moves earlier: the canonical id's sticky rank."
-      - name: crawl_status
-        description: "The status from history alone, before aliases (dim_roaster.status's values but alias)."
-        data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog]}}
-      - name: status
-        description: "crawl_status, or alias when another roaster_id serves the same store (an opted-out id keeps opted_out)."
-        data_tests:
-          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog, alias]}}
-      - name: canonical_roaster_id
-        description: "The one roaster_id its store is crawled and published under (macros/roaster_alias.sql); roaster_id itself when it is its store's."
-        data_tests: [not_null]
   - name: int_roaster_runs
     description: One row per roaster and run, over all of the run's attempts (a run counts, not an attempt).
     data_tests:
@@ -276,7 +248,7 @@ models:
         description: >-
           No attempt was ok and an edge answered a failed one with a challenge: the edge of the latest such attempt
           (stg_fetches.challenge). Null otherwise.
-  - name: stg_runs
+  - name: int_runs
     description: One row per (roaster, run_date) that counts in history; re-runs of a week collapse here.
     data_tests:
       - unique_key:
@@ -317,7 +289,7 @@ models:
           (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs
           are all partial has every run current, so nothing it ever listed is delisted until a complete run lands.
         data_tests: [not_null]
-  - name: stg_run_quality
+  - name: int_run_quality
     description: >-
       One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken.
     data_tests:
@@ -354,7 +326,7 @@ models:
         description: >-
           The week counts in history: accepted or pinned by an override, partial, or not suspect; never when rejected.
         data_tests: [not_null]
-  - name: stg_run_walk
+  - name: int_run_walk
     description: >-
       One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was
       judged against.
@@ -424,10 +396,10 @@ models:
         data_tests:
           - accepted_values: {arguments: {values: [title, product_type, tags]}}
       - name: applies
-        description: In this build's snapshot, so stg_products applies it.
+        description: In this build's snapshot, so int_products applies it.
       - name: baseline
         description: In the served build's snapshot (what customers get now), so excluding by it isn't new.
-  - name: stg_snapshots
+  - name: int_snapshots
     description: >-
       One row per roaster, counted run and product: what the store listed at the fetch that counts for the week,
       with prices in USD only and tags decoded.
@@ -440,21 +412,21 @@ models:
       - name: grams_key
         description: >-
           Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags,
-          handle, and each option's title, stated price and stored grams. stg_variant_grams runs once per value.
-  - name: stg_variant_grams_inputs
+          handle, and each option's title, stated price and stored grams. int_variant_grams runs once per value.
+  - name: int_variant_grams_inputs
     description: >-
       One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what
-      coffeedata.bag_weight reads. Its grain differs from stg_product_inputs (input_hash), which leaves out the
+      coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the
       options' titles and prices, the tags' order and the handle.
     columns:
       - name: grams_key
-        description: "stg_snapshots.grams_key (macro variant_grams_key)."
+        description: "int_snapshots.grams_key (macro variant_grams_key)."
         data_tests: [unique, not_null]
       - name: variants
         description: "Each option's title, price as the store states it, and the grams the crawler stored."
-  - name: stg_product_rule_inputs
+  - name: int_product_rule_inputs
     description: >-
-      One row per product version (input_hash) with everything a row of stg_products is made from: its text, Claude's
+      One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's
       verdict and the owner's keyword filters.
     columns:
       - name: input_hash
@@ -468,53 +440,10 @@ models:
         description: >-
           The owner's keyword filters (stg_prefilter), the same on every row, so that a filter that changes has every
           version worked out again.
-  - name: int_catalog_candidates
-    description: >-
-      One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the
-      classifier's answer before the owner's decision; was_public is membership of the served
-      release's public_coffee (false when nothing is served).
-    columns:
-      - name: coffee_id
-        data_tests: [unique, not_null]
-  - name: flag_verdict_flip
-    description: >-
-      One row per product whose classifier answer differs from the served release (rule verdict_flip, family
-      classifier): direction removed or added. The flag_* contract: coffee_id, roaster_id, direction, evidence (JSON
-      text), evidence_key (the evidence without the product's identity).
-    columns:
-      - name: coffee_id
-        data_tests: [unique, not_null]
-      - name: direction
-        data_tests:
-          - accepted_values: {arguments: {values: [added, removed]}}
-  - name: flag_shared_body
-    description: >-
-      One row per product whose description, or a paragraph of it, is on params.min_products or more of the
-      roaster's products (rule shared_body, family catalog). evidence_key is the shared text's hash.
-    columns:
-      - name: coffee_id
-        data_tests: [unique, not_null]
-  - name: flag_non_coffee_type
-    description: >-
-      One row per product whose store product type names a kind in params.types (rule non_coffee_type, family
-      listing).
-    columns:
-      - name: coffee_id
-        data_tests: [unique, not_null]
-  - name: int_catalog_decided
-    description: >-
-      One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is
-      ready as far as the build can tell (ready_flags). It changes nothing public. Tested by
-      ready_removals_have_no_doubts (error).
-    columns:
-      - name: coffee_id
-        data_tests: [unique, not_null]
-      - name: ready_flags
-        data_tests: [not_null]
 seeds:
   - name: chain_overrides
     description: >-
-      Hand-checked chain status that decides over the store-count rule (int_roaster_state.is_chain: more than
+      Hand-checked chain status that decides over the store-count rule (dec_roaster_state.is_chain: more than
       chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts only
       Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the count calls
       a chain that isn't one. Every row says why. Read only until a published snapshot carries the admin's chain
@@ -596,7 +525,7 @@ seeds:
     description: >-
       The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the "US-"):
       the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each
-      name and kind. stg_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql
+      name and kind. int_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql
       fails a build that publishes any other. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the
       site's State filter) are a subset: tests/test_registry.py checks it.
     config:
@@ -615,7 +544,7 @@ seeds:
       Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the
       50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description
       ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a
-      consolidated government ("Nashville-Davidson") are rows of their own. stg_registry matches a roaster's city
+      consolidated government ("Nashville-Davidson") are rows of their own. int_registry matches a roaster's city
       against it within the roaster's state (macros/clean_city.sql). Written by scripts/us_places_seed.py.
     config:
       meta:

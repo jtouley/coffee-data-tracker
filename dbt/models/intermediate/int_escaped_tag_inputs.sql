@@ -1,6 +1,6 @@
 -- Every product version in the lake whose tags decoding changes, with both forms: the raw tags, which the Python
 -- readers of the lake (registry.py, enrich.py, verdict.py) see, and the decoded tags, which the build sees
--- (stg_snapshots, int_fetch_product_inputs). One row per (roaster, product, version). int_tag_decoding_parity runs
+-- (int_snapshots, int_fetch_product_inputs). One row per (roaster, product, version). int_tag_decoding_parity runs
 -- the rules over both. Only tags holding a '&' can change, so the rest of the lake is filtered out first.
 with s as (
     select distinct on (roaster_id, product_id, input_hash) * from (

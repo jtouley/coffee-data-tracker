@@ -22,7 +22,7 @@ def model(dbt, session):
     screens = sorted((s for s in screens if s["home_text"] is not None), key=lambda s: s["screen_id"])
     places = dbt.ref("stg_screen_places").to_arrow_table().to_pylist()
     names = {p["roaster_id"]: p["name"] for p in places}
-    registry = dbt.ref("stg_registry").to_arrow_table().to_pylist()
+    registry = dbt.ref("int_registry").to_arrow_table().to_pylist()
     known = screen_rules.KnownRoasters(sorted(r["roaster_name"] for r in registry if r["roaster_name"]))
     out = [
         {

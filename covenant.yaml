@@ -46,7 +46,8 @@ exclude_tables:
   - verdict_batches
 layers:
   staging: {dir: staging}
-  intermediate: {dir: intermediate}
+  intermediate: {dir: intermediate}  # what is true of the data, worked out by a rule
+  decisions: {dir: decisions}  # what the owner decides about it: a roaster's state, a chain, the flags on a product
   marts: {dir: marts}  # what a release holds beside the public tables
   personal: {dir: personal}  # a person's own rows: never copied, never in a release
   public: {dir: public, constraints: true}

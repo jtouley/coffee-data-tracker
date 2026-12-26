@@ -28,7 +28,7 @@ verdicts = dict(duckdb.connect().execute(
     [f"{lake}/verdicts/*/*.parquet", verdict.DEFINITION_VERSION]).fetchall())  # fmt: skip
 res = {}
 for m in json.loads(sample.read_text())["items"]:
-    # dbt decodes HTML entities in tags (stg_snapshots); input_hash stays over the raw tags.
+    # dbt decodes HTML entities in tags (int_snapshots); input_hash stays over the raw tags.
     tags = [html.unescape(t) if t and "&" in t else t for t in (m["tags"] or [])]
     it = products.item(m["title"], m["product_type"], tags, m["grams"], m["body_hash"], m["body_text"])
     ok, by = products.decide(it, verdicts.get(m["input_hash"]))

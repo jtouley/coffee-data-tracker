@@ -11,13 +11,13 @@ models:
       enforced: true
   meta:
     contract: mart_crawl_slo_profile
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: metric
     data_type: varchar
     description: crawl_slo_roasters, crawl_slo_ok, crawl_slo_share and crawl_slo_met, each also per platform
       (crawl_slo_met:shopify); crawl_slo_burn_rate, crawl_slo_budget_remaining and crawl_slo_window_runs
-      overall; crawl_slo_not_fetched:<outcome>, the counted roasters the run didn't fetch ok by int_crawl_slo_roasters.outcome
+      overall; crawl_slo_not_fetched:<outcome>, the counted roasters the run didn't fetch ok by dec_crawl_slo_roasters.outcome
       (unavailable, quarantined, challenged, failed, not_attempted; 0 included).
   - name: value
     data_type: double

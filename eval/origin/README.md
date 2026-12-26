@@ -9,12 +9,12 @@ once on a sealed test set. The results are in `RESULTS.md`.
 which is this one. Add each later change's count here.
 - 0: decoding HTML entities in tags in dbt (`dbt-decode-tag-entities`) changed the tags of 1,087 products (1,090
   versions, 51 roasters) and the output of `origin_country` of none: built from main and from the change on a local
-  copy of the lake (runs 2026-10-26 to 11-02, rules only), `stg_products` and every mart and public table were
+  copy of the lake (runs 2026-10-26 to 11-02, rules only), `int_products` and every mart and public table were
   identical. 0 of them in the test set.
 - 20: the ISO 3166-1 mapping (`eval/origin_iso`) fixed two aliases the rules apply before anything is stored
   (`origins.py`), compared with main 0879254 on one local copy of the lake (runs to 2026-11-09, stored verdicts):
   "New Guinea" had matched "Guinea", the West African country, and Puerto Rico was folded into the United States.
-  Of the 20 coffees (34 product versions in `stg_products`): Guinea → New Guinea 12 (ISO: no single country, so
+  Of the 20 coffees (34 product versions in `int_products`): Guinea → New Guinea 12 (ISO: no single country, so
   no public origin), Guinea → Papua New Guinea 5 ("Papa"/"Papau"/"Paupau New Guinea", "Papua New Guinean"),
   United States → Puerto Rico 2, none → Papua New Guinea 1 ("Papa New Guinea Kongo"). Each was checked by hand
   against its title and description: all 20 are right after the change (one, a blend "Espresso" with "coffee from

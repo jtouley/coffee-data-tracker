@@ -69,7 +69,7 @@ def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     sql = (compiled / "models" / "intermediate" / "int_current_catalog.sql").read_text()
     con.execute(f"create table int_current_catalog as {sql}")
     # the eval's items code writes label evidence too, which reads the latest snapshot: none is needed here
-    con.execute("create table stg_snapshots (coffee_id varchar, run_date date, variants struct(title varchar, "
+    con.execute("create table int_snapshots (coffee_id varchar, run_date date, variants struct(title varchar, "
                 "price_usd double, grams integer, available boolean)[])")  # fmt: skip
     flags = {
         "dupes": {f"{a}|{b}" for a, b in con.execute(

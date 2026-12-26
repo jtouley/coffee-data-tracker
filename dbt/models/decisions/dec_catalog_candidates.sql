@@ -12,7 +12,7 @@ with prev as (
 ),
 latest as (
     select s.*, min(s.run_date) over (partition by s.coffee_id) as first_record
-    from {{ ref('stg_snapshots') }} s
+    from {{ ref('int_snapshots') }} s
     qualify row_number() over (partition by s.coffee_id order by s.run_date desc, s.input_hash) = 1
 )
 select
@@ -21,5 +21,5 @@ select
     l.coffee_id in (select coffee_id from prev) as was_public,
     l.coffee_id in (select coffee_id from prev) or p.is_coffee or l.decision = 'include' as relevant
 from latest l
-join {{ ref('stg_products') }} p using (input_hash)
+join {{ ref('int_products') }} p using (input_hash)
 left join {{ ref('stg_verdicts') }} v using (input_hash)

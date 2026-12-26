@@ -1,4 +1,4 @@
--- Each roaster's current state (int_roaster_state: status from probe and fetch history, and its store's canonical
+-- Each roaster's current state (dec_roaster_state: status from probe and fetch history, and its store's canonical
 -- id) with its coffee counts. An alias has none: dim_coffee leaves aliases out.
 with coffees as (
     -- Listed means the current catalog; a roaster's archived back catalog is counted separately.
@@ -15,5 +15,5 @@ select
     coalesce(c.coffees_listed, 0) as coffees_listed, coalesce(c.coffees_in_stock, 0) as coffees_in_stock,
     coalesce(c.coffees_archived, 0) as coffees_archived,
     {{ release_columns() }}
-from {{ ref('int_roaster_state') }} s
+from {{ ref('dec_roaster_state') }} s
 left join coffees c using (roaster_id)

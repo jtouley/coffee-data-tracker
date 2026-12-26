@@ -295,7 +295,7 @@ as one aggregate over every connector. It is a benchmark, not a gate. Nothing fa
 release on it; the gate's floors stay `run_ok_rate` (90% of the roasters with a catalog) and `adapter_ok_rate`.
 A miss opens the `prod:crawl-slo` issue as a warning on Tuesday, and that is all it does.
 
-**The indicator**, as dbt computes it (`int_crawl_slo_roasters`, then `mart_crawl_slo`; the edge cases are unit
+**The indicator**, as dbt computes it (`dec_crawl_slo_roasters`, then `mart_crawl_slo`; the edge cases are unit
 tests in `dbt/models/crawl_slo.yml`). Each run is judged on what that run stored: its manifests and its fetches.
 
 - **Which runs are scored.** The scheduled weekly runs only. The repo has no single flag for that, so two existing
@@ -323,7 +323,7 @@ tests in `dbt/models/crawl_slo.yml`). Each run is judged on what that run stored
   does not (the owner: "unreachable and no-catalog roasters count against the SLO").
 - **Chains count** like any other roaster: they are crawled, and only left out of the public tables.
 - **Not counted**, only among the roasters the run didn't list, with the reason in `excluded_reason`:
-  - `opted_out`: it opted out before the run started (`stg_registry.opted_out_at`, the first registry row that
+  - `opted_out`: it opted out before the run started (`int_registry.opted_out_at`, the first registry row that
     says so). An opt-out in the seed list (`config/roasters.csv`) has no date and is taken as from the start;
   - `alias`: another roaster_id serves the same store, which is counted once. **The one attribute read as it is
     now**, not as it was at the run: raw records no date for it. It only removes a roaster the run didn't list,
@@ -368,7 +368,7 @@ checks the gate still passes.
 | `build:crawl_slo_not_fetched:<outcome>` | never by itself | `report only` in the issue's table: how the run left the roasters it didn't fetch (any above 0), so a miss says why. `unavailable`: the store was found closed or password-protected, or its robots.txt disallows the crawl. `challenged`: an edge's challenge page. `failed`: tried and failed (an HTTP error such as 429, an unreadable robots.txt, product pages that failed); fetch-health's list names each store. `quarantined`: it crashed its crawl twice. `not_attempted`: the crawl has stopped trying it (unreachable after `max_failures` failed runs) or never reached it. The five add up to roasters less ok |
 
 When it fires: read which platforms are marked `report only`, then the outcomes for the run, on a local copy of
-the build's database (`select platform, outcome, count(*) from int_crawl_slo_roasters where counted and run_date
+the build's database (`select platform, outcome, count(*) from dec_crawl_slo_roasters where counted and run_date
 = '<run>' group by all`). A platform-wide failure is fetch-health's and the `fetch` rule's to act on; the SLO issue
 stays open, updated each Tuesday, until a run is above 99% and the window is back within budget. Until the
 served build's image has these models, the metrics show as "not measured" and nothing opens.
@@ -407,7 +407,7 @@ around it:
 **The enrichment split (revision 2026-11-12).** Until then `abstain:enrichment` counted the coffees Claude had
 filled in (`enrichment_method = 'llm'`). That measures the backlog, not the rules: in run 2026-11-09 WooCommerce
 went from 0.013 to 0.196 because blocked stores reached the front of Claude's oldest-first queue, and nothing
-regressed. It is now the rules' own abstain rate, from `dim_coffee.rules_complete` (`stg_products.needs_llm`, the
+regressed. It is now the rules' own abstain rate, from `dim_coffee.rules_complete` (`int_products.needs_llm`, the
 rules' `extract.needs_llm`). Releases built before that column are read from their values: Claude's rows (Claude is
 only asked when the rules abstain) plus the rules' rows that fail the same test. Over the four releases in the
 history it is 0.88–0.93 on every platform, flat. Claude's progress moved to `coverage:enrichment`, which went 0,

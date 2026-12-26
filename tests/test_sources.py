@@ -1,6 +1,6 @@
 """The discovery source list (lake `candidates`) and the owner's flags on it: discovery records every place it reads
 and fetches none of them; only places in the registry, and places a published snapshot flags as roasters, are ever
-probed or crawled (registry.current), and the build's stg_registry agrees."""
+probed or crawled (registry.current), and the build's int_registry agrees."""
 
 import argparse
 import json
@@ -182,7 +182,7 @@ def test_the_snapshot_carries_the_flagged_places():
 
 @needs_dbt
 def test_the_build_registers_a_flagged_place_like_the_crawl(lake, monkeypatch, tmp_path):
-    """A draft whose snapshot flags a place: stg_registry (and so dim_roaster) has it, the same rule as
+    """A draft whose snapshot flags a place: int_registry (and so dim_roaster) has it, the same rule as
     registry.current; one that isn't flagged stays out, and a roaster flagged not a roaster leaves the build."""
     builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")

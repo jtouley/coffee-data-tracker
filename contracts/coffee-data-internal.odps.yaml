@@ -4,7 +4,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data-internal
 name: Coffee Data internal marts
-version: 1.1.0
+version: 1.1.1
 status: active
 domain: coffee
 description:
@@ -20,7 +20,7 @@ outputPorts:
   - name: marts
     description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
     type: tables
-    version: 1.1.0
+    version: 1.1.1
     contractId: coffee-data-marts
 team:
   name: registry.coffee

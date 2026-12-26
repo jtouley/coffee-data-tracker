@@ -12,7 +12,7 @@ models:
       enforced: true
   meta:
     contract: release_changes
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: table_name
     data_type: varchar

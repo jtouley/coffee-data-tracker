@@ -7,7 +7,7 @@
 -- Prices: the lake keeps each price as the store states it, with its currency (variants.currency, from raw 1.6.0;
 -- null in older files and where a store states none). Only USD reaches the marts: a variant's price_usd here is
 -- the store's price when it is in USD (is_usd), else null, and `price` keeps the store's own. is_usd: the store
--- states USD, or states no currency and the roaster is in the US (stg_registry.country), which is how every
+-- states USD, or states no currency and the roaster is in the US (int_registry.country), which is how every
 -- older row of a US roaster reads, as before. A stated non-USD currency, or none from a roaster outside the US (or
 -- not in the registry), is never published as dollars.
 -- decision: the owner's include or exclude for the coffee (coffee_id) or, failing that, for its version (input_hash),
@@ -23,13 +23,13 @@ select s.roaster_id || ':' || s.product_id as coffee_id,
                price_usd := case when {{ is_usd('v.currency', 'g.country') }} then v.price_usd end)) as variants,
            {{ decode_tags_with('s.tags', 'html.tag_map') }} as tags),
        r.fetched_at,
-       -- Everything the classifier and the extraction rules read. stg_products runs them once per distinct value.
+       -- Everything the classifier and the extraction rules read. int_products runs them once per distinct value.
        {{ product_input_hash('s') }} as input_hash,
-       -- Everything the bag-weight rules read (coffeedata.bag_weight). stg_variant_grams runs them once per value.
+       -- Everything the bag-weight rules read (coffeedata.bag_weight). int_variant_grams runs them once per value.
        {{ variant_grams_key('s') }} as grams_key
 from {{ ref('base_snapshots') }} s
-join {{ ref('stg_runs') }} r using (roaster_id, run_date, batch_id)
-left join {{ ref('stg_registry') }} g using (roaster_id)
+join {{ ref('int_runs') }} r using (roaster_id, run_date, batch_id)
+left join {{ ref('int_registry') }} g using (roaster_id)
 cross join {{ html_tag_decodings(ref('base_snapshots')) }} html
 )
 select b.*, coalesce(c.action, h.action) as decision

@@ -108,11 +108,11 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
 - **Flags reach the crawl through the snapshot.** The next draft carries `sources` (listed places flagged Roaster,
   not already in the registry) and `not_roasters` (registry roasters flagged Not a roaster). Once that draft is
   published, `registry.current` adds the flagged places from `candidates` and drops the not-roasters, so the probe
-  and the weekly crawl pick them up or leave them. dbt's `stg_registry` adds the same places through the var
+  and the weekly crawl pick them up or leave them. dbt's `int_registry` adds the same places through the var
   `source_roasters`. A newly flagged roaster is probed at the next probe run and crawled once a probe finds its
   platform. Unreviewed places are never probed or crawled. A snapshot that can't be read applies no flags.
 - **Not a roaster leaves the crawl, the build and the catalog.** The next draft's snapshot carries it in
-  `not_roasters`: `registry.current` drops it from the probe and the crawl, and dbt `stg_registry` (var
+  `not_roasters`: `registry.current` drops it from the probe and the crawl, and dbt `int_registry` (var
   `not_roasters`) drops it from `dim_roaster` and the public roaster table. In the same write it records an exclude
   decision for each of the store's coffees in the served release (grouped under the flag's batch). Undo restores the
   flag and the coffees; flagging it Roaster or clearing the flag reverts the exclusions, and undoing that excludes
@@ -132,7 +132,7 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
   refuses a draft, rather than treating the registry as empty. If the flags can't be read (control plane down),
   Sources still lists the places but shows no status and no flag counts.
 - **Chain flags.** The owner's decision: chains are still crawled, but left out of the public data, and a chain is
-  anything with more than 20 stores (dbt `int_roaster_state.is_chain`, var `chain_store_threshold`; the store count
+  anything with more than 20 stores (dbt `dec_roaster_state.is_chain`, var `chain_store_threshold`; the store count
   is the registry's `locations`). A registry roaster's ⋯ menu says whether it is a chain and why (its count, or the
   flag and its reason), and offers the way to the other status: Mark as a chain, Not a chain, or Clear the chain
   flag where clearing gives the other status (the count decides again). Each asks a reason in the confirm sheet. The
@@ -168,7 +168,7 @@ defaults.
   - `non_coffee_type` (listing, `supports`, proposes exclude): the store's product type names a kind that isn't
     coffee (drink mix, nuts, books, parts).
 - **Readiness.** A removal is ready only with `supports` from two distinct families, no open doubt and no coverage
-  problem at the store (dbt `int_catalog_decided.ready_flags`, tested by `ready_removals_have_no_doubts`), and an
+  problem at the store (dbt `dec_catalog_decided.ready_flags`, tested by `ready_removals_have_no_doubts`), and an
   answered live check of the store (Publish).
 - **Group approval.** A group is one store's products with the same flags' evidence (`evidence_hash`, which includes
   the store). The Queue offers one decision for the group, and that decision records the evidence; the store's one
@@ -183,7 +183,7 @@ defaults.
   param change only changes which products are flagged.
 - **The crawl flag.** Off stops scheduled crawls of the store (`ingest.select_states`, crawl-retry's parked stores
   and the fetch-health re-fetch) once a draft carrying it is published; a live check still runs.
-- **Adding a rule** is one `RuleType` entry in `coffeedata.rules`, its model `dbt/models/intermediate/flags/
+- **Adding a rule** is one `RuleType` entry in `coffeedata.rules`, its model `dbt/models/decisions/flags/
   flag_<id>.sql` and its `schema.yml` entry, and its default in `dbt_project.yml`'s `rules` var (a test checks the
   var matches the code). The settings schema, the Queue, the Case and the readiness come from the entry.
 

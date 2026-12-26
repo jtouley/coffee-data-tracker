@@ -4,7 +4,7 @@ One row per product a screen read (stg_screen_products): whether the rules call 
 verdict), whether it is named as coffee, wholesale, its roast level and origin (extract.rules), its bag sizes
 (bag_weight), and whether its vendor is the store's own name or another roaster the registry knows. All of it is
 coffeedata.screen_rules.product_signals, a pure function of the stored row, the place's name (stg_screen_places) and
-the registry's names (stg_registry): a rules change re-scores every past screen without a request.
+the registry's names (int_registry): a rules change re-scores every past screen without a request.
 """
 
 import pyarrow as pa
@@ -36,7 +36,7 @@ def model(dbt, session):
     rows = dbt.ref("stg_screen_products").to_arrow_table().to_pylist()
     places = dbt.ref("stg_screen_places").to_arrow_table().to_pylist()
     names = {p["roaster_id"]: p["name"] for p in places}
-    registry = dbt.ref("stg_registry").to_arrow_table().to_pylist()
+    registry = dbt.ref("int_registry").to_arrow_table().to_pylist()
     known = screen_rules.KnownRoasters(sorted(r["roaster_name"] for r in registry if r["roaster_name"]))
     out = []
     for r in sorted(rows, key=lambda r: (r["screen_id"], r["product_id"])):

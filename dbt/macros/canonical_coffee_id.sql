@@ -7,7 +7,7 @@
 {% macro canonical_coffee_id(coffee_id) -%}
 coalesce((
     select a.canonical_roaster_id || ':' || substr({{ coffee_id }}, length(a.roaster_id) + 2)
-    from {{ ref('int_roaster_state') }} a
+    from {{ ref('dec_roaster_state') }} a
     where a.roaster_id <> a.canonical_roaster_id and a.roaster_id = split_part({{ coffee_id }}, ':', 1)
 ), {{ coffee_id }})
 {%- endmacro %}

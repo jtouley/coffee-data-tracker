@@ -35,4 +35,4 @@ select
         and p.roaster_id not in (select roaster_id from coverage)
         {%- endif %} as ready_flags
 from per p
-join {{ ref('int_catalog_candidates') }} c using (coffee_id)
+join {{ ref('dec_catalog_candidates') }} c using (coffee_id)

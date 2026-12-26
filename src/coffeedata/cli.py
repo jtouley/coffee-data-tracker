@@ -912,10 +912,10 @@ def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, overri
         raise SystemExit(f"build: {e}") from e
     # The snapshot's rule settings, else the defaults.
     extra["rules"] = rules.dbt_var(decisions.settings_of(snap))
-    # Places flagged roasters: stg_registry adds them.
+    # Places flagged roasters: int_registry adds them.
     extra["source_roasters"] = decisions.source_roasters(snap)
-    extra["not_roasters"] = decisions.not_roasters(snap)  # flagged not a roaster: stg_registry drops them
-    # The owner's chain flags (Sources), over the store count either way: int_roaster_state reads them in place of
+    extra["not_roasters"] = decisions.not_roasters(snap)  # flagged not a roaster: int_registry drops them
+    # The owner's chain flags (Sources), over the store count either way: dec_roaster_state reads them in place of
     # its seed. A snapshot from before chain flags carries none, and dbt keeps reading the seed.
     if (chains := decisions.chain_flags(snap)) is not None:
         extra["chain_flags"] = chains

@@ -28,14 +28,14 @@ models:
     table: probes
     description: >-
       One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the
-      platform found there. int_roaster_state reads the history for a roaster's host and status. A row without a
+      platform found there. dec_roaster_state reads the history for a roaster's host and status. A row without a
       roaster_id (the lake's zero-row schema file reads as none) is left out.
     columns: [run_date, probed_at, roaster_id, status, http_status, final_host, platform]
     drop: [batch_id, robots]
     not_null: [roaster_id]
     data_tests:
       # Warn, not error: this key is the closest the model's columns allow, and it can repeat. Two probes of one
-      # roaster in the same second are a case the build supports (int_roaster_state breaks the tie by value, and
+      # roaster in the same second are a case the build supports (dec_roaster_state breaks the tie by value, and
       # tests/test_reproducible.py's lake holds one on purpose), so the test warns there. The raw key is
       # (roaster_id, batch_id). The plan: carry batch_id through this model, a change to its output and so a
       # change of its own, then test that key at error.
@@ -63,9 +63,9 @@ models:
     table: run_overrides
     description: >-
       One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the
-      append-only raw run_overrides. stg_run_walk applies it when it decides which weeks count.
+      append-only raw run_overrides. int_run_walk applies it when it decides which weeks count.
     materialized: table
-    materialized_why: stg_run_walk reads it twice; a table reads the lake once per build
+    materialized_why: int_run_walk reads it twice; a table reads the lake once per build
     columns: [roaster_id, run_date, action, batch_id, reason, added_at]
     not_null: [roaster_id]
     latest:

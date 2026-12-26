@@ -48,7 +48,7 @@ At 50 or fewer with the running total, the change takes step 9's short path:
 ## 2. The census of a draft (`eval_prefilter`, `eval_prefilter_summary`)
 
 Every draft build lists each **listed** product its filter change moves:
-- **excluded:** this build's filters newly take it out (`stg_products.prefilter_new`);
+- **excluded:** this build's filters newly take it out (`int_products.prefilter_new`);
 - **restored:** a filter of the served build excluded it and none of this build's does (`prefilter_restored`).
 
 Products an owner's decision settles, and products no store lists any more, are left out. Each row carries Claude's

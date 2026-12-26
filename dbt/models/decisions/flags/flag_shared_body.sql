@@ -5,8 +5,8 @@
 {%- set p = var('rules')['rules']['shared_body']['params'] %}
 with texts as (
     select c.coffee_id, c.roaster_id, c.relevant, t.text
-    from {{ ref('int_catalog_candidates') }} c
-    join {{ ref('stg_product_inputs') }} i using (input_hash),
+    from {{ ref('dec_catalog_candidates') }} c
+    join {{ ref('int_product_inputs') }} i using (input_hash),
     unnest(list_distinct(list_transform(list_append(string_split(coalesce(i.body_text, ''), chr(10)),
                                                     coalesce(i.body_text, '')),
                                         lambda x: lower(regexp_replace(trim(x), '\s+', ' ', 'g'))))) as t(text)

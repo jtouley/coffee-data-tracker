@@ -13,7 +13,7 @@
     is ê, &Gt; is ≫), so lowercasing a name would decode some wrongly. The uppercase spellings HTML accepts for the
     same character (&AMP;, &LT;, &GT;, &QUOT;, &COPY;, &REG;, &TRADE;) are in the map as names of their own.
 
-    A tag with no '&' has nothing to decode and is kept as it is. For a whole table (stg_snapshots,
+    A tag with no '&' has nothing to decode and is kept as it is. For a whole table (int_snapshots,
     int_fetch_product_inputs), html_tag_decodings decodes each distinct tag that has one once, and
     decode_tags_with looks tags up in the result, so the build pays for the few escaped tags, not for every row:
     decoding row by row, even skipping tags with no '&', took about 1s more per table on the lake of 2026-11-02

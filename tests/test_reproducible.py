@@ -235,7 +235,7 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
     assert set(TIME_ZONE_DEPENDENT_VIEWS) <= set(views)
     assert (
         set(quality.RELEASE_TABLES) <= models
-        and {"stg_products", "stg_verdicts", "release_changes"} <= models
+        and {"int_products", "stg_verdicts", "release_changes"} <= models
     )
     # But the per-build models: one row per build the lake has recorded, and each of the two lakes has recorded its own.
     tables = [f"main.{t}" for t in tables if t not in PER_BUILD_MODELS] + [
@@ -265,9 +265,9 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
     # Each tie went the documented way (the same in both builds, checked above).
     one = lambda q: con.execute(q).fetchone()[0]  # noqa: E731
     week2 = f"roaster_id = '{ONYX}' and run_date = '{WEEKS[1]}'"
-    # The later batch id of two fetched in the same second (stg_run_walk), so Onyx's catalog is w1's, not tie1/2's,
+    # The later batch id of two fetched in the same second (int_run_walk), so Onyx's catalog is w1's, not tie1/2's,
     # and the week's adapter, of two attempts in the same second, by the value (int_roaster_runs).
-    assert one(f"select batch_id from stg_runs where {week2}") == "w1"
+    assert one(f"select batch_id from int_runs where {week2}") == "w1"
     assert one(f"select count(*) from dim_coffee where roaster_id = '{ONYX}' and product_id like 'tie%'") == 0
     assert one(f"select adapter from int_roaster_runs where {week2}") == "shopify"
     # Two partial fetches, or two challenged ones, in the same second: the greater value (int_roaster_runs).
@@ -276,7 +276,7 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
         == "partial: page cap"
     )
     assert one(f"select challenge from int_roaster_runs where roaster_id = '{EDGE}'") == "siteground"
-    # The lake's sources alphabetically after the seed list's (stg_registry), and a tie in added_at by the value.
+    # The lake's sources alphabetically after the seed list's (int_registry), and a tie in added_at by the value.
     vivid = one("select sources from dim_roaster where roaster_id = 'vividcoffee.com'")
     assert vivid == "curated+overture+osm+overture"
     assert (
@@ -288,10 +288,10 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
     assert labels == [("coffee", 2), ("unsure", 1)]
     # Two enrichments in the same second: one of them, always the same (both builds agree above).
     assert one("select count(*) from dim_coffee where enrichment_method = 'llm'") == 1
-    # Prices in another currency (stg_snapshots.is_usd): the CAD bag is in the marts but its week-two price is no
+    # Prices in another currency (int_snapshots.is_usd): the CAD bag is in the marts but its week-two price is no
     # price change, and the GB roaster's coffee is in dim_coffee but in no public table.
-    cad = one("select coffee_id from stg_snapshots, unnest(variants) t(v) where v.currency = 'CAD' limit 1")
-    assert one("select count(*) from stg_snapshots, unnest(variants) t(v) where not v.is_usd") >= 3
+    cad = one("select coffee_id from int_snapshots, unnest(variants) t(v) where v.currency = 'CAD' limit 1")
+    assert one("select count(*) from int_snapshots, unnest(variants) t(v) where not v.is_usd") >= 3
     assert one(f"select count(*) from fct_price_event where coffee_id = '{cad}' and event = 'price'") == 0
     assert (
         one(f"select count(*) from public_price_event where coffee_id = '{cad}' and run_date = '{WEEKS[1]}'")

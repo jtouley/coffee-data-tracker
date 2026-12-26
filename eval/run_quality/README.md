@@ -1,7 +1,7 @@
 # Run quality: which batch counts for a roaster-week
 
-The field is the batch `stg_run_walk` counts for each roaster-week (the week's newest successful batch, unless an
-override pins one), and so `stg_run_quality`'s suspect flag, `stg_runs`, `is_current` and prices in the release.
+The field is the batch `int_run_walk` counts for each roaster-week (the week's newest successful batch, unless an
+override pins one), and so `int_run_quality`'s suspect flag, `int_runs`, `is_current` and prices in the release.
 Changes that alter which batches exist or count are measured here.
 
 **Running total (CLAUDE.md step 9): 0 products** since this field's last full evaluation (it has had none).

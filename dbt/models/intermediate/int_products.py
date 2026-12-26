@@ -7,9 +7,9 @@ rules' outright exclusions always hold, the owner's keyword filters (stg_prefilt
 the same result from the same lake, and a fix to the rules applies to every past week without fetching anything
 again.
 
-One row of stg_product_rule_inputs gives one row here, and nothing else decides it: so a build keeps the rows whose
-input is as it was and reads only the others (stg_products__pending, which covenant writes; contracts/models/
-staging.odcs.yaml, `incremental`). Any change to the package or to this file has every row worked out again.
+One row of int_product_rule_inputs gives one row here, and nothing else decides it: so a build keeps the rows whose
+input is as it was and reads only the others (int_products__pending, which covenant writes; contracts/models/
+intermediate.odcs.yaml, `incremental`). Any change to the package or to this file has every row worked out again.
 """
 
 from functools import cache
@@ -98,7 +98,7 @@ def chosen(r: dict, which: str) -> tuple[classify.KeywordFilter, ...]:
 
 
 def model(dbt, session):
-    rows = dbt.ref("stg_products__pending").to_arrow_table().to_pylist()
+    rows = dbt.ref("int_products__pending").to_arrow_table().to_pylist()
     made = [
         row(r, (r["verdict"], r["verdict_model"]), chosen(r, "applies"), chosen(r, "baseline"))
         | {"row_input_hash": r["row_input_hash"]}

@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_roaster
-    contract_version: 1.1.0
+    contract_version: 1.1.1
   columns:
   - name: roaster_id
     data_type: varchar
@@ -37,7 +37,7 @@ models:
       Cafes not tagged as roasteries aren''t counted, so a chain of cafes can read low.'
   - name: is_chain
     data_type: boolean
-    description: 'A chain (int_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless
+    description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless
       seeds/chain_overrides.csv says otherwise. Still crawled; never public.'
   - name: opted_out
     data_type: boolean
@@ -69,7 +69,7 @@ models:
       coverage table counts aliases on a row of their own.'
   - name: canonical_roaster_id
     data_type: varchar
-    description: 'The one roaster_id its store is crawled and published under (int_roaster_state; the
+    description: 'The one roaster_id its store is crawled and published under (dec_roaster_state; the
       rule and its order are in macros/roaster_alias.sql): roasters whose resolved hosts share a key (macro
       host_key), whatever their status, unless the key is a shared host (seed shared_hosts), are one store;
       alias_of overrides the host. The canonical id is sticky: an opted-out one, then a publishable one,

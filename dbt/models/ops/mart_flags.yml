@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: mart_flags
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: rule
     data_type: varchar
@@ -90,7 +90,7 @@ models:
     description: claude (a stored verdict decided) or rules.
   - name: reason
     data_type: varchar
-    description: Why the classifier answered as it did (stg_products.reason).
+    description: Why the classifier answered as it did (int_products.reason).
   - name: url
     data_type: varchar
     description: The product's page on the store, as sent.

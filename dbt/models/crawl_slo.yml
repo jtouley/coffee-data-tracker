@@ -1,4 +1,4 @@
-# The crawl success SLO (#96): int_crawl_slo_roasters' properties and the SLO's unit tests, kept apart from schema.yml
+# The crawl success SLO (#96): dec_crawl_slo_roasters' properties and the SLO's unit tests, kept apart from schema.yml
 # and unit_tests.yml. Its marts, mart_crawl_slo and mart_crawl_slo_profile, are described in
 # contracts/models/ops.odcs.yaml. The definition in words: docs/TRIAGE.md, "The crawl success SLO".
 #
@@ -10,7 +10,7 @@
 version: 2
 
 models:
-  - name: int_crawl_slo_roasters
+  - name: dec_crawl_slo_roasters
     description: >-
       One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run
       being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. Whether it
@@ -40,7 +40,7 @@ models:
       - name: excluded_reason
         description: >-
           Why it isn't counted, only for a roaster the run didn't list or try. opted_out: it opted out before the run
-          started (stg_registry.opted_out_at; an opt-out in the seed list has no date and counts from the start).
+          started (int_registry.opted_out_at; an opt-out in the seed list has no date and counts from the start).
           alias: another roaster_id serves the same store, which is counted (read as it is now: raw has no date
           for it). Null when counted.
         data_tests:
@@ -84,7 +84,7 @@ unit_tests:
       not fetched with their old connector; opted out before 11-02 (in the lake, or in the seed list with no date),
       not counted; opted out after it, counted; now an alias, not counted. In 10-26 every roaster it tried counts,
       whatever became of it later, and late.com, first seen after it, has no row.
-    model: int_crawl_slo_roasters
+    model: dec_crawl_slo_roasters
     overrides:
       vars:
         as_of_run: "2026-11-09"
@@ -118,7 +118,7 @@ unit_tests:
           - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: chal.com, status: no_catalog, adapter: woocommerce, mode: full}
           - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: skipped.com, status: pending, adapter: squarespace, mode: full}
           - {run_date: 2026-11-09, manifest_id: m3, started_at: "2026-11-09 06:00:00+00", roaster_id: a.com, status: active, adapter: shopify, mode: sample}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
           - {roaster_id: gone.com, opted_out: false, status: unreachable}
@@ -126,7 +126,7 @@ unit_tests:
           - {roaster_id: seedout.com, opted_out: true, status: opted_out}
           - {roaster_id: optlater.com, opted_out: true, status: opted_out}
           - {roaster_id: alias.com, opted_out: false, status: alias}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         rows:
           - {roaster_id: optout.com, opted_out_at: "2026-10-30 00:00:00+00"}
           - {roaster_id: seedout.com, opted_out_at: null}
@@ -159,7 +159,7 @@ unit_tests:
       a "Pull now" in the weekly run touched (pullnow.com: an `only` manifest on 11-02, beside the full one), are not
       known in any run: no row, though both pulls failed. removed.com, tried in 10-26 and since removed from the
       registry, keeps its 10-26 row and isn't known in 11-02.
-    model: int_crawl_slo_roasters
+    model: dec_crawl_slo_roasters
     overrides:
       vars:
         as_of_run: "2026-11-02"
@@ -176,12 +176,12 @@ unit_tests:
           - {run_date: 2026-10-28, manifest_id: m0, started_at: "2026-10-28 08:00:00+00", roaster_id: pulled.com, status: pending, adapter: generic, mode: only}
           - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: a.com, status: active, adapter: shopify, mode: full}
           - {run_date: 2026-11-02, manifest_id: m2, started_at: "2026-11-02 12:00:00+00", roaster_id: pullnow.com, status: pending, adapter: woocommerce, mode: only}
-      - input: ref('int_roaster_state')
+      - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
           - {roaster_id: pulled.com, opted_out: false, status: pending}
           - {roaster_id: pullnow.com, opted_out: false, status: pending}
-      - input: ref('stg_registry')
+      - input: ref('int_registry')
         format: sql
         rows: select null::varchar as roaster_id, null::timestamptz as opted_out_at where false
     expect:
@@ -198,7 +198,7 @@ unit_tests:
       run the window is this run alone, so the budget left is 1 minus the burn rate.
     model: mart_crawl_slo
     given:
-      - input: ref('int_crawl_slo_roasters')
+      - input: ref('dec_crawl_slo_roasters')
         format: sql
         rows: |
           select date '2026-11-02' as run_date, 'shopify' as platform, true as counted, i <= 2424 as ok,
@@ -224,7 +224,7 @@ unit_tests:
       in the first and the last run, has only its last run in the last window (the first is five runs back).
     model: mart_crawl_slo
     given:
-      - input: ref('int_crawl_slo_roasters')
+      - input: ref('dec_crawl_slo_roasters')
         format: sql
         rows: |
           select r.run_date, 'shopify' as platform, true as counted, i > r.failed as ok,

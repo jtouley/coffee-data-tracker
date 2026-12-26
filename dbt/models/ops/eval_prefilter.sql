@@ -2,10 +2,10 @@
 -- admin's Release page reads it from the draft build's ops tables (eval/prefilter/README.md).
 {{ config(tags=['report_only']) }}
 -- What a keyword filter change does to today's catalog, product by product: a census, not a sample.
---   excluded: a listed product this build's filters newly exclude (stg_products.prefilter_new): no rule of the code
+--   excluded: a listed product this build's filters newly exclude (int_products.prefilter_new): no rule of the code
 --     excluded it and no filter of the served build did.
 --   restored: a listed product a filter of the served build excluded and none of this build's does
---     (stg_products.prefilter_restored): it goes back to Claude and the rules.
+--     (int_products.prefilter_restored): it goes back to Claude and the rules.
 -- Left out: products no store lists any more (is_listed false), and those an owner's decision settles (an include
 -- keeps a product, an exclude already removed it).
 -- claude: Claude's stored call on the version: coffee, not_coffee, or no_verdict (none yet, or unsure). An excluded
@@ -20,5 +20,5 @@ select
         as claude,
     d.is_coffee as is_coffee_after
 from {{ ref('product_decisions') }} d
-join {{ ref('stg_products') }} p using (input_hash)
+join {{ ref('int_products') }} p using (input_hash)
 where (p.prefilter_new or p.prefilter_restored) and d.is_listed and d.reason not like 'decision:%'

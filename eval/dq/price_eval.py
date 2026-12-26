@@ -86,7 +86,7 @@ def evidence(con: duckdb.DuckDBPyConnection, cid: str) -> str:
     ).fetchone()
     variants = con.execute(
         """select v.title, v.price_usd, v.grams, v.available from (
-               select variants from stg_snapshots where coffee_id = ? order by run_date desc limit 1
+               select variants from int_snapshots where coffee_id = ? order by run_date desc limit 1
            ), unnest(variants) as t(v) limit 15""",
         [cid],
     ).fetchall()

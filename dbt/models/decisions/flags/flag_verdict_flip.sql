@@ -11,7 +11,7 @@ with prev_run as (
 f as (
     select c.*, case when c.was_public and not c.is_coffee then 'removed'
                      when not c.was_public and c.is_coffee and c.first_record <= r.run_date then 'added' end as direction
-    from {{ ref('int_catalog_candidates') }} c, prev_run r
+    from {{ ref('dec_catalog_candidates') }} c, prev_run r
     where c.decision is null and r.run_date is not null and {{ 'true' if prev else 'false' }}  -- nothing served
 )
 select coffee_id, roaster_id, direction,

@@ -34,7 +34,7 @@ A spot-check by a person is still to come.
   weigh. Its models are what the population reads.
 - **Population:** every product the classifier removed from that served release (`flag_verdict_flip`, direction
   `removed`): 3,757 products from 795 stores. Each comes with its latest record's title, product type, tags, bag sizes
-  and description (`stg_product_inputs`). `population.py <coffee.duckdb> <EVAL_DIR>` rebuilds it, sorted by
+  and description (`int_product_inputs`). `population.py <coffee.duckdb> <EVAL_DIR>` rebuilds it, sorted by
   `coffee_id`, to `EVAL_DIR/work/population.json`. The listings are the stores' text, so they stay out of git.
 - **Committed here:** the drawn ids (`samples_<set>.txt`), both arms' predictions (`preds_main.json`,
   `preds_guard.json`), and later the label files. These are `coffee_id` keys and labels only, as in `eval/wholesale`.

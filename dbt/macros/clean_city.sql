@@ -1,4 +1,4 @@
-{#- A roaster's city, cleaned before it is served: stg_registry calls clean_cities once, so dim_roaster, public_roaster
+{#- A roaster's city, cleaned before it is served: int_registry calls clean_cities once, so dim_roaster, public_roaster
     and the site's city labels and search read the same name. The measured rule and its numbers are in
     eval/locations/README.md. Plain SQL only (no ref(), var() or other dbt context): eval/locations renders this file
     with jinja2 to score it. -#}

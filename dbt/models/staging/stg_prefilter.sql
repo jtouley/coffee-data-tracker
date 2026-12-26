@@ -1,7 +1,7 @@
 -- The owner's keyword filters (the admin's Filters page; coffeedata.classify.KeywordFilter): one row per filter of this
 -- build's snapshot (applies) or of the served build's (baseline), from a Parquet file coffeedata.decisions wrote
 -- after checking the snapshot's digest (var prefilter_path). A filter that applies extends classify.excluded in
--- stg_products: a product it matches is never a coffee and gets no Claude verdict. The baseline rows let
+-- int_products: a product it matches is never a coffee and gets no Claude verdict. The baseline rows let
 -- eval_prefilter tell what this build's filters newly exclude. The build never reads the admin's database. No file:
 -- no filters.
 {%- set path = var('prefilter_path', '') %}

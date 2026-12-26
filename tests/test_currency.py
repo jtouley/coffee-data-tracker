@@ -1,5 +1,5 @@
 """Each price's currency as the store states it (raw 1.6.0, snapshots.variants.currency), and the public tables'
-USD-only, US-only rule (stg_snapshots, public_roaster, tests/public_prices_are_usd.sql).
+USD-only, US-only rule (int_snapshots, public_roaster, tests/public_prices_are_usd.sql).
 
 Store shapes: aromacoffee.co.za's Store API states `currency_code: ZAR` (checked 2026-11-04), lacabra.com's
 products.json sets cart_currency=DKK, a Square Online page embeds storeInfo.currency, Squarespace's priceMoney and
@@ -447,7 +447,7 @@ def test_the_datasets_schema_file_is_stale_when_it_lacks_a_nested_field(tmp_path
 @dbt
 def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch):
     """Every file, the zero-row schema file too, written before variants.currency existed: Lake() refreshes the
-    schema file, so stg_snapshots binds v.currency and the build passes with the old prices as before."""
+    schema file, so int_snapshots binds v.currency and the build passes with the old prices as before."""
     from .test_dbt import build
 
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))

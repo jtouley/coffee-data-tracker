@@ -1,17 +1,17 @@
 -- Every coffee ever seen, with its most recent listing. Delisted coffees stay (is_listed = false), so price
 -- history and shots that reference them keep resolving. Whether a product is coffee, and its attributes, come
--- from stg_products (the current rules over the raw snapshots), so rebuilding from the same lake gives the same
--- table. The owner's include or exclude (stg_snapshots.decision) overrides the classifier (macro decided).
+-- from int_products (the current rules over the raw snapshots), so rebuilding from the same lake gives the same
+-- table. The owner's include or exclude (int_snapshots.decision) overrides the classifier (macro decided).
 with s as (
     select s.*, {{ decided('s.decision', 'p.is_coffee') }} as is_coffee, p.classified_by, p.verdict_model
-    from {{ ref('stg_snapshots') }} s join {{ ref('stg_products') }} p using (input_hash)
+    from {{ ref('int_snapshots') }} s join {{ ref('int_products') }} p using (input_hash)
 ),
 seen as (
     select coffee_id, min(run_date) as first_seen, max(run_date) as last_seen, count(*) as weeks_listed
     from s where is_coffee group by coffee_id
 ),
 -- The latest record decides: a product the classifier no longer considers coffee drops out entirely.
--- Each variant's grams are the bag-weight rules' (stg_variant_grams, by position): the crawler's reading of the
+-- Each variant's grams are the bag-weight rules' (int_variant_grams, by position): the crawler's reading of the
 -- option's title, corrected where it misread it, and filled from the product title or description where the
 -- options state no weight (coffeedata.bag_weight; eval/bag_grams).
 -- A coffee whose version has no row there keeps its stored grams (variant_grams_are_valid fails the build first).
@@ -22,7 +22,7 @@ latest as (
     from (
         select * from s qualify row_number() over (partition by coffee_id order by run_date desc) = 1
     ) l
-    left join {{ ref('stg_variant_grams') }} g using (grams_key)
+    left join {{ ref('int_variant_grams') }} g using (grams_key)
     where l.is_coffee
 ),
 -- Claude's extraction of a description, where there is one, replaces the rules' attributes for it.
@@ -45,7 +45,7 @@ attrs as (
         -- false, not null, for one the owner included that the rules call not coffee: they extracted nothing
         coalesce(not p.needs_llm, false) as rules_complete
     from latest l
-    join {{ ref('stg_products') }} p using (input_hash)
+    join {{ ref('int_products') }} p using (input_hash)
     left join llm e using (roaster_id, product_id, body_hash)
 ),
 variants as (
@@ -118,17 +118,17 @@ select
 from latest l
 join seen s using (coffee_id)
 join attrs a using (coffee_id)
-join {{ ref('stg_runs') }} run using (roaster_id, run_date)
-left join {{ ref('stg_registry') }} r using (roaster_id)
-left join {{ ref('int_roaster_state') }} rs using (roaster_id)  -- is_chain (the store-count rule and its overrides)
+join {{ ref('int_runs') }} run using (roaster_id, run_date)
+left join {{ ref('int_registry') }} r using (roaster_id)
+left join {{ ref('dec_roaster_state') }} rs using (roaster_id)  -- is_chain (the store-count rule and its overrides)
 left join notes n using (coffee_id)
 left join prices p using (coffee_id)
 left join {{ ref('int_origin_country') }} iso on iso.raw_value = a.origin_country
--- One store's coffees once: an alias's (int_roaster_state: another roaster_id serves the same store) are the
+-- One store's coffees once: an alias's (dec_roaster_state: another roaster_id serves the same store) are the
 -- canonical id's own products, so every consumer of this table (the public tables, the marts, the quality tests,
 -- dim_roaster's counts) counts the canonical id's alone.
 where l.roaster_id not in (
-    select roaster_id from {{ ref('int_roaster_state') }} where roaster_id <> canonical_roaster_id
+    select roaster_id from {{ ref('dec_roaster_state') }} where roaster_id <> canonical_roaster_id
 )
 ),
 -- One spelling per origin region within an origin country (macro origin_region_key: case, spacing, hyphens and
@@ -137,7 +137,7 @@ where l.roaster_id not in (
 -- once seen keeps winning; then the one most of the group's coffees carry; then the one whose words are capitalised
 -- as a place name is (macro origin_region_miscapitalised: particles such as de and la in lower case after the first
 -- word); then fewer capitals; then the first in byte order. Never across countries: a coffee with no country groups
--- only with others that have none. The captured value stays in stg_products and stg_enrichments.
+-- only with others that have none. The captured value stays in int_products and stg_enrichments.
 region_spelling as (
     select origin_country, origin_region, {{ origin_region_key('origin_region') }} as region_key, count(*) as n
     from coffee where origin_region is not null group by all

@@ -26,13 +26,13 @@
 --       platform. Both ratios leave out roasters whose fetch failed (the ok shares count those).
 --   accepted_volume_change (1: this build was let through with --accept-volume-change) and accepted_overrides
 --     (accept overrides in the lake when it was built): where the bands' history starts again.
-with q as (select * from {{ ref('stg_run_quality') }}),
+with q as (select * from {{ ref('int_run_quality') }}),
 latest as (select max(run_date) as run_date from q),
 catalog as (select * from {{ ref('run_completeness') }} where has_catalog),
 listed as (select * from {{ ref('int_current_catalog') }} where not is_wholesale),
 this_run as (
     select coalesce(cast(nullif('{{ var("as_of_run") }}', '') as date),
-                    (select max(run_date) from {{ ref('stg_runs') }})) as run_date
+                    (select max(run_date) from {{ ref('int_runs') }})) as run_date
 ),
 -- Per roaster and run: the products a successful fetch brought, and how many of them had a priced variant (null
 -- when the week has no snapshots, e.g. a rejected roaster-week, so it says nothing about prices).
@@ -43,7 +43,7 @@ fetched as (
         select roaster_id, run_date,
                count(distinct product_id) filter (where list_bool_or(list_transform(variants,
                    lambda v: coalesce(v.price_usd > 0, false)))) as priced
-        from {{ ref('stg_snapshots') }} group by all
+        from {{ ref('int_snapshots') }} group by all
     ) s using (roaster_id, run_date)
     where r.ok and r.products > 0
 ),

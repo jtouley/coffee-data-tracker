@@ -1,4 +1,4 @@
-"""The crawl success SLO (#96): dbt's int_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile over
+"""The crawl success SLO (#96): dbt's dec_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile over
 synthetic lakes (the definition's edge cases are dbt unit tests in dbt/models/crawl_slo.yml), how they stay out of
 the gate, and the production health check's warnings on them (coffeedata.prod_health, config/prod_health.toml). A
 benchmark: it warns, and never fails a build."""
@@ -30,7 +30,7 @@ STORES = {
     "vividcoffee.com": "squarespace",
     "1802roasters.com": "generic",
 }
-SLO_TABLES = ("int_crawl_slo_roasters", "mart_crawl_slo", "mart_crawl_slo_profile")
+SLO_TABLES = ("dec_crawl_slo_roasters", "mart_crawl_slo", "mart_crawl_slo_profile")
 # 2026-10-19, 10-26 and 11-02 are Mondays: the dates the weekly run takes (connectors.week_of).
 
 
@@ -79,7 +79,7 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
         (date(2026, 11, 2), 1, 1, True, 0.0, 3, 1, -32.333333),
     ]
     assert con.execute(
-        "select outcome from int_crawl_slo_roasters where run_date = '2026-11-02' and roaster_id = 'vividcoffee.com'"
+        "select outcome from dec_crawl_slo_roasters where run_date = '2026-11-02' and roaster_id = 'vividcoffee.com'"
     ).fetchone() == ("unavailable",)
     assert _profile(con) == {
         "crawl_slo_roasters": 6.0, "crawl_slo_ok": 5.0, "crawl_slo_share": 0.833333, "crawl_slo_met": 0.0,
@@ -98,15 +98,15 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
         "crawl_slo_not_fetched:not_attempted": 0.0,
     }  # fmt: skip
     # the outcomes the profile counts are the model's own, and the ones the health check reads
-    for name in ("int_crawl_slo_roasters", "mart_crawl_slo_profile"):
-        sql = (ph.ROOT / "dbt" / "models" / ("intermediate" if name.startswith("int_") else "ops")
+    for name in ("dec_crawl_slo_roasters", "mart_crawl_slo_profile"):
+        sql = (ph.ROOT / "dbt" / "models" / ("decisions" if name.startswith("dec_") else "ops")
                / f"{name}.sql").read_text()  # fmt: skip
         assert all(f"'{o}'" in sql for o in ph.SLO_OUTCOMES), name
     # One meaning of "crawled": every roaster run_completeness expects in the run is in the SLO's population for
     # it, with the same ok, the same connector and the same attempt.
     assert con.execute(
         "select count(*), count(s.roaster_id), bool_and(s.ok = c.ok and s.platform = c.adapter and s.attempted = "
-        "c.attempted) from run_completeness c left join int_crawl_slo_roasters s using (run_date, roaster_id)"
+        "c.attempted) from run_completeness c left join dec_crawl_slo_roasters s using (run_date, roaster_id)"
     ).fetchone() == (6, 6, True)
 
 
@@ -146,7 +146,7 @@ def test_an_older_run_built_again_gives_its_numbers_again(lake, tmp_path):
     again = _build_as_of(lake, tmp_path / "again", "2026-10-26")
     assert {t: _rows(again, t) for t in SLO_TABLES} == before
     latest = build(lake, tmp_path / "latest", as_of_run="2026-11-02")
-    for t in ("int_crawl_slo_roasters", "mart_crawl_slo"):
+    for t in ("dec_crawl_slo_roasters", "mart_crawl_slo"):
         assert _rows(latest, t, "run_date <= '2026-10-26'") == [r[:-1] + (False,) for r in before[t]], t
     assert _slo(latest)[-1][:4] == (date(2026, 11, 2), 6, 4, False)
 

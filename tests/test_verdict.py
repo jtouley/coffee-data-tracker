@@ -131,7 +131,7 @@ def test_the_build_takes_claudes_verdict_over_the_rules(lake, tmp_path):
     assert {r[0] for r in with_claude.execute("select title from dim_coffee").fetchall()} == {
         "Ethiopia Guji Natural"
     }
-    by = dict(with_claude.execute("select classified_by, count(*) from stg_products group by 1").fetchall())
+    by = dict(with_claude.execute("select classified_by, count(*) from int_products group by 1").fetchall())
     assert by["claude"] == 1
 
 

@@ -10,7 +10,7 @@ with m as (
                when regexp_matches(lower(product_type), '\b({{ forms | join("|") }})(e?s)?\b') then '{{ t }}'
            {%- endfor %}
            end as matched
-    from {{ ref('int_catalog_candidates') }}
+    from {{ ref('dec_catalog_candidates') }}
     where relevant and product_type is not null
 )
 select coffee_id, roaster_id, '' as direction,

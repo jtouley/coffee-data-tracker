@@ -25,7 +25,7 @@ SEED_FIELDS = [
     "city",
     "state",
     "sources",
-    # the store count (US Overture roastery places listing the site, discover.overture): dbt's int_roaster_state calls
+    # the store count (US Overture roastery places listing the site, discover.overture): dbt's dec_roaster_state calls
     # a roaster with more than chain_store_threshold of them a chain, unless dbt/seeds/chain_overrides.csv says not
     "locations",
     "confidence",
@@ -76,7 +76,7 @@ ALIAS_MACROS = ROOT / "dbt" / "macros" / "roaster_alias.sql"
 
 def alias_macros():
     """dbt/macros/roaster_alias.sql as a jinja2 module (host_key, is_shared_host, is_publishable, roaster_canonical):
-    the one statement of the alias rule, which dbt calls in int_roaster_state and STATE_SQL renders here."""
+    the one statement of the alias rule, which dbt calls in dec_roaster_state and STATE_SQL renders here."""
     import jinja2
 
     env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
@@ -120,7 +120,7 @@ with seed as (
     from read_csv(?, header = true, all_varchar = true)
 ),
 added as (
-    -- ties broken as in dbt's stg_registry and dim_roaster. The two agree on every roaster's status and canonical id
+    -- ties broken as in dbt's int_registry and dim_roaster. The two agree on every roaster's status and canonical id
     -- (tests/test_dbt.py), not on names: dbt takes name, city and state from open sources only for a roaster one
     -- knows (#90), and this, which only picks what to crawl and publishes nothing, takes the newest from any source
     select roaster_id, arg_max(name, (added_at, name)) as name, arg_max(city, (added_at, city)) as city,
@@ -142,7 +142,7 @@ roasters as (
     -- Dropped before the state and the stores are decided, so a dropped roaster never groups, as alias or
     -- canonical: a platform or vendor site (NOT_A_ROASTER_SITE: an older seed or a lake registry row), and any
     -- roaster the caller drops (registry.current's `dropped`: the admin's "not a roaster" flags, which dbt drops in
-    -- stg_registry). dbt keeps NOT_A_ROASTER_SITE ids in dim_roaster, but the alias rule never groups them either
+    -- int_registry). dbt keeps NOT_A_ROASTER_SITE ids in dim_roaster, but the alias rule never groups them either
     -- (macro roaster_canonical: a shared host), so both sides decide every other roaster's store alike.
     where not exists (
         select 1 from shared_hosts sh
@@ -235,7 +235,7 @@ left join recent rc using (roaster_id)
 left join last_ok lo using (roaster_id)
 left join last_ok_coffees lc using (roaster_id)  -- registered by connect_for_state
 ),
--- One store, one roaster_id: dbt/macros/roaster_alias.sql, rendered (alias_macros), so dbt's int_roaster_state
+-- One store, one roaster_id: dbt/macros/roaster_alias.sql, rendered (alias_macros), so dbt's dec_roaster_state
 -- decides the same. Any roaster but its store's canonical id is an alias: never crawled (ingest.crawlable), still
 -- probed, so it becomes its own store again if a later ok probe resolves it elsewhere.
 canonical as (
@@ -282,7 +282,7 @@ def state_sql(
             else ""
         ),
         canonical=alias_macros().roaster_canonical("base", "shared_hosts"),
-        # the USPS code, as dbt's stg_registry writes it (Overture's older records say US-MI)
+        # the USPS code, as dbt's int_registry writes it (Overture's older records say US-MI)
         usps_state=alias_macros().usps_state("coalesce(a.state, s.state)", "coalesce(s.country, 'US')"),
     )
 

@@ -3,7 +3,7 @@
 -- that reads as half a roaster's coffees being removed. So a suspect week (suspect_run) is held out of the
 -- history, like an outage, until someone accepts it (coffeedata override). The baseline only ever learns from
 -- counted weeks, so a store that stays broken stays flagged instead of becoming its own new normal. Raw batches are
--- never touched; this only decides which batch counts. stg_run_quality reports the result.
+-- never touched; this only decides which batch counts. int_run_quality reports the result.
 with recursive ok as (
     select roaster_id, run_date, batch_id, fetched_at, products, coffees, partial
     from {{ ref('stg_fetches') }}

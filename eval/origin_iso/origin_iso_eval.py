@@ -36,7 +36,7 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float, float]:
 
 
 def _captured(con, db: str) -> str:
-    return f"""select origin_country as v from {db}.stg_products where origin_country is not null
+    return f"""select origin_country as v from {db}.int_products where origin_country is not null
                union select origin_country from {db}.stg_enrichments where method = 'llm' and origin_country is not null"""
 
 
@@ -69,7 +69,7 @@ def census(main_db: str, branch_db: str, out: Path) -> None:
     for v, title, region in con.execute(
         f"""select e.origin_country, s.title, e.origin_region
             from m.stg_enrichments e
-            join (select roaster_id, product_id, title from m.stg_snapshots
+            join (select roaster_id, product_id, title from m.int_snapshots
                   qualify row_number() over (partition by roaster_id, product_id order by run_date desc) = 1) s
               using (roaster_id, product_id)
             where e.method = 'llm' and e.origin_country is not null

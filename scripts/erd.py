@@ -64,7 +64,7 @@ MAIN = (
     "dim_equipment",
     "base_snapshots",
 )
-LAYERS = ("public", "marts", "personal", "ops", "intermediate", "staging", "base", "seeds")
+LAYERS = ("public", "marts", "personal", "ops", "decisions", "intermediate", "staging", "base", "seeds")
 
 # ERD.md's boxes: one with more columns than this shows its keys, FK and `*_id` columns, nested columns and the
 # ones named here, then `+N more`. A name here that the built relation doesn't have fails the generator.
@@ -87,16 +87,16 @@ DERIVED_KEYS = (
         "coffee_id",
         "`roaster_id || ':' || product_id`: the roaster's normalized domain, a colon, the store's product id. "
         "There is no separate fetch or product table: the roaster is the prefix of every coffee_id.",
-        (("dbt/models/staging/stg_snapshots.sql", "s.roaster_id || ':' || s.product_id as coffee_id"),),
+        (("dbt/models/intermediate/int_snapshots.sql", "s.roaster_id || ':' || s.product_id as coffee_id"),),
     ),
     (
         "variant_id",
         "The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based "
         "position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix "
-        "at fetch time when a store repeats one SKU across its offers; stg_snapshots adds it to older rows.",
+        "at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows.",
         (
             ("src/coffeedata/adapters/generic.py", 'vid = f"{vid}#{i}"'),
-            ("dbt/models/staging/stg_snapshots.sql", "v.variant_id || '#' || (i - 1)"),
+            ("dbt/models/intermediate/int_snapshots.sql", "v.variant_id || '#' || (i - 1)"),
         ),
     ),
     (
@@ -125,7 +125,7 @@ INVARIANTS = (
     ),
     (
         "public_prices_are_usd",
-        "Every public price was stated in USD by the store (checked against stg_snapshots.variants), and no public "
+        "Every public price was stated in USD by the store (checked against int_snapshots.variants), and no public "
         "roaster is outside the US.",
     ),
     (
@@ -163,7 +163,7 @@ HOW_TO_READ = (
     (
         "Snapshot-based.",
         "Each weekly run fetches every roaster's catalog and stores what it listed: one lake `snapshots` row per "
-        "fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `stg_snapshots` keeps the "
+        "fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `int_snapshots` keeps the "
         "fetch that counts for each roaster and week (grain roaster_id, run_date, product_id), and the catalog "
         "marts are derived from those rows; prices, stock and listings over time are differences between consecutive runs "
         "(`fct_price_event`).",
@@ -190,7 +190,7 @@ HOW_TO_READ = (
     ),
     (
         "USD-only prices in the marts.",
-        "The lake keeps each price as the store states it, with its currency; `stg_snapshots` sets a variant's "
+        "The lake keeps each price as the store states it, with its currency; `int_snapshots` sets a variant's "
         "price_usd only when the price is in USD (is_usd), so dim_coffee, fct_price_event and the public tables "
         "never hold another currency (`public_prices_are_usd`).",
     ),

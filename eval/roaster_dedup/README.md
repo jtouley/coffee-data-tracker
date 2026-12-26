@@ -4,7 +4,7 @@ The change: roaster_ids whose resolved hosts have the same key (lower case, no s
 dots, no leading `www`/`www2`/`locations`/`shop`/`store` label) serve one store, whatever their crawl status, unless
 the key is a shared host (`dbt/seeds/shared_hosts.csv`: parked and for-sale pages, shorteners, directories,
 platforms). All but one canonical id are **aliases**: never crawled and never public. The rule is written once,
-`dbt/macros/roaster_alias.sql`, which dbt (`int_roaster_state`) calls and `registry.STATE_SQL` renders. A
+`dbt/macros/roaster_alias.sql`, which dbt (`dec_roaster_state`) calls and `registry.STATE_SQL` renders. A
 hand-checked `alias_of` in `config/roasters.csv` overrides the host (empty today). `main` has no aliases: every
 roaster_id is its own store.
 

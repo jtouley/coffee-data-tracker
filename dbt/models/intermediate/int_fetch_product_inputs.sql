@@ -1,6 +1,6 @@
 -- The products of every ok fetch whose crawl recorded no coffee count (stg_fetches.coffees is null: an ELT crawl
 -- loads without classifying), one row per (fetch, product), with what the crawl's coffee rule reads (tags decoded,
--- as in stg_snapshots).
+-- as in int_snapshots).
 -- int_fetch_coffees counts them. Fetches from before ELT keep the count their crawl recorded, so they aren't here.
 with fetches as (
     select roaster_id, batch_id from {{ ref('stg_fetches') }} where status = 'ok' and coffees is null

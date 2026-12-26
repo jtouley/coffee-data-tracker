@@ -1,4 +1,4 @@
--- One row per roaster-week that counts in history (stg_run_quality: the latest successful batch, or the one an
+-- One row per roaster-week that counts in history (int_run_quality: the latest successful batch, or the one an
 -- override pins, and not a suspect run nobody has accepted), so re-running a week never double-counts.
 -- prev/next_run give each roaster's run sequence; prev/next_complete_run skip its partial runs (a partial catalog
 -- can't show that a product is gone, so fct_price_event reads removals and relistings against complete runs only).
@@ -8,7 +8,7 @@
 -- prev/next_complete_run columns equal prev/next_run. A roaster whose counted runs are all partial has every run
 -- current: nothing it ever listed is delisted until a complete run lands.
 with counted as (
-    select roaster_id, run_date, batch_id, fetched_at, partial from {{ ref('stg_run_quality') }} where counted
+    select roaster_id, run_date, batch_id, fetched_at, partial from {{ ref('int_run_quality') }} where counted
 )
 select
     *,

@@ -3,10 +3,10 @@
 -- The crawl success SLO (#96): more than crawl_slo_target (99%) of the known roasters fetched ok, as one aggregate
 -- over every connector, measured every run. A benchmark, never a gate: nothing here fails a build (the owner's
 -- decision, 2026-11-02; the gate's floors are run_ok_rate and adapter_ok_rate). The definition, and which stored
--- runs are scored, are int_crawl_slo_roasters'.
+-- runs are scored, are dec_crawl_slo_roasters'.
 --
 -- One row per scored run (up to the run being built) and platform ('all': the SLO itself; a connector: where a
--- miss comes from), counted from int_crawl_slo_roasters: the stored runs alone, never the clock or an earlier
+-- miss comes from), counted from dec_crawl_slo_roasters: the stored runs alone, never the clock or an earlier
 -- build's output, so the same raw gives the same rows and an older run built again gives its numbers again.
 -- is_build_run marks the run being built; mart_crawl_slo_profile is its row, as the build records it.
 --   sli, sli_low, sli_high: ok / roasters, and its Wilson 95% interval (shares and ratios are rounded to 6 places).
@@ -19,7 +19,7 @@
 --     left, 1 - window_failed / window_budget (below 0: overspent).
 {%- set target = var('crawl_slo_target') %}
 {%- set z = 1.959964 %}
-with counted as (select * from {{ ref('int_crawl_slo_roasters') }} where counted),
+with counted as (select * from {{ ref('dec_crawl_slo_roasters') }} where counted),
 run_list as (
     select run_date, bool_or(is_build_run) as is_build_run, row_number() over (order by run_date) as run_no
     from counted

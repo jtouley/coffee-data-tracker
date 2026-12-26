@@ -1,4 +1,4 @@
-{#- One store, one roaster_id: the rule, written once. dbt calls these macros (int_roaster_state, the host tests) and the
+{#- One store, one roaster_id: the rule, written once. dbt calls these macros (dec_roaster_state, the host tests) and the
     crawl's registry.STATE_SQL renders this same file with jinja2 (registry.alias_macros), so the crawl skips exactly
     what dbt calls an alias. Plain SQL only: no ref(), var() or other dbt context in here.
     tests/test_registry.py checks that the SQL host key equals registry.host_key; tests/test_dbt.py checks that
@@ -23,7 +23,7 @@ exists (select 1 from {{ shared_hosts }} sh where {{ key }} = sh.host or ends_wi
     itself (discover.usps_state); the seed and the issue form give the code already. A roaster outside the US keeps
     its value as written (a hand-checked seed country over a US place's record), and the public tables leave it out
     anyway (is_publishable). A US value that is still no USPS code is the gate's to catch
-    (tests/public_states_are_usps.sql). stg_registry calls it once, so dim_roaster and both public tables read the
+    (tests/public_states_are_usps.sql). int_registry calls it once, so dim_roaster and both public tables read the
     code; STATE_SQL renders it too, and tests/test_registry.py checks it against discover.usps_state. -#}
 {% macro usps_state(state, country) -%}
 case when {{ country }} = 'US' then regexp_replace({{ state }}, '^US-', '') else {{ state }} end
@@ -32,7 +32,7 @@ case when {{ country }} = 'US' then regexp_replace({{ state }}, '^US-', '') else
 {#- Known from a source whose data the public tables may carry: Overture (overture, or overture-<release>), the
     curated seed or a manual add, never OpenStreetMap (ODbL) alone. `sources` is one source or several joined with +;
     a whole source name must match, so a name that only starts like one (manual-osm-import, curated-from-osm) is not
-    open. stg_registry takes every published registry value (name, city, state) from such a source when the roaster
+    open. int_registry takes every published registry value (name, city, state) from such a source when the roaster
     has one (#90). -#}
 {% macro is_open_source(sources) -%}
 regexp_matches(coalesce({{ sources }}, ''), '(^|\+)(overture(-[^+]+)?|curated|manual)(\+|$)')

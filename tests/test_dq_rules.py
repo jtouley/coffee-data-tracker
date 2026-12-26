@@ -16,7 +16,7 @@ from .test_quality import _passing_builds
 
 def product(*args, **kwargs) -> dict:
     """lakehelp.product, priced in stated USD: these stores aren't in the fixture registry, so a price with no
-    currency wouldn't count as dollars (stg_snapshots, is_usd)."""
+    currency wouldn't count as dollars (int_snapshots, is_usd)."""
     p = _product(*args, **kwargs)
     p["variants"] = [v | {"currency": "USD"} for v in p["variants"]]
     return p

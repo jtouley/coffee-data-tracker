@@ -104,11 +104,11 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
 `YYYY-MM-DD`); the next weekly run stores the thinned listing, and the value expires by itself a week later.
 
 - **Re-running a week is safe.** Only roasters without a successful fetch that week are fetched again, and
-  `stg_runs` keeps only the latest successful batch per roaster and week (checked in `tests/test_dbt.py`).
+  `int_runs` keeps only the latest successful batch per roaster and week (checked in `tests/test_dbt.py`).
 - **A site being down never looks like a delisting.** A failed fetch is recorded with no products, and price
   events compare consecutive *successful* fetches.
 - **Neither does a broken catalog.** A fetch can succeed and still be wrong (a store that cut its listing short, an
-  adapter bug). `stg_run_quality` holds a roaster-week out of history, like an outage, when its product count falls
+  adapter bug). `int_run_quality` holds a roaster-week out of history, like an outage, when its product count falls
   below half the median of its previous 4 weeks. The build warns (`suspect_runs_need_review`); review it, then
   `coffeedata override --roaster … --run-date … --action accept|reject --reason …`. `--action use_batch --batch …`
   pins which of a week's batches counts. Overrides are appended, so the history of every call is kept.

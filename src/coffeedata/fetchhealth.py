@@ -5,11 +5,11 @@ Monday instead of at Tuesday's build. It judges fetches, not data: it never look
 what they say (prices, weights, the products themselves), so it can't say the data is good, and doesn't claim to
 (the dq-audit of 2026-11-02 found wiped prices, swapped products and short first weeks that it passes).
 
-What it runs is the gate's own rules, not a copy of them: dbt builds run_completeness and stg_run_quality (and
+What it runs is the gate's own rules, not a copy of them: dbt builds run_completeness and int_run_quality (and
 what they read) into a scratch database and runs three of the gate's singular tests with their failing rows stored:
 - run_ok_rate and adapter_ok_rate, with var attempted_only (the roasters a crawl pass has reached: a roaster a pass
   left for its resume slot is not a failure yet), the same thresholds as the build;
-- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
+- suspect_runs_need_review: int_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
 dbt reads the lake plus a copy of the connector partitions (raw/connector=*/run_date=<week>/, which dbt's globs never
 see) laid out as one more lake root. Only fetches and run_manifests are copied: every column judged here comes from
 them (and earlier weeks); snapshots and bodies are what the build classifies.
@@ -23,7 +23,7 @@ records its rules by name (`rules`). Anything the rules can't tell is left alone
 Main's fetch states, each mapped on purpose (run_completeness carries them):
 - partial (an ok fetch that read only part of the catalog: stopped by the deadline, a page block, a total it
   couldn't reach; fetches.partial, its reason in fetches.error): not failed. The gate counts it as ok when it has
-  products, and stg_run_walk never makes it suspect or puts it in a baseline. So it is never a reason on the list,
+  products, and int_run_walk never makes it suspect or puts it in a baseline. So it is never a reason on the list,
   not even with 0 products (which run_ok_rate counts as not ok): it is listed apart (`partial`, with its reason),
   never re-fetched by this check (a partial fetch isn't done, so the week's own resume passes read it again), never
   held back, never systemic.
@@ -100,7 +100,7 @@ JOB_LIMIT = timedelta(minutes=240)
 # next 4 hours. A later check that has started also shows an earlier one with only its running row has died.
 CHECK_LIMIT = timedelta(minutes=30)
 GATE_TESTS = ("run_ok_rate", "adapter_ok_rate", "suspect_runs_need_review")
-SELECT = ["+run_completeness", "+stg_run_quality", *GATE_TESTS]
+SELECT = ["+run_completeness", "+int_run_quality", *GATE_TESTS]
 # The raw tables those read (tests/test_fetchhealth.py holds them to dbt's own list).
 TABLES = ("bodies", "enrichments", "fetches", "probes", "registry", "run_manifests", "run_overrides", "snapshots",
           "verdicts")  # fmt: skip
@@ -117,7 +117,7 @@ FLAGS = (
 RULES = {
     "failed": "run_ok_rate",  # a not-ok row of run_ok_rate's population: fetch failed (adapter_ok_rate's too)
     "empty": "run_ok_rate",  # a not-ok row of run_ok_rate's population: ok, but no products for a known catalog
-    "suspect": "suspect_runs_need_review",  # a failing row of the test (stg_run_quality's suspect rule)
+    "suspect": "suspect_runs_need_review",  # a failing row of the test (int_run_quality's suspect rule)
 }
 assert set(RULES.values()) <= set(GATE_TESTS)
 # The one setting for re-fetching: crawl passes re-fetch the list's empty and suspect roasters only when it is on. Off by

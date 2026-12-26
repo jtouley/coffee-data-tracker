@@ -206,9 +206,9 @@ the registry). There is no per-service copy.
   classifies nothing at crawl time. `fetches.coffees` and `snapshots.is_coffee` stay null in new rows; the columns
   remain for the raw shape.
 - **Enrichment is a separate job after the load.** It reads raw from the lake and picks Claude's candidates with the
-  build's own rules (`products.py`, shared with `stg_products`). It runs after the merge and before the build.
+  build's own rules (`products.py`, shared with `int_products`). It runs after the merge and before the build.
 - **Verdicts are required, and their absence is loud.** Every product the rules don't exclude outright is decided
-  by Claude's stored verdict where there is one (`stg_products`, `products.decide`), and `dim_coffee` carries what
+  by Claude's stored verdict where there is one (`int_products`, `products.decide`), and `dim_coffee` carries what
   decided it (`classified_by`: `claude` or `rules`, and `verdict_model`). Until 2026-11 the build job had no verdict
   model, `classify` skipped with exit 0, and every release was the rules alone. Now `classify` exits non-zero
   without a model or key, the build's `verdicts_cover_catalog` test fails without a model or when under 85% of
@@ -227,9 +227,9 @@ the registry). There is no per-service copy.
 - **Checked on a local, read-only copy of the lake** (runs 10-26 to 10-30), with `coffeedata build` on `main` and on
   this branch, for run dates 10-26 and 10-30:
   - every table both builds share is identical row for row, on every column they share (build ids aside);
-  - the branch only adds columns (`stg_fetches.partial`, `stg_runs.partial`/`is_current`/`prev_complete_run`/
-    `next_complete_run`, `stg_run_walk.partial`,
-    `stg_run_quality.partial`, `int_roaster_runs.unavailable`, `run_completeness.unavailable`) and the three
+  - the branch only adds columns (`stg_fetches.partial`, `int_runs.partial`/`is_current`/`prev_complete_run`/
+    `next_complete_run`, `int_run_walk.partial`,
+    `int_run_quality.partial`, `int_roaster_runs.unavailable`, `run_completeness.unavailable`) and the three
     intermediate models above, which are empty on this lake (every fetch in it recorded its count);
   - the gate outcome is the same on both: 10-26 passes; 10-30 fails the same completeness and ok-rate checks,
     because that run is partial in the lake.
@@ -252,7 +252,7 @@ column's values are the code's.
 
 | Contract | Version | Tables / files | Producer → consumers |
 |---|---|---|---|
-| **raw** | **1.2.0** (this PR adds `fetches.blocks` in 1.1.0, then `fetches.partial` and the `unavailable` status in 1.2.0) | `snapshots` (run_date, batch_id, fetched_at, roaster_id, product_id, handle, url, title, platform, vendor, product_type, tags, image, body_hash, variants, is_coffee, published_at, payload_hash); `bodies` (body_hash, body_text, first_seen_run); `fetches` (run_date, batch_id, fetched_at, roaster_id, adapter, status, error, products, coffees, pages, requests, http_statuses, retries, rate_limited, duration_s, code_version, **blocks**, **partial**); `fetches.status` ∈ ok, error, unavailable; `parked/run_date=<d>/<roaster_id>.json` (page, items) | connector jobs via the merge → dbt (stg_snapshots, stg_product_inputs, stg_fetches), enrichment, registry |
+| **raw** | **1.2.0** (this PR adds `fetches.blocks` in 1.1.0, then `fetches.partial` and the `unavailable` status in 1.2.0) | `snapshots` (run_date, batch_id, fetched_at, roaster_id, product_id, handle, url, title, platform, vendor, product_type, tags, image, body_hash, variants, is_coffee, published_at, payload_hash); `bodies` (body_hash, body_text, first_seen_run); `fetches` (run_date, batch_id, fetched_at, roaster_id, adapter, status, error, products, coffees, pages, requests, http_statuses, retries, rate_limited, duration_s, code_version, **blocks**, **partial**); `fetches.status` ∈ ok, error, unavailable; `parked/run_date=<d>/<roaster_id>.json` (page, items) | connector jobs via the merge → dbt (int_snapshots, int_product_inputs, stg_fetches), enrichment, registry |
 | **manifest / control** | 1.3.0 (1.2.0: the `fetch-health` job and its detail; 1.3.0: what `deadline` means changed: a crawl ends `deadline` only when the deadline stopped work (`skipped`, and detail's `stopped_deadline`, `parked_at_deadline`, `not_retried_at_deadline`), no longer for any partial catalog, which is in `detail.partial`; a reader that filters on `deadline` sees fewer rows from 1.3.0 on; descriptions only, the interface is 1.1.0's) | `run_manifests` (run_date, manifest_id, started_at, roaster_id, status, platform, adapter, mode, code_version); `job_manifests` (run_date, job, connector, shard, attempt_id, started_at, ended_at, status, todo, ok, errors, parked, skipped, requests, http_429, http_430, egress_ips, refusals[ip, stores, refused], code_version, detail) | every job → dbt run_completeness, merge, enrichment, egress-check, fetch-health (and, only with re-fetch on, the crawl passes after it) |
 | **enrichment** | 1.1.0 (descriptions and quality rules) | `enrichments` (extracted_at, roaster_id, product_id, body_hash, method, needs_llm, origin_country, origin_region, producer, process, varietals, elevation_masl_min/max, roast_level, tasting_notes, is_blend, is_decaf) | enrich-week → dbt stg_enrichments, dim_coffee |
 | **public** | 3.2.0 (2.2.0: `is_listed` keeps a partial catalog's unread coffees listed; 2.2.1 adds AI context; 2.2.2 adds licence, servers, team, tags and units; 2.2.1 and 2.2.2 are documentation only; 2.3.0 adds the release rules on the public tables, #82; 2.4.0: USD prices and US roasters only, raw 1.6.0's `variants.currency`; 2.5.0 adds the `verdicts_cover_catalog` rule and `min_verdict_share`, no column change; 2.6.0 adds `public_roasters_unique_by_host`, one store one public roaster, no column change; 3.0.0: `origin_country` is the ISO 3166-1 short name and `origin_country_code` is added to `public_coffee` and `public_market_weekly`, with the rules `origin_countries_are_mapped` (warning) and `origin_country_iso_matches_iso`; 3.1.0 adds `public_tables_have_no_chain`, chains leave the public tables, no column change; 3.2.0 adds `public_values_have_open_provenance`, no published registry value comes from OpenStreetMap alone, #90, no column change) | `contracts/public-catalog.odcs.yaml` (ODCS/ODPS) | build → the dataset; `tests/test_contracts.py` |
@@ -732,12 +732,12 @@ held-out evaluation (CLAUDE.md): that is in Next, once weekly crawls have marked
   data, so it needs a held-out, roaster-grouped score before it ships.
   - **The dbt `partial` gap, closed in this PR.** `fetches.partial` (nullable, raw 1.2.0) marks an ok fetch that
     read only part of a catalog. dbt lists what it read and keeps the products it didn't read as they were
-    (`stg_runs.is_current`). A partial week is never suspect and never enters the baseline. Before this, a secondary
+    (`int_runs.is_current`). A partial week is never suspect and never enters the baseline. Before this, a secondary
     crawl cut off by a 503 (Coffee King 60 of 74, Artizan 61 of 160) could only be dropped. Tested by the dbt unit
     test `partial_runs_keep_unread_products_listed` and `test_a_partial_fetch_keeps_unread_products_listed`.
-    `fct_price_event` reads removals and relistings against complete runs only (`stg_runs.prev_complete_run`,
+    `fct_price_event` reads removals and relistings against complete runs only (`int_runs.prev_complete_run`,
     `next_complete_run`), so it agrees with `dim_coffee.is_listed` (unit test `price_events_skip_partial_runs`), and a
-    week's complete batch wins over a later partial one (`stg_run_walk`). `known_products` ignores partial fetches,
+    week's complete batch wins over a later partial one (`int_run_walk`). `known_products` ignores partial fetches,
     so a partial read never becomes a store's known size.
   - **Designed and approved for #67 (head `d7a671e`, which holds all of its code), but never built.** These are
     follow-ups (16–18), with no code here:
@@ -784,7 +784,7 @@ Done in this PR:
   and crawl jobs never retry in place (`max_retries = 0`); a store still in a page backoff at the deadline is
   parked, not dropped; `compact` is idempotent after a kill between write and unlink; arm crawls never land or feed
   `egress-check`; the arms split by host; bare 429/503 `FetchError`s count as blocks; only Shopify's closed-store
-  page reads as `unavailable`; `fct_price_event` and `stg_run_walk` handle partial runs. After arm 2's crash on
+  page reads as `unavailable`; `fct_price_event` and `int_run_walk` handle partial runs. After arm 2's crash on
   its first lake read: NAT dynamic port allocation (1,024–8,192 ports per VM) and a short retry of a job's first
   lake reads on a dropped connection (section 7).
 - **Re-review fixes (PR #68):** the RUNBOOK results query filters on salt and run_date and counts each arm's latest
@@ -904,12 +904,12 @@ release, records a build or serves. It writes only its `job_manifests` rows and 
 every job does, so a later pass on another instance (its own staging folder) reads the same verdict; a failed
 publish is logged as a warning and never changes the verdict or its exit code.
 
-**What it runs is the gate's fetch rules.** dbt builds `run_completeness` and `stg_run_quality` (and the models they
+**What it runs is the gate's fetch rules.** dbt builds `run_completeness` and `int_run_quality` (and the models they
 read) into a scratch database (`build/fetch-health/`, its own `--target-path`) and runs three of the gate's singular
 tests, with `--store-failures`, `--indirect-selection empty` and `NoNodesForSelectionCriteria` as an error:
 - `run_ok_rate` and `adapter_ok_rate`, with the var `attempted_only` (only the roasters a pass has reached: one
   left for the resume slot is not a failure yet). Same thresholds; the weekly build never sets the var.
-- `suspect_runs_need_review`: `stg_run_quality`'s suspect rule (below half the median of the last 4 counted weeks),
+- `suspect_runs_need_review`: `int_run_quality`'s suspect rule (below half the median of the last 4 counted weeks),
   for the checked week (`as_of_run`): a week with no ok fetch yet never lists last week's unreviewed suspects.
 
 The verdict, with no threshold of its own:
@@ -923,7 +923,7 @@ The verdict, with no threshold of its own:
   catalog: `run_completeness.catalog_ok`), `suspect`. Each entry records its rule by name (`rules`), and a challenged
   roaster its edge (`challenge`). A systemic platform's roasters are held back (asking a platform that refuses us again
   that evening helps nobody); an `image` holds back all. A challenged roaster is never held back. An unreached roaster and a closed store are left alone. The check itself changes no
-  output, but a re-fetch changes which batch counts for a roaster-week (`stg_run_walk`), so `is_current` and prices
+  output, but a re-fetch changes which batch counts for a roaster-week (`int_run_walk`), so `is_current` and prices
   of the re-fetched roasters' products can change, which is why re-fetching ships off. CLAUDE.md step 9, measured by
   replay on the real runs (`eval/run_quality/README.md`): with re-fetch on, up to 346 products in a weekly run with
   history (2026-11-02, 11 roasters), an upper bound since a re-fetch can't be simulated offline. Off, as shipped: 0.
@@ -936,7 +936,7 @@ The verdict, with no threshold of its own:
 
 | State on `main` | What the gate does with it | What the check does |
 |---|---|---|
-| `partial`: an ok fetch that read only part of the catalog (stopped by the deadline, a page block, a total it couldn't reach; its reason in `fetches.error`) | counts as ok when it has products; `stg_run_walk` never makes it suspect or puts it in a baseline | **not a failure.** Listed apart (`partial`, with its reason), never a reason on the list, not even with 0 products (which `run_ok_rate` counts as not ok), never re-fetched by the check (a partial fetch isn't done, so the week's own resume passes read it again), never held back or systemic. Counted per connector (`by_connector.partial`). |
+| `partial`: an ok fetch that read only part of the catalog (stopped by the deadline, a page block, a total it couldn't reach; its reason in `fetches.error`) | counts as ok when it has products; `int_run_walk` never makes it suspect or puts it in a baseline | **not a failure.** Listed apart (`partial`, with its reason), never a reason on the list, not even with 0 products (which `run_ok_rate` counts as not ok), never re-fetched by the check (a partial fetch isn't done, so the week's own resume passes read it again), never held back or systemic. Counted per connector (`by_connector.partial`). |
 | `crashed` (quarantined by crashguard after crashing two attempts of its crawl) | left out of both ok rates (not `has_catalog`) | one store's problem with our crawler, not the platform's: listed apart (`quarantined`), never re-fetched (it is quarantined for the week), never systemic. |
 | a challenge: an edge's anti-bot page instead of the catalog, a 202 among them (`stg_fetches.challenge` names the edge only when a recorded block does: `siteground` from the `sg-captcha` header recorded in `fetches.blocks` since raw 1.4.0, `cloudflare` from `cf-mitigated`; a bare 202 names none) | a failed fetch, counted by both ok rates | **An ordinary failed fetch** (the owner's decision, 2026-11-04), retried by the week's later passes: `failed` on the list, the edge named when known (`challenge`), never held back, counted in `by_connector.challenged`. No systemic scope and no threshold of its own: a platform it fails as a whole is `adapter_ok_rate`'s `connector` finding, like any failure. Persistent blocking is a separate follow-up (#110). |
 | a refusal past the 5-minute wait cap (`http.MAX_STORE_WAIT`: a 429, 430 or 503, or a 5xx's long Retry-After, asked again no later than 5 minutes on, in the pass's next deferred round) | an error fetch, counted by both ok rates | `failed`, like any failure: a platform rate-limiting most of its stores is a `connector` finding (2026-10-28's Shopify 429s). Every later `crawl` pass of the week asks it again anyway. The cap also keeps a pass inside its deadline, so the 240-minute rule for a dead attempt (below) still holds. |
@@ -978,7 +978,7 @@ each reason to its rule, and each entry records the rule (`rules`). All three ju
 |---|---|---|
 | `failed` | `run_ok_rate` | the not-ok rows of its population: has a catalog, attempted, fetch failed (also counted by `adapter_ok_rate`); a challenged one names its edge |
 | `empty` | `run_ok_rate` | the same population: the fetch succeeded with no products for a roaster known to have a catalog, less partial fetches (a partial one with 0 products is listed under `partial`) |
-| `suspect` | `suspect_runs_need_review` | the test's failing rows (`stg_run_quality`: below half the median of the last 4 counted weeks) |
+| `suspect` | `suspect_runs_need_review` | the test's failing rows (`int_run_quality`: below half the median of the last 4 counted weeks) |
 
 Systemic findings name their rule the same way (`adapter_ok_rate` for `connector` and `image`, `run_ok_rate`). A new reason needs a gate rule first (a dbt test the build runs too), then an entry
 in `RULES`; `test_every_repull_reason_is_a_named_gate_rule` holds the mapping to the tests, and an entry whose reason
@@ -1006,8 +1006,8 @@ on the list for the owner, but no hook is needed: with no ok fetch, every `crawl
 `crawl-retry` deliberately doesn't (section 7.1: a store that refused all day isn't re-asked in the evening). Before
 this, a crawl or resume skipped any roaster with an ok fetch that week, so an empty or short week could only be
 neutralised with `override --action reject`, one roaster-week at a time. A re-fetch is a new batch of the same week;
-`stg_run_walk` counts the week's newest successful batch (a complete one over a partial one), so a good re-fetch
-replaces a short one in `stg_runs`, `is_current` and the release, and a failed re-fetch changes nothing. An owner's
+`int_run_walk` counts the week's newest successful batch (a complete one over a partial one), so a good re-fetch
+replaces a short one in `int_runs`, `is_current` and the release, and a failed re-fetch changes nothing. An owner's
 override still wins: `use_batch` pins its batch and `reject` drops the week whatever was re-fetched
 (`test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_again` checks the newer batch counts).
 
@@ -1055,11 +1055,11 @@ it, cheapest first: the cheap check runs on every change, the expensive one on d
    original's. Do it after a change to how the build decides, monthly, or in an investigation.
 
 **What tier 1 found on `main`** (fixed here; every fix has its case in the test): with the ties in the fixture lake,
-the two builds differed in 16 tables, from `stg_runs` up to every public table. The fixes give each pick a total
+the two builds differed in 16 tables, from `int_runs` up to every public table. The fixes give each pick a total
 order:
-- the counted batch of a roaster-week (`stg_run_walk`) and a roaster's last ok fetch (`dim_roaster`) break a tie in
+- the counted batch of a roaster-week (`int_run_walk`) and a roaster's last ok fetch (`dim_roaster`) break a tie in
   `fetched_at` by the later `batch_id`;
-- the latest probe (`dim_roaster`), the registry's name, city and state (`stg_registry`), an attempt's adapter, and
+- the latest probe (`dim_roaster`), the registry's name, city and state (`int_registry`), an attempt's adapter, and
   (since #93) a partial run's reason and a challenged run's edge (`int_roaster_runs`), and a verdict's label
   (`stg_verdicts`) break a tie by the value picked. Of two verdicts stored in the same second, `coffee` wins
   whatever the other label, so a tie with `coffee` never removes a product; other ties go by the label

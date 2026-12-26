@@ -27,7 +27,7 @@ The mapping was frozen before any label existed: `origin_country_iso.csv` sha256
 - Source: a read-only copy of `hf://datasets/jtouley/coffee-data` (downloaded 2026-11-11; runs to 2026-11-09, the
   2026-11-09 release 20261110T061836-971bfe), built twice with `coffeedata build` and the stored verdicts
   (`COFFEEDATA_VERDICT_MODEL=claude-haiku-5-5`): main at 0879254 and the change. Nothing was written to the remote.
-- The census: every distinct non-null `origin_country` in `stg_products` (the rules) and in Claude's rows of
+- The census: every distinct non-null `origin_country` in `int_products` (the rules) and in Claude's rows of
   `stg_enrichments`, in either build: 148 in main, 149 in the union (the change's rules also produce "Puerto Rico";
   "Guinea" is no longer produced by the rules but stays in the census and the seed).
 - Weights: the coffees in the change's dim_coffee carrying each spelling (21,923 coffees have one at the final

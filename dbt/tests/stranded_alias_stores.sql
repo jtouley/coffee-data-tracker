@@ -12,8 +12,8 @@ with last_probe as (
 )
 select a.roaster_id as alias_id, c.roaster_id as canonical_id, c.last_fetch as canonical_last_fetch,
        p.probed_at as alias_last_ok_probe
-from {{ ref('int_roaster_state') }} a
-join {{ ref('int_roaster_state') }} c on c.roaster_id = a.canonical_roaster_id
+from {{ ref('dec_roaster_state') }} a
+join {{ ref('dec_roaster_state') }} c on c.roaster_id = a.canonical_roaster_id
 join last_probe p on p.roaster_id = a.roaster_id
 where a.roaster_id <> a.canonical_roaster_id
   and c.crawl_status = 'unreachable'

@@ -1,8 +1,8 @@
 # Roaster locations: state and city
 
-A roaster's `state` and `city` are cleaned once, in `stg_registry`, before anything serves them (dim_roaster,
+A roaster's `state` and `city` are cleaned once, in `int_registry`, before anything serves them (dim_roaster,
 public_roaster, public_coffee.roaster_state, the site's State filter, city labels and search, the app). The picks
-stay in `stg_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
+stay in `int_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
 
 ## The rule
 

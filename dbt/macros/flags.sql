@@ -1,4 +1,4 @@
-{#- Every rule's flags (dbt/models/intermediate/flags/flag_<id>.sql, one per rule type in coffeedata.rules), with
+{#- Every rule's flags (dbt/models/decisions/flags/flag_<id>.sql, one per rule type in coffeedata.rules), with
     the rule, its family and its polarity from the settings (var rules), one row per flag. -#}
 {% macro all_flags() -%}
 {%- set rules = var('rules')['rules'] %}

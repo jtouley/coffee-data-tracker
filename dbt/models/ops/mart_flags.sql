@@ -2,7 +2,7 @@
 {{ config(tags=['report_only']) }}
 -- Every open flag of this build, one row per flag (rule x product): the admin's Queue and Case pages read it, from
 -- the ops tables written beside each release (releases/.../ops/mart_flags.parquet); never served or exported.
--- Each row carries its product's summary from int_catalog_decided (ready_flags, evidence_hash) and
+-- Each row carries its product's summary from dec_catalog_decided (ready_flags, evidence_hash) and
 -- public_rows: the public rows a removal touches, its public_coffee row and its public_price_event rows (this
 -- build's, else the served release's for a product this build already removes). And what the Case page shows of
 -- the product, so it reads one file: its classifier answer, link, tags, bag sizes, prices and description.
@@ -30,8 +30,8 @@ select
     list_transform(c.variants, lambda v: v.price_usd) as prices_usd,
     left(i.body_text, 2000) as description
 from flags f
-join {{ ref('int_catalog_decided') }} d using (coffee_id)
-join {{ ref('int_catalog_candidates') }} c using (coffee_id)
-left join {{ ref('stg_product_inputs') }} i using (input_hash)
+join {{ ref('dec_catalog_decided') }} d using (coffee_id)
+join {{ ref('dec_catalog_candidates') }} c using (coffee_id)
+left join {{ ref('int_product_inputs') }} i using (input_hash)
 left join events e using (coffee_id)
 left join prev_events pe using (coffee_id)

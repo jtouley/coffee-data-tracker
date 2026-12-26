@@ -49,7 +49,7 @@ select
     -- The store count: the US Overture places that list this website and are roasteries (tagged coffee_roastery, or
     -- a coffee place with "roast" in its name: discover.overture), as the seed recorded it; for a roaster the lake
     -- alone lists, the most any discovery row counted (an OSM row counts 1). A cafe not tagged as a roastery isn't
-    -- counted, so a chain of cafes can read low (seeds/chain_overrides.csv). int_roaster_state decides is_chain.
+    -- counted, so a chain of cafes can read low (seeds/chain_overrides.csv). dec_roaster_state decides is_chain.
     coalesce(s.locations, a.locations, 1) as locations,
     coalesce(a.opted_out, false) or coalesce(s.opted_out, false) as opted_out,
     concat_ws('+', s.sources, a.sources) as sources, s.seed_host, s.seed_platform, s.seed_probed,

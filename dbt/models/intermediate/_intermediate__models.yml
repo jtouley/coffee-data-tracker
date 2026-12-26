@@ -128,3 +128,83 @@ models:
         description: The place's store count. Context only; a chain can be a roaster.
       - name: is_latest
         description: The place's latest screen (newest screened_at, then batch_id, then screen_id).
+  - name: int_registry
+    description: >-
+      One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake
+      adds by discovery or by hand (stg_registry_records, the newest record per roaster). Every roaster stays a row:
+      opted-out ones and aliases are flagged (opted_out, alias_of), not removed. A roaster known from an open source
+      (Overture, curated, manual) takes its name, city and state from open sources only, never from OpenStreetMap
+      (ODbL), so the public tables carry no OpenStreetMap value (#90).
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain; the key of every roaster model.
+        data_tests: [unique, not_null]
+      - name: roaster_name
+        description: >-
+          The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's
+          (when its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from OpenStreetMap (never public): the lake's
+          newest, else the seed's.
+      - name: city
+        description: >-
+          The roaster's city, picked as roaster_name is (city_raw), then cleaned (macros/clean_city.sql): whitespace,
+          a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that place in
+          the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+          Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+      - name: city_raw
+        description: The city as picked, before clean_cities, kept so a cleaning can be checked against what was given.
+      - name: city_match
+        description: >-
+          How city was cleaned: exact (the Gazetteer's spelling of the place in that state), exact_ambiguous (several
+          places share the key; the tidied value kept), none (no such place: the tidied value), fuzzy (only with the
+          var city_fuzzy_min, off by default), empty (no city).
+        data_tests:
+          - accepted_values: {arguments: {values: [exact, exact_ambiguous, none, fuzzy, empty]}}
+      - name: state_raw
+        description: >-
+          The state as picked, before usps_state (Overture's records give US-MI, the seed MI).
+      - name: state
+        description: >-
+          The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro
+          usps_state strips Overture's "US-"); a roaster outside the US keeps the value as picked.
+      - name: locations
+        description: >-
+          Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1
+          when unknown. dec_roaster_state decides is_chain from it.
+      - name: opted_out
+        description: The roaster asked not to be crawled, in the seed or in the lake.
+      - name: sources
+        description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+      - name: seed_host
+        description: The host the seed list recorded (final_host), if any.
+      - name: seed_platform
+        description: The platform the seed list recorded, if any.
+      - name: seed_probed
+        description: When the seed list's host was last probed, if recorded.
+      - name: country
+        description: ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+      - name: alias_of
+        description: >-
+          Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect).
+          Null: decided by host alone (macros/roaster_alias.sql).
+      - name: first_added
+        description: When the lake first listed it; null for a roaster from the seed list alone.
+  - name: int_product_inputs
+    description: >-
+      One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the
+      description's text. What int_products runs the classifier and the extraction rules over, once per version.
+    columns:
+      - name: input_hash
+        description: "Everything the classifier and the extraction rules read (macro product_input_hash)."
+        data_tests: [unique, not_null]
+      - name: title
+        description: The product's title.
+      - name: product_type
+        description: The store's product type.
+      - name: tags
+        description: The store's tags, HTML entities decoded (int_snapshots.tags).
+      - name: body_hash
+        description: The description's hash (raw bodies).
+      - name: grams
+        description: Each variant's stored bag size in grams, where known.
+      - name: body_text
+        description: The description as text; null when the lake holds no body for the hash.

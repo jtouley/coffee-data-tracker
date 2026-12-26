@@ -45,7 +45,7 @@ manifest as (
 reconstructed as (
     select r.roaster_id
     from {{ ref('dim_roaster') }} r
-    left join {{ ref('stg_registry') }} a using (roaster_id)
+    left join {{ ref('int_registry') }} a using (roaster_id)
     cross join started
     where r.status in ('pending', 'active', 'no_coffee', 'no_catalog')
       and (a.first_added is null or a.first_added < coalesce(started.started_at, now()))

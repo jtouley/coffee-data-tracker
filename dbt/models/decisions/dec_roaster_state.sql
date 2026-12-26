@@ -71,7 +71,7 @@ select
         when lo.products > 0 then 'no_coffee'
         else 'no_catalog'
     end as crawl_status
-from {{ ref('stg_registry') }} r
+from {{ ref('int_registry') }} r
 left join chain_overrides o using (roaster_id)
 left join last_probe lp using (roaster_id)
 left join last_good_probe g using (roaster_id)

@@ -103,7 +103,7 @@ def test_a_list_decodes_each_tag_and_keeps_nulls(con):
     ],
 )
 def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, rows):
-    """stg_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (html_tag_decodings) and
+    """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (html_tag_decodings) and
     look tags up (decode_tags_with): the same tags as decoding every row."""
     con.execute(
         "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",

@@ -1,0 +1,76 @@
+version: 2
+
+# The decisions layer: what the owner and the owner's settings decide about a roaster or a product (docs/dbt/CONVENTION.md,
+# section 3). dec_crawl_slo_roasters is described in models/crawl_slo.yml, with the rest of the crawl SLO.
+models:
+  - name: dec_roaster_state
+    description: >-
+      One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
+      (canonical_roaster_id, macros/roaster_alias.sql). registry.STATE_SQL decides both the same way for the crawl.
+      Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts. Also where is_chain is
+      decided (dbt only: the crawl reads every roaster alike, chains included).
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain (registry roaster_id).
+        data_tests: [unique, not_null]
+      - name: is_chain
+        description: "A chain: more than chain_store_threshold (20) stores (int_registry.locations), unless seeds/chain_overrides.csv says otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of every public output."
+        data_tests: [not_null]
+      - name: host
+        description: "The store's host: the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it."
+      - name: first_catalog_run
+        description: "The first run that read a catalog (an ok fetch with products); null: never. History, so it only ever moves earlier: the canonical id's sticky rank."
+      - name: crawl_status
+        description: "The status from history alone, before aliases (dim_roaster.status's values but alias)."
+        data_tests:
+          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog]}}
+      - name: status
+        description: "crawl_status, or alias when another roaster_id serves the same store (an opted-out id keeps opted_out)."
+        data_tests:
+          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog, alias]}}
+      - name: canonical_roaster_id
+        description: "The one roaster_id its store is crawled and published under (macros/roaster_alias.sql); roaster_id itself when it is its store's."
+        data_tests: [not_null]
+  - name: dec_catalog_candidates
+    description: >-
+      One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the
+      classifier's answer before the owner's decision; was_public is membership of the served
+      release's public_coffee (false when nothing is served).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: flag_verdict_flip
+    description: >-
+      One row per product whose classifier answer differs from the served release (rule verdict_flip, family
+      classifier): direction removed or added. The flag_* contract: coffee_id, roaster_id, direction, evidence (JSON
+      text), evidence_key (the evidence without the product's identity).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+      - name: direction
+        data_tests:
+          - accepted_values: {arguments: {values: [added, removed]}}
+  - name: flag_shared_body
+    description: >-
+      One row per product whose description, or a paragraph of it, is on params.min_products or more of the
+      roaster's products (rule shared_body, family catalog). evidence_key is the shared text's hash.
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: flag_non_coffee_type
+    description: >-
+      One row per product whose store product type names a kind in params.types (rule non_coffee_type, family
+      listing).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: dec_catalog_decided
+    description: >-
+      One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is
+      ready as far as the build can tell (ready_flags). It changes nothing public. Tested by
+      ready_removals_have_no_doubts (error).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+      - name: ready_flags
+        data_tests: [not_null]

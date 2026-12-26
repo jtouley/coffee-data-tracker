@@ -102,7 +102,7 @@ def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_
     assert set(SHOPS[30:]) <= set(seen["ids"])
 
     # The re-fetch is a new batch of the same week, and the week's newest ok batch is the one dbt counts
-    # (stg_run_walk; only a use_batch override would pin another): s00's good re-fetch replaces its suspect one,
+    # (int_run_walk; only a use_batch override would pin another): s00's good re-fetch replaces its suspect one,
     # and the next check no longer lists it.
     part = connectors.PartitionLake(lk, "shopify", WEEK)
     redone = run(part, WEEK, "s00.com", [product(f"s00.com-{n}") for n in range(30)], hour=20)
@@ -111,7 +111,7 @@ def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_
     assert out["status"] == "checked" and "s00.com" not in [e["roaster_id"] for e in out["repull"]]
     con = duckdb.connect(str(tmp_path / "fh" / "dbt" / "warehouse.duckdb"), read_only=True)
     assert con.execute(
-        "select batch_id, suspect, counted from stg_run_quality where roaster_id = 's00.com' and run_date = ?",
+        "select batch_id, suspect, counted from int_run_quality where roaster_id = 's00.com' and run_date = ?",
         [date(2026, 11, 2)],
     ).fetchall() == [(redone, False, True)]
 
