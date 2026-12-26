@@ -47,7 +47,7 @@ of Parquet files: a Hugging Face dataset or a local folder.
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 if you don't have it), `git` and network access:
+You need [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 if you don't have it), `git` and network access:
 the run fetches live roaster sites. Run every command from the repo root, because `config/`, `dbt/` and `docs/` are
 read through relative paths. CI runs on Ubuntu.
 
