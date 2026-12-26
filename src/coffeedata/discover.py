@@ -17,6 +17,7 @@ from .http import (
     USER_AGENT,
     Blocked,
     DeadlineReached,
+    FetchError,
     PoliteClient,
     RobotsUnavailable,
     asked_wait,
@@ -505,7 +506,34 @@ def probe_one(client: PoliteClient, domain: str) -> dict:
             return {"status": "ok", "final_host": host, "platform": platform, "http_status": 200}
     html = home.text.lower()
     platform = next((p for p, pat in HTML_MARKERS if re.search(pat, html)), "other")
+    if platform == "other":
+        shop, r = _shopify_sitemap_index(client, host)
+        if r is not None and _refuses(r):  # refused or paused on the sitemap: the site's answer, as above
+            return _refused(host, r)
+        if shop:
+            platform = "shopify?"  # crawled by the Shopify job from now on (models.Roaster.adapter)
     return {"status": "ok", "final_host": host, "platform": platform, "http_status": 200}
+
+
+def _shopify_sitemap_index(client: PoliteClient, host: str) -> tuple[bool, httpx.Response | None]:
+    """Whether the site's /sitemap.xml is Shopify's index (sitemap_products_N.xml children on the store's own site):
+    a Shopify storefront with no marker on its home page (run 2026-11-16: such stores were crawled page by page as
+    generic ones), and the response, if one answered (the caller reads a refusal from it: _refuses). One request,
+    under robots.txt like any other; anything but a readable index is no evidence."""
+    from .adapters.generic import shopify_sitemap
+    from .sitemap import _locs, _on_site
+
+    try:
+        r = client.get(f"https://{host}/sitemap.xml")
+    except DeadlineReached:
+        raise  # no answer about the site: _safe_probe gives it no row
+    except httpx.HTTPStatusError as e:  # a 429, 430 or 5xx the retries didn't get past: the caller reads it
+        return False, e.response
+    except (FetchError, httpx.HTTPError):
+        return False, None
+    if r.status_code != 200 or b"<sitemapindex" not in r.content:
+        return False, r
+    return shopify_sitemap([u for u in _locs(r.content) if _on_site(u, host)]), r
 
 
 # Probe rows are handed to `on_batch` (one lake file each) every PROBE_FLUSH_S seconds, or sooner at PROBE_BATCH rows:

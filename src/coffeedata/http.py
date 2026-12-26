@@ -741,6 +741,8 @@ class RequestStats:
     # stored copy, used because the live one was unreachable), fetched_at and age_s of the copy, its HTTP status, and
     # body (only on the fetch that fetched it live, so each body is stored once)}
     robots: list[dict] = field(default_factory=list)
+    # How the catalog was read when not by its adapter's own path, and why (PoliteClient.note_route)
+    route: str | None = None
 
     def note(
         self,
@@ -949,6 +951,12 @@ class PoliteClient:
                 except RuntimeError:  # a response built without a request (tests)
                     robots = None
             stats.note(status, retry, page, response, robots)
+
+    def note_route(self, route: str) -> None:
+        """Record, on this thread's fetch (fetches.catalog_route), that the catalog was read another way than its
+        adapter's own: the reason, as one line."""
+        if (stats := getattr(self._local, "stats", None)) is not None:
+            stats.route = route
 
     def _note_transport(self, url: str, e: BaseException, robots_request: bool) -> None:
         if (stats := getattr(self._local, "stats", None)) is not None:
@@ -1351,6 +1359,19 @@ class PoliteClient:
             history.append(r)
             url = target
         raise AssertionError("unreachable")
+
+    def disallowed(self, url: str, **params: str | int | float | bool | None) -> Blocked | None:
+        """The Blocked a request for `url` with `params` would meet if robots.txt were read against the URL as it is
+        sent, query included (a rule such as `Disallow: /*?*` or `/*page=`), or None when robots.txt allows it.
+        _follow checks the URL before its params are added (issue #180); a caller whose path is new to a store
+        checks here first, so a rule on the query is honoured for it."""
+        sent = str(self._client.build_request("GET", url, params=params or None).url)
+        if self._allowed(sent):
+            return None
+        blocked = SiteDisallowed(sent) if self._disallows_site(sent) else Blocked(sent)
+        if (rules := self._robots.get(urlparse(sent).netloc)) is not None:
+            blocked.robots_status = rules.refused_with
+        return blocked
 
     def get(self, url: str, **params: str | int | float | bool | None) -> httpx.Response:
         r = self._follow(url, params or None)

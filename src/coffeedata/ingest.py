@@ -27,7 +27,7 @@ import httpx
 
 from . import crashguard, lineage, registry
 from .adapters import fetch_catalog
-from .adapters.shopify import PageBlocked, StoreBlocked
+from .adapters.shopify import Identity, Legacy, PageBlocked, StoreBlocked, identity_key
 from .http import (
     BLOCK_STATUSES,
     MAX_STORE_WAIT,
@@ -52,6 +52,9 @@ from .models import CatalogItem, Roaster
 from .ratelimit import (
     CHALLENGE_PAUSES,
     SHOPIFY_CONCURRENCY,
+    SHOPIFY_HOSTED,
+    SHOPIFY_HOSTED_CONCURRENCY,
+    SHOPIFY_HOSTED_RPS,
     SHOPIFY_RPS,
     HostRateLimited,
     PlatformLimiter,
@@ -213,14 +216,23 @@ def recorded_kind(e: BaseException) -> str | None:
 
 
 def ingest_one(
-    client: PoliteClient, roaster: Roaster, resume: dict | None = None, known_products: int | None = None
+    client: PoliteClient,
+    roaster: Roaster,
+    resume: dict | None = None,
+    known_products: int | None = None,
+    identity: Identity | None = None,
 ) -> Result:
+    """identity: the ids its products were stored under by the generic adapter (legacy_identity), which they keep
+    when the store is read from /products.json instead (shopify.parse_product)."""
     res = Result(roaster, datetime.now(UTC).replace(microsecond=0))
     start = time.monotonic()
     with client.track() as res.stats:
         try:
             res.items = list(
-                {i.product_id: i for i in fetch_catalog(client, roaster, resume, known_products)}.values()
+                {
+                    i.product_id: i
+                    for i in fetch_catalog(client, roaster, resume, known_products, **_ids(identity))
+                }.values()
             )  # feeds repeat items
         except PartialCatalog as e:
             res.deadline = stopped_by_deadline(e)
@@ -252,6 +264,11 @@ def ingest_one(
     return res
 
 
+def _ids(identity: Identity | None) -> dict:
+    """identity as a keyword argument, only when there is one (a store the generic adapter never read passes none)."""
+    return {"identity": identity} if identity else {}
+
+
 def _attempt(
     client: PoliteClient,
     roaster: Roaster,
@@ -259,6 +276,7 @@ def _attempt(
     known: int | None,
     guard: crashguard.Guard | None = None,
     last: bool = False,
+    identity: Identity | None = None,
 ) -> Result:
     """One roaster's fetch, in a worker. Its in-flight marker (guard) is written when the worker starts it, not when
     it is queued (every roaster is queued at once), and removed when it returns: only the fetches actually running
@@ -267,10 +285,10 @@ def _attempt(
         guard.start(roaster.roaster_id)
     try:
         with client.last_try(last):
-            if resume is None and known is None:
+            if resume is None and known is None and not identity:
                 res = ingest_one(client, roaster)
             else:
-                res = ingest_one(client, roaster, resume, known)
+                res = ingest_one(client, roaster, resume, known, **_ids(identity))
     except Exception:  # contained by run(): the fetch returned, with an error
         if guard is not None:
             guard.end(roaster.roaster_id)
@@ -289,6 +307,62 @@ def known_products(lake: Lake) -> dict[str, int]:
             where status = 'ok' and products > 0 and not coalesce(partial, false) and roaster_id is not null
             group by 1"""
     return dict(retry_transient(lambda: lake.connect().execute(q).fetchall()))
+
+
+def products_json_known(lake: Lake, roaster_ids: set[str]) -> set[str]:
+    """Of roaster_ids, those whose latest complete ok fetch with products (known_products' fetch) read /products.json:
+    the Shopify adapter's own path (not its pages, catalog_route `pages: ...`), or a generic store's Shopify sitemap
+    route. Only such a count may let a short /products.json page end the catalog (shopify.SHORT_PAGE_ENDS): a count
+    from a store's pages (the generic adapter) can be short of its catalog (pages without JSON-LD, products sharing
+    one JSON-LD id), and a short page would then end a catalog that has more behind it, which would be stored as
+    complete. Unreadable (a lake whose fetches have no catalog_route yet): none, so those stores page to the end."""
+    if not roaster_ids:
+        return set()
+    q = f"""select roaster_id from (
+                select roaster_id, arg_max(
+                    (adapter = 'shopify' and coalesce(catalog_route, '') not like 'pages:%')
+                    or coalesce(catalog_route, '') like 'shopify /products.json%', fetched_at) as products_json
+                from {lake.scan("fetches")}
+                where status = 'ok' and products > 0 and not coalesce(partial, false)
+                  and roaster_id in (select unnest(?))
+                group by 1)
+            where products_json"""
+    try:
+        rows = retry_transient(lambda: lake.connect().execute(q, [sorted(roaster_ids)]).fetchall())
+    except Exception as e:  # noqa: BLE001 - fail safe: without a count the catalog is read to its empty page
+        log.warning("which stores' known size is from /products.json not read (%s): they page to the end", e)
+        return set()
+    return {r for (r,) in rows}
+
+
+def legacy_identity(lake: Lake, roaster_ids: set[str]) -> dict[str, Identity]:
+    """For each of roaster_ids, the ids the generic adapter stored its products under, by handle
+    (shopify.identity_key): the product id of its latest generic row for that handle, whether that row's variant
+    ids were positions only, and how many variants it stored (shopify.Legacy). A store first read page by page and now from /products.json (platform
+    `shopify?`, or a Shopify sitemap index) keeps them, so moving it changes no coffee_id and breaks no price series.
+
+    Only generic rows count, and all of them (no time window): rows written after the move carry the same ids, and a
+    product first seen after it keeps Shopify's own. One product id is never given to two handles: the handle of its
+    latest row has it. Ties on fetched_at break by product id and handle, so the answer doesn't depend on read order."""
+    if not roaster_ids:
+        return {}
+    q = f"""with g as (
+                select roaster_id, handle, product_id, fetched_at,
+                       [v.variant_id for v in variants] = [x::varchar for x in range(len(variants))] as by_position,
+                       len(variants) as n_variants
+                from {lake.scan("snapshots")}
+                where platform = 'generic' and roaster_id in (select unnest(?)) and handle is not null
+                  and product_id is not null),
+            h as (select * from g qualify row_number() over (
+                      partition by roaster_id, lower(handle) order by fetched_at desc, product_id, handle) = 1)
+            select roaster_id, handle, product_id, by_position, n_variants from h qualify row_number() over (
+                partition by roaster_id, product_id order by fetched_at desc, handle) = 1
+            order by all"""
+    rows = retry_transient(lambda: lake.connect().execute(q, [sorted(roaster_ids)]).fetchall())
+    out: dict[str, Identity] = {}
+    for rid, handle, pid, positional, n_variants in rows:
+        out.setdefault(rid, {}).setdefault(identity_key(handle), Legacy(pid, bool(positional), n_variants))
+    return out
 
 
 # A store whose fetch ended partial (an ok fetch marked partial, no complete one) in each of this many run dates in a
@@ -569,6 +643,7 @@ def rows_for(
                 "crawl_delays": res.stats.crawl_delays or None,
                 "transport_errors": res.stats.transport_errors or None,
                 "robots": res.stats.robots or None,
+                "catalog_route": res.stats.route,
             }
         )
         for it in res.items:
@@ -618,7 +693,8 @@ def run(
     whole catalog.
     refetch: the fetch-health check's re-fetches, fetched without a known product count (a whole catalog).
     challenge_pauses: platform -> how long its limiter stops every request on an edge's challenge (0: never), by
-    default ratelimit.CHALLENGE_PAUSES (Shopify's only); connectors pass their own (Connector.challenge_pause).
+    default ratelimit.CHALLENGE_PAUSES (Shopify's and the Shopify-hosted stores'); connectors pass their own
+    (Connector.challenge_pause), and the Shopify-hosted limiter keeps its pause unless one names it.
 
     The poison-pill guard (crashguard, from connectors.crawl): guard records each roaster in flight; suspects are
     fetched one at a time, beside the other workers; quarantine (roaster -> error) gets a `crashed` fetches row,
@@ -649,6 +725,16 @@ def run(
     # empty page: its latest complete ok fetch is the very fetch that came back short, and a suspect's short count
     # as the known size would let a short page end the re-fetch at the same truncation.
     known = {k: v for k, v in known_products(lake).items() if k not in refetch}
+    # Stores the generic adapter may have read before that can be read from /products.json now (platform `shopify?`,
+    # crawled by the Shopify job; or a generic store whose sitemap index is Shopify's): their products keep the ids
+    # they were stored under (legacy_identity). A store the registry knows as `shopify` was never read page by page.
+    moved = {
+        r.roaster_id for r in roasters if r.platform != "shopify" and r.adapter in ("shopify", "generic")
+    }
+    identity = legacy_identity(lake, moved)
+    # Their known size counts only when it was read from /products.json too (products_json_known).
+    from_json = products_json_known(lake, moved & known.keys())
+    known = {k: v for k, v in known.items() if k not in moved or k in from_json}
     stats: Counter = Counter()
     by_adapter: dict[str, Counter] = {}
     failures: list[str] = []
@@ -705,16 +791,23 @@ def run(
     # with a shared budget (a connector's config: connectors.Connector.rps) gets its own, set up the same way.
     # the stored robots.txt copies an unreachable robots.txt may fall back to (http.ROBOTS_COPY_MAX_AGE_S)
     copies = robots_copies(lake, run_date)
-    rates = {"shopify": shopify_rps} | {k: v for k, v in (platform_rps or {}).items() if k != "shopify"}
+    # Shopify storefronts the generic adapter reads (adapters.generic) share their own budget (SHOPIFY_HOSTED).
+    rates = {"shopify": shopify_rps, SHOPIFY_HOSTED: SHOPIFY_HOSTED_RPS} | {
+        k: v for k, v in (platform_rps or {}).items() if k not in ("shopify", SHOPIFY_HOSTED)
+    }
+    concurrency = {SHOPIFY_HOSTED: SHOPIFY_HOSTED_CONCURRENCY}
+    # Shopify's edge challenging a Shopify-hosted store refuses the job's IP, as it does the Shopify job's: that
+    # limiter pauses in every job, whatever pauses a connector names for its own platform.
+    pauses = {SHOPIFY_HOSTED: CHALLENGE_PAUSES[SHOPIFY_HOSTED]} | (
+        CHALLENGE_PAUSES if challenge_pauses is None else challenge_pauses
+    )
     limiters = {
         name: PlatformLimiter(
             name,
             rate=rps,
-            max_concurrent=SHOPIFY_CONCURRENCY,
+            max_concurrent=concurrency.get(name, SHOPIFY_CONCURRENCY),
             per_host=per_host,
-            challenge_pause=(CHALLENGE_PAUSES if challenge_pauses is None else challenge_pauses).get(
-                name, 0.0
-            ),
+            challenge_pause=pauses.get(name, 0.0),
         )
         for name, rps in rates.items()
     }
@@ -778,7 +871,16 @@ def run(
             p = progress.get(r.roaster_id)
             resume_at = p and {"page": p["page"], "items": p["items"]}
             last = round_ == rounds - 1
-            fut = ex.submit(_attempt, client, r, resume_at, known.get(r.roaster_id), guard, last)
+            fut = ex.submit(
+                _attempt,
+                client,
+                r,
+                resume_at,
+                known.get(r.roaster_id),
+                guard,
+                last,
+                identity.get(r.roaster_id),
+            )
             futures[fut] = r
             running.add(fut)
 
