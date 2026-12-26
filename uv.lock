@@ -505,7 +505,7 @@ dev = [
     { name = "dbterd", specifier = "==1.35.3" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jsonschema", specifier = ">=4.20" },
-    { name = "odcs-covenant", extras = ["dev", "huggingface"], git = "https://github.com/jtouley/covenant?rev=f855e4e831814972a6e68b8b0cdf6ff447acc4eb" },
+    { name = "odcs-covenant", extras = ["dev", "huggingface"], url = "https://github.com/jtouley/covenant/archive/1aa7b4f0888d0c0f638d0d6a3c25162f049b95ed.tar.gz" },
     { name = "pg8000", specifier = ">=1.31" },
     { name = "pillow", specifier = ">=11" },
     { name = "respx", specifier = ">=0.21" },
@@ -1487,7 +1487,7 @@ wheels = [
 [[package]]
 name = "odcs-covenant"
 version = "0.5.0"
-source = { git = "https://github.com/jtouley/covenant?rev=f855e4e831814972a6e68b8b0cdf6ff447acc4eb#f855e4e831814972a6e68b8b0cdf6ff447acc4eb" }
+source = { url = "https://github.com/jtouley/covenant/archive/1aa7b4f0888d0c0f638d0d6a3c25162f049b95ed.tar.gz" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
@@ -1498,6 +1498,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
+sdist = { hash = "sha256:c99f515f0b2fe0bee92079abb06aa0a40a2ff797704d598432873ab8608f95fa" }
 
 [package.optional-dependencies]
 dev = [
@@ -1518,6 +1519,33 @@ huggingface = [
     { name = "httpx2" },
     { name = "huggingface-hub" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "actionlint-py", marker = "extra == 'dev'", specifier = "==1.7.12.25" },
+    { name = "complexipy", marker = "extra == 'dev'", specifier = "==9.0.0" },
+    { name = "dbt-core", specifier = "==1.12.8" },
+    { name = "dbt-duckdb", specifier = "==1.12.0" },
+    { name = "duckdb", specifier = "==2.0.1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "httpx2", marker = "extra == 'huggingface'", specifier = "==2.18.2" },
+    { name = "huggingface-hub", marker = "extra == 'huggingface'", specifier = "==2.8.0" },
+    { name = "jsonschema", specifier = ">=4.23,<5" },
+    { name = "mypy", marker = "extra == 'dev'", specifier = "==2.5.0" },
+    { name = "pre-commit", marker = "extra == 'dev'", specifier = "==4.7.0" },
+    { name = "pyarrow", specifier = "==27.0.0" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = "==7.1.0" },
+    { name = "pytest-deadfixtures", marker = "extra == 'dev'", specifier = "==4.0.1" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = "==3.9.0" },
+    { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.8" },
+    { name = "shellcheck-py", marker = "extra == 'dev'", specifier = "==0.12.0.1" },
+    { name = "vulture", marker = "extra == 'dev'", specifier = "==2.16" },
+    { name = "zizmor", marker = "extra == 'dev'", specifier = "==1.33.1" },
+]
+provides-extras = ["huggingface", "dev"]
 
 [[package]]
 name = "opentelemetry-api"
