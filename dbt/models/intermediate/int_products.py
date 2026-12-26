@@ -9,7 +9,7 @@ again.
 
 One row of int_product_rule_inputs gives one row here, and nothing else decides it: so a build keeps the rows whose
 input is as it was and reads only the others (int_products__pending, which covenant writes; contracts/models/
-intermediate.odcs.yaml, `incremental`). Any change to the package or to this file has every row worked out again.
+staging.odcs.yaml, `incremental`). Any change to the package or to this file has every row worked out again.
 """
 
 from functools import cache

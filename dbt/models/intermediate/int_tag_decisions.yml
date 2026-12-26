@@ -10,7 +10,7 @@ models:
     on_schema_change: ignore
   meta:
     contract: int_tag_decisions
-    contract_version: 1.1.0
+    contract_version: 1.0.0
   columns:
   - name: input_hash
     data_type: varchar

@@ -7,7 +7,7 @@ coffeedata.bag_weight reads the stored text again (pure: the same lake gives the
 applies at the next build without fetching anything again. dim_coffee prices bags with these grams.
 
 A build keeps the rows whose input is as it was and reads only the others (int_variant_grams__pending, which covenant
-writes; contracts/models/intermediate.odcs.yaml, `incremental`).
+writes; contracts/models/staging.odcs.yaml, `incremental`).
 """
 
 import pyarrow as pa
