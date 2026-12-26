@@ -3,7 +3,7 @@
 <h2 class="section group-title" id="gate">Gate</h2>
   {% set b = data.build %}
   {% set bad = data.by_status.get("fail", 0) + data.by_status.get("error", 0) %}
-  <p class="answer">Build {{ build | short }} {{ "passed" if b and b.passed else "failed" }}: {{ bad }} failing and {{ data.by_status.get("warn", 0) }} warning tests of {{ data.tests | length }}{% if data.previous %} · compared with {{ data.previous }}{% else %} · no earlier passing build to compare{% endif %}</p>
+  <p class="answer">Build {{ build | short }} {{ "passed" if b and b.passed else "failed" }}: {{ bad }} failing and {{ data.by_status.get("warn", 0) }} warning tests of {{ data.tests | length }}{% if data.previous %} · compared with {{ data.previous | short }}{% else %} · no earlier passing build to compare{% endif %}</p>
   {{ source(data.source, read_at) }}
   {% if b %}<details class="mt8"><summary class="btn text start">Build details: week, commit, CI run</summary><dl class="facts">
     <dt>Week</dt><dd>{{ b.run_date }}</dd><dt>Built</dt><dd>{{ t(b.built_at) }} UTC{% if b.duration_s %}, dbt took {{ n(b.duration_s) }} s{% endif %}</dd>
@@ -29,7 +29,7 @@
   {% endif %}
 
   {% set moved = data.metrics | selectattr("change") | list %}
-  <details class="mt12"><summary class="btn text start">{{ data.metrics | length }} metrics{% if data.previous %}, {{ moved | length }} changed against {{ data.previous }}{% endif %}</summary>
+  <details class="mt12"><summary class="btn text start">{{ data.metrics | length }} metrics{% if data.previous %}, {{ moved | length }} changed against {{ data.previous | short }}{% endif %}</summary>
   <div class="frame" tabindex="0" role="region" aria-label="Metrics"><table>
     <caption>The build's catalog metrics (<code>mart_build_profile</code>) against {{ data.previous | short if data.previous else "no earlier passing build" }}</caption>
     <thead><tr><th scope="col">Metric</th><th scope="col" class="n">This build</th><th scope="col" class="n">Previous</th><th scope="col" class="n">Change</th><th scope="col" class="n">Ratio</th></tr></thead>

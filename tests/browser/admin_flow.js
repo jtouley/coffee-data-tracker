@@ -13,6 +13,9 @@ const AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const matrix = [];
 const problems = [];
 
+// A build's id as the pages show it (admin/main.py _short).
+const short = (id) => (id.startsWith("build-") ? `${id.slice(0, 18)}…` : id);
+
 async function check(name, fn) {
   try {
     await fn();
@@ -44,8 +47,11 @@ async function shoot(page, name) {
       await page.waitForTimeout(150);
       bad.push(...(await axe(page, `${name} ${tag} ${scheme}`)));
       if (w === 390) {
-        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        if (over > 0) problems.push(`${name} 390: the page scrolls sideways by ${over}px`);
+        const [over, by] = await page.evaluate(() => {
+          const wide = [...document.querySelectorAll("main *")].filter((e) => e.scrollWidth > innerWidth && !e.closest(".frame, nav"));
+          return [document.documentElement.scrollWidth - innerWidth, wide.slice(-3).map((e) => e.outerHTML.slice(0, 120)).join(" | ")];
+        });
+        if (over > 0) problems.push(`${name} 390: the page scrolls sideways by ${over}px: ${by}`);
       }
       await page.screenshot({ path: `${out}/${name}-${tag}-${scheme}.png`, fullPage: true });
     }
@@ -205,12 +211,12 @@ async function api(page, path, body, headers = { "X-Requested-With": "fetch" }) 
     await check("Release: the served build's gate passes; the failed build shows its failing test first", async () => {
       await page.goto(`${base}/release?build=${b1}`);
       await settled(page);
-      assert.match(await page.textContent("#gate ~ .answer"), new RegExp(`Build ${b1} passed`));
+      assert.match(await page.textContent("#gate ~ .answer"), new RegExp(`Build ${short(b1)} passed`));
       assert.match(await page.textContent("main"), /Actions are off/); // no database here: said once, reads work
       await shoot(page, "release");
       await page.goto(`${base}/release?build=${b2}`);
       await settled(page);
-      assert.match(await page.textContent("#gate ~ .answer"), new RegExp(`Build ${b2} failed: 1 failing`));
+      assert.match(await page.textContent("#gate ~ .answer"), new RegExp(`Build ${short(b2)} failed: 1 failing`));
       assert.match(await page.textContent("tbody tr.bad"), /run_ok_rate/);
       await shoot(page, "release-failed");
     });
