@@ -506,6 +506,17 @@ schema:
       value: >-
         run_date >= coalesce(max(run_date) filter (where not partial) over (partition by roaster_id), min(run_date) over
         (partition by roaster_id))
+  - name: next_complete_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the fetch of next_complete_run ended; empty where there is none.
+    customProperties:
+    - property: expression
+      value: >-
+        min_by(fetched_at, run_date) filter (where not partial) over (partition by roaster_id order by run_date rows
+        between 1 following and unbounded following)
 - name: int_fetch_product_inputs
   physicalName: int_fetch_product_inputs
   physicalType: table
@@ -618,12 +629,20 @@ schema:
     physicalType: varchar
     description: >-
       The description as plain text.
+# Coffees per ok fetch, counted as the crawl counted them before ELT: the rules alone (int_crawl_rule_coffees: no stored
+# verdicts, not the build's listed count, no suspect-run filter). Only for fetches whose crawl recorded no count
+# (int_fetch_product_inputs); dim_roaster reads `coalesce(stg_fetches.coffees, this)`, so a roaster's status is decided
+# as it was before ELT. registry.connect_for_state counts the same way for the crawl's own selection.
 - name: int_fetch_coffees
   physicalName: int_fetch_coffees
   physicalType: table
   description: >-
     One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT:
     classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter).
+  customProperties:
+  - {property: source, value: int_fetch_product_inputs}
+  - {property: joins, value: {rule: {model: int_crawl_rule_coffees, 'on': {input_hash: input_hash}}}}
+  - {property: grain, value: [roaster_id, batch_id]}
   properties:
   - name: roaster_id
     logicalType: string
@@ -647,6 +666,8 @@ schema:
     description: >-
       Distinct products in the fetch that the rule calls coffee.
     required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [rule.is_coffee]}}
 # stg_fetches, with each ok fetch's coffee count as its crawl recorded it, or, for a fetch whose crawl recorded none (an
 # ELT crawl loads without classifying), as int_fetch_coffees counts it with the same rule. What dim_roaster's status
 # reads.
@@ -795,7 +816,7 @@ schema:
     description: >-
       The latest attempt's adapter.
     customProperties:
-    - {property: measure, value: {last: adapter, by: [fetched_at], where: [has_adapter]}}
+    - {property: measure, value: {last: adapter, by: [fetched_at], where: [has adapter]}}
   - name: products
     logicalType: integer
     physicalType: integer
@@ -877,7 +898,7 @@ schema:
     description: >-
       The edge that challenged the latest challenged attempt, whether or not another was ok.
     customProperties:
-    - {property: measure, value: {last: challenge, by: [fetched_at], where: [has_challenge]}}
+    - {property: measure, value: {last: challenge, by: [fetched_at], where: [has challenge]}}
   - name: challenge
     logicalType: string
     physicalType: varchar
@@ -1619,11 +1640,16 @@ schema:
     required: true
     customProperties:
     - {property: expression, value: min(run_date) over (partition by coffee_id)}
+# One row per bag (variant) of each product's record in int_snapshots: the one place the nested variants are taken
+# apart. The catalog's prices read the latest record's bags, and the price events every run's.
 - name: int_snapshot_variants
   physicalName: int_snapshot_variants
   physicalType: table
   description: >-
     One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: elements, value: {of: variants, position: position}}
   properties:
   - name: coffee_id
     logicalType: string
@@ -1670,38 +1696,52 @@ schema:
     physicalType: varchar
     description: >-
       The store's id of the bag, unique within the product's record.
+    customProperties:
+    - {property: expression, value: 'variants[position].variant_id'}
   - name: title
     logicalType: string
     physicalType: varchar
     description: >-
       The product's title as listed.
+    customProperties:
+    - {property: expression, value: 'variants[position].title'}
   - name: price_usd
     logicalType: number
     physicalType: double
     description: >-
       Its price when it is in US dollars, else null (macro cleaned_variants).
+    customProperties:
+    - {property: expression, value: 'variants[position].price_usd'}
   - name: grams
     logicalType: integer
     physicalType: integer
     description: >-
       Its weight as the crawler read it; int_coffee_variants has the rules' reading.
+    customProperties:
+    - {property: expression, value: 'variants[position].grams'}
   - name: available
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the store has it; true when the store doesn't say.
     required: true
+    customProperties:
+    - {property: expression, value: 'variants[position].available'}
   - name: currency
     logicalType: string
     physicalType: varchar
     description: >-
       The price's currency as the store states it; null when it states none.
+    customProperties:
+    - {property: expression, value: 'variants[position].currency'}
   - name: is_usd
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether its price is in US dollars.
     required: true
+    customProperties:
+    - {property: expression, value: 'variants[position].is_usd'}
 - name: int_variant_grams_inputs
   physicalName: int_variant_grams_inputs
   physicalType: table

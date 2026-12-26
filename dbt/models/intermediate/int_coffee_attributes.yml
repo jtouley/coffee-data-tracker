@@ -31,6 +31,11 @@ models:
   - name: verdict_model
     data_type: varchar
     description: The verdict's model when classified_by = claude, else null.
+  - name: enrichment_method
+    data_type: varchar
+    description: 'Whose attributes these are: llm (Claude''s) or rules.'
+    data_tests:
+    - not_null
   - name: origin_country_raw
     data_type: varchar
     description: The origin as the text spells it; null when it gives none or a blank.
@@ -66,11 +71,6 @@ models:
   - name: is_decaf
     data_type: boolean
     description: Decaffeinated.
-    data_tests:
-    - not_null
-  - name: enrichment_method
-    data_type: varchar
-    description: 'Whose attributes these are: llm (Claude''s) or rules.'
     data_tests:
     - not_null
   - name: rules_complete

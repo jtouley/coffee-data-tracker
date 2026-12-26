@@ -5,11 +5,11 @@
 -- digest (var decisions_path). The build never reads the admin's database. No file: no decisions.
 {%- set path = var('decisions_path', '') %}
 {%- if path %}
-select decision_id, subject_kind, subject, action, subject_kind || ':' || subject as subject_key
+select decision_id, subject_kind, subject, action
 from read_parquet('{{ path }}')
 {%- else %}
 select
     cast(null as varchar) as decision_id, cast(null as varchar) as subject_kind, cast(null as varchar) as subject,
-    cast(null as varchar) as action, cast(null as varchar) as subject_key
+    cast(null as varchar) as action
 where false
 {%- endif %}

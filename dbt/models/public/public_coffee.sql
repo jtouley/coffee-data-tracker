@@ -30,7 +30,7 @@ select
     cast(src."bag_sizes_g" as integer[]) as "bag_sizes_g",
     cast(src."enrichment_method" as varchar) as "attributes_source",
     cast(src."is_wholesale" as boolean) as "is_wholesale",
-    cast(src."release_build_id" as varchar) as "release_build_id",
+    cast(({{ covenant_build_id() }}) as varchar) as "release_build_id",
     cast(src."release_run_date" as date) as "release_run_date"
 from {{ ref('dim_coffee') }} as src
 where (url is not null) and exists (select 1 from {{ ref('public_roaster') }} as m1 where m1."roaster_id" = src."roaster_id")

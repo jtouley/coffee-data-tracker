@@ -68,6 +68,9 @@ models:
   - name: event
     data_type: varchar
     description: The change this observation shows against the one before it; null when nothing changed.
+  - name: next_complete_at
+    data_type: timestamp with time zone
+    description: 'When the fetch of next_complete_run ended: when a bag that is gone was seen to be.'
   data_tests:
   - unique_key:
       arguments:

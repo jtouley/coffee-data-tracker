@@ -5148,6 +5148,16 @@
        "custom": {}
       },
       {
+       "name": "enrichment_method",
+       "type": "VARCHAR",
+       "description": "Whose attributes these are: llm (Claude's) or rules.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "origin_country_raw",
        "type": "VARCHAR",
        "description": "The origin as the text spells it; null when it gives none or a blank.",
@@ -5251,16 +5261,6 @@
        "name": "is_decaf",
        "type": "BOOLEAN",
        "description": "Decaffeinated.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "enrichment_method",
-       "type": "VARCHAR",
-       "description": "Whose attributes these are: llm (Claude's) or rules.",
        "required": true,
        "unique": false,
        "references": [],
@@ -5823,6 +5823,16 @@
        "references": [],
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "region_key",
+       "type": "VARCHAR",
+       "description": "What the spellings of one region share (macro origin_region_key).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
       }
      ]
     }
@@ -6094,6 +6104,16 @@
        "name": "canonical_roaster_id",
        "type": "VARCHAR",
        "description": "The one roaster_id its store is crawled and published under (dec_host_groups, or alias_of by hand); roaster_id itself when it is its store's.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_alias",
+       "type": "BOOLEAN",
+       "description": "Another roaster_id stands for its store (canonical_roaster_id), opted out or not.",
        "required": true,
        "unique": false,
        "references": [],
@@ -6520,6 +6540,71 @@
      ]
     },
     {
+     "name": "dec_coffee_origins",
+     "model": "dec_coffee_origins",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per coffee of the catalog with a stated origin: its country, and its region in the one spelling the catalog shows for it.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country it comes from, by its ISO 3166-1 short name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country_code",
+       "type": "VARCHAR",
+       "description": "That country's ISO 3166-1 alpha-2 code.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country_display",
+       "type": "VARCHAR",
+       "description": "The name that is shown for that country (var origin_names).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "region_shown",
+       "type": "VARCHAR",
+       "description": "Its region, in the spelling the catalog shows for it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_product_versions",
      "model": "dec_product_versions",
      "export_of": null,
@@ -6800,6 +6885,16 @@
        "name": "event",
        "type": "VARCHAR",
        "description": "The change this observation shows against the one before it; null when nothing changed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_complete_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the fetch of next_complete_run ended: when a bag that is gone was seen to be.",
        "required": false,
        "unique": false,
        "references": [],
@@ -14529,6 +14624,16 @@
        "references": [],
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "next_complete_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the fetch of next_complete_run ended; empty where there is none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
       }
      ]
     },
@@ -16860,7 +16965,8 @@
      "layer": "staging",
      "description": "The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. No snapshot, no rows. The build never reads the admin's database.",
      "key": [
-      "subject_key"
+      "subject_kind",
+      "subject"
      ],
      "references": [],
      "only_warns": [],
@@ -16880,7 +16986,7 @@
        "name": "subject_kind",
        "type": "VARCHAR",
        "description": "What it is about: a product, or a product version.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],
@@ -16890,7 +16996,7 @@
        "name": "subject",
        "type": "VARCHAR",
        "description": "The id of what it is about.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],
@@ -16902,16 +17008,6 @@
        "description": "What the owner decided.",
        "required": false,
        "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "subject_key",
-       "type": "VARCHAR",
-       "description": "<subject_kind>:<subject>: one decision per subject.",
-       "required": true,
-       "unique": true,
        "references": [],
        "only_warns": [],
        "custom": {}
@@ -17043,29 +17139,9 @@
        "custom": {}
       },
       {
-       "name": "has_adapter",
-       "type": "BOOLEAN",
-       "description": "It says which adapter fetched.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
        "name": "gives_partial_reason",
        "type": "BOOLEAN",
        "description": "It read part of the catalog, and says why (error).",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "has_challenge",
-       "type": "BOOLEAN",
-       "description": "An edge is named that answered it with a challenge.",
        "required": true,
        "unique": false,
        "references": [],
@@ -17246,36 +17322,6 @@
        "type": "BOOLEAN",
        "description": "The record's whole source may feed the public tables (macros/roaster_alias.sql is_open_record_source: overture, overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only starts like an open one (manual-osm-import), several sources at once (overture+osm) and anything else.",
        "required": false,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "has_name",
-       "type": "BOOLEAN",
-       "description": "The record gives a name.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "has_city",
-       "type": "BOOLEAN",
-       "description": "The record gives a city.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "has_state",
-       "type": "BOOLEAN",
-       "description": "The record gives a state.",
-       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],

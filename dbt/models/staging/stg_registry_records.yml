@@ -49,21 +49,6 @@ models:
       overture, overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only
       starts like an open one (manual-osm-import), several sources at once (overture+osm) and anything
       else.'
-  - name: has_name
-    data_type: boolean
-    description: The record gives a name.
-    data_tests:
-    - not_null
-  - name: has_city
-    data_type: boolean
-    description: The record gives a city.
-    data_tests:
-    - not_null
-  - name: has_state
-    data_type: boolean
-    description: The record gives a state.
-    data_tests:
-    - not_null
   data_tests:
   - odcs_check:
       name: odcs__stg_registry_records__unique_key

@@ -8,7 +8,7 @@ select
     cast(src."price_usd" as double) as "price_usd",
     cast(src."previous_price_usd" as double) as "previous_price_usd",
     cast(src."available" as boolean) as "available",
-    cast(src."release_build_id" as varchar) as "release_build_id",
+    cast(({{ covenant_build_id() }}) as varchar) as "release_build_id",
     cast(src."release_run_date" as date) as "release_run_date"
 from {{ ref('fct_price_event') }} as src
 where exists (select 1 from {{ ref('public_coffee') }} as m1 where m1."coffee_id" = src."coffee_id")

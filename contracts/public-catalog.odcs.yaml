@@ -74,6 +74,7 @@ schema:
     - id: single-origin-decaf
       question: Which roasters sell a single-origin decaf?
   customProperties:
+
   - {property: source, value: dim_coffee}
   - {property: filter, value: url is not null}
   - {property: matching, value: [{model: public_roaster, on: {roaster_id: roaster_id}, rows: keep}]}
@@ -296,6 +297,7 @@ schema:
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -478,6 +480,7 @@ schema:
     - id: roaster-current-catalog
       question: What does a given roaster currently sell?
   customProperties:
+
   - {property: source, value: dim_roaster}
   - {property: filter, value: not opted_out and is_publishable and not is_chain}
   - {property: matching, value: [{model: dim_coffee, on: {roaster_id: roaster_id}, rows: keep}]}
@@ -549,6 +552,7 @@ schema:
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -612,6 +616,7 @@ schema:
     weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
     and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
   customProperties:
+
   - {property: source, value: fct_price_event}
   - {property: matching, value: [{model: public_coffee, on: {coffee_id: coffee_id}, rows: keep}]}
   properties:
@@ -688,6 +693,7 @@ schema:
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date

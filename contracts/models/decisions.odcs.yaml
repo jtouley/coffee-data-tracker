@@ -193,6 +193,14 @@ schema:
     customProperties:
     - {property: from, value: named_group.store_roaster_id}
     - {property: default, value: [{column: alias_of}, {from: own_group.store_roaster_id}, {column: roaster_id}]}
+  - name: is_alias
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Another roaster_id stands for its store (canonical_roaster_id), opted out or not.
+    required: true
+    customProperties:
+    - {property: expression, value: canonical_roaster_id <> roaster_id}
   - name: status
     logicalType: string
     physicalType: varchar
@@ -207,9 +215,7 @@ schema:
     - value: no_catalog
     - value: alias
     customProperties:
-    - property: expression
-      value: >-
-        case when crawl_status <> 'opted_out' and canonical_roaster_id <> roaster_id then 'alias' else crawl_status end
+    - {property: expression, value: case when crawl_status <> 'opted_out' and is_alias then 'alias' else crawl_status end}
 - name: dec_chain_overrides
   physicalName: dec_chain_overrides
   physicalType: table
@@ -232,12 +238,30 @@ schema:
     description: >-
       What was decided.
     required: true
+# One row per roaster of the registry: whether it is a chain, and its crawl status from history alone, before one
+# store's ids are made one (dec_roaster_state).
 - name: dec_roaster_crawl
   physicalName: dec_roaster_crawl
   physicalType: table
   description: >-
     One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone.
     dec_roaster_state adds which ids are one store.
+  customProperties:
+  - {property: source, value: int_registry}
+  - property: joins
+    value:
+      site:
+        model: int_roaster_sites
+        'on': {roaster_id: roaster_id}
+      override:
+        model: dec_chain_overrides
+        'on': {roaster_id: roaster_id}
+      history:
+        model: int_roaster_fetch_history
+        'on': {roaster_id: roaster_id}
+      ok_fetch:
+        model: int_last_ok_fetch
+        'on': {roaster_id: roaster_id}
   properties:
   - name: roaster_id
     logicalType: string
@@ -288,6 +312,8 @@ schema:
       otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of every public
       output.
     required: true
+    customProperties:
+    - {property: expression, value: 'coalesce(override.is_chain, locations > $chain_store_threshold)'}
   - name: opted_out
     logicalType: boolean
     physicalType: boolean
@@ -322,42 +348,58 @@ schema:
     description: >-
       The first run that read a catalog (an ok fetch with products); null when none did. History, so it only ever moves
       earlier, which makes it the canonical id's sticky rank.
+    customProperties:
+    - {property: from, value: history.first_catalog_run}
   - name: host
     logicalType: string
     physicalType: varchar
     description: >-
       The store's host, the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it.
+    customProperties:
+    - {property: from, value: site.host}
   - name: host_key
     logicalType: string
     physicalType: varchar
     description: >-
       Its host as one store's key (macro host_key).
+    customProperties:
+    - {property: from, value: site.host_key}
   - name: id_key
     logicalType: string
     physicalType: varchar
     description: >-
       The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
+    customProperties:
+    - {property: from, value: site.id_key}
   - name: platform
     logicalType: string
     physicalType: varchar
     description: >-
       The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+    customProperties:
+    - {property: from, value: site.platform}
   - name: last_probed
     logicalType: date
     physicalType: date
     description: >-
       The day of its newest probe.
+    customProperties:
+    - {property: from, value: site.last_probed}
   - name: last_ok_run
     logicalType: date
     physicalType: date
     description: >-
       Its newest run with an ok fetch.
+    customProperties:
+    - {property: from, value: ok_fetch.run_date}
   - name: last_fetch
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       When it was last tried.
+    customProperties:
+    - {property: from, value: history.last_fetch}
   - name: crawl_status
     logicalType: string
     physicalType: varchar
@@ -370,6 +412,14 @@ schema:
     - value: active
     - value: no_coffee
     - value: no_catalog
+    customProperties:
+    - property: expression
+      value: >-
+        case when opted_out then 'opted_out' when history.recent_runs >= $max_failures and history.recent_failures =
+        history.recent_runs and (site.probed_at is null or site.probed_at < history.last_fetch or site.probe_status <>
+        'ok') then 'unreachable' when platform is null or starts_with(platform, 'http_') then 'unreachable' when
+        ok_fetch.roaster_id is null then 'pending' when ok_fetch.coffees > 0 then 'active' when ok_fetch.products > 0
+        then 'no_coffee' else 'no_catalog' end
 - name: dec_expected_roasters
   physicalName: dec_expected_roasters
   physicalType: table
@@ -476,6 +526,54 @@ schema:
     required: true
     customProperties:
     - {property: measure, value: {count: rows}}
+# A region is written in many ways across the stores. The catalog shows one of them per country (dec_origin_regions),
+# and this is where each coffee gets it.
+- name: dec_coffee_origins
+  physicalName: dec_coffee_origins
+  physicalType: table
+  description: >-
+    One row per coffee of the catalog with a stated origin: its country, and its region in the one spelling the catalog
+    shows for it.
+  customProperties:
+  - {property: source, value: int_coffee_origins}
+  - {property: matching, value: [{model: dec_catalog, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - {property: joins, value: {shown: {model: dec_origin_regions, 'on': {region_country: origin_country, region_key: region_key}}}}
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      <roaster domain>:<store product id>.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country it comes from, by its ISO 3166-1 short name.
+  - name: origin_country_code
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      That country's ISO 3166-1 alpha-2 code.
+  - name: origin_country_display
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The name that is shown for that country (var origin_names).
+  - name: region_shown
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its region, in the spelling the catalog shows for it.
+    customProperties:
+    - {property: from, value: shown.region_shown}
+# One row per product and version of it the lake holds (coffee_id, input_hash): what the owner decided about it, and
+# whether it counts as coffee. A decision is the owner's include or exclude for the coffee (coffee_id) or, failing that,
+# for the version (input_hash, which every product with that version shares), from stg_decisions; the coffee's own is
+# the more specific one, so it wins. It overrides the classifier (int_products.is_coffee); null: the classifier decides.
 - name: dec_product_versions
   physicalName: dec_product_versions
   physicalType: table
@@ -483,6 +581,24 @@ schema:
     One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as
     coffee, which the decision settles and else the classifier (int_products). The catalog, the price events, the
     owner's list of products, the flags and the release's changes all read it here.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - property: joins
+    value:
+      product:
+        model: int_products
+        'on': {input_hash: input_hash}
+      of_coffee:
+        model: stg_decisions
+        'on':
+          subject_kind: {value: coffee_id}
+          subject: coffee_id
+      of_text:
+        model: stg_decisions
+        'on':
+          subject_kind: {value: input_hash}
+          subject: input_hash
+  - {property: latest, value: {key: [coffee_id, input_hash], order: [run_date]}}
   properties:
   - name: coffee_id
     logicalType: string
@@ -508,17 +624,34 @@ schema:
     enum:
     - value: include
     - value: exclude
+    customProperties:
+    - {property: expression, value: 'coalesce(of_coffee.action, of_text.action)'}
   - name: is_coffee
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the version counts as coffee in this build.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        case decision when 'include' then true when 'exclude' then false else product.is_coffee end
+# One row per product that ever counted as coffee (dec_product_versions): its history over the records that did. A
+# record from when it didn't count (a mug under the same id) is not part of it.
 - name: dec_coffee_history
   physicalName: dec_coffee_history
   physicalType: table
   description: >-
     One row per product that ever counted as coffee: since when, until when and in how many weekly runs.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - property: matching
+    value:
+      - model: dec_product_versions
+        'on': {coffee_id: coffee_id, input_hash: input_hash}
+        where: [is_coffee]
+        rows: keep
+  - {property: grain, value: [coffee_id]}
   properties:
   - name: coffee_id
     logicalType: string
@@ -535,24 +668,55 @@ schema:
     description: >-
       The first run that recorded it as coffee.
     required: true
+    customProperties:
+    - {property: measure, value: {min: run_date}}
   - name: last_seen
     logicalType: date
     physicalType: date
     description: >-
       The last one.
     required: true
+    customProperties:
+    - {property: measure, value: {max: run_date}}
   - name: weeks_listed
     logicalType: integer
     physicalType: bigint
     description: >-
       How many did.
     required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+# One row per coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the
+# change it shows (event), null for none. Derived entirely from the raw snapshots, so a failed fetch can never look like
+# a delisting and re-running a week changes nothing. fct_price_event reads the changes. Only coffees in dec_catalog, and
+# of those only the versions that are coffee: a product whose latest version isn't coffee drops out entirely, with its
+# history, so no event points at a coffee the catalog doesn't have. Without this, a product the verdicts reclassified
+# read as `removed` (2026-11-16: 1,313 events). Prices are USD only (int_snapshots: price_usd is null for a price in
+# another currency, is_usd false): a price event needs both sides in USD, so a currency the store states for the first
+# time never reads as a price change. A USD price is compared with the bag's previous USD observation (window
+# same_currency), so a run priced in another currency in between doesn't hide a USD to USD change. previous_price_run is
+# the run previous_price_usd comes from.
 - name: dec_price_observations
   physicalName: dec_price_observations
   physicalType: table
   description: >-
     One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after,
     with the change it shows. fct_price_event reads the changes and the bags gone since.
+  customProperties:
+  - {property: source, value: int_snapshot_variants}
+  - property: matching
+    value:
+      - model: dec_catalog
+        'on': {coffee_id: coffee_id}
+        rows: keep
+      - model: dec_product_versions
+        'on': {coffee_id: coffee_id, input_hash: input_hash}
+        where: [is_coffee]
+        rows: keep
+      - model: int_runs
+        'on': {roaster_id: roaster_id, run_date: run_date}
+        rows: keep
+  - {property: joins, value: {run: {model: int_runs, 'on': {roaster_id: roaster_id, run_date: run_date}}}}
   properties:
   - name: coffee_id
     logicalType: string
@@ -612,36 +776,53 @@ schema:
     physicalType: date
     description: >-
       The bag's previous observation (always a counted run); next_run its next one. Null for none.
+    customProperties:
+    - {property: previous, value: {column: run_date, per: [coffee_id, variant_id], by: [run_date, position]}}
   - name: next_run
     logicalType: date
     physicalType: date
     description: >-
       The roaster's next counted run.
+    customProperties:
+    - {property: next, value: {column: run_date, per: [coffee_id, variant_id], by: [run_date, position]}}
   - name: previous_available
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the bag was available at its last observation before this one.
+    customProperties:
+    - {property: previous, value: {column: available, per: [coffee_id, variant_id], by: [run_date, position]}}
   - name: previous_same_currency_run
     logicalType: date
     physicalType: date
     description: >-
       Its previous observation priced alike (in USD, or not), which a price is compared with.
+    customProperties:
+    - {property: previous, value: {column: run_date, per: [coffee_id, variant_id, is_usd], by: [run_date, position]}}
   - name: previous_price_usd
     logicalType: number
     physicalType: double
     description: >-
       The price it had then, or at its previous observation when this one isn't in USD.
+    customProperties:
+    - property: expression
+      value: >-
+        case when is_usd then lag(price_usd) over (partition by coffee_id, variant_id, is_usd order by run_date,
+        position) else lag(price_usd) over (partition by coffee_id, variant_id order by run_date, position) end
   - name: previous_price_run
     logicalType: date
     physicalType: date
     description: >-
       The run of its last price before this one.
+    customProperties:
+    - {property: expression, value: case when is_usd then previous_same_currency_run else previous_run end}
   - name: next_complete_run
     logicalType: date
     physicalType: date
     description: >-
       The roaster's next counted run that wasn't partial; a bag not seen again by then is gone.
+    customProperties:
+    - {property: from, value: run.next_complete_run}
   - name: event
     logicalType: string
     physicalType: varchar
@@ -652,6 +833,20 @@ schema:
     - value: relisted
     - value: price
     - value: availability
+    customProperties:
+    - property: expression
+      value: >-
+        case when previous_run is null then 'new' when previous_run < run.prev_complete_run then 'relisted' when is_usd
+        and previous_same_currency_run is not null and price_usd is distinct from previous_price_usd then 'price' when
+        available is distinct from previous_available then 'availability' end
+  - name: next_complete_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the fetch of next_complete_run ended: when a bag that is gone was seen to be.
+    customProperties:
+    - {property: from, value: run.next_complete_at}
 - name: dec_previous_release
   physicalName: dec_previous_release
   physicalType: table
@@ -1127,12 +1322,29 @@ schema:
     description: >-
       The flags alone call it ready: enough support, no doubt, and no coverage problem where the var says that blocks.
     required: true
+# One row per coffee in the catalog: what dim_coffee holds, and what every mart, price event and public table can point
+# at. Two things decide it. The latest record counts as coffee (dec_product_versions): a product the classifier or the
+# owner no longer considers coffee drops out entirely, with its history. Its roaster_id is its store's own: an alias's
+# coffees (dec_roaster_state: another roaster_id serves the same store) are the canonical id's own products, so one
+# store's coffees are counted once.
 - name: dec_catalog
   physicalName: dec_catalog
   physicalType: table
   description: >-
     One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's canonical
     one. dim_coffee and the price events hold these and no others.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - property: matching
+    value:
+      - model: dec_product_versions
+        'on': {coffee_id: coffee_id, input_hash: input_hash}
+        where: [is_coffee]
+        rows: keep
+      - model: dec_roaster_state
+        'on': {roaster_id: roaster_id}
+        where: [is_alias]
+        rows: drop
   properties:
   - name: coffee_id
     logicalType: string

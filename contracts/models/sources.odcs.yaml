@@ -95,6 +95,9 @@ schema:
     physicalType: varchar
     description: >-
       What it is about: a product, or a product version.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
     enum:
     - value: coffee_id
     - value: input_hash
@@ -103,6 +106,9 @@ schema:
     physicalType: varchar
     description: >-
       The id of what it is about.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
   - name: action
     logicalType: string
     physicalType: varchar
@@ -111,15 +117,6 @@ schema:
     enum:
     - value: include
     - value: exclude
-  - name: subject_key
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      <subject_kind>:<subject>: one decision per subject.
-    primaryKey: true
-    primaryKeyPosition: 1
-    unique: true
-    required: true
 # status: ok, error, unavailable (a closed, deactivated or password-protected store), or crashed (not fetched:
 # quarantined for the week after it was in flight in two attempts of its crawl that died). partial: an ok fetch that
 # read only part of the catalog (null in files from before raw contract 1.2.0: complete). challenge: a failed fetch an
@@ -228,14 +225,6 @@ schema:
         case when status is distinct from 'error' then null when list_bool_or(list_transform(blocks, lambda b:
         b.sg_captcha is not null)) then 'siteground' when list_bool_or(list_transform(blocks, lambda b:
         lower(b.cf_mitigated) = 'challenge')) then 'cloudflare' end
-  - name: has_adapter
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      It says which adapter fetched.
-    required: true
-    customProperties:
-    - {property: expression, value: adapter is not null}
   - name: gives_partial_reason
     logicalType: boolean
     physicalType: boolean
@@ -243,16 +232,8 @@ schema:
       It read part of the catalog, and says why (error).
     required: true
     customProperties:
-    - {property: expression, value: status = 'ok' and partial and error is not null}
+    - {property: expression, value: status = 'ok' and src.partial and error is not null}
     - {property: default, value: false}
-  - name: has_challenge
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      An edge is named that answered it with a challenge.
-    required: true
-    customProperties:
-    - {property: expression, value: challenge is not null}
 - name: stg_prefilter
   physicalName: stg_prefilter
   physicalType: table
@@ -305,6 +286,21 @@ schema:
     test public_values_have_open_provenance checks every published registry value against them. A row without a
     roaster_id (the lake's zero-row schema file reads as none) is left out.
   customProperties:
+  - property: source
+    value:
+      - model: registry
+        filter: roaster_id is not null
+        values:
+          is_open_source: {expression: is_open_record_source(source)}
+      - model: candidates
+        filter: list_contains($source_roasters, roaster_id)
+        matching:
+        - model: registry
+          'on': {roaster_id: roaster_id, source: source}
+          rows: drop
+        values:
+          opted_out: false
+          is_open_source: {expression: is_open_record_source(source)}
   - property: promises
     value:
       primaryKey: {severity: warning, reason: 'a record written twice changes no pick int_registry makes. The plan: check
@@ -388,24 +384,6 @@ schema:
       The record's whole source may feed the public tables (macros/roaster_alias.sql is_open_record_source: overture,
       overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only starts like an open one
       (manual-osm-import), several sources at once (overture+osm) and anything else.
-  - name: has_name
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      The record gives a name.
-    required: true
-  - name: has_city
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      The record gives a city.
-    required: true
-  - name: has_state
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      The record gives a state.
-    required: true
 - name: stg_roaster_seed
   physicalName: stg_roaster_seed
   physicalType: table

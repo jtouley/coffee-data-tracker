@@ -96,6 +96,11 @@ models:
       by hand); roaster_id itself when it is its store's.
     data_tests:
     - not_null
+  - name: is_alias
+    data_type: boolean
+    description: Another roaster_id stands for its store (canonical_roaster_id), opted out or not.
+    data_tests:
+    - not_null
   - name: status
     data_type: varchar
     description: crawl_status, or alias when another roaster_id serves the same store (an opted-out id

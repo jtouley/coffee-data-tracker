@@ -501,7 +501,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = ">=0.26" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "odcs-covenant", extras = ["huggingface"], marker = "extra == 'build'", url = "https://github.com/jtouley/covenant/archive/eccaa2d73f2c72f083016922dd61bdd7710a7bba.tar.gz" },
+    { name = "odcs-covenant", extras = ["huggingface"], marker = "extra == 'build'", url = "https://github.com/jtouley/covenant/archive/2b6cb83d28b9150f8d9c100f1a89712c55db84db.tar.gz" },
     { name = "pg8000", marker = "extra == 'app'", specifier = ">=1.31" },
     { name = "pillow", marker = "extra == 'app'", specifier = ">=11" },
     { name = "pyarrow", specifier = ">=17" },
@@ -523,7 +523,7 @@ dev = [
     { name = "cryptography", specifier = ">=42" },
     { name = "dbterd", specifier = "==1.35.3" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "odcs-covenant", extras = ["dev", "huggingface"], url = "https://github.com/jtouley/covenant/archive/eccaa2d73f2c72f083016922dd61bdd7710a7bba.tar.gz" },
+    { name = "odcs-covenant", extras = ["dev", "huggingface"], url = "https://github.com/jtouley/covenant/archive/2b6cb83d28b9150f8d9c100f1a89712c55db84db.tar.gz" },
     { name = "pg8000", specifier = ">=1.31" },
     { name = "pillow", specifier = ">=11" },
     { name = "respx", specifier = ">=0.21" },
@@ -1520,7 +1520,7 @@ wheels = [
 [[package]]
 name = "odcs-covenant"
 version = "0.5.0"
-source = { url = "https://github.com/jtouley/covenant/archive/eccaa2d73f2c72f083016922dd61bdd7710a7bba.tar.gz" }
+source = { url = "https://github.com/jtouley/covenant/archive/2b6cb83d28b9150f8d9c100f1a89712c55db84db.tar.gz" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
@@ -1531,7 +1531,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { hash = "sha256:630b219d82a06c1becd443d55f6f4543832e9b6cc5d69840311c28e5650f5fef" }
+sdist = { hash = "sha256:bd757af86f7cdda5a0e4fe140632c9e2fc28ae1cb8f653e05e310a1f10581037" }
 
 [package.optional-dependencies]
 dev = [

@@ -44,42 +44,42 @@ schema:
       The newest name an open source gave (Overture, curated, manual); null when none did. open_city and open_state
       likewise.
     customProperties:
-    - {property: measure, value: {last: name, by: [added_at], where: [is_open_source, has_name]}}
+    - {property: measure, value: {last: name, by: [added_at], where: [is_open_source, has name]}}
   - name: name
     logicalType: string
     physicalType: varchar
     description: >-
       The newest name any record gave. city and state likewise.
     customProperties:
-    - {property: measure, value: {last: name, by: [added_at], where: [has_name]}}
+    - {property: measure, value: {last: name, by: [added_at], where: [has name]}}
   - name: open_city
     logicalType: string
     physicalType: varchar
     description: >-
       The newest city an open source gave.
     customProperties:
-    - {property: measure, value: {last: city, by: [added_at], where: [is_open_source, has_city]}}
+    - {property: measure, value: {last: city, by: [added_at], where: [is_open_source, has city]}}
   - name: city
     logicalType: string
     physicalType: varchar
     description: >-
       Its city, as the source gives it.
     customProperties:
-    - {property: measure, value: {last: city, by: [added_at], where: [has_city]}}
+    - {property: measure, value: {last: city, by: [added_at], where: [has city]}}
   - name: open_state
     logicalType: string
     physicalType: varchar
     description: >-
       The newest state an open source gave.
     customProperties:
-    - {property: measure, value: {last: state, by: [added_at], where: [is_open_source, has_state]}}
+    - {property: measure, value: {last: state, by: [added_at], where: [is_open_source, has state]}}
   - name: state
     logicalType: string
     physicalType: varchar
     description: >-
       Its US state, as the source gives it.
     customProperties:
-    - {property: measure, value: {last: state, by: [added_at], where: [has_state]}}
+    - {property: measure, value: {last: state, by: [added_at], where: [has state]}}
   - name: locations
     logicalType: integer
     physicalType: integer
@@ -325,6 +325,11 @@ schema:
     description: >-
       The place as the Gazetteer spells it; the first by name when there are several.
     required: true
+# Every roaster the registry knows (int_registry_picked), with its city cleaned here, the one place it is, so
+# dim_roaster, both public tables, the site and the app read the same values. The city is the one Gazetteer place of its
+# state that its key names, spelled as the Gazetteer does, or, only with var city_fuzzy_min, the one place spelled much
+# like it; else the tidied name. When the tidied name has letters the Gazetteer's lacks (Kapaʻa against Kapaa), or
+# several places share its key, the tidied name is kept.
 - name: int_registry
   physicalName: int_registry
   physicalType: table
@@ -334,6 +339,19 @@ schema:
     (opted_out, alias_of), not removed. A roaster known from an open source (Overture, curated, manual) takes its name,
     city and state from open sources only, never from OpenStreetMap (ODbL), so the public tables carry no OpenStreetMap
     value (#90).
+  customProperties:
+  - {property: source, value: int_registry_picked}
+  - property: joins
+    value:
+      tidied:
+        model: int_city_tidied
+        'on': {roaster_id: roaster_id}
+      exact:
+        model: int_city_exact
+        'on': {roaster_id: roaster_id}
+      fuzzy:
+        model: int_city_fuzzy
+        'on': {roaster_id: roaster_id}
   properties:
   - name: roaster_id
     logicalType: string
@@ -351,6 +369,8 @@ schema:
       The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's (when
       its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from
       OpenStreetMap (never public): the lake's newest, else the seed's.
+    customProperties:
+    - {property: sourceField, value: name_raw}
   - name: city
     logicalType: string
     physicalType: varchar
@@ -359,6 +379,12 @@ schema:
       whitespace, a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that
       place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
       Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+    customProperties:
+    - property: expression
+      value: >-
+        case when exact.places = 1 and regexp_matches(tidied.city_tidied, '[^\x00-\x7F]') and not
+        regexp_matches(exact.place, '[^\x00-\x7F]') then tidied.city_tidied when exact.places = 1 then exact.place when
+        exact.places is null and fuzzy.places = 1 then fuzzy.place else tidied.city_tidied end
   - name: state_raw
     logicalType: string
     physicalType: varchar
@@ -436,6 +462,8 @@ schema:
     physicalType: varchar
     description: >-
       The city as picked, before it is cleaned, kept so a cleaning can be checked against what was given.
+    customProperties:
+    - {property: from, value: tidied.city_raw}
   - name: city_match
     logicalType: string
     physicalType: varchar
@@ -449,6 +477,11 @@ schema:
     - value: none
     - value: fuzzy
     - value: empty
+    customProperties:
+    - property: expression
+      value: >-
+        case when tidied.city_tidied is null then 'empty' when exact.places = 1 then 'exact' when exact.places > 1 then
+        'exact_ambiguous' when fuzzy.places = 1 then 'fuzzy' else 'none' end
 - name: int_screen_products
   physicalName: int_screen_products
   physicalType: table

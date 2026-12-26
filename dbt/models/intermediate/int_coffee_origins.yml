@@ -29,6 +29,9 @@ models:
     data_type: varchar
     description: The region as captured, else the one the country's spelling names. dec_origin_regions
       gives its one spelling.
+  - name: region_key
+    data_type: varchar
+    description: What the spellings of one region share (macro origin_region_key).
   data_tests:
   - unique_key:
       arguments:

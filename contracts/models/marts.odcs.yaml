@@ -164,12 +164,40 @@ schema:
     customProperties:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
+# Every coffee ever seen, with its most recent listing. Delisted coffees stay (is_listed = false), so price
+# history and shots that reference them keep resolving. Which products are coffees is dec_catalog's to say, and every
+# column here comes from the model that works it out, so rebuilding from the same lake gives the same table.
 - name: dim_coffee
   physicalName: dim_coffee
   physicalType: table
   description: One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest
     listing; delisted coffees stay with is_listed = false.
   customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: matching, value: [{model: dec_catalog, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      attributes:
+        model: int_coffee_attributes
+        'on': {coffee_id: coffee_id}
+      flavors:
+        model: int_coffee_flavors
+        'on': {coffee_id: coffee_id}
+      history:
+        model: dec_coffee_history
+        'on': {coffee_id: coffee_id}
+      origin:
+        model: dec_coffee_origins
+        'on': {coffee_id: coffee_id}
+      price:
+        model: int_coffee_prices
+        'on': {coffee_id: coffee_id}
+      roaster:
+        model: dec_roaster_state
+        'on': {roaster_id: roaster_id}
+      stock:
+        model: int_coffee_stock
+        'on': {coffee_id: coffee_id}
   - property: mayChange
     value:
       limit: 15%
@@ -191,19 +219,27 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The roaster's name.
+    customProperties:
+    - {property: from, value: roaster.roaster_name}
   - name: roaster_state
     logicalType: string
     physicalType: varchar
     description: The roaster's US state, where known.
+    customProperties:
+    - {property: from, value: roaster.state}
   - name: roaster_country
     logicalType: string
     physicalType: varchar
     description: The roaster's country (ISO 3166-1 alpha-2, int_registry; null for a roaster no longer in the registry).
       The public tables keep US only.
+    customProperties:
+    - {property: from, value: roaster.country}
   - name: is_chain
     logicalType: boolean
     physicalType: boolean
     description: 'The roaster is a chain (dec_roaster_state.is_chain): out of mart_market and every public table.'
+    customProperties:
+    - {property: from, value: roaster.is_chain}
   - name: product_id
     logicalType: string
     physicalType: varchar
@@ -216,10 +252,14 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The coffee's name, cleaned of markup.
+    customProperties:
+    - {property: from, value: attributes.title}
   - name: url
     logicalType: string
     physicalType: varchar
     description: The coffee's page on the store (http or https only).
+    customProperties:
+    - {property: expression, value: 'case when regexp_full_match(src.url, ''https?://[^\s"<>]+'') then src.url end'}
   - name: image
     logicalType: string
     physicalType: varchar
@@ -232,11 +272,14 @@ schema:
     logicalType: date
     physicalType: date
     description: The first counted run it was listed in.
+    customProperties:
+    - {property: from, value: history.first_seen}
   - name: last_seen
     logicalType: date
     physicalType: date
     description: The last counted run it was listed in.
     customProperties:
+    - {property: from, value: history.last_seen}
     - property: expectedToChange
       value: the last weekly run that saw it, so every run moves it
   - name: weeks_listed
@@ -244,6 +287,7 @@ schema:
     physicalType: bigint
     description: Counted runs it was listed in.
     customProperties:
+    - {property: from, value: history.weeks_listed}
     - property: expectedToChange
       value: one more each week it is listed
   - name: is_listed
@@ -252,25 +296,35 @@ schema:
     description: 'Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products
       it didn''t read listed.'
     required: true
+    customProperties:
+    - {property: from, value: stock.is_listed}
   - name: origin_country
     logicalType: string
     physicalType: varchar
     description: 'Origin country as its ISO 3166-1 English short name (int_origin_country), from Claude''s extraction
       where there is one, else the rules. Null when the listing gives no single country: not stated, a blend''s or a multi-origin
       offer''s list, a continent, or a place two countries share.'
+    customProperties:
+    - {property: from, value: origin.origin_country}
   - name: origin_country_code
     logicalType: string
     physicalType: varchar
     description: The origin country's ISO 3166-1 alpha-2 code; null exactly when origin_country is.
+    customProperties:
+    - {property: from, value: origin.origin_country_code}
   - name: origin_country_display
     logicalType: string
     physicalType: varchar
     description: 'The name the site shows for the origin (int_origin_country.display_name): a common name under the dbt
       var origin_names common (the default), else the ISO short name. Null exactly when origin_country is.'
+    customProperties:
+    - {property: from, value: origin.origin_country_display}
   - name: origin_country_raw
     logicalType: string
     physicalType: varchar
     description: The origin as captured, before the ISO mapping (any spelling, or a list of several).
+    customProperties:
+    - {property: from, value: attributes.origin_country_raw}
   - name: origin_region
     logicalType: string
     physicalType: varchar
@@ -279,10 +333,14 @@ schema:
       country: spellings that differ only in case, spacing, hyphens or accents show as one, the one with the most accents
       and then the one most of their coffees carry ("Tarrazu" as "Tarrazú", "Sul De Minas" and "Sul-de-Minas" as "Sul
       de Minas"); the captured value stays in stg_enrichments and int_products.'
+    customProperties:
+    - {property: from, value: origin.region_shown}
   - name: producer
     logicalType: string
     physicalType: varchar
     description: Farm, washing station or producer.
+    customProperties:
+    - {property: from, value: attributes.producer}
   - name: process
     logicalType: string
     physicalType: varchar
@@ -293,20 +351,28 @@ schema:
     - value: honey
     - value: anaerobic
     - value: other
+    customProperties:
+    - {property: from, value: attributes.process}
   - name: varietals
     logicalType: array
     physicalType: varchar[]
     description: The coffee plant varieties named in the listing (e.g. Bourbon, Gesha).
     items:
       logicalType: string
+    customProperties:
+    - {property: from, value: attributes.varietals}
   - name: elevation_masl_min
     logicalType: integer
     physicalType: integer
     description: Lowest growing elevation (m).
+    customProperties:
+    - {property: from, value: attributes.elevation_masl_min}
   - name: elevation_masl_max
     logicalType: integer
     physicalType: integer
     description: Highest growing elevation (m).
+    customProperties:
+    - {property: from, value: attributes.elevation_masl_max}
   - name: roast_level
     logicalType: string
     physicalType: varchar
@@ -315,26 +381,37 @@ schema:
     - value: light
     - value: medium
     - value: dark
+    customProperties:
+    - {property: from, value: attributes.roast_level}
   - name: tasting_notes
     logicalType: array
     physicalType: varchar[]
     description: The roaster's tasting notes.
     items:
       logicalType: string
+    customProperties:
+    - {property: from, value: attributes.tasting_notes}
   - name: flavor_categories
     logicalType: array
     physicalType: varchar[]
     description: The tasting notes' flavor-wheel categories (flavor_lexicon).
     items:
       logicalType: string
+    customProperties:
+    - {property: from, value: flavors.flavor_categories}
+    - {property: default, value: []}
   - name: is_blend
     logicalType: boolean
     physicalType: boolean
     description: The coffee is a blend of several origins (rules or Claude, per enrichment_method).
+    customProperties:
+    - {property: from, value: attributes.is_blend}
   - name: is_decaf
     logicalType: boolean
     physicalType: boolean
     description: The coffee is decaffeinated (rules or Claude, per enrichment_method).
+    customProperties:
+    - {property: from, value: attributes.is_decaf}
   - name: enrichment_method
     logicalType: string
     physicalType: varchar
@@ -342,6 +419,8 @@ schema:
     enum:
     - value: rules
     - value: llm
+    customProperties:
+    - {property: from, value: attributes.enrichment_method}
   - name: rules_complete
     logicalType: boolean
     physicalType: boolean
@@ -351,10 +430,14 @@ schema:
       and stays in coverage:enrichment's denominator. prod-health's abstain:enrichment is the share of listed coffees
       where this is false, and coverage:enrichment the share of those with a Claude row (enrichment_method = llm).
     required: true
+    customProperties:
+    - {property: from, value: attributes.rules_complete}
   - name: is_wholesale
     logicalType: boolean
     physicalType: boolean
     description: A wholesale listing (a bulk twin of a retail coffee).
+    customProperties:
+    - {property: from, value: attributes.is_wholesale}
   - name: classified_by
     logicalType: string
     physicalType: varchar
@@ -365,15 +448,21 @@ schema:
     enum:
     - value: claude
     - value: rules
+    customProperties:
+    - {property: from, value: attributes.classified_by}
   - name: verdict_model
     logicalType: string
     physicalType: varchar
     description: The Claude model whose verdict decided it (classified_by = claude); null for the rules.
+    customProperties:
+    - {property: from, value: attributes.verdict_model}
   - name: in_stock
     logicalType: boolean
     physicalType: boolean
     description: Listed now, with a variant available.
     required: true
+    customProperties:
+    - {property: from, value: stock.in_stock}
   - name: catalog_status
     logicalType: string
     physicalType: varchar
@@ -385,6 +474,8 @@ schema:
     - value: sold_out
     - value: archived
     - value: delisted
+    customProperties:
+    - {property: from, value: stock.catalog_status}
   - name: published_at
     logicalType: timestamp
     physicalType: timestamp with time zone
@@ -393,11 +484,15 @@ schema:
     logicalType: number
     physicalType: double
     description: The lowest bag price in USD; a price the store states in another currency is never used.
+    customProperties:
+    - {property: from, value: price.min_price_usd}
   - name: price_per_100g
     logicalType: number
     physicalType: double
     description: The lowest plausible retail price per 100 g of an available bag, from USD prices only,
       rounded to a cent; half a cent goes up (macro price_per_100g).
+    customProperties:
+    - {property: from, value: price.price_per_100g}
   - name: bag_sizes_g
     logicalType: array
     physicalType: integer[]
@@ -405,11 +500,14 @@ schema:
       or description states).'
     items:
       logicalType: integer
+    customProperties:
+    - {property: from, value: price.bag_sizes_g}
   - name: release_build_id
     logicalType: string
     physicalType: varchar
     description: The build that made this release.
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -417,6 +515,7 @@ schema:
     physicalType: date
     description: The run the release is built from.
     customProperties:
+    - {property: expression, value: $as_of_run}
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
   - name: is_current
@@ -425,27 +524,38 @@ schema:
     description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status archived).
       The one definition of the current catalog (macro is_current).'
     required: true
+    customProperties:
+    - {property: expression, value: 'is_current(is_listed, catalog_status)'}
   - name: is_retail_current
     logicalType: boolean
     physicalType: boolean
     description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts and the volume checks
       count.'
     required: true
+    customProperties:
+    - {property: expression, value: 'is_retail_current(is_listed, catalog_status, is_wholesale)'}
   - name: is_single_origin
     logicalType: boolean
     physicalType: boolean
     description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
     required: true
+    customProperties:
+    - {property: expression, value: 'is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)'}
   - name: is_buyable
     logicalType: boolean
     physicalType: boolean
     description: 'is_retail_current and in stock: what a person can buy now.'
     required: true
+    customProperties:
+    - {property: expression, value: is_retail_current and in_stock}
   - name: is_us_market
     logicalType: boolean
     physicalType: boolean
     description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
     required: true
+    customProperties:
+    - {property: expression, value: is_single_origin and not is_chain and roaster_country = 'US'}
+    - {property: default, value: false}
 - name: fct_price_event
   physicalName: fct_price_event
   physicalType: table
@@ -606,6 +716,9 @@ schema:
     customProperties:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
+# Coffees that appeared in a roaster's latest run but not in its previous successful run, and that the store
+# published since that run (or doesn't say when). A product we only now see because we fetch more of a catalog
+# (Onyx's back catalog after the pagination fix) is new to us, not a new arrival.
 - name: mart_new_arrivals
   physicalName: mart_new_arrivals
   physicalType: table
@@ -614,6 +727,12 @@ schema:
     A product seen only now because more of a catalog is read is new to the build, not a new arrival. Served with the
     release (quality.RELEASE_TABLES): the site and the MCP server read it.'
   customProperties:
+  - {property: source, value: dim_coffee}
+  - {property: joins, value: {run: {model: int_runs, 'on': {roaster_id: roaster_id, run_date: first_seen}}}}
+  - property: filter
+    value: >-
+      is_buyable and run.is_latest_run and run.prev_run is not null and (published_at is null or published_at >=
+      (cast(run.prev_run as timestamp) at time zone 'UTC'))
   - property: mayChange
     value:
       limit: not judged
@@ -679,6 +798,7 @@ schema:
     physicalType: varchar
     description: The build that made this release.
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -686,5 +806,6 @@ schema:
     physicalType: date
     description: The run the release is built from.
     customProperties:
+    - {property: expression, value: $as_of_run}
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own

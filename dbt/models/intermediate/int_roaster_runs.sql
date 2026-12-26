@@ -6,7 +6,7 @@ select
     cast((bool_or(status = 'ok')) as boolean) as "ok",
     cast(min(src."fetched_at") as timestamp with time zone) as "first_at",
     cast(max(src."fetched_at") as timestamp with time zone) as "last_at",
-    cast(arg_max(src."adapter", (src."fetched_at", src."adapter")) filter (where src."has_adapter") as varchar) as "adapter",
+    cast(last(src."adapter" order by src."fetched_at" asc, src."adapter" asc) filter (where src."adapter" is not null) as varchar) as "adapter",
     cast((max(products) filter (where status = 'ok')) as integer) as "products",
     coalesce(cast((max(products) filter (where status = 'ok') > 0) as boolean), false) as "read_catalog",
     cast((bool_or(status = 'ok') and coalesce(max(products) filter (where status = 'ok') > 0, true)) as boolean) as "catalog_ok",
@@ -14,9 +14,9 @@ select
     cast((bool_or(status = 'crashed') and not bool_or(status = 'ok')) as boolean) as "quarantined",
     coalesce(cast((bool_or(status = 'ok' and not partial)) as boolean), false) as "read_all",
     cast((ok and not read_all) as boolean) as "partial",
-    cast(arg_max(src."error", (src."fetched_at", src."error")) filter (where src."gives_partial_reason") as varchar) as "last_partial_reason",
+    cast(last(src."error" order by src."fetched_at" asc, src."error" asc) filter (where src."gives_partial_reason") as varchar) as "last_partial_reason",
     cast((case when ok and not read_all then last_partial_reason end) as varchar) as "partial_reason",
-    cast(arg_max(src."challenge", (src."fetched_at", src."challenge")) filter (where src."has_challenge") as varchar) as "last_challenge",
+    cast(last(src."challenge" order by src."fetched_at" asc, src."challenge" asc) filter (where src."challenge" is not null) as varchar) as "last_challenge",
     cast((case when not ok then last_challenge end) as varchar) as "challenge"
 from {{ ref('stg_fetches') }} as src
 group by

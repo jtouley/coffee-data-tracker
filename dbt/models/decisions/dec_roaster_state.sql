@@ -20,7 +20,8 @@ select
     cast(src."last_fetch" as timestamp with time zone) as "last_fetch",
     cast(src."crawl_status" as varchar) as "crawl_status",
     coalesce(cast(j1."__j1_store_roaster_id" as varchar), cast(src."alias_of" as varchar), cast(j2."__j2_store_roaster_id" as varchar), cast(src."roaster_id" as varchar)) as "canonical_roaster_id",
-    cast((case when crawl_status <> 'opted_out' and canonical_roaster_id <> roaster_id then 'alias' else crawl_status end) as varchar) as "status"
+    cast((canonical_roaster_id <> roaster_id) as boolean) as "is_alias",
+    cast((case when crawl_status <> 'opted_out' and is_alias then 'alias' else crawl_status end) as varchar) as "status"
 from {{ ref('dec_roaster_crawl') }} as src
 left join (select "roaster_id" as "__key1", "store_roaster_id" as "__j1_store_roaster_id" from {{ ref('dec_host_groups') }}) as j1 on src."alias_of" = j1."__key1"
 left join (select "roaster_id" as "__key1", "store_roaster_id" as "__j2_store_roaster_id" from {{ ref('dec_host_groups') }}) as j2 on src."roaster_id" = j2."__key1"

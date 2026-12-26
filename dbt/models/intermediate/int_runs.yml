@@ -60,6 +60,9 @@ models:
       until a complete run lands.'
     data_tests:
     - not_null
+  - name: next_complete_at
+    data_type: timestamp with time zone
+    description: When the fetch of next_complete_run ended; empty where there is none.
   data_tests:
   - unique_key:
       arguments:

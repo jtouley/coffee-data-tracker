@@ -7,6 +7,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_coffee_prices
     contract_version: 1.0.0

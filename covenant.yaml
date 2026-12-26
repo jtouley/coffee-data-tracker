@@ -79,13 +79,56 @@ remote:
         - {files: "coffeedata.releases:files", with: run}
 views_layer: staging
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
-sql_functions: [list_bool_or, list_median, strip_accents]
+sql_functions: [list, list_bool_or, list_median, min_by, strip_accents]
 settings:
+  as_of_run: {type: DATE, may_be_empty: true}
+  chain_store_threshold: {type: INTEGER}
   max_failures: {type: INTEGER}
   shared_body_min_products: {type: INTEGER, var: rules.rules.shared_body.params.min_products}
+  source_roasters: {type: "VARCHAR[]"}
   suspect_drop_ratio: {type: DOUBLE}
   suspect_min_products: {type: INTEGER}
 rules:
+  is_current:
+    arguments: [BOOLEAN, VARCHAR]
+    returns: BOOLEAN
+    macro: is_current
+    description: Whether a coffee is listed now, not in the roaster's archived back catalog
+  is_open_record_source:
+    arguments: [VARCHAR]
+    returns: BOOLEAN
+    macro: is_open_record_source
+    description: Whether one record of the registry comes from a source whose data the public tables may carry
+  is_past_offering:
+    arguments: ["VARCHAR[]"]
+    returns: BOOLEAN
+    macro: is_past_offering
+    description: Whether the store's tags say that the coffee is no longer sold
+  is_preorder:
+    arguments: ["VARCHAR[]", DATE]
+    returns: BOOLEAN
+    macro: is_preorder
+    description: Whether the store's tags say that the coffee ships after the run's date
+  is_retail_current:
+    arguments: [BOOLEAN, VARCHAR, BOOLEAN]
+    returns: BOOLEAN
+    macro: is_retail_current
+    description: Current, and not wholesale
+  is_single_origin:
+    arguments: [BOOLEAN, VARCHAR, BOOLEAN, BOOLEAN, VARCHAR]
+    returns: BOOLEAN
+    macro: is_single_origin
+    description: What the market tables count; on sale at retail, no blend, its country known
+  is_retail_bag:
+    arguments: [DOUBLE, INTEGER]
+    returns: BOOLEAN
+    macro: is_retail_bag
+    description: Whether a bag's size and price are those of a retail bag
+  price_per_100g:
+    arguments: [DOUBLE, INTEGER]
+    returns: DOUBLE
+    macro: price_per_100g
+    description: What a bag costs per 100 g, in US dollars, to the cent
   host_key:
     arguments: [VARCHAR]
     returns: VARCHAR

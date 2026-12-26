@@ -112,6 +112,16 @@ schema:
   description: >-
     One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where it
     read the description and else the rules'. Coffee or not: dim_coffee keeps the coffees.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - property: joins
+    value:
+      product:
+        model: int_products
+        'on': {input_hash: input_hash}
+      llm:
+        model: int_llm_enrichments
+        'on': {roaster_id: roaster_id, product_id: product_id, body_hash: body_hash}
   properties:
   - name: coffee_id
     logicalType: string
@@ -127,98 +137,161 @@ schema:
     physicalType: varchar
     description: >-
       The title, cleaned (int_products.clean_title).
+    customProperties:
+    - {property: from, value: product.clean_title}
   - name: is_wholesale
     logicalType: boolean
     physicalType: boolean
     description: >-
       A roaster's wholesale listing (int_products).
     required: true
+    customProperties:
+    - {property: from, value: product.is_wholesale}
   - name: classified_by
     logicalType: string
     physicalType: varchar
     description: >-
       claude (a stored verdict decided) or rules.
+    customProperties:
+    - {property: from, value: product.classified_by}
   - name: verdict_model
     logicalType: string
     physicalType: varchar
     description: >-
       The verdict's model when classified_by = claude, else null.
-  - name: origin_country_raw
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The origin as the text spells it; null when it gives none or a blank.
-  - name: origin_region
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Origin region as the text spells it, or null.
-  - name: producer
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Farm, estate, co-op or washing station, or null.
-  - name: process
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Processing method the text names, or null.
-  - name: varietals
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The coffee plant varieties the text names. Null for a non-coffee.
-    items: {logicalType: string}
-  - name: elevation_masl_min
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Lowest growing elevation (m).
-  - name: elevation_masl_max
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Highest growing elevation (m).
-  - name: roast_level
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roast the text names, or null.
-  - name: tasting_notes
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The roaster's tasting notes. Null for a non-coffee.
-    items: {logicalType: string}
-  - name: is_blend
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      A blend of several origins.
-    required: true
-  - name: is_decaf
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      Decaffeinated.
-    required: true
+    customProperties:
+    - {property: from, value: product.verdict_model}
   - name: enrichment_method
     logicalType: string
     physicalType: varchar
     description: >-
       Whose attributes these are: llm (Claude's) or rules.
     required: true
+    customProperties:
+    - {property: expression, value: case when llm.roaster_id is null then 'rules' else 'llm' end}
+  - name: origin_country_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The origin as the text spells it; null when it gives none or a blank.
+    customProperties:
+    - property: expression
+      value: >-
+        case when trim(case enrichment_method when 'rules' then product.origin_country else llm.origin_country end) <>
+        '' then case enrichment_method when 'rules' then product.origin_country else llm.origin_country end end
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Origin region as the text spells it, or null.
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.origin_region else llm.origin_region end
+  - name: producer
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Farm, estate, co-op or washing station, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.producer else llm.producer end}
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Processing method the text names, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.process else llm.process end}
+  - name: varietals
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The coffee plant varieties the text names. Null for a non-coffee.
+    items: {logicalType: string}
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.varietals else llm.varietals end}
+  - name: elevation_masl_min
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Lowest growing elevation (m).
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.elevation_masl_min else llm.elevation_masl_min end
+  - name: elevation_masl_max
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Highest growing elevation (m).
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.elevation_masl_max else llm.elevation_masl_max end
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roast the text names, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.roast_level else llm.roast_level end}
+  - name: tasting_notes
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The roaster's tasting notes. Null for a non-coffee.
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.tasting_notes else llm.tasting_notes end
+  - name: is_blend
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A blend of several origins.
+    required: true
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.is_blend else llm.is_blend end}
+    - {property: default, value: false}
+  - name: is_decaf
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Decaffeinated.
+    required: true
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.is_decaf else llm.is_decaf end}
+    - {property: default, value: false}
   - name: rules_complete
     logicalType: boolean
     physicalType: boolean
     description: >-
       The rules alone describe it fully (int_products.needs_llm is false).
     required: true
+    customProperties:
+    - {property: expression, value: not product.needs_llm}
+    - {property: default, value: false}
+# One row per bag of each product's latest record, with the bag-weight rules' grams (int_variant_grams, by position):
+# the crawler's reading of the option's title, corrected where it misread it, and filled from the product title or
+# description where the options state no weight (coffeedata.bag_weight; eval/bag_grams). A product whose version has no
+# row there keeps its stored grams (variant_grams_are_valid fails the build first).
 - name: int_coffee_variants
   physicalName: int_coffee_variants
   physicalType: table
   description: >-
     One row per bag of each product's latest record, with the weight the bag-weight rules read.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: elements, value: {of: variants, position: position}}
+  - property: joins
+    value:
+      product:
+        model: int_products
+        'on': {input_hash: input_hash}
+      weight:
+        model: int_variant_grams
+        'on': {grams_key: grams_key}
   properties:
   - name: coffee_id
     logicalType: string
@@ -241,32 +314,48 @@ schema:
     physicalType: varchar
     description: >-
       The store's id of the bag, unique within the product's record.
+    customProperties:
+    - {property: expression, value: 'variants[position].variant_id'}
   - name: available
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the store has it; true when the store doesn't say.
+    customProperties:
+    - {property: expression, value: 'variants[position].available'}
   - name: price_usd
     logicalType: number
     physicalType: double
     description: >-
       Its price in US dollars; null when the store states another currency, or none.
+    customProperties:
+    - {property: expression, value: 'variants[position].price_usd'}
   - name: grams
     logicalType: integer
     physicalType: integer
     description: >-
       Its weight in grams as the rules read it (int_variant_grams), else as the crawler did; null when neither did.
+    customProperties:
+    - property: expression
+      value: >-
+        case when weight.grams is null then variants[position].grams else weight.grams[position] end
   - name: is_wholesale
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the product is a wholesale listing.
     required: true
+    customProperties:
+    - {property: from, value: product.is_wholesale}
+# One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock.
 - name: int_coffee_prices
   physicalName: int_coffee_prices
   physicalType: table
   description: >-
     One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock.
+  customProperties:
+  - {property: source, value: int_coffee_variants}
+  - {property: grain, value: [coffee_id]}
   properties:
   - name: coffee_id
     logicalType: string
@@ -283,27 +372,43 @@ schema:
     description: >-
       The store has at least one of its bags.
     required: true
+    customProperties:
+    - {property: measure, value: {any: available}}
   - name: min_price_usd
     logicalType: number
     physicalType: double
     description: >-
       The lowest price above 0 of any bag, sold out or not.
+    customProperties:
+    - {property: expression, value: min(price_usd) filter (where price_usd > 0)}
   - name: price_per_100g
     logicalType: number
     physicalType: double
     description: >-
       The lowest price per 100 g of a retail bag in stock (macros is_retail_bag, price_per_100g).
+    customProperties:
+    - property: expression
+      value: >-
+        min(price_per_100g(price_usd, grams)) filter (where available and not is_wholesale and is_retail_bag(price_usd,
+        grams))
   - name: bag_sizes_g
     logicalType: array
     physicalType: integer[]
     description: >-
       The distinct bag weights, smallest first; null when none is known.
     items: {logicalType: integer}
+    customProperties:
+    - {property: expression, value: list(distinct grams order by grams) filter (where grams is not null)}
+# One row per product (coffee_id): whether its store lists it now, and whether a shopper can buy it. Every product is
+# kept either way: a sold-out one the roaster tags as archived or a past offering is history, not out for now.
 - name: int_coffee_stock
   physicalName: int_coffee_stock
   physicalType: table
   description: >-
     One row per product (coffee_id): whether its store lists it now, and whether it can be bought.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: joins, value: {price: {model: int_coffee_prices, 'on': {coffee_id: coffee_id}}}}
   properties:
   - name: coffee_id
     logicalType: string
@@ -320,17 +425,26 @@ schema:
     description: >-
       The store lists it (its last run is current: int_runs.is_current).
     required: true
+    customProperties:
+    - {property: from, value: int_runs.is_current}
   - name: in_stock
     logicalType: boolean
     physicalType: boolean
     description: >-
       Listed, with at least one bag available.
     required: true
+    customProperties:
+    - {property: expression, value: 'is_listed and coalesce(price.any_available, false)'}
   - name: catalog_status
     logicalType: string
     physicalType: varchar
     description: >-
       available, preorder, sold_out, archived (the roaster's back catalog) or delisted.
+    customProperties:
+    - property: expression
+      value: >-
+        case when not is_listed then 'delisted' when price.any_available and is_preorder(tags, run_date) then 'preorder'
+        when price.any_available then 'available' when is_past_offering(tags) then 'archived' else 'sold_out' end
 - name: int_coffee_flavors
   physicalName: int_coffee_flavors
   physicalType: table
@@ -556,3 +670,10 @@ schema:
       The region as captured, else the one the country's spelling names. dec_origin_regions gives its one spelling.
     customProperties:
     - {property: default, value: {from: iso.region}}
+  - name: region_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the spellings of one region share (macro origin_region_key).
+    customProperties:
+    - {property: expression, value: 'origin_region_key(coalesce(src.origin_region, iso.region))'}
