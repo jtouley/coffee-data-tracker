@@ -9,7 +9,8 @@
 select phrase, field, applies, baseline, field || ':' || phrase as filter_key
 from read_parquet('{{ path }}')
 {%- else %}
-select null::varchar as phrase, null::varchar as field, null::boolean as applies, null::boolean as baseline,
-       null::varchar as filter_key
+select
+    cast(null as varchar) as phrase, cast(null as varchar) as field, cast(null as boolean) as applies,
+    cast(null as boolean) as baseline, cast(null as varchar) as filter_key
 where false
 {%- endif %}

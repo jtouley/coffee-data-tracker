@@ -3,10 +3,11 @@
 with coffees as (
     -- Listed means the current catalog; a roaster's archived back catalog is counted separately.
     -- Wholesale listings (a roaster's wholesale twin of a retail coffee) aren't counted as more coffees.
-    select roaster_id,
-           count(*) filter (where is_retail_current) as coffees_listed,
-           count(*) filter (where is_buyable) as coffees_in_stock,
-           count(*) filter (where catalog_status = 'archived' and not is_wholesale) as coffees_archived
+    select
+        roaster_id,
+        count(*) filter (where is_retail_current) as coffees_listed,
+        count(*) filter (where is_buyable) as coffees_in_stock,
+        count(*) filter (where catalog_status = 'archived' and not is_wholesale) as coffees_archived
     from {{ ref('dim_coffee') }} group by roaster_id
 )
 select
@@ -15,5 +16,5 @@ select
     coalesce(c.coffees_listed, 0) as coffees_listed, coalesce(c.coffees_in_stock, 0) as coffees_in_stock,
     coalesce(c.coffees_archived, 0) as coffees_archived,
     {{ release_columns() }}
-from {{ ref('dec_roaster_state') }} s
-left join coffees c using (roaster_id)
+from {{ ref('dec_roaster_state') }} as s
+left join coffees as c on c.roaster_id = s.roaster_id

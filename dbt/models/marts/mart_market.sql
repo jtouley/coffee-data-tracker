@@ -12,7 +12,7 @@ select
     c.origin_country, {{ market_process('c.process') }} as process,
     {{ market_measures('c') }},
     (
-        select list(n.note order by n.coffees desc, n.note)[1:5]
+        select list(n.note order by n.coffees desc, n.note asc)[1:5]
         from note_counts as n
         where n.origin_country = c.origin_country
     ) as top_notes_for_origin,

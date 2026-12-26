@@ -53,9 +53,13 @@ array_to_string(list_transform(
         when not (tok ^@ '&' and tok[-1] = ';') then tok
         when not (tok ^@ '&#') then coalesce({{ html_entity_names() }}[tok[2:-2]], tok)
         -- a number: its digits without leading zeros, at most 7 (more is past U+10FFFF), as a code point
-        else list_transform([list_transform([ltrim(if(lower(tok[3]) = 'x', tok[4:-2], tok[3:-2]), '0')], lambda d:
-                if(length(d) > 7, 1114112, if(d = '', 0,
-                   if(lower(tok[3]) = 'x', ('0x' || d)::bigint, d::bigint))))[1]], lambda cp: case
+        else list_transform([list_transform(
+            [ltrim(case when lower(tok[3]) = 'x' then tok[4:-2] else tok[3:-2] end, '0')], lambda d: case
+                when length(d) > 7 then 1114112
+                when d = '' then 0
+                when lower(tok[3]) = 'x' then cast('0x' || d as bigint)
+                else cast(d as bigint)
+            end)[1]], lambda cp: case
             when cp = 0 or cp between 55296 and 57343 or cp > 1114111 then chr(65533)
             when cp between 128 and 159 then chr([8364, 129, 8218, 402, 8222, 8230, 8224, 8225, 710, 8240, 352, 8249,
                 338, 141, 381, 143, 144, 8216, 8217, 8220, 8221, 8226, 8211, 8212, 732, 8482, 353, 8250, 339, 157,

@@ -6,10 +6,11 @@ select
     coffee_id, roaster_id, '' as direction,
     case
         {%- for t in types %}
-        {%- set forms = [t] + ([t[:-2]] if t.endswith('es') else []) + ([t[:-1]] if t.endswith('s') and not t.endswith('ss') else []) %}
+        {%- set forms = [t] + ([t[:-2]] if t.endswith('es') else [])
+            + ([t[:-1]] if t.endswith('s') and not t.endswith('ss') else []) %}
         when regexp_matches(lower(product_type), '\b({{ forms | join("|") }})(e?s)?\b') then '{{ t }}'
         {%- endfor %}
     end as evidence_key,
-    to_json({'product_type': product_type, 'matched': evidence_key}) as evidence
+    to_json({ 'product_type': product_type, 'matched': evidence_key }) as evidence
 from {{ ref('dec_catalog_candidates') }}
 where relevant and evidence_key is not null

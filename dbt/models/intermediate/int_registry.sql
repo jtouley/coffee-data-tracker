@@ -6,7 +6,8 @@
 select
     r.roaster_id, r.name_raw as roaster_name,
     case
-        when e.places = 1 and regexp_matches(c.city_tidied, '[^\x00-\x7F]') and not regexp_matches(e.place, '[^\x00-\x7F]')
+        when e.places = 1
+            and regexp_matches(c.city_tidied, '[^\x00-\x7F]') and not regexp_matches(e.place, '[^\x00-\x7F]')
             then c.city_tidied
         when e.places = 1 then e.place
         when e.places is null and f.places = 1 then f.place

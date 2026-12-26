@@ -14,7 +14,8 @@ select
     lead(v.run_date) over bag as next_run,
     lag(v.available) over bag as previous_available,
     lag(v.run_date) over same_currency as previous_same_currency_run,
-    case when v.is_usd then lag(v.price_usd) over same_currency else lag(v.price_usd) over bag end as previous_price_usd,
+    case when v.is_usd then lag(v.price_usd) over same_currency else lag(v.price_usd) over bag end
+        as previous_price_usd,
     case when v.is_usd then previous_same_currency_run else previous_run end as previous_price_run,
     r.next_complete_run,
     -- The bag's first observation is new; one after a complete run that didn't list it is relisted (the run

@@ -11,15 +11,20 @@ select
     nullif(trim(case
         when st.name is null then city_without_country
         else regexp_replace(
-            regexp_replace(city_without_country, '(,\s*|\s+)' || r.state || '\.?$', ''),
-            '(?i)(,\s*|\s+)' || st.name || '$', ''
-        )
+                regexp_replace(city_without_country, '(,\s*|\s+)' || r.state || '\.?$', ''),
+                '(?i)(,\s*|\s+)' || st.name || '$', ''
+            )
     end), '') as city_without_state,
     regexp_replace(
         case
-            when city_without_state in (upper(city_without_state), lower(city_without_state)) then array_to_string(
-                list_transform(string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])), ' '
-            )
+            when city_without_state in (
+                    upper(city_without_state), lower(city_without_state)
+                )
+                then array_to_string(
+                        list_transform(
+                            string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])
+                        ), ' '
+                    )
             else city_without_state
         end, '(^| )(St|Ste) ', '\1\2. ', 'g'
     ) as city_tidied,

@@ -12,7 +12,8 @@ select
     {{ product_input_hash('s') }} as input_hash,
     -- Everything the bag-weight rules read (coffeedata.bag_weight). int_variant_grams runs them once per value.
     {{ variant_grams_key('s') }} as grams_key
-from {{ ref('base_snapshots') }} s
-inner join {{ ref('int_runs') }} r using (roaster_id, run_date, batch_id)
-left join {{ ref('int_registry') }} g using (roaster_id)
-cross join {{ ref('int_tag_map') }} m
+from {{ ref('base_snapshots') }} as s
+inner join {{ ref('int_runs') }} as r
+    on r.roaster_id = s.roaster_id and r.run_date = s.run_date and r.batch_id = s.batch_id
+left join {{ ref('int_registry') }} as g on g.roaster_id = s.roaster_id
+cross join {{ ref('int_tag_map') }} as m

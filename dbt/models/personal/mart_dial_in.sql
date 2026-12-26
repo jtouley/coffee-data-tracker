@@ -21,7 +21,7 @@ with keyed as (
 select
     user_id, grinder_id, grinder_name, grain, key,
     -- the newest shot's spelling of it
-    arg_max(shot_label, (brewed_at, shot_id)) over recipe as label,
+    arg_max(shot_label, (brewed_at, shot_id, shot_label)) over recipe as label,
     count(*) over recipe as shots,
     round(avg(rating) over recipe, 2) as avg_rating,
     rating as best_rating, grinder_setting as best_grind, dose_g as best_dose_g, yield_g as best_yield_g,
@@ -31,5 +31,5 @@ select
 from keyed
 window recipe as (partition by user_id, grinder_id, grain, key)
 qualify row_number() over (
-    partition by user_id, grinder_id, grain, key order by rating desc nulls last, brewed_at desc, shot_id desc
-) = 1
+        partition by user_id, grinder_id, grain, key order by rating desc nulls last, brewed_at desc, shot_id desc
+    ) = 1

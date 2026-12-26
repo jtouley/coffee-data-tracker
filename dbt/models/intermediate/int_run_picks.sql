@@ -11,5 +11,5 @@ from {{ ref('stg_fetches') }} as f
 left join {{ ref('stg_run_overrides') }} as o on o.roaster_id = f.roaster_id and o.run_date = f.run_date
 where f.status = 'ok'
 qualify row_number() over (
-    partition by f.roaster_id, f.run_date order by pinned desc, f.partial, f.fetched_at desc, f.batch_id desc
-) = 1
+        partition by f.roaster_id, f.run_date order by pinned desc, f.partial asc, f.fetched_at desc, f.batch_id desc
+    ) = 1

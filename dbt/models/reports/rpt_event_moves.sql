@@ -1,4 +1,4 @@
-{%- set columns = compared_columns('public_price_event') | join(', ') %}
+{%- set columns = var('compared_columns')['public_price_event'] | join(', ') %}
 -- One row per price event only one of the two releases has (every column compared): removed, the previous release's;
 -- added, this build's.
 (

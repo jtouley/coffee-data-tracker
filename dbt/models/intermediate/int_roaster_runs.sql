@@ -22,10 +22,12 @@ select
     -- two in the same second: the greater value, as adapter, so the pick never depends on the order rows are read)
     bool_or(status = 'ok') and not bool_or(status = 'ok' and not partial) as partial,
     case when bool_or(status = 'ok') and not bool_or(status = 'ok' and not partial)
-        then arg_max(error, (fetched_at, error)) filter (where status = 'ok' and partial) end as partial_reason,
+            then arg_max(error, (fetched_at, error)) filter (where status = 'ok' and partial)
+    end as partial_reason,
     -- no ok attempt, and an edge answered a failed one with a challenge: which edge (the latest challenged attempt's,
     -- ties by the value)
     case when not bool_or(status = 'ok')
-        then arg_max(challenge, (fetched_at, challenge)) filter (where challenge is not null) end as challenge
+            then arg_max(challenge, (fetched_at, challenge)) filter (where challenge is not null)
+    end as challenge
 from {{ ref('stg_fetches') }}
 group by roaster_id, run_date

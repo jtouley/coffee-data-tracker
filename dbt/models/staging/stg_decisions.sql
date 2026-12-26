@@ -8,7 +8,8 @@
 select decision_id, subject_kind, subject, action, subject_kind || ':' || subject as subject_key
 from read_parquet('{{ path }}')
 {%- else %}
-select null::varchar as decision_id, null::varchar as subject_kind, null::varchar as subject,
-       null::varchar as action, null::varchar as subject_key
+select
+    cast(null as varchar) as decision_id, cast(null as varchar) as subject_kind, cast(null as varchar) as subject,
+    cast(null as varchar) as action, cast(null as varchar) as subject_key
 where false
 {%- endif %}

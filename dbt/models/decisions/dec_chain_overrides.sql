@@ -10,6 +10,8 @@ where false
 {%- for f in chain_flags %}
 {#- `chain` is a JSON boolean (decisions.check): rendered as true or false, and cast, so anything else fails #}
 union all by name
-select '{{ f.roaster_id | replace("'", "''") }}' as roaster_id, cast('{{ f.chain | string | lower }}' as boolean) as is_chain
+select
+    '{{ f.roaster_id | replace("'", "''") }}' as roaster_id,
+    cast('{{ f.chain | string | lower }}' as boolean) as is_chain
 {%- endfor %}
 {%- endif %}

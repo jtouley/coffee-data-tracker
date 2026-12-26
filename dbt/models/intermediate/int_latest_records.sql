@@ -6,4 +6,4 @@ select
     body_hash, variants, published_at, fetched_at, input_hash, grams_key,
     min(run_date) over (partition by coffee_id) as first_record
 from {{ ref('int_snapshots') }}
-qualify row_number() over (partition by coffee_id order by run_date desc, input_hash) = 1
+qualify row_number() over (partition by coffee_id order by run_date desc, input_hash asc) = 1

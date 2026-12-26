@@ -5,7 +5,7 @@
 select
     v.coffee_id, v.position, v.variant_id, v.available, v.price_usd,
     case when g.grams is null then v.grams else g.grams[v.position] end as grams, p.is_wholesale
-from {{ ref('int_latest_records') }} l
-inner join {{ ref('int_snapshot_variants') }} v using (coffee_id, run_date)
-inner join {{ ref('int_products') }} p on p.input_hash = l.input_hash
-left join {{ ref('int_variant_grams') }} g on g.grams_key = l.grams_key
+from {{ ref('int_latest_records') }} as l
+inner join {{ ref('int_snapshot_variants') }} as v on v.coffee_id = l.coffee_id and v.run_date = l.run_date
+inner join {{ ref('int_products') }} as p on p.input_hash = l.input_hash
+left join {{ ref('int_variant_grams') }} as g on g.grams_key = l.grams_key

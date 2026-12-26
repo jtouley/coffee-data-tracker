@@ -5,10 +5,10 @@
 -- Its roaster_id is its store's own: an alias's coffees (dec_roaster_state: another roaster_id serves the same store)
 -- are the canonical id's own products, so one store's coffees are counted once.
 select l.coffee_id, l.roaster_id
-from {{ ref('int_latest_records') }} l
-inner join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
+from {{ ref('int_latest_records') }} as l
+inner join {{ ref('dec_product_versions') }} as d on d.coffee_id = l.coffee_id and d.input_hash = l.input_hash
 where d.is_coffee
-  and not exists (
-      select 1 from {{ ref('dec_roaster_state') }} a
-      where a.roaster_id = l.roaster_id and a.roaster_id <> a.canonical_roaster_id
-  )
+    and not exists (
+        select 1 from {{ ref('dec_roaster_state') }} as a
+        where a.roaster_id = l.roaster_id and a.roaster_id <> a.canonical_roaster_id
+    )

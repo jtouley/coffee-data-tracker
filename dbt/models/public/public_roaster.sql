@@ -18,10 +18,10 @@
 --     public_coffee, and the site, the public dataset and the Snowflake and Databricks shares read these tables.
 --     tests/public_tables_have_no_chain.sql holds the line.
 select
-    roaster_id, roaster_name, city, state, platform, status, coffees_listed, coffees_in_stock, last_ok_run,
-    {{ release_columns() }}
-from {{ ref('dim_roaster') }}
-where not opted_out
-  and roaster_id in (select roaster_id from {{ ref('dim_coffee') }})
-  and is_publishable
-  and not is_chain
+    r.roaster_id, r.roaster_name, r.city, r.state, r.platform, r.status, r.coffees_listed, r.coffees_in_stock,
+    r.last_ok_run, {{ release_columns() }}
+from {{ ref('dim_roaster') }} as r
+where not r.opted_out
+    and exists (select 1 from {{ ref('dim_coffee') }} as c where c.roaster_id = r.roaster_id)
+    and r.is_publishable
+    and not r.is_chain

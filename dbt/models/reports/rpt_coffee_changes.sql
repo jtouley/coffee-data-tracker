@@ -1,5 +1,5 @@
 {#- weeks_listed and last_seen advance every week by design: rpt_history_moves reads them, the comparison doesn't. #}
-{%- set compared = compared_columns('public_coffee') | reject('in', ['weeks_listed', 'last_seen']) | list %}
+{%- set compared = var('compared_columns')['public_coffee'] | reject('in', ['weeks_listed', 'last_seen']) | list %}
 -- One row per coffee this build's public_coffee adds, removes or changes (release_changes, which says what each reason
 -- means).
 with latest as (

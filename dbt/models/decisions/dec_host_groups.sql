@@ -19,9 +19,10 @@ select
         order by
             c.opted_out desc, c.is_publishable desc, c.first_catalog_run asc nulls last, c.roaster_id = c.host_key desc,
             split_part(c.roaster_id, '.', 1) = split_part(c.host_key, '.', 1) desc,
-            regexp_matches(coalesce(c.sources, ''), '(^|\+)curated') desc, c.first_added asc nulls first, c.roaster_id
+            regexp_matches(coalesce(c.sources, ''), '(^|\+)curated') desc, c.first_added asc nulls first,
+            c.roaster_id asc
     ) as store_roaster_id
 from {{ ref('dec_roaster_crawl') }} as c
 where c.alias_of is null
-  and not {{ is_shared_host('c.host_key', ref('shared_hosts')) }}
-  and not {{ is_shared_host('c.id_key', ref('shared_hosts')) }}
+    and not {{ is_shared_host('c.host_key', ref('shared_hosts')) }}
+    and not {{ is_shared_host('c.id_key', ref('shared_hosts')) }}

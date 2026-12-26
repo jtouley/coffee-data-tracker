@@ -18,8 +18,8 @@ union all by name
 select {{ columns }}, false as opted_out, {{ is_open_record_source('source') }} as is_open_source
 from {{ ref('base_candidates') }} as c
 where c.roaster_id in ({{ sql_strings(flagged) }})
-  and not exists (
-      select 1 from {{ ref('base_registry') }} as r
-      where r.roaster_id = c.roaster_id and r.source is not distinct from c.source
-  )
+    and not exists (
+        select 1 from {{ ref('base_registry') }} as r
+        where r.roaster_id = c.roaster_id and r.source is not distinct from c.source
+    )
 {%- endif %}

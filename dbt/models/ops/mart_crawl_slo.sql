@@ -37,7 +37,8 @@ with counts as (
     )
 )
 select
-    run_date, platform, cast(roasters as bigint) as roasters, cast(ok as bigint) as ok, cast(roasters - ok as bigint) as failed,
+    run_date, platform, cast(roasters as bigint) as roasters, cast(ok as bigint) as ok,
+    cast(roasters - ok as bigint) as failed,
     round(ok / roasters, 6) as sli,
     {%- for name, sign in [('sli_low', '-'), ('sli_high', '+')] %}
     round((ok / roasters + {{ z * z }} / (2 * roasters)

@@ -11,6 +11,6 @@ select t.roaster_id, count(distinct p.name) as places, min(p.name) as place
 from {{ ref('int_city_tidied') }} as t
 inner join {{ ref('us_places') }} as p on p.state = t.state
 where jaro_winkler_similarity(t.city_key, {{ city_key('p.name') }}) >= {{ fuzzy_min }}
-  and not exists (select 1 from {{ ref('int_city_exact') }} as e where e.roaster_id = t.roaster_id)
+    and not exists (select 1 from {{ ref('int_city_exact') }} as e where e.roaster_id = t.roaster_id)
 group by t.roaster_id
 {%- endif %}

@@ -15,8 +15,8 @@ select
     -- The answer without the owner's keyword filters (Claude's verdict, else the rules), before any decision: what a
     -- product a filter excludes would be if the filter were removed (the admin's removal preview).
     p.unfiltered_is_coffee
-from {{ ref('int_latest_records') }} s
-join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
-join {{ ref('int_products') }} p using (input_hash)
-join {{ ref('int_runs') }} run using (roaster_id, run_date)
-left join {{ ref('stg_verdicts') }} v using (input_hash)
+from {{ ref('int_latest_records') }} as s
+inner join {{ ref('dec_product_versions') }} as d on d.coffee_id = s.coffee_id and d.input_hash = s.input_hash
+inner join {{ ref('int_products') }} as p on p.input_hash = s.input_hash
+inner join {{ ref('int_runs') }} as run on run.roaster_id = s.roaster_id and run.run_date = s.run_date
+left join {{ ref('stg_verdicts') }} as v on v.input_hash = s.input_hash

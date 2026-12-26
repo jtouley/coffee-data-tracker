@@ -16,6 +16,7 @@ select
     case when e.roaster_id is null then 'rules' else 'llm' end as enrichment_method,
     -- false, not null, for one the owner included that the rules call not coffee: they extracted nothing
     coalesce(not p.needs_llm, false) as rules_complete
-from {{ ref('int_latest_records') }} l
-inner join {{ ref('int_products') }} p using (input_hash)
-left join {{ ref('int_llm_enrichments') }} e using (roaster_id, product_id, body_hash)
+from {{ ref('int_latest_records') }} as l
+inner join {{ ref('int_products') }} as p on p.input_hash = l.input_hash
+left join {{ ref('int_llm_enrichments') }} as e
+    on e.roaster_id = l.roaster_id and e.product_id = l.product_id and e.body_hash = l.body_hash

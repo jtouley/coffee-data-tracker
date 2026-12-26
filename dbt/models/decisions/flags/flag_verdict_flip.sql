@@ -8,7 +8,7 @@ select
         when c.was_public and not c.is_coffee then 'removed'
         when not c.was_public and c.is_coffee and c.first_record <= r.run_date then 'added'
     end as direction,
-    to_json({'verdict': c.verdict_label, 'classified_by': c.classified_by, 'reason': c.reason}) as evidence,
+    to_json({ 'verdict': c.verdict_label, 'classified_by': c.classified_by, 'reason': c.reason }) as evidence,
     direction || ':' || coalesce('verdict:' || c.verdict_label, c.reason) as evidence_key
 from {{ ref('dec_catalog_candidates') }} as c
 inner join {{ ref('dec_previous_release') }} as r on r.has_coffees and r.run_date is not null

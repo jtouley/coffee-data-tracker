@@ -8,8 +8,9 @@
 select origin_country as region_country, region_key, origin_region as region_shown
 from {{ ref('dec_origin_region_spellings') }}
 qualify row_number() over (
-    partition by origin_country, region_key
-    order by length(regexp_replace(origin_region, '[\x00-\x7F]', '', 'g')) desc, coffees desc,
-             {{ origin_region_miscapitalised('origin_region') }},
-             length(regexp_replace(origin_region, '[^\p{Lu}]', '', 'g')), origin_region
-) = 1
+        partition by origin_country, region_key
+        order by
+            length(regexp_replace(origin_region, '[\x00-\x7F]', '', 'g')) desc, coffees desc,
+            {{ origin_region_miscapitalised('origin_region') }},
+            length(regexp_replace(origin_region, '[^\p{Lu}]', '', 'g')), origin_region asc
+    ) = 1

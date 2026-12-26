@@ -5,6 +5,6 @@
 select
     s.grams_key, s.title, b.body_text, s.tags, s.handle,
     list_transform(s.variants, lambda v: struct_pack(title := v.title, price := v.price, grams := v.grams)) as variants
-from {{ ref('int_latest_records') }} s
-left join {{ ref('stg_bodies') }} b using (body_hash)
-qualify row_number() over (partition by s.grams_key order by s.coffee_id) = 1
+from {{ ref('int_latest_records') }} as s
+left join {{ ref('stg_bodies') }} as b on b.body_hash = s.body_hash
+qualify row_number() over (partition by s.grams_key order by s.coffee_id, s.input_hash) = 1

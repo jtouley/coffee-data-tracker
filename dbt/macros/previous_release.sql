@@ -1,27 +1,12 @@
-{#- The columns of a public table that release_changes compares, or needs to say why a row changed. -#}
-{% macro compared_columns(table) -%}
-{{ return({
-    'public_coffee': ['coffee_id', 'roaster_id', 'is_listed', 'catalog_status', 'is_wholesale', 'is_blend',
-        'origin_country', 'process', 'in_stock', 'price_per_100g', 'first_seen', 'coffee_name', 'roast_level',
-        'min_price_usd', 'weeks_listed', 'last_seen'],
-    'public_price_event': ['coffee_id', 'roaster_id', 'variant_id', 'run_date', 'event', 'price_usd',
-        'previous_price_usd', 'available'],
-    'public_roaster': ['roaster_id', 'roaster_name', 'city', 'state', 'platform', 'status', 'coffees_listed',
-        'coffees_in_stock'],
-    'public_market_weekly': ['origin_country', 'process', 'coffees', 'roasters', 'in_stock', 'median_price_per_100g',
-        'p10_price_per_100g', 'p90_price_per_100g'],
-}[table]) }}
-{%- endmacro %}
-
 {#- One public table of the previously served release, or none of its rows when nothing was served.
     var previous_release is a folder with a copy of each (<table>.parquet), and previous_release_columns
     {table: [<its columns>]}; both set by `coffeedata build` (coffeedata.build.previous_release), which copies them
-    out of the build in use. The columns are compared_columns': one the served file lacks (a release
+    out of the build in use. The columns are var compared_columns: one the served file lacks (a release
     written before the column was added) reads as a typed null, and release_changes reports it (change 'schema'), so
     an older release still reconciles on the rest. A model that calls this declares its ref to the table in a
     depends_on comment: the ref here is only reached while dbt runs. -#}
 {% macro previous_release(table) -%}
-{%- set columns = compared_columns(table) -%}
+{%- set columns = var('compared_columns')[table] -%}
 {%- set have = (var('previous_release_columns', {}) or {}).get(table) -%}
 {%- if have -%}
 {%- set types = {} -%}
@@ -40,7 +25,7 @@ select {{ columns | join(', ') }} from {{ ref(table) }} where false
 
 {#- The columns release_changes compares that the served `table` lacks (see previous_release). -#}
 {% macro previous_release_missing(table) -%}
-{%- set columns = compared_columns(table) -%}
+{%- set columns = var('compared_columns')[table] -%}
 {%- set have = (var('previous_release_columns', {}) or {}).get(table) -%}
 {{ return([] if not have else columns | reject('in', have) | list) }}
 {%- endmacro %}

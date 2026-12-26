@@ -9,7 +9,11 @@
 {%- for id, r in rules.items() %}
 select
     '{{ id }}' as rule, '{{ r['family'] }}' as family,
-    case direction {% for d, pol in r['polarity'].items() %}when '{{ d }}' then '{{ pol }}' {% endfor %}end as polarity,
+    case direction
+        {%- for d, pol in r['polarity'].items() %}
+        when '{{ d }}' then '{{ pol }}'
+        {%- endfor %}
+    end as polarity,
     direction, coffee_id, roaster_id, evidence, evidence_key
 from {{ flags[id] }}
 {{ 'union all by name' if not loop.last }}

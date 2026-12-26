@@ -10,6 +10,6 @@ select
         when {{ is_past_offering('l.tags') }} then 'archived'
         else 'sold_out'
     end as catalog_status
-from {{ ref('int_latest_records') }} l
-inner join {{ ref('int_runs') }} run using (roaster_id, run_date)
-left join {{ ref('int_coffee_prices') }} p using (coffee_id)
+from {{ ref('int_latest_records') }} as l
+inner join {{ ref('int_runs') }} as run on run.roaster_id = l.roaster_id and run.run_date = l.run_date
+left join {{ ref('int_coffee_prices') }} as p on p.coffee_id = l.coffee_id

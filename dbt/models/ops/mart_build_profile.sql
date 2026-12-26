@@ -87,7 +87,9 @@ from catalog
 where attempted
 group by adapter
 union all by name
-select 'adapter_same_store_products:' || adapter as metric, cast(sum(products) / sum(previous_products) as double) as value
+select
+    'adapter_same_store_products:' || adapter as metric,
+    cast(sum(products) / sum(previous_products) as double) as value
 from same_store
 group by adapter
 union all by name
@@ -97,11 +99,15 @@ where previous_priced > 0 and priced is not null
 group by adapter
 union all by name
 {%- for column in ['origin_country', 'process', 'roast_level', 'price_per_100g'] %}
-select 'filled_share:{{ column }}' as metric, cast(coalesce(avg(cast({{ column }} is not null as int)), 0) as double) as value
+select
+    'filled_share:{{ column }}' as metric,
+    cast(coalesce(avg(cast({{ column }} is not null as int)), 0) as double) as value
 from listed
 union all by name
 {%- endfor %}
-select 'listed_seen_this_run_share' as metric, cast(coalesce(avg(cast(l.last_seen = b.counted_run_date as int)), 0) as double) as value
+select
+    'listed_seen_this_run_share' as metric,
+    cast(coalesce(avg(cast(l.last_seen = b.counted_run_date as int)), 0) as double) as value
 from listed as l
 cross join {{ ref('int_build_run') }} as b
 union all by name

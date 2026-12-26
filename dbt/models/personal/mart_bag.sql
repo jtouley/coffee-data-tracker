@@ -21,8 +21,8 @@ best_shot as (
     where bag_id is not null
     window bag as (partition by user_id, bag_id)
     qualify row_number() over (
-        partition by user_id, bag_id order by rating desc nulls last, brewed_at desc, shot_id desc
-    ) = 1
+            partition by user_id, bag_id order by rating desc nulls last, brewed_at desc, shot_id desc
+        ) = 1
 )
 select
     b.user_id, b.bag_id, b.store_coffee_id as coffee_id, b.coffee_freetext, c.title as coffee_title, c.roaster_name,

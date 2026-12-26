@@ -1,4 +1,4 @@
-{%- set compared = compared_columns('public_roaster') %}
+{%- set compared = var('compared_columns')['public_roaster'] %}
 -- One row per roaster this build's public_roaster adds, removes or changes, with the reason (release_changes says what
 -- each means).
 select
@@ -22,11 +22,11 @@ select
     c.roaster_id, 'added' as change,
     case
         when exists (
-            select 1
-            from {{ ref('rpt_coffee_changes') }} as x
-            inner join {{ ref('public_coffee') }} as y on y.coffee_id = x.coffee_id
-            where x.change = 'added' and y.roaster_id = c.roaster_id
-        ) then 'first_coffee'
+                select 1
+                from {{ ref('rpt_coffee_changes') }} as x
+                inner join {{ ref('public_coffee') }} as y on y.coffee_id = x.coffee_id
+                where x.change = 'added' and y.roaster_id = c.roaster_id
+            ) then 'first_coffee'
         else 'unexplained'
     end as reason
 from {{ ref('public_roaster') }} as c
