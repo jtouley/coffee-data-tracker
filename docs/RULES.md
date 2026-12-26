@@ -81,10 +81,6 @@ expected failure. The dbt ones are unit tests tagged `suspected_bug`, which `tes
 - dbt unit `flavor_lookup_ignores_case`: the flavor lexicon lookup is exact, so a capitalised note gets no category.
 - dbt unit `a_bag_with_no_shots_has_none_in_window`: mart_bag gives a bag with no shots `shots_in_window` null, while
   its shot_count is 0.
-- `tests/test_dbt.py::test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone`:
-  stg_enrichments (a view) breaks a same-second tie by `md5(to_json(e))`, and `to_json` renders `extracted_at` in
-  the session's time zone, so the view picks another extraction when read in another zone. Builds are pinned to
-  UTC (profiles.yml), so tables built from it don't move.
 
 ## Inventory
 
@@ -95,7 +91,7 @@ expected failure. The dbt ones are unit tests tagged `suspected_bug`, which `tes
 | 2 | `classify.is_coffee`: sauce, sweets and drinks guards, coffee words, countries, demonyms and coffee type; else 2 of 4 signals | src/coffeedata/classify.py:161 | Coffee or not (rules) | test_classify.py | F classifier (train 0.985, validation 0.935); F sealed set, rules (0.940) | Y |
 | 3 | `classify.is_wholesale` / `says_wholesale`, plus tag full-match | src/coffeedata/classify.py:125 | Wholesale flag: out of price/100 g, market, counts and browse | test_classify.py::test_wholesale_patterns_found_on_the_real_catalog, test_green_…; test_dbt wholesale twins | F wholesale (train P 0.97 / R 0.85, validation P 0.99 / R 0.97) | Cases Y; floor Y(evals) |
 | 4 | `products.decide`: Claude verdict wins unless `excluded` | src/coffeedata/products.py:41 | is_coffee and classified_by | test_classify.py::test_decide_never_lets_a_verdict_overrule_an_exclusion, ::test_decide_takes_claudes_coffee_or_not_coffee_and_the_rules_otherwise; test_verdict.py::test_the_build_takes_claudes_verdict_over_the_rules | F sealed set, decide over Claude's frozen verdicts (0.982) | Y |
-| 5 | stg_verdicts: latest verdict for the model and definition, tie prefers coffee | dbt/models/staging/stg_verdicts.sql:9 | Which verdict counts | dbt unit `verdict_tie_prefers_coffee` (test_dbt::test_dbt_unit_tests) | – | Y(dbt) |
+| 5 | stg_verdicts: latest verdict for the model and definition, tie prefers coffee | dbt/staging.yml (stg_verdicts) | Which verdict counts | dbt unit `verdict_tie_prefers_coffee` (test_dbt::test_dbt_unit_tests) | – | Y(dbt) |
 | 6 | `verdict.pending`: skips rule exclusions, answered and in-flight versions | src/coffeedata/verdict.py:54 | What is sent to Claude | test_verdict.py::test_pending_skips_… | – | Y |
 | 7 | `verdict.parse`: only a known label | src/coffeedata/verdict.py:159 | Verdict stored or dropped | test_verdict.py::test_parse_takes_only_a_known_label | – | Y |
 | 8 | Verdict gate (`min_verdict_share` 0.85, require_verdicts) | dbt/tests/verdicts_cover_catalog.sql | Build fails when too few verdicts | test_verdict.py::test_the_verdict_gate_fails_… | – | Y(dbt) |
@@ -129,7 +125,7 @@ expected failure. The dbt ones are unit tests tagged `suspected_bug`, which `tes
 | 33 | `_MASL` / `_int` (300–3,000 m) | src/coffeedata/extract.py:108 | elevation (6,273) | test_extract.py::test_elevation_range_clamp; xfail test_a_dot_thousands_separator_is_an_elevation | – | Y |
 | 34 | Tasting notes: `split_notes`, `tag_values`, `_NOTES` | src/coffeedata/extract.py:132 | tasting_notes (7,875) | test_extract.py (2 cases) | – | Y |
 | 35 | `needs_llm` and enrich candidates; their weekly order: `extract.process_first` (`PROCESS_HINT`, decaf wording left out) first, in stock first within each group | src/coffeedata/extract.py:368; src/coffeedata/enrich.py:27 | What Claude enriches, and which first | test_extract.py::test_needs_llm; test_enrich.py::test_pending_is_derived…, ::test_the_weekly_cap_reads_listings_that_hint_at_a_process_first, ::test_a_decaffeination_is_not_a_process_hint | – | Y |
-| 36 | stg_enrichments pick (llm first, latest, md5 tiebreak) | dbt/models/staging/stg_enrichments.sql:7 | Which enrichment counts | test_dbt.py / test_reproducible.py (indirect) | – | Y(dbt) |
+| 36 | stg_enrichments pick (llm first, latest, then the row's columns in turn) | dbt/staging.yml (stg_enrichments) | Which enrichment counts | test_dbt.py::test_the_enrichment_tie_break_is_the_same_in_every_time_zone; test_reproducible.py (indirect) | – | Y(dbt) |
 | **Registry status and aliases** | | | | | | |
 | 37 | Status CASE: opted_out, unreachable (3 failed runs, newer probe), unreachable (no or `http_*` platform), pending, active, no_coffee, no_catalog | dbt/models/decisions/dec_roaster_crawl.sql (the crawl runs this file: registry.state_models) | Crawlability and public status | test_dbt.py::test_python_and_dbt_agree_on_no_catalog_and_platformless_roasters (no_catalog, http_* and no platform, Python and dbt); dbt unit `crawl_status_follows_probes_and_runs` | – | Y(dbt) |
 | 38 | Probe `robots_unavailable` and the pauses (`http_429`, `http_430`, `pause_<code>`: a 5xx that asked us to wait) aren't probes; a failed probe never erases the platform | dbt/models/intermediate/int_site_probes.sql, int_roaster_sites.sql (the crawl runs them) | last_probed and platform | test_registry.py::test_a_probe_without_robots_txt…, ::test_a_probe_a_pause_stopped_is_not_an_answer, test_state_from_history; test_dbt.py::test_python_and_dbt_agree_on_roaster_status; dbt unit `a_refusal_is_no_answer_about_a_site` | – | Y |

@@ -63,9 +63,8 @@ the settings and the lake files a build reads), not from the clock, and nothing 
 build reads a copy with every file's rows, and every folder's files, in reverse order, in another time zone. Every
 model must have the same rows in both, per-build columns aside. A view is evaluated when it is read, in the
 reader's session, so each build's views are read in a session of its own time zone (UTC, then Asia/Tokyo) before
-the two are compared. Two models are left out: `stg_builds`, which is about the builds themselves, and
-`stg_enrichments`, whose tie-break depends on the session's time zone (a known bug, pinned as a strict xfail in
-`tests/test_dbt.py`; [section 12](#12-where-the-projects-stand)). The lake holds a tie for every "latest" pick on
+the two are compared. Only the models about the builds themselves are left out (`stg_builds` and what reads it for the
+anomaly bands). The lake holds a tie for every "latest" pick on
 purpose. A new pick gets a tie in that fixture.
 
 ## 3. Layers, folders and prefixes
@@ -134,8 +133,8 @@ column, the contract's enum on a defaulted column; a passed-through enum is the 
 adds others with their reasons beside them. Every contract column is output or dropped by name, so a new contract
 column fails generation until the config decides about it.
 
-**Hand-written:** everything with a rule in it, over the base models: an order with an expression in it
-(`stg_verdicts`: coffee wins a tie; `stg_enrichments`: Claude's rows first, then a row hash), derived columns
+**Hand-written:** everything with a rule in it, over the base models: an order with an expression in it,
+derived columns
 (`stg_fetches`), aggregation (`stg_builds`, `stg_screen_places`), merging (`int_registry`, `stg_registry_records`),
 the run walk, the snapshots' decoding and joins, the Python models. The config takes column names and directions,
 never SQL: SQL in YAML has no lint, lineage or tests, so a model that needs an expression stays SQL. Config files
@@ -294,7 +293,6 @@ Not yet met, each for a change of its own:
 
 | Rule | What is open |
 |---|---|
-| 1.2 Idempotent | `run_completeness` falls back to `now()` for a run with no fetch; `stg_shots`, `stg_bags` and `stg_equipment` pick the latest record by `logged_at` alone, so two records of one id in the same second tie; `stg_enrichments` breaks a same-second tie by `md5(to_json(e))`, which renders `extracted_at` in the session's time zone, so the view picks differently when read outside UTC (builds are pinned to UTC, so the tables built from it don't move) |
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |

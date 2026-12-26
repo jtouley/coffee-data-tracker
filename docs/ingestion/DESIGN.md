@@ -1036,7 +1036,7 @@ it, cheapest first: the cheap check runs on every change, the expensive one on d
    ways), with only `release_build_id` left out (`quality.PER_BUILD_COLUMNS`). The lake holds a tie for every
    "latest" pick on purpose. Reading in another order is what exposes an order-dependent result, because two builds
    in the same order usually agree by luck. The second build also runs in another time zone (Asia/Tokyo). dbt's
-   session is pinned to UTC (`dbt/profiles.yml`); without the pin, `stg_enrichments`' tie-break and every timestamp
+   session is pinned to UTC (`dbt/profiles.yml`); without the pin, every timestamp
    cast to a date followed the machine's zone, and a rebuild on a laptop didn't match. The lake also holds a bag
    priced in CAD and a roaster outside the US, so #107's USD-only rules are built both times too.
 2. **Every build** (`quality.record_build`): one `builds` row per release table, of kind `table_hash`, with its row
@@ -1064,7 +1064,7 @@ order:
   (`stg_verdicts`) break a tie by the value picked. Of two verdicts stored in the same second, `coffee` wins
   whatever the other label, so a tie with `coffee` never removes a product; other ties go by the label
   (`not_coffee` before `unsure`);
-- an enrichment breaks a tie in `extracted_at` by the row's hash (`stg_enrichments`);
+- an enrichment breaks a tie in `extracted_at` by its other columns in turn (`stg_enrichments`);
 - the registry's lake sources are listed alphabetically. `string_agg(distinct source, '+')` had no order, and on
   200k rows across four files DuckDB gave 9 different orders in 12 reads;
 - `mart_dial_in`'s `best_*` came from `arg_max(x, rating)`, so equally rated shots gave arbitrary values, possibly

@@ -44,42 +44,6 @@ models:
         data_tests: [unique, not_null]
       - name: sources
         description: Where the seed knows it from (overture, curated), joined with +.
-  - name: stg_verdicts
-    description: >-
-      One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model
-      and definition (vars verdict_model, verdict_definition; verdict.py). Empty without a verdict model, when the
-      build uses the rules alone. Among verdicts stored in the same second, coffee wins.
-    columns:
-      - name: input_hash
-        description: The product version the verdict is about (macro product_input_hash, over the raw tags).
-        data_tests: [unique, not_null]
-      - name: label
-        description: coffee, not_coffee or unsure. An unsure verdict leaves the decision to the rules.
-        data_tests:
-          - accepted_values: {arguments: {values: [coffee, not_coffee, unsure]}}
-      - name: model
-        description: The Claude model that gave the verdict (the build's verdict_model).
-  - name: stg_enrichments
-    description: >-
-      One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes
-      from the append-only raw enrichments. Claude's extraction (method llm) beats the rules'; among those, the
-      newest wins. dim_coffee joins it to each coffee's latest version.
-    data_tests:
-      - unique_key:
-          arguments: {columns: [roaster_id, product_id, body_hash], may_be_empty: []}
-    columns:
-      - name: roaster_id
-        description: The roaster's normalized domain (registry roaster_id).
-      - name: product_id
-        description: The store's product id.
-      - name: body_hash
-        description: The hash of the description the attributes were read from (raw bodies).
-      - name: method
-        description: "rules or llm: what extracted the attributes."
-        data_tests:
-          - accepted_values: {arguments: {values: [rules, llm]}}
-      - name: extracted_at
-        description: When the extraction ran (UTC).
   - name: stg_screen_places
     description: >-
       One row per place of the discovery source list (raw candidates), with its newest name: the roaster screen tells

@@ -41,9 +41,6 @@ PER_BUILD_MODELS = (
     "base_builds",
     "base_serving_log",
 )
-# Views whose rows depend on the session's time zone: a known bug, pinned as a strict xfail
-# (test_dbt.py::test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone). Remove it with the fix.
-TIME_ZONE_DEPENDENT_VIEWS = ("stg_enrichments",)
 
 
 def snapshot_views(db: Path, time_zone: str) -> list[str]:
@@ -240,14 +237,13 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
         "and table_type = 'BASE TABLE' order by 1").fetchall()]  # fmt: skip
     models = {p.stem for p in (ROOT / "dbt/models").rglob("*") if p.suffix in (".sql", ".py")}
     assert models <= set(tables) | set(views), models - set(tables) - set(views)
-    assert set(TIME_ZONE_DEPENDENT_VIEWS) <= set(views)
     assert (
         set(quality.RELEASE_TABLES) <= models
         and {"int_products", "stg_verdicts", "release_changes"} <= models
     )
     # But the per-build models: one row per build the lake has recorded, and each of the two lakes has recorded its own.
     tables = [f"main.{t}" for t in tables if t not in PER_BUILD_MODELS] + [
-        f"snap.{v}" for v in views if v not in PER_BUILD_MODELS + TIME_ZONE_DEPENDENT_VIEWS
+        f"snap.{v}" for v in views if v not in PER_BUILD_MODELS
     ]
     differ = []
     for t in tables:

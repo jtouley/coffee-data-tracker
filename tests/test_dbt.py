@@ -1971,14 +1971,9 @@ def test_suspected_bug_unit_tests(lake, tmp_path, unit_test):
     assert r.returncode == 0 and "PASS=81 " in r.stdout, r.stdout[-2000:]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="suspected bug: stg_enrichments breaks a tie between two extractions stored in the same second by "
-    "md5(to_json(e)), and to_json renders extracted_at in the session's time zone, so the view picks another row "
-    "when it is read in another zone (the build itself is pinned to UTC by profiles.yml)",
-)
-def test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone(lake, tmp_path):
+def test_the_enrichment_tie_break_is_the_same_in_every_time_zone(lake, tmp_path):
+    """Two extractions stored in the same second: stg_enrichments, a view, picks the same one whatever the reader's time
+    zone. It once picked by a hash of the row's text, which holds extracted_at in the session's zone."""
     rid = "onyxcoffeelab.com"
     pids = [f"P{i}" for i in range(8)]
     run(lake, "2026-10-19", rid, [product(p) for p in pids])
@@ -1994,8 +1989,7 @@ def test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone
             picks[tz] = con.execute(
                 "select product_id, origin_country from stg_enrichments order by 1"
             ).fetchall()
-    if len(picks["UTC"]) != len(pids):  # only a different pick is the expected failure
-        raise RuntimeError(picks)
+    assert len(picks["UTC"]) == len(pids)
     assert picks["UTC"] == picks["Asia/Tokyo"]
 
 

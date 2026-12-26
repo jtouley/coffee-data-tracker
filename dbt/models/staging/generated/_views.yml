@@ -332,8 +332,12 @@ models:
     description: A basket's rated dose (g).
   - name: is_default
     description: The user's default of its kind.
+    data_tests:
+    - not_null
   - name: retired
     description: No longer in use; it stays so old shots still resolve it.
+    data_tests:
+    - not_null
   - name: notes
     description: Free-text notes.
   - name: updated_at
@@ -371,3 +375,84 @@ models:
     description: How well the catalog match scored.
   - name: updated_at
     description: When the latest record was written (raw logged_at, UTC).
+- name: stg_verdicts
+  description: 'One row per product version (input_hash) Claude has judged: its latest verdict for the
+    build''s verdict model and definition (vars verdict_model, verdict_definition; verdict.py). Empty
+    without a verdict model, when the build uses the rules alone, which verdicts_cover_catalog fails unless
+    that was explicitly allowed. Among verdicts stored in the same second, coffee wins.'
+  columns:
+  - name: input_hash
+    description: The product version the verdict is about (macro product_input_hash, over the raw tags).
+    data_tests:
+    - unique
+    - not_null
+  - name: label
+    description: coffee, not_coffee or unsure. An unsure verdict leaves the decision to the rules.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - coffee
+          - not_coffee
+          - unsure
+  - name: model
+    description: The Claude model that gave the verdict (the build's verdict_model).
+- name: stg_enrichments
+  description: 'One row per product and description (roaster_id, product_id, body_hash): its current extracted
+    attributes from the append-only raw enrichments. Claude''s extraction (method llm) beats the rules'';
+    among those, the newest wins. dim_coffee joins it to each coffee''s latest version.'
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - roaster_id
+        - product_id
+        - body_hash
+  columns:
+  - name: extracted_at
+    description: When the extraction ran (UTC).
+  - name: roaster_id
+    description: The roaster's normalized domain (registry roaster_id).
+    data_tests:
+    - not_null
+  - name: product_id
+    description: The store's product id.
+    data_tests:
+    - not_null
+  - name: body_hash
+    description: The hash of the description the attributes were read from (raw bodies).
+    data_tests:
+    - not_null
+  - name: method
+    description: 'rules or llm: what extracted the attributes.'
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - rules
+          - llm
+  - name: needs_llm
+    description: The rules left the coffee incompletely described.
+  - name: origin_country
+    description: Origin country as Claude wrote it (any spelling, or a list); dim_coffee maps it to ISO
+      3166-1.
+  - name: origin_region
+    description: The region within the origin country, as Claude wrote it (free text, not mapped).
+  - name: producer
+    description: Farm, washing station or producer.
+  - name: process
+    description: washed, natural, honey, anaerobic or other.
+  - name: varietals
+    description: The coffee plant varieties the roaster names (Gesha, SL28, ...), as Claude wrote them.
+  - name: elevation_masl_min
+    description: Lowest growing elevation (m).
+  - name: elevation_masl_max
+    description: Highest growing elevation (m).
+  - name: roast_level
+    description: light, medium or dark.
+  - name: tasting_notes
+    description: The roaster's tasting notes.
+  - name: is_blend
+    description: The coffee mixes beans from more than one origin or lot, as the enrichment read the description.
+  - name: is_decaf
+    description: Decaffeinated.
