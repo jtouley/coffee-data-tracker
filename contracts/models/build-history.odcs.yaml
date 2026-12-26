@@ -18,11 +18,23 @@ description:
 customProperties:
 - {property: layer, value: intermediate}
 schema:
+# One row per build a later one is compared with (the volume baseline, the anomaly bands' history): it passed, and if it
+# is a draft (`build --draft`) it has been published. quality.unpublished_drafts holds the same back from rollback.
 - name: int_past_builds
   physicalName: int_past_builds
   physicalType: table
   description: >-
     One row per build a later one is compared with; it passed, and a draft among them has been published.
+  customProperties:
+  - property: source
+    value:
+      - {model: stg_builds, filter: passed and not is_draft}
+      - model: stg_builds
+        filter: passed and is_draft
+        matching:
+        - model: serving_log
+          'on': {build_id: build_id}
+          rows: keep
   properties:
   - name: build_id
     logicalType: string

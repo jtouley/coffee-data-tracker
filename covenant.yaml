@@ -78,10 +78,34 @@ remote:
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
 views_layer: staging
-# The dbt variables a contract may name, as `$name`. Their values stay in dbt.
-sql_functions: [list_bool_or]
+# The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
+sql_functions: [list_bool_or, list_median, strip_accents]
 settings:
   max_failures: {type: INTEGER}
+  shared_body_min_products: {type: INTEGER, var: rules.rules.shared_body.params.min_products}
+  suspect_drop_ratio: {type: DOUBLE}
+  suspect_min_products: {type: INTEGER}
+rules:
+  host_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: host_key
+    description: A resolved host as one store's key
+  is_open_source:
+    arguments: [VARCHAR]
+    returns: BOOLEAN
+    macro: is_open_source
+    description: Known from a source whose data the public tables may carry, never OpenStreetMap alone
+  origin_region_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: origin_region_key
+    description: What two spellings of one origin region share
+  suspect_run:
+    arguments: ["INTEGER", "BIGINT[]", "INTEGER", "DOUBLE"]
+    returns: BOOLEAN
+    macro: suspect_run
+    description: Whether a roaster-week's catalog looks broken beside its last counted weeks
 # What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
 sql:
   exceptions:

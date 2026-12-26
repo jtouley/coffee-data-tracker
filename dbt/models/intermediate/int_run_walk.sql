@@ -20,7 +20,9 @@ with recursive walk as (
             -- A partial catalog (partial) is short by design: never suspect, and never part of the baseline.
             when p.partial then true
             -- a use_batch whose batch doesn't exist or failed is no override at all
-            else not {{ suspect_run('p.products', 'w.history') }}
+            else not {{ suspect_run(
+                    'p.products', 'w.history', var('suspect_min_products'), var('suspect_drop_ratio')
+                ) }}
         end as counts,
         case when counts and not p.partial then list_concat(judged_against, [p.products])[-4:] else judged_against end
     from walk as w

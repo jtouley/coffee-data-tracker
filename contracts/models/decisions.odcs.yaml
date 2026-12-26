@@ -47,6 +47,11 @@ schema:
     description: >-
       The one id its host's store is crawled and published under.
     required: true
+# Current roaster state: dec_roaster_crawl, with each roaster's store (canonical_roaster_id). One store, one roaster_id:
+# the ids whose resolved hosts are one (dec_host_groups), and a roaster whose alias_of names another, by hand, joins
+# that one's store (an alias_of target that is itself an alias of its host group never makes a chain). The crawl runs
+# this file too, with every model it reads (registry.state_models), so both have one answer. Upstream of dim_coffee
+# (which leaves aliases out), so it reads no coffee table: dim_roaster adds the coffee counts.
 - name: dec_roaster_state
   physicalName: dec_roaster_state
   physicalType: table
@@ -54,6 +59,16 @@ schema:
     One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
     (canonical_roaster_id, dec_host_groups). The crawl runs this model's own file, and those it reads, before any build
     (registry.state_models). Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts.
+  customProperties:
+  - {property: source, value: dec_roaster_crawl}
+  - property: joins
+    value:
+      own_group:
+        model: dec_host_groups
+        'on': {roaster_id: roaster_id}
+      named_group:
+        model: dec_host_groups
+        'on': {roaster_id: alias_of}
   properties:
   - name: roaster_id
     logicalType: string
@@ -175,6 +190,9 @@ schema:
       The one roaster_id its store is crawled and published under (dec_host_groups, or alias_of by hand); roaster_id
       itself when it is its store's.
     required: true
+    customProperties:
+    - {property: from, value: named_group.store_roaster_id}
+    - {property: default, value: [{column: alias_of}, {from: own_group.store_roaster_id}, {column: roaster_id}]}
   - name: status
     logicalType: string
     physicalType: varchar
@@ -188,6 +206,10 @@ schema:
     - value: no_coffee
     - value: no_catalog
     - value: alias
+    customProperties:
+    - property: expression
+      value: >-
+        case when crawl_status <> 'opted_out' and canonical_roaster_id <> roaster_id then 'alias' else crawl_status end
 - name: dec_chain_overrides
   physicalName: dec_chain_overrides
   physicalType: table
@@ -408,12 +430,18 @@ schema:
     description: >-
       The spelling shown.
     required: true
+# One row per origin country and spelling of a region of it among the catalog's coffees, with how many carry it.
 - name: dec_origin_region_spellings
   physicalName: dec_origin_region_spellings
   physicalType: table
   description: >-
     One row per origin country and spelling of one of its regions among the catalog's coffees. dec_origin_regions picks
     the spelling to show.
+  customProperties:
+  - {property: source, value: int_coffee_origins}
+  - {property: filter, value: origin_region is not null}
+  - {property: matching, value: [{model: dec_catalog, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - {property: grain, value: [origin_country, origin_region]}
   properties:
   - name: origin_country
     logicalType: string
@@ -438,12 +466,16 @@ schema:
     description: >-
       What spellings of one region share (macro origin_region_key).
     required: true
+    customProperties:
+    - {property: expression, value: origin_region_key(origin_region)}
   - name: coffees
     logicalType: integer
     physicalType: bigint
     description: >-
       How many coffees spell it so.
     required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
 - name: dec_product_versions
   physicalName: dec_product_versions
   physicalType: table
@@ -807,11 +839,17 @@ schema:
     physicalType: varchar
     description: >-
       The text's first 300 characters, for the flag to show.
+# One row per roaster and description text that min_products or more of its products carry, coffee or not (rule
+# shared_body): pasted text.
 - name: dec_shared_texts
   physicalName: dec_shared_texts
   physicalType: table
   description: >-
     One row per roaster and text that params.min_products or more of its products carry (rule shared_body).
+  customProperties:
+  - {property: source, value: dec_candidate_texts}
+  - {property: keep, value: [is_shared]}
+  - {property: grain, value: [roaster_id, text_hash]}
   properties:
   - name: roaster_id
     logicalType: string
@@ -834,11 +872,23 @@ schema:
     physicalType: varchar
     description: >-
       Its first 300 characters.
+    customProperties:
+    - {property: measure, value: {min: excerpt}}
   - name: products
     logicalType: integer
     physicalType: bigint
     description: >-
       How many of the roaster's products carry it.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: is_shared
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      At least params.min_products of the roaster's products carry it: only those texts have a row.
+    required: true
+    customProperties:
+    - {property: expression, value: products >= $shared_body_min_products}
 - name: flag_verdict_flip
   physicalName: flag_verdict_flip
   physicalType: table

@@ -7,6 +7,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: dec_shared_texts
     contract_version: 1.0.0
@@ -27,6 +28,12 @@ models:
   - name: products
     data_type: bigint
     description: How many of the roaster's products carry it.
+  - name: is_shared
+    data_type: boolean
+    description: 'At least params.min_products of the roaster''s products carry it: only those texts have
+      a row.'
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:

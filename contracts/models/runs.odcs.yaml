@@ -306,11 +306,16 @@ schema:
     physicalType: boolean
     description: >-
       The week counts in history: accepted or pinned by an override, partial, or not suspect; never when rejected.
+# Every roaster-week with a successful fetch: the batch that counts for it, and whether its catalog looks broken
+# (suspect_run, against the median of its last 4 counted weeks). int_run_walk decides which weeks count; the rule is
+# applied here again, in plain SQL, so dbt unit tests can check it (they can't run a recursive model).
 - name: int_run_quality
   physicalName: int_run_quality
   physicalType: table
   description: >-
     One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken.
+  customProperties:
+  - {property: source, value: int_run_walk}
   properties:
   - name: roaster_id
     logicalType: string
@@ -360,12 +365,18 @@ schema:
     physicalType: double
     description: >-
       The median product count of the roaster's last 4 counted, complete weeks.
+    customProperties:
+    - {property: expression, value: list_median(history)}
   - name: suspect
     logicalType: boolean
     physicalType: boolean
     description: >-
       The product count fell far below the baseline (suspect_run), and the week isn't partial.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        not partial and suspect_run(products, history, $suspect_min_products, $suspect_drop_ratio)
   - name: override_action
     logicalType: string
     physicalType: varchar
@@ -718,11 +729,18 @@ schema:
       recorded block names the edge: siteground (SiteGround's sg-captcha header, raw contract 1.4.0) or cloudflare
       (cf-mitigated challenge). Null otherwise, a bare 202 included: it names no edge, so it stays a plain failure. The
       fetch-health check names the edge on the roaster's entry; a challenge is an ordinary failed fetch.
+# One row per roaster and weekly run that tried it: whether the run fetched it (any attempt succeeded, so a re-run that
+# fixed a failure counts), when its attempts ran, the adapter of its latest attempt, and the most products a successful
+# attempt returned (null: none succeeded, or older files without the count). Failure streaks (dim_roaster) and run
+# completeness (run_completeness) count runs, not attempts.
 - name: int_roaster_runs
   physicalName: int_roaster_runs
   physicalType: table
   description: >-
     One row per roaster and run, over all of the run's attempts (a run counts, not an attempt).
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: grain, value: [roaster_id, run_date]}
   properties:
   - name: roaster_id
     logicalType: string
@@ -745,45 +763,64 @@ schema:
     physicalType: bigint
     description: >-
       How many runs back it is, from 1, the roaster's newest.
+    customProperties:
+    - {property: expression, value: row_number() over (partition by roaster_id order by run_date desc)}
   - name: ok
     logicalType: boolean
     physicalType: boolean
     description: >-
       Any attempt in the run was ok.
     required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'ok')}
   - name: first_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       The run's first attempt.
+    customProperties:
+    - {property: measure, value: {min: fetched_at}}
   - name: last_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       The run's last attempt.
+    customProperties:
+    - {property: measure, value: {max: fetched_at}}
   - name: adapter
     logicalType: string
     physicalType: varchar
     description: >-
       The latest attempt's adapter.
+    customProperties:
+    - {property: measure, value: {last: adapter, by: [fetched_at], where: [has_adapter]}}
   - name: products
     logicalType: integer
     physicalType: integer
     description: >-
       The most products an ok attempt read in the run.
+    customProperties:
+    - {property: expression, value: max(products) filter (where status = 'ok')}
   - name: read_catalog
     logicalType: boolean
     physicalType: boolean
     description: >-
       An ok attempt in the run brought products (false when it brought none, or older files don't say).
     required: true
+    customProperties:
+    - {property: expression, value: max(products) filter (where status = 'ok') > 0}
+    - {property: default, value: false}
   - name: catalog_ok
     logicalType: boolean
     physicalType: boolean
     description: >-
       An attempt was ok, and it did not read a catalog known to be empty.
+    customProperties:
+    - property: expression
+      value: >-
+        bool_or(status = 'ok') and coalesce(max(products) filter (where status = 'ok') > 0, true)
   - name: unavailable
     logicalType: boolean
     physicalType: boolean
@@ -791,6 +828,8 @@ schema:
       The store was found closed in the run (fetch status unavailable) and no attempt was ok. Such a run says nothing
       about whether the crawl worked.
     required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'unavailable') and not bool_or(status = 'ok')}
   - name: quarantined
     logicalType: boolean
     physicalType: boolean
@@ -798,6 +837,17 @@ schema:
       The store was quarantined in the run (fetch status crashed: in flight in two attempts of its crawl that died) and
       no attempt was ok. One store's problem, not the platform's: left out of the ok rates.
     required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'crashed') and not bool_or(status = 'ok')}
+  - name: read_all
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An ok attempt read the whole catalog.
+    required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'ok' and not partial)}
+    - {property: default, value: false}
   - name: partial
     logicalType: boolean
     physicalType: boolean
@@ -805,17 +855,37 @@ schema:
       The run's ok attempts all read only part of the catalog (stg_fetches.partial), none of it whole. Still ok for the
       ok rates when it brought back products.
     required: true
+    customProperties:
+    - {property: expression, value: ok and not read_all}
+  - name: last_partial_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why the latest attempt that read part of the catalog did so, whatever the others read.
+    customProperties:
+    - {property: measure, value: {last: error, by: [fetched_at], where: [gives_partial_reason]}}
   - name: partial_reason
     logicalType: string
     physicalType: varchar
     description: >-
       Why, for a partial run (the latest partial ok attempt's stg_fetches.error); null otherwise.
+    customProperties:
+    - {property: expression, value: case when ok and not read_all then last_partial_reason end}
+  - name: last_challenge
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The edge that challenged the latest challenged attempt, whether or not another was ok.
+    customProperties:
+    - {property: measure, value: {last: challenge, by: [fetched_at], where: [has_challenge]}}
   - name: challenge
     logicalType: string
     physicalType: varchar
     description: >-
       No attempt was ok and an edge answered a failed one with a challenge: the edge of the latest such attempt
       (stg_fetches.challenge). Null otherwise.
+    customProperties:
+    - {property: expression, value: case when not ok then last_challenge end}
 # One row per roaster the lake has a fetch of: its last runs, counted as runs and not as attempts (int_roaster_runs).
 - name: int_roaster_fetch_history
   physicalName: int_roaster_fetch_history
@@ -1024,12 +1094,25 @@ schema:
     physicalType: varchar
     description: >-
       ok, or how the site failed.
+# One row per roaster of the registry: where its store is and what runs it, as its last ok probe found it, else as the
+# seed list recorded it. A failed probe never erases a host or a platform already known; only the fetch history decides
+# that a store is out of reach (dec_roaster_crawl).
 - name: int_roaster_sites
   physicalName: int_roaster_sites
   physicalType: table
   description: >-
     One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list has
     them, and its newest probe.
+  customProperties:
+  - {property: source, value: int_registry}
+  - property: joins
+    value:
+      good_probe:
+        model: int_last_good_probe
+        'on': {roaster_id: roaster_id}
+      probe:
+        model: int_last_probe
+        'on': {roaster_id: roaster_id}
   properties:
   - name: roaster_id
     logicalType: string
@@ -1046,39 +1129,56 @@ schema:
     description: >-
       The store's host; the roaster_id when neither gives one.
     required: true
+    customProperties:
+    - {property: from, value: good_probe.final_host}
+    - {property: default, value: [{column: seed_host}, {column: roaster_id}]}
   - name: host_key
     logicalType: string
     physicalType: varchar
     description: >-
       Its host as one store's key (macro host_key).
     required: true
+    customProperties:
+    - {property: expression, value: host_key(host)}
   - name: id_key
     logicalType: string
     physicalType: varchar
     description: >-
       The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
     required: true
+    customProperties:
+    - {property: expression, value: host_key(roaster_id)}
   - name: platform
     logicalType: string
     physicalType: varchar
     description: >-
       The store's platform; http_<code> for a site that answered only with an error, null when unknown.
-  - name: last_probed
-    logicalType: date
-    physicalType: date
-    description: >-
-      The day of its newest probe.
+    customProperties:
+    - {property: from, value: good_probe.platform}
+    - {property: default, value: {column: seed_platform}}
   - name: probed_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       Its newest probe in the lake; null when none is.
+    customProperties:
+    - {property: from, value: probe.probed_at}
+  - name: last_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      The day of its newest probe.
+    customProperties:
+    - {property: expression, value: cast(probed_at as date)}
+    - {property: default, value: {column: seed_probed}}
   - name: probe_status
     logicalType: string
     physicalType: varchar
     description: >-
       What that probe found, ok or how the site failed.
+    customProperties:
+    - {property: from, value: probe.status}
 - name: int_escaped_tags
   physicalName: int_escaped_tags
   physicalType: table

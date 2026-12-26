@@ -26,6 +26,8 @@ models:
   - name: added_at
     data_type: timestamp with time zone
     description: When the record was written (UTC).
+    data_tests:
+    - not_null
   - name: name
     data_type: varchar
     description: The roaster's name, as the source gives it.
@@ -47,15 +49,31 @@ models:
       overture, overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only
       starts like an open one (manual-osm-import), several sources at once (overture+osm) and anything
       else.'
+  - name: has_name
+    data_type: boolean
+    description: The record gives a name.
+    data_tests:
+    - not_null
+  - name: has_city
+    data_type: boolean
+    description: The record gives a city.
+    data_tests:
+    - not_null
+  - name: has_state
+    data_type: boolean
+    description: The record gives a state.
+    data_tests:
+    - not_null
   data_tests:
   - odcs_check:
       name: odcs__stg_registry_records__unique_key
       description: One row per "roaster_id", "source", "added_at", "name", "city", "state", "locations",
-        "opted_out". Only source and added_at and name and city and state and locations and opted_out
-        may be empty, which counts as a value.
+        "opted_out". Only source and name and city and state and locations and opted_out may be empty,
+        which counts as a value.
       arguments:
         measure_sql: select count(*) from (select 1 from {object} group by "roaster_id", "source", "added_at",
-          "name", "city", "state", "locations", "opted_out" having count(*) > 1 or "roaster_id" is null)
+          "name", "city", "state", "locations", "opted_out" having count(*) > 1 or "roaster_id" is null
+          or "added_at" is null)
         condition: value = 0.0
         nothing_to_judge: false
       config:

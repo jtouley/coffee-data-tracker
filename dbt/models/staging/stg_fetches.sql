@@ -10,6 +10,9 @@ select
     cast(src."products" as integer) as "products",
     cast(src."coffees" as integer) as "coffees",
     coalesce(cast(src."partial" as boolean), false) as "partial",
-    cast((case when status is distinct from 'error' then null when list_bool_or(list_transform(blocks, lambda b: b.sg_captcha is not null)) then 'siteground' when list_bool_or(list_transform(blocks, lambda b: lower(b.cf_mitigated) = 'challenge')) then 'cloudflare' end) as varchar) as "challenge"
+    cast((case when status is distinct from 'error' then null when list_bool_or(list_transform(blocks, lambda b: b.sg_captcha is not null)) then 'siteground' when list_bool_or(list_transform(blocks, lambda b: lower(b.cf_mitigated) = 'challenge')) then 'cloudflare' end) as varchar) as "challenge",
+    cast((adapter is not null) as boolean) as "has_adapter",
+    coalesce(cast((status = 'ok' and partial and error is not null) as boolean), false) as "gives_partial_reason",
+    cast((challenge is not null) as boolean) as "has_challenge"
 from {{ ref('base_fetches') }} as src
 where roaster_id is not null

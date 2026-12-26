@@ -24,6 +24,9 @@ schema:
   description: >-
     One row per roaster the lake's registry records name (stg_registry_records): the newest name, city and state, from
     the open records alone and from all, its sources and since when.
+  customProperties:
+  - {property: source, value: stg_registry_records}
+  - {property: grain, value: [roaster_id]}
   properties:
   - name: roaster_id
     logicalType: string
@@ -40,64 +43,88 @@ schema:
     description: >-
       The newest name an open source gave (Overture, curated, manual); null when none did. open_city and open_state
       likewise.
+    customProperties:
+    - {property: measure, value: {last: name, by: [added_at], where: [is_open_source, has_name]}}
   - name: name
     logicalType: string
     physicalType: varchar
     description: >-
       The newest name any record gave. city and state likewise.
+    customProperties:
+    - {property: measure, value: {last: name, by: [added_at], where: [has_name]}}
   - name: open_city
     logicalType: string
     physicalType: varchar
     description: >-
       The newest city an open source gave.
+    customProperties:
+    - {property: measure, value: {last: city, by: [added_at], where: [is_open_source, has_city]}}
   - name: city
     logicalType: string
     physicalType: varchar
     description: >-
       Its city, as the source gives it.
+    customProperties:
+    - {property: measure, value: {last: city, by: [added_at], where: [has_city]}}
   - name: open_state
     logicalType: string
     physicalType: varchar
     description: >-
       The newest state an open source gave.
+    customProperties:
+    - {property: measure, value: {last: state, by: [added_at], where: [is_open_source, has_state]}}
   - name: state
     logicalType: string
     physicalType: varchar
     description: >-
       Its US state, as the source gives it.
+    customProperties:
+    - {property: measure, value: {last: state, by: [added_at], where: [has_state]}}
   - name: locations
     logicalType: integer
     physicalType: integer
     description: >-
       The most stores any record counted.
+    customProperties:
+    - {property: measure, value: {max: locations}}
   - name: opted_out
     logicalType: boolean
     physicalType: boolean
     description: >-
       A record says it asked not to be crawled.
+    customProperties:
+    - {property: measure, value: {any: opted_out}}
   - name: sources
     logicalType: string
     physicalType: varchar
     description: >-
       Its records' sources, alphabetically, joined with +.
+    customProperties:
+    - {property: expression, value: 'string_agg(distinct source, ''+'' order by source)'}
   - name: has_open_source
     logicalType: boolean
     physicalType: boolean
     description: >-
       One of those is an open source (macro is_open_source).
     required: true
+    customProperties:
+    - {property: expression, value: is_open_source(sources)}
   - name: first_added
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       Its first record's added_at.
+    customProperties:
+    - {property: measure, value: {min: added_at}}
   - name: opted_out_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       Its first opt-out record's added_at; null when none is.
+    customProperties:
+    - {property: measure, value: {min: added_at, where: [opted_out]}}
 - name: int_registry_picked
   physicalName: int_registry_picked
   physicalType: table

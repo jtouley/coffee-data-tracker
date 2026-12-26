@@ -35,12 +35,12 @@ models:
     data_type: varchar
     description: The store's platform; http_<code> for a site that answered only with an error, null when
       unknown.
-  - name: last_probed
-    data_type: date
-    description: The day of its newest probe.
   - name: probed_at
     data_type: timestamp with time zone
     description: Its newest probe in the lake; null when none is.
+  - name: last_probed
+    data_type: date
+    description: The day of its newest probe.
   - name: probe_status
     data_type: varchar
     description: What that probe found, ok or how the site failed.

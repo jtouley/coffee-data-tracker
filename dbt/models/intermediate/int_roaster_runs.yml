@@ -6,6 +6,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_roaster_runs
     contract_version: 1.0.0
@@ -62,15 +63,26 @@ models:
       of the ok rates.'
     data_tests:
     - not_null
+  - name: read_all
+    data_type: boolean
+    description: An ok attempt read the whole catalog.
+    data_tests:
+    - not_null
   - name: partial
     data_type: boolean
     description: The run's ok attempts all read only part of the catalog (stg_fetches.partial), none of
       it whole. Still ok for the ok rates when it brought back products.
     data_tests:
     - not_null
+  - name: last_partial_reason
+    data_type: varchar
+    description: Why the latest attempt that read part of the catalog did so, whatever the others read.
   - name: partial_reason
     data_type: varchar
     description: Why, for a partial run (the latest partial ok attempt's stg_fetches.error); null otherwise.
+  - name: last_challenge
+    data_type: varchar
+    description: The edge that challenged the latest challenged attempt, whether or not another was ok.
   - name: challenge
     data_type: varchar
     description: 'No attempt was ok and an edge answered a failed one with a challenge: the edge of the

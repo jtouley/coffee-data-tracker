@@ -45,6 +45,9 @@ context:
   - id: new-this-week
     question: What coffees appeared this week?
 schema:
+# Facts only: names, origin and process attributes, sizes, prices, stock, and a link back to the roaster.
+# Deliberately excluded: product descriptions, images, store-internal ids/handles, and anything from the
+# personal shot log.
 - name: public_coffee
   physicalName: public_coffee
   physicalType: table
@@ -71,6 +74,9 @@ schema:
     - id: single-origin-decaf
       question: Which roasters sell a single-origin decaf?
   customProperties:
+  - {property: source, value: dim_coffee}
+  - {property: filter, value: url is not null}
+  - {property: matching, value: [{model: public_roaster, on: {roaster_id: roaster_id}, rows: keep}]}
   - property: mayChange
     value:
       limit: 15%
@@ -104,11 +110,17 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The coffee's name as the roaster lists it, cleaned of markup.
+    customProperties:
+    - property: sourceField
+      value: title
   - name: source_url
     logicalType: string
     physicalType: varchar
     description: The coffee's page on the roaster's own store (http or https only).
     required: true
+    customProperties:
+    - property: sourceField
+      value: url
   - name: is_listed
     logicalType: boolean
     physicalType: boolean
@@ -269,6 +281,9 @@ schema:
     enum:
     - value: rules
     - value: llm
+    customProperties:
+    - property: sourceField
+      value: enrichment_method
   - name: is_wholesale
     logicalType: boolean
     physicalType: boolean
@@ -421,6 +436,25 @@ schema:
     severity: error
     description: Within one origin country, no two origin_region values differ only in case, spacing, hyphens or
       accents ("Sul de Minas" and "Sul De Minas"); dim_coffee shows the one with the most accents.
+# Roasters eligible for public release:
+#   * not opted out
+#   * has contributed at least one coffee (the registry also holds roasters never fetched)
+#   * known from a source other than OpenStreetMap (Overture, the curated seed, or a manual add). Roasters known
+#     *only* from OpenStreetMap (ODbL) are excluded. The filter is per roaster; per field, int_registry takes a
+#     roaster's name, city and state from those open sources only, never from OpenStreetMap (#90), and
+#     tests/public_values_have_open_provenance.sql holds the line.
+#   * in the US: the dataset covers US roasters (contracts/public-catalog.odcs.yaml, coffee-data.odps.yaml). A
+#     store outside it (int_registry.country, a hand-checked seed correction) stays in the lake and the internal
+#     marts, never in the public tables, which all follow this one (public_coffee matches it).
+#   * its store's canonical id: an alias (dim_roaster.status 'alias', another roaster_id serving the same store)
+#     has no coffee in dim_coffee, so it is left out with its coffees and price events. Its products are the
+#     canonical id's own (the same store's product ids), so no history moves across;
+#     tests/public_roasters_unique_by_host.sql holds the line.
+#   * not a chain (dec_roaster_crawl.is_chain: more than chain_store_threshold stores, or a hand-checked override in
+#     seeds/chain_overrides.csv). A chain is still crawled and stays in the lake and the internal marts. This is the
+#     one place that decides it: public_coffee matches this table, public_price_event and public_market_weekly read
+#     public_coffee, and the site, the public dataset and the Snowflake and Databricks shares read these tables.
+#     tests/public_tables_have_no_chain.sql holds the line.
 - name: public_roaster
   physicalName: public_roaster
   physicalType: table
@@ -444,6 +478,9 @@ schema:
     - id: roaster-current-catalog
       question: What does a given roaster currently sell?
   customProperties:
+  - {property: source, value: dim_roaster}
+  - {property: filter, value: not opted_out and is_publishable and not is_chain}
+  - {property: matching, value: [{model: dim_coffee, on: {roaster_id: roaster_id}, rows: keep}]}
   - property: mayChange
     value:
       limit: 10%
@@ -566,6 +603,7 @@ schema:
     severity: error
     description: Every public_roaster.city is null or tidied text, with no leading or trailing whitespace, no
       double space and no trailing state code ("Detroit, MI").
+# Weekly price / stock / listing changes for public coffees.
 - name: public_price_event
   physicalName: public_price_event
   physicalType: table
@@ -573,6 +611,9 @@ schema:
     rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful
     weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
     and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
+  customProperties:
+  - {property: source, value: fct_price_event}
+  - {property: matching, value: [{model: public_coffee, on: {coffee_id: coffee_id}, rows: keep}]}
   properties:
   - name: run_date
     logicalType: date

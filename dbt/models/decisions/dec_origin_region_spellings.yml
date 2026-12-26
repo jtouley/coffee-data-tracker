@@ -7,6 +7,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: dec_origin_region_spellings
     contract_version: 1.0.0

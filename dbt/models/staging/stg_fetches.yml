@@ -23,6 +23,8 @@ models:
   - name: fetched_at
     data_type: timestamp with time zone
     description: When the attempt started (UTC).
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster fetched.
@@ -64,6 +66,21 @@ models:
       raw contract 1.4.0) or cloudflare (cf-mitigated challenge). Null otherwise, a bare 202 included:
       it names no edge, so it stays a plain failure. The fetch-health check names the edge on the roaster''s
       entry; a challenge is an ordinary failed fetch.'
+  - name: has_adapter
+    data_type: boolean
+    description: It says which adapter fetched.
+    data_tests:
+    - not_null
+  - name: gives_partial_reason
+    data_type: boolean
+    description: It read part of the catalog, and says why (error).
+    data_tests:
+    - not_null
+  - name: has_challenge
+    data_type: boolean
+    description: An edge is named that answered it with a challenge.
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:

@@ -7192,6 +7192,16 @@
        "references": [],
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "is_shared",
+       "type": "BOOLEAN",
+       "description": "At least params.min_products of the roaster's products carry it: only those texts have a row.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
       }
      ]
     },
@@ -15021,6 +15031,16 @@
        "custom": {}
       },
       {
+       "name": "read_all",
+       "type": "BOOLEAN",
+       "description": "An ok attempt read the whole catalog.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "partial",
        "type": "BOOLEAN",
        "description": "The run's ok attempts all read only part of the catalog (stg_fetches.partial), none of it whole. Still ok for the ok rates when it brought back products.",
@@ -15031,9 +15051,29 @@
        "custom": {}
       },
       {
+       "name": "last_partial_reason",
+       "type": "VARCHAR",
+       "description": "Why the latest attempt that read part of the catalog did so, whatever the others read.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "partial_reason",
        "type": "VARCHAR",
        "description": "Why, for a partial run (the latest partial ok attempt's stg_fetches.error); null otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_challenge",
+       "type": "VARCHAR",
+       "description": "The edge that challenged the latest challenged attempt, whether or not another was ok.",
        "required": false,
        "unique": false,
        "references": [],
@@ -15434,9 +15474,9 @@
        "custom": {}
       },
       {
-       "name": "last_probed",
-       "type": "DATE",
-       "description": "The day of its newest probe.",
+       "name": "probed_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "Its newest probe in the lake; null when none is.",
        "required": false,
        "unique": false,
        "references": [],
@@ -15444,9 +15484,9 @@
        "custom": {}
       },
       {
-       "name": "probed_at",
-       "type": "TIMESTAMP WITH TIME ZONE",
-       "description": "Its newest probe in the lake; null when none is.",
+       "name": "last_probed",
+       "type": "DATE",
+       "description": "The day of its newest probe.",
        "required": false,
        "unique": false,
        "references": [],
@@ -16916,7 +16956,7 @@
        "name": "fetched_at",
        "type": "TIMESTAMP WITH TIME ZONE",
        "description": "When the attempt started (UTC).",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],
@@ -16997,6 +17037,36 @@
        "type": "VARCHAR",
        "description": "A failed fetch (status error) that an edge answered with its anti-bot challenge instead of the catalog, when a recorded block names the edge: siteground (SiteGround's sg-captcha header, raw contract 1.4.0) or cloudflare (cf-mitigated challenge). Null otherwise, a bare 202 included: it names no edge, so it stays a plain failure. The fetch-health check names the edge on the roaster's entry; a challenge is an ordinary failed fetch.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_adapter",
+       "type": "BOOLEAN",
+       "description": "It says which adapter fetched.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "gives_partial_reason",
+       "type": "BOOLEAN",
+       "description": "It read part of the catalog, and says why (error).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_challenge",
+       "type": "BOOLEAN",
+       "description": "An edge is named that answered it with a challenge.",
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],
@@ -17115,7 +17185,7 @@
        "name": "added_at",
        "type": "TIMESTAMP WITH TIME ZONE",
        "description": "When the record was written (UTC).",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],
@@ -17176,6 +17246,36 @@
        "type": "BOOLEAN",
        "description": "The record's whole source may feed the public tables (macros/roaster_alias.sql is_open_record_source: overture, overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only starts like an open one (manual-osm-import), several sources at once (overture+osm) and anything else.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_name",
+       "type": "BOOLEAN",
+       "description": "The record gives a name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_city",
+       "type": "BOOLEAN",
+       "description": "The record gives a city.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_state",
+       "type": "BOOLEAN",
+       "description": "The record gives a state.",
+       "required": true,
        "unique": false,
        "references": [],
        "only_warns": [],

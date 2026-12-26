@@ -156,6 +156,7 @@ schema:
     physicalType: timestamp with time zone
     description: >-
       When the attempt started (UTC).
+    required: true
   - name: roaster_id
     logicalType: string
     physicalType: varchar
@@ -227,6 +228,31 @@ schema:
         case when status is distinct from 'error' then null when list_bool_or(list_transform(blocks, lambda b:
         b.sg_captcha is not null)) then 'siteground' when list_bool_or(list_transform(blocks, lambda b:
         lower(b.cf_mitigated) = 'challenge')) then 'cloudflare' end
+  - name: has_adapter
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It says which adapter fetched.
+    required: true
+    customProperties:
+    - {property: expression, value: adapter is not null}
+  - name: gives_partial_reason
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It read part of the catalog, and says why (error).
+    required: true
+    customProperties:
+    - {property: expression, value: status = 'ok' and partial and error is not null}
+    - {property: default, value: false}
+  - name: has_challenge
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An edge is named that answered it with a challenge.
+    required: true
+    customProperties:
+    - {property: expression, value: challenge is not null}
 - name: stg_prefilter
   physicalName: stg_prefilter
   physicalType: table
@@ -309,8 +335,7 @@ schema:
       When the record was written (UTC).
     primaryKey: true
     primaryKeyPosition: 3
-    customProperties:
-    - {property: keyMayBeEmpty, value: a record states only what its source knew of the roaster}
+    required: true
   - name: name
     logicalType: string
     physicalType: varchar
@@ -363,6 +388,24 @@ schema:
       The record's whole source may feed the public tables (macros/roaster_alias.sql is_open_record_source: overture,
       overture-<release>, curated, manual); false for OpenStreetMap (ODbL), a name that only starts like an open one
       (manual-osm-import), several sources at once (overture+osm) and anything else.
+  - name: has_name
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The record gives a name.
+    required: true
+  - name: has_city
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The record gives a city.
+    required: true
+  - name: has_state
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The record gives a state.
+    required: true
 - name: stg_roaster_seed
   physicalName: stg_roaster_seed
   physicalType: table
