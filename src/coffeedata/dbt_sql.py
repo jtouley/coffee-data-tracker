@@ -16,8 +16,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DBT = ROOT / "dbt"
-# The macro files a model run here may call. Plain SQL: none reads the graph or the database.
-MACROS = ("roaster_alias", "clean_city", "sql_strings")
+# The macro files a model run here may call. Plain SQL: none reads the graph or the database. covenant's is what a
+# contract's `$setting` becomes: the project's variable, held to its type.
+MACROS = ("roaster_alias", "clean_city", "sql_strings", "covenant/setting")
 
 
 def _literal(v: str | Path) -> str:

@@ -13,6 +13,7 @@ def _project(tmp_path, monkeypatch, **models):
     (tmp_path / "seeds" / "colors.csv").write_text("name\nred\nblue\n")
     (tmp_path / "dbt_project.yml").write_text("vars: {limit_to: red}\n")
     for m in dbt_sql.MACROS:
+        (tmp_path / "macros" / f"{m}.sql").parent.mkdir(exist_ok=True)
         (tmp_path / "macros" / f"{m}.sql").write_text("")
     for name, sql in models.items():
         (tmp_path / "models" / "staging" / f"{name}.sql").write_text(sql)
