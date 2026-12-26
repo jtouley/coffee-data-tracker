@@ -563,7 +563,7 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
         assert cols(served_db, obj["name"]) == [p["name"] for p in obj["properties"]], obj["name"]
     served_db.close()
     built.close()
-    run(lake, "2026-10-26", RID, FULL[5:32])  # 5 gone, 2 new: within tolerance
+    run(lake, "2026-10-26", RID, FULL[4:32])  # 4 gone, 2 new: within what the contract allows
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
     assert cli.cmd_build(args("2026-10-26")) is True
     second_release = current.read_bytes()
@@ -601,23 +601,27 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     d = quality.build_diff(Lake(), b1, b2)
     assert d["new_passed"] is True and d["failing"] == []
     assert d["code"] == {"added": [], "removed": [], "changed": []}
-    assert d["metrics"]["listed_coffees"] == {"old": 30.0, "new": 27.0}
+    assert d["metrics"]["listed_coffees"] == {"old": 30.0, "new": 28.0}
     assert d["coffees"] == {
-        "coffees_new": 2, "coffees_gone": 0, "delisted": 5, "relisted": 0,
-        "went_out_of_stock": 5, "came_back_in_stock": 0,
+        "coffees_new": 2, "coffees_gone": 0, "delisted": 4, "relisted": 0,
+        "went_out_of_stock": 4, "came_back_in_stock": 0,
     }  # fmt: skip
-    assert d["roasters_most_changed"] == [(RID, 30, 27)]
+    assert d["roasters_most_changed"] == [(RID, 30, 28)]
+
+    # The log says of each of these releases that it holds the rules' answers alone.
+    alone = " [rules only, allowed by COFFEEDATA_ALLOW_RULES_ONLY=1]"
 
     # A problem found later: roll back to the release before the served one, with the reason on record.
     def back(to, reason):
-        found = builds.rollback(Lake(), to, reason)
+        # As `coffeedata rollback` does where Claude is not set up: these releases hold the rules' answers alone.
+        found = builds.rollback(Lake(), to, reason, rules_only=True)
         builds.push(Lake())
         return found
 
     assert back(None, "bad prices from one roaster") == b1
     assert current.read_bytes() == first_release
     assert quality.served(Lake())["build_id"] == b1
-    assert quality.served(Lake())["reason"] == "bad prices from one roaster"
+    assert quality.served(Lake())["reason"] == "bad prices from one roaster" + alone
     # The site workflow renders the served release and writes nothing to the lake.
     before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in lake.root.rglob("*") if p.is_file())
     site_db, site_out = tmp_path / "site.duckdb", tmp_path / "site"
@@ -635,9 +639,9 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     )  # fmt: skip
     url = "https://github.com/me/coffee/actions/runs/77"
     assert log == [
-        ("serve", b1, "2026-10-19", "build for 2026-10-19", "weekly-bot", None, url),
-        ("serve", b2, "2026-10-26", "build for 2026-10-26", "weekly-bot", b1, url),
-        ("rollback", b1, "2026-10-19", "bad prices from one roaster", "weekly-bot", b2, url),
+        ("serve", b1, "2026-10-19", "build for 2026-10-19" + alone, "weekly-bot", None, url),
+        ("serve", b2, "2026-10-26", "build for 2026-10-26" + alone, "weekly-bot", b1, url),
+        ("rollback", b1, "2026-10-19", "bad prices from one roaster" + alone, "weekly-bot", b2, url),
     ]
     # Every build row carries the build's environment.
     env = (
@@ -661,8 +665,8 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
         .fetchall()
     )  # fmt: skip
     assert [r[0] for r in last] == ["serve", "serve", "rollback", "reexport", "reexport"]
-    assert sorted(last[-2:]) == [("reexport", b1, b1, "re-export by id"),
-                                 ("reexport", b1, b1, "re-export for Snowflake migration")]  # fmt: skip
+    assert sorted(last[-2:]) == [("reexport", b1, b1, "re-export by id" + alone),
+                                 ("reexport", b1, b1, "re-export for Snowflake migration" + alone)]  # fmt: skip
     assert quality.served(Lake())["build_id"] == b1  # the lookup the next build reconciles against: unchanged
     # The next build is compared with what customers get now (b1), not the newest passing build (b2).
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
