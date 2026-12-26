@@ -274,6 +274,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- The MCP server tells the assistant why a call failed: which field of a shot is wrong and what it takes, the grinders
+  Setup knows, DuckDB's message for a query, or that the catalog couldn't be read. It used to say only "Error executing
+  tool log_shot". An unexpected failure, such as storage, is still reported without its text (#357).
 - Roaster states and cities are cleaned before they are served. The site's State filter showed Michigan with 4
   roasters while the release had 52: discovery wrote Overture's ISO 3166-2 form (`US-MI`) and the seed the USPS
   code (`MI`), and the filter knew only the code. stg_registry now writes a US roaster's state as its USPS code
