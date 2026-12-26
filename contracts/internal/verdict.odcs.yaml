@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-verdict
-version: 1.0.0
+version: 1.1.0
 name: Coffee Data internal verdict contract
 status: active
 domain: coffee
@@ -63,7 +63,7 @@ schema:
       another type fails the build.'
     type: custom
     engine: dbt
-    implementation: models/base/_base__models.yml
+    implementation: models/base/base_verdicts.yml
     dimension: conformity
     severity: error
     customProperties:
@@ -74,7 +74,7 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_verdicts.yml
       model: base_verdicts
       columns:
       - decided_at
@@ -93,16 +93,16 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/base/_base__models.yml
+      file: models/base/base_verdicts.yml
       model: base_verdicts
       columns:
       - label
-      test: accepted_values
+      test: odcs_check
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt base_verdicts accepted_values
+      value: dbt base_verdicts odcs_check (enum)
   - id: verdicts_append_only
     description: a run only adds files; a new model or definition is new rows.
     type: text
@@ -193,4 +193,4 @@ customProperties:
 - property: interfaceFingerprint
   value: e0539190ae38ecdf
 - property: docsFingerprint
-  value: 62c4afb5fe64cc0b
+  value: a0d7d521bb3288cc

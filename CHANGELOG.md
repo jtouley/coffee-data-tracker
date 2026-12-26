@@ -210,6 +210,10 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Changed
 
+- **[covenant](https://github.com/jtouley/covenant) writes the generated dbt models and runs the code gates,** in place of
+  `src/coffeedata/dbt_codegen.py` and four hooks. It is a development tool: no image has it. The same tables come out,
+  row by row. Nine tests have other names (`odcs__*__enum_*`, `unique_key_*`), eight internal contracts a new minor
+  version, since they name the files their rules are in, and `make contracts` still regenerates everything.
 - **Python 3.13 and DuckDB 2.0.1 everywhere,** with dbt-core 1.12.8, dbt-duckdb 1.12.0, pyarrow 27 and
   huggingface-hub 2.8. DuckDB 2.0.1 rounds a half cent by the number's exact stored value, where 2.0.0 mostly rounded
   it as written: 6.795 is now 6.79 and was 6.80. On the lake of 2026-12-22 that moves one price in `public_coffee`

@@ -1089,7 +1089,8 @@ def test_turning_email_off_never_destroys_its_secrets():
 
 def test_a_burst_of_forgot_requests_doesnt_hold_up_the_rest_of_the_app(lake, tmp_path, monkeypatch):
     """Final review N1: the floor is an async wait, so it holds no worker thread. 60 requests that all get past
-    the limits wait 1.5 s each, at once; /healthz meanwhile answers as quickly as when idle."""
+    the limits wait 3 s each, at once; /healthz answers meanwhile. If they held the threads, it would have to wait for
+    the first of them to end, some 2.6 s, so half the floor tells the two apart on a slow machine too."""
     import concurrent.futures
 
     import app.accounts
@@ -1101,14 +1102,10 @@ def test_a_burst_of_forgot_requests_doesnt_hold_up_the_rest_of_the_app(lake, tmp
     accounts = new_accounts(tmp_path / "users")
     accounts.create_owner(SETUP, "jtouley", PW, agree=True)
     a = create_app(lake, Sessions(accounts, secure=False), mailer=mail.FakeMailer())
-    a.state.forgot_floor = 1.5
+    a.state.forgot_floor = floor = 3.0
     server, thread, port = _serve(a)
     base = f"http://127.0.0.1:{port}"
     try:
-        with httpx.Client() as c:
-            started = time.perf_counter()
-            assert c.get(f"{base}/healthz").status_code == 200
-            idle = time.perf_counter() - started
 
         def ask(i: int) -> float:
             with httpx.Client(timeout=30) as c:
@@ -1128,10 +1125,9 @@ def test_a_burst_of_forgot_requests_doesnt_hold_up_the_rest_of_the_app(lake, tmp
     finally:
         server.should_exit = True
         thread.join()
-    assert busy < max(0.3, idle * 5), (idle, busy)
-    assert (
-        min(waits) >= 1.5 and max(waits) < 4.0
-    )  # every answer held to the floor, none queued behind the others
+    assert busy < floor / 2, busy
+    # every answer held to the floor, none queued behind the others
+    assert min(waits) >= floor and max(waits) < floor + 2.5
 
 
 def test_an_answer_refused_by_a_limit_comes_back_at_once(app, owner, outbox, accounts):

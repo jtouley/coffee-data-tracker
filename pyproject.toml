@@ -43,30 +43,47 @@ app = [
 
 [dependency-groups]
 dev = [
+    # covenant (covenant.yaml) and, through it, ruff, mypy, pytest and pre-commit at the versions every repository runs.
+    # Nothing in production imports it: the images hold the files it writes, and uv.lock keeps one DuckDB and one dbt.
+    "odcs-covenant[dev,huggingface]",
     "fastapi>=0.115",
-    "pytest>=8",
-    "ruff>=0.6",
-    "mypy>=1.13",
     "respx>=0.21",
     "anyio>=4",
     "snowflake-connector-python>=3.12",
     "cryptography>=42",
-    "pre-commit>=4.7.0",
     "argon2-cffi>=23.1",
     "uvicorn>=0.30",
     "pillow>=11",
     "jsonschema>=4.20",
-    "pytest-xdist>=3.8.0",
     "webauthn>=3.0.1",
     "pg8000>=1.31",
     "cloud-sql-python-connector[pg8000]>=1.18",
     "dbterd==1.35.3",
-    "complexipy==9.0.0",
 ]
 
 [tool.uv]
 # dbt's opt-in preview parser is a compiled binary that nothing here runs.
 exclude-dependencies = ["dbt-core-experimental-parser"]
+# What builds covenant and actionlint-py, which come without a wheel. Take these from covenant's own pyproject.toml.
+build-constraint-dependencies = [
+    "certifi==2026.11.20",
+    "charset-normalizer==3.5.3",
+    "hatchling==1.33.0",
+    "idna==3.22",
+    "packaging==26.4",
+    "pathspec==1.1.1",
+    "pluggy==1.7.0",
+    "requests==2.34.2",
+    "semver==3.2.2",
+    "setuptools==84.2.1",
+    "tomlkit==0.15.3",
+    "trove-classifiers==2026.9.21.13",
+    "urllib3==2.8.1",
+    "wheel==0.48.0",
+]
+
+[tool.uv.sources]
+odcs-covenant = { url = "https://github.com/jtouley/covenant/archive/91ef55c42c95fe56cec723745b57cc33d7859070.tar.gz" }  # coffee-move; the v0.5.0 release once it is out
 
 [build-system]
 requires = ["hatchling"]
@@ -99,7 +116,7 @@ markers = [
     "private_eval: an accuracy floor over private lake inputs (eval/floor_inputs.py); CI's eval-floors job runs these",
 ]
 
-# Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
+# Cognitive complexity gate (complexipy, run by covenant lint). No function a change adds
 # may score over the limit, and no function it edits may score higher than at the merge base when it is over the
 # limit. Functions it leaves alone are not scored; a moved file or a renamed function counts as new.
 [tool.complexipy]

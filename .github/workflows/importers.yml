@@ -82,6 +82,9 @@ concurrency:
   group: importers
   cancel-in-progress: false
   queue: max
+env:
+  UV_NO_DEV: "1"  # only what the images install: no development tool in a job that holds a secret
+
 jobs:
   snapshot:
     # main's code only: a dispatch from another branch would run that branch's scripts and lockfile with the token

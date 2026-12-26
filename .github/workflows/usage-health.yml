@@ -21,6 +21,9 @@ permissions:
 concurrency:
   group: usage-health
   cancel-in-progress: false
+env:
+  UV_NO_DEV: "1"  # only what the images install: no development tool in a job that holds a secret
+
 jobs:
   build:
     if: github.ref == 'refs/heads/main'

@@ -14,7 +14,7 @@ TABLES: dict[str, str] = {
     "then one row when the batch is collected. Raw, append-only and private, as screens.",
     "screen_verdicts": "Claude's decision on one screen the rules left undecided, from that screen's stored evidence "
     "only: per model and prompt version (definition). Raw, append-only and private; never public.",
-    "snapshots": "Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product).",
+    "snapshots": "One row per fetch batch and product: every product a store listed at that fetch, coffee or not.",
     "bodies": "Product descriptions as text, once per distinct description (body_hash).",
     "fetches": "One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store.",
     "run_manifests": "What an ingest set out to fetch, written before its first request: one row per roaster.",
@@ -597,17 +597,22 @@ REQUIRED: dict[str, list[str]] = {
 }
 
 _SCHEMA_YML = "models/schema.yml"
-_BASE_YML = "models/base/_base__models.yml"
-_GENERATED_STAGING_YML = "models/staging/generated/_generated__models.yml"
+_GENERATED_STAGING_YML = "models/staging/generated/_views.yml"
 
 
-def _base_rule(tables: list[str]) -> dict:
-    """dbt reads each table only through its generated base model (coffeedata.dbt_codegen), whose enforced dbt
-    contract holds the columns and types and whose tests hold required, unique and enum."""
-    return {"id": "dbt_reads_the_contract", "tables": tables, "dimension": "conformity", "severity": "error",
-            "rule": "dbt reads the table only through its base model, generated from this contract: a column "
-            "missing or of another type fails the build", "engine": "dbt", "implementation": _BASE_YML,
-            "enforced_by": "dbt " + ", ".join(f"base_{t}" for t in tables) + " (enforced contract)"}  # fmt: skip
+def _base_yml(table: str) -> str:
+    """The properties file covenant writes beside a table's base model."""
+    return f"models/base/base_{table}.yml"
+
+
+def _base_rules(tables: list[str]) -> list[dict]:
+    """dbt reads each table only through its base model, which covenant generates from the contract: its enforced dbt
+    contract holds the columns and types, and its tests hold required, unique and enum."""
+    return [{"id": f"{t}_dbt_reads_the_contract" if len(tables) > 1 else "dbt_reads_the_contract", "tables": [t],
+             "dimension": "conformity", "severity": "error",
+             "rule": "dbt reads the table only through its base model, generated from this contract: a column "
+             "missing or of another type fails the build", "engine": "dbt", "implementation": _base_yml(t),
+             "enforced_by": f"dbt base_{t} (enforced contract)"} for t in tables]  # fmt: skip
 
 
 def _required_rule(table: str) -> dict:
@@ -615,7 +620,7 @@ def _required_rule(table: str) -> dict:
     cols = REQUIRED[table]
     return {"id": f"{table}_required_not_null", "tables": [table], "dimension": "completeness", "severity": "error",
             "rule": f"{table}." + ", ".join(cols) + " are not null: every writer sets them",
-            "engine": "dbt", "implementation": {"file": _BASE_YML, "model": f"base_{table}", "columns": cols,
+            "engine": "dbt", "implementation": {"file": _base_yml(table), "model": f"base_{table}", "columns": cols,
                                                  "test": "not_null"},
             "enforced_by": f"dbt base_{table} not_null"}  # fmt: skip
 
@@ -626,7 +631,7 @@ def _required_rule(table: str) -> dict:
 # implementation). raw_contracts.py emits each as an ODCS quality rule on its tables.
 QUALITY: dict[str, list[dict]] = {
     "screen": [
-        _base_rule(["screens", "screen_products", "screen_verdicts"]),
+        *_base_rules(["screens", "screen_products", "screen_verdicts"]),
         {"id": "writer_columns", "tables": ["screens", "screen_products"], "dimension": "conformity",
          "severity": "error", "rule": "the screen job writes exactly the contract's columns",
          "engine": "pytest", "implementation": "tests/test_screen.py::test_a_run_writes_exactly_the_contracts_columns"},
@@ -640,9 +645,9 @@ QUALITY: dict[str, list[dict]] = {
          "enforced_by": "dbt stg_screens unique, not_null"},
         {"id": "screen_values", "tables": ["screens"], "dimension": "conformity", "severity": "error",
          "rule": "screens.refusal and screens.edge are null or one of the contract's values",
-         "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_screens",
-                                              "columns": ["refusal", "edge"], "test": "accepted_values"},
-         "enforced_by": "dbt base_screens accepted_values"},
+         "engine": "dbt", "implementation": {"file": _base_yml("screens"), "model": "base_screens",
+                                              "columns": ["refusal", "edge"], "test": "odcs_check"},
+         "enforced_by": "dbt base_screens odcs_check (enum)"},
         {"id": "request_cap", "tables": ["screens"], "dimension": "conformity", "severity": "error",
          "rule": "a screen sends at most 6 requests, robots.txt and redirects included",
          "engine": "pytest", "implementation": "tests/test_screen.py::test_a_screen_never_sends_a_seventh_request"},
@@ -663,7 +668,7 @@ QUALITY: dict[str, list[dict]] = {
          "engine": "pytest", "implementation": "tests/test_screen_verdict.py::test_a_second_run_adds_files_and_rewrites_none"},
     ],
     "raw": [
-        _base_rule(["snapshots", "bodies", "fetches"]),
+        *_base_rules(["snapshots", "bodies", "fetches"]),
         {"id": "fetch_status_values", "tables": ["fetches"], "dimension": "conformity", "severity": "error",
          "rule": "fetches.status is one of the contract's values",
          "engine": "dbt", "implementation": {"file": _SCHEMA_YML, "model": "stg_fetches", "columns": ["status"],
@@ -692,7 +697,7 @@ QUALITY: dict[str, list[dict]] = {
          "enforced_by": "dbt suspect_runs_need_review (warn)"},
     ],
     "manifest": [
-        _base_rule(["run_manifests"]),
+        *_base_rules(["run_manifests"]),
         {"id": "job_start_and_end_rows", "tables": ["job_manifests"], "dimension": "completeness",
          "severity": "error",
          "rule": "a job writes a running row at its start and one end row (done, deadline or failed)",
@@ -742,7 +747,7 @@ QUALITY: dict[str, list[dict]] = {
          "enforced_by": "dbt product_decisions unique, not_null (report only: never gates a release)"},
     ],
     "enrichment": [
-        _base_rule(["enrichments"]),
+        *_base_rules(["enrichments"]),
         {"id": "writer_columns", "tables": ["enrichments"], "dimension": "conformity", "severity": "error",
          "rule": "rows have exactly the contract's columns",
          "engine": "pytest",
@@ -771,7 +776,7 @@ QUALITY: dict[str, list[dict]] = {
          "implementation": "tests/test_usage_collector.py::test_canary_leaves_no_ip_or_cookie_in_the_lake_or_logs"},
     ],
     "discovery": [
-        _base_rule(["registry", "candidates", "probes"]),
+        *_base_rules(["registry", "candidates", "probes"]),
         _required_rule("registry"),
         _required_rule("probes"),
         {"id": "append_only", "tables": ["registry", "candidates", "probes"], "dimension": "consistency",
@@ -779,35 +784,35 @@ QUALITY: dict[str, list[dict]] = {
          "enforced_by": "the writers (Lake.write, Lake.write_partition write new files only)"},
     ],
     "verdict": [
-        _base_rule(["verdicts"]),
+        *_base_rules(["verdicts"]),
         _required_rule("verdicts"),
         {"id": "label_values", "tables": ["verdicts"], "dimension": "conformity", "severity": "error",
          "rule": "verdicts.label is one of the contract's values",
-         "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_verdicts", "columns": ["label"],
-                                              "test": "accepted_values"},
-         "enforced_by": "dbt base_verdicts accepted_values"},
+         "engine": "dbt", "implementation": {"file": _base_yml("verdicts"), "model": "base_verdicts", "columns": ["label"],
+                                              "test": "odcs_check"},
+         "enforced_by": "dbt base_verdicts odcs_check (enum)"},
         {"id": "append_only", "tables": ["verdicts", "verdict_batches"], "dimension": "consistency",
          "severity": "error", "rule": "a run only adds files; a new model or definition is new rows",
          "enforced_by": "the writer (verdict.py writes new files only)"},
     ],
     "release": [
-        _base_rule(["builds", "serving_log", "run_overrides"]),
+        *_base_rules(["builds", "serving_log", "run_overrides"]),
         _required_rule("builds"),
         _required_rule("serving_log"),
         _required_rule("run_overrides"),
         {"id": "override_action_values", "tables": ["run_overrides"], "dimension": "conformity",
          "severity": "error", "rule": "run_overrides.action is one of the contract's values",
-         "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_run_overrides",
-                                              "columns": ["action"], "test": "accepted_values"},
-         "enforced_by": "dbt base_run_overrides accepted_values"},
+         "engine": "dbt", "implementation": {"file": _base_yml("run_overrides"), "model": "base_run_overrides",
+                                              "columns": ["action"], "test": "odcs_check"},
+         "enforced_by": "dbt base_run_overrides odcs_check (enum)"},
         {"id": "serving_action_values", "tables": ["serving_log"], "dimension": "conformity", "severity": "error",
          "rule": "serving_log.action is one of the contract's values",
-         "engine": "dbt", "implementation": {"file": _BASE_YML, "model": "base_serving_log",
-                                              "columns": ["action"], "test": "accepted_values"},
-         "enforced_by": "dbt base_serving_log accepted_values"},
+         "engine": "dbt", "implementation": {"file": _base_yml("serving_log"), "model": "base_serving_log",
+                                              "columns": ["action"], "test": "odcs_check"},
+         "enforced_by": "dbt base_serving_log odcs_check (enum)"},
     ],
     "app": [
-        _base_rule(["shots", "equipment", "bags"]),
+        *_base_rules(["shots", "equipment", "bags"]),
         _required_rule("shots"),
         _required_rule("equipment"),
         _required_rule("bags"),

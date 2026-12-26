@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from .lake import Lake, new_batch_id, remote_folders
 from .ratelimit import SHOPIFY_RPS
@@ -159,7 +160,7 @@ def discover_source(
     except BaseException as e:  # a crash, or an interrupt: the end row says the attempt failed
         control.finish(lake, job, "failed", detail=started | {"error": _error(e)})
         raise
-    new = sorted({r["roaster_id"] for r in rows} - known) if known is not None else []
+    new = sorted({str(r["roaster_id"]) for r in rows} - known) if known is not None else []
     out = {
         "source": source,
         "release": release if source == "overture" else None,
@@ -321,7 +322,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
     except Exception as e:  # noqa: BLE001
         logging.warning("probe: the same-store report failed: %s", e)
         same = {}
-    detail = control.detail_of(job) | {
+    detail: dict[str, Any] = control.detail_of(job) | {
         "probed": len(rows),
         "by_status": dict(Counter(r["status"] for r in rows)),
         "same_store": same,
@@ -375,7 +376,7 @@ def cmd_screen(args: argparse.Namespace) -> None:
                        detail=control.detail_of(job) | {"error": _error(e)})  # fmt: skip
         raise
     ok = out["by_status"].get("ok", 0)
-    detail = control.detail_of(job) | {
+    detail: dict[str, Any] = control.detail_of(job) | {
         "screened": out["screened"],
         "products": out["products"],
         "by_status": out["by_status"],

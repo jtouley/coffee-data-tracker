@@ -34,6 +34,9 @@ permissions:
 concurrency:
   group: importers-alerts
   cancel-in-progress: false
+env:
+  UV_NO_DEV: "1"  # only what the images install: no development tool in a job that holds a secret
+
 jobs:
   check:
     if: github.ref == 'refs/heads/main'
