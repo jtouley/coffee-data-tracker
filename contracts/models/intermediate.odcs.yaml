@@ -1,0 +1,90 @@
+# Coffee Data intermediate, the tables that keep their rows from one build to the next while a row's input does not
+# change (`incremental`, docs/dbt/CONVENTION.md). Their Python is written by hand; their columns, types, words and
+# tests are these: `make contracts` writes dbt/models/intermediate/<table>.yml from this file.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-intermediate
+name: Coffee Data intermediate
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: 'What the crawl''s own rules say of each product version, for a roaster''s status and for the check that raw and decoded tags give one answer.'
+  usage: 'Internal: read by the models after them. No table here is served or public.'
+  limitations: 'One row per version of the text, not per product or week. The rules alone: no stored verdict is read.'
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_crawl_rule_coffees
+  physicalName: int_crawl_rule_coffees
+  physicalType: table
+  description: >-
+    Whether the crawl's own rule (classify.is_coffee, no stored verdict) calls each product version of
+    int_crawl_rule_inputs coffee. int_fetch_coffees counts them per fetch.
+  customProperties:
+  - property: incremental
+    value:
+      from: int_crawl_rule_inputs
+      fingerprint: row_input_hash
+  properties:
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product version's key (macro product_input_hash).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The rule calls it coffee.
+    required: true
+  - name: row_input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The hash of the row's input, from covenant: a row whose input has the same one is kept as it is.
+    required: true
+- name: int_tag_decisions
+  physicalName: int_tag_decisions
+  physicalType: table
+  description: >-
+    What the rules decide differently on the raw and on the decoded tags of each product version of
+    int_tag_decision_inputs. int_tag_decoding_parity lists the products where anything does.
+  customProperties:
+  - property: incremental
+    value:
+      from: int_tag_decision_inputs
+      fingerprint: row_input_hash
+  properties:
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product-version key, over the raw tags.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: differs
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The outputs that differ: is_coffee (classify.is_coffee: registry.py's coffee count), excluded
+      (classify.excluded: whether a stored verdict applies), rules and rules_with_coffee_verdict (products.rules with
+      no verdict and with a "coffee" one: enrich.py's candidates and their bases). Empty when nothing does.
+    required: true
+    items:
+      logicalType: string
+  - name: row_input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The hash of the row's input, from covenant: a row whose input has the same one is kept as it is.
+    required: true

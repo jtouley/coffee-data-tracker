@@ -565,9 +565,14 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     built.close()
     run(lake, "2026-10-26", RID, FULL[4:32])  # 4 gone, 2 new: within what the contract allows
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
-    assert cli.cmd_build(args("2026-10-26")) is True
+    # --rebuild: built once more with every row worked out, and refused unless that gives the same tables.
+    assert cli.cmd_build(argparse.Namespace(**vars(args("2026-10-26")), rebuild=True)) is True
     second_release = current.read_bytes()
     b1, b2 = (b for b, _, _ in quality.builds(Lake()))
+    # The rules ran for the new products alone: the other rows are the first release's.
+    made = json.loads((builds.home(lake) / "builds" / b2 / "manifest.json").read_text())["carried"]
+    for t in ("stg_products", "stg_variant_grams"):
+        assert (made[t]["kept"], made[t]["worked_out"]) == (30, 2), made
     # Every served row says which build and which run it came from.
     lineage = (
         duckdb.connect()

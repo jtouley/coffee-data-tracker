@@ -1,6 +1,6 @@
 """The build's view of a product version, shared so the build, the enrichment job and the registry decide alike.
 
-dbt's stg_products runs these over stg_product_inputs on every build; the post-load enrichment job (enrich.py)
+dbt's stg_products runs these over stg_product_rule_inputs in the build; the post-load enrichment job (enrich.py)
 runs them over raw snapshots to pick Claude's candidates; registry.STATE_SQL uses them to tell an active roaster
 from one with no coffee. Nothing at crawl time classifies or extracts (ELT): ingestion only loads raw rows.
 """

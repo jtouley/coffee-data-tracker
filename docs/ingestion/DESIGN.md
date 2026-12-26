@@ -221,7 +221,7 @@ the registry). There is no per-service copy.
 - **Roaster status is unchanged from `main`.** `main` reads the coffee count each crawl recorded
   (`fetches.coffees`), which an ELT crawl no longer fills. dbt now recreates that count for such a fetch in
   intermediate models, with the crawl's own rule (`classify.is_coffee`, the rules alone: no verdicts, not the
-  listed count, no suspect-run filter): `int_fetch_product_inputs` → `int_fetch_coffees` → `int_fetches`
+  listed count, no suspect-run filter): `int_fetch_product_inputs` → `int_crawl_rule_coffees` → `int_fetch_coffees` → `int_fetches`
   (`coalesce(recorded, counted)`). `dim_roaster.sql` is `main`'s, except that it reads `int_fetches` instead of
   `stg_fetches`; `registry.STATE_SQL` counts the same way. Moving status out of the dim is a follow-up (section 13).
 - **Checked on a local, read-only copy of the lake** (runs 10-26 to 10-30), with `coffeedata build` on `main` and on

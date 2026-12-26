@@ -176,18 +176,16 @@ def test_stg_products_names_the_filter_and_whether_it_is_new():
     r = {"input_hash": "h", "title": "Barista Apron Blend", "product_type": "", "tags": [], "grams": [340],
          "body_hash": "b", "body_text": ""}  # fmt: skip
     apron, linen = KeywordFilter("apron", "title"), KeywordFilter("linen", "title")
-    new = m.row(r, {"h": ("coffee", "m")}, (apron,), ())
+    new = m.row(r, ("coffee", "m"), (apron,), ())
     assert (new["is_coffee"], new["classified_by"], new["prefilter"], new["prefilter_new"]) == (
         False, "rules", "keyword:title:apron", True)  # fmt: skip
-    assert (
-        m.row(r, {"h": ("coffee", "m")}, (apron,), (apron,))["prefilter_new"] is False
-    )  # served already excluded
-    assert m.row(r, {"h": ("coffee", "m")}, (apron,), (linen,))["prefilter_new"] is True
-    kept = m.row(r, {"h": ("coffee", "m")}, (linen,), ())
+    assert m.row(r, ("coffee", "m"), (apron,), (apron,))["prefilter_new"] is False  # served already excluded
+    assert m.row(r, ("coffee", "m"), (apron,), (linen,))["prefilter_new"] is True
+    kept = m.row(r, ("coffee", "m"), (linen,), ())
     assert (kept["is_coffee"], kept["prefilter"], kept["prefilter_new"]) == (True, None, False)
     assert (new["unfiltered_is_coffee"], new["prefilter_restored"]) == (True, False)
     # the served build's filter is gone from this build's set: the version goes back to Claude and the rules
-    back = m.row(r, {"h": ("coffee", "m")}, (), (apron,))
+    back = m.row(r, ("coffee", "m"), (), (apron,))
     assert (back["is_coffee"], back["prefilter_restored"], back["baseline_prefilter"]) == (True, True,
                                                                                          "keyword:title:apron")  # fmt: skip
 

@@ -6,7 +6,13 @@ verdict for the version (verdict.py, stg_verdicts) it decides coffee or not; the
 rules' outright exclusions always hold, the owner's keyword filters (stg_prefilter) among them. Every build gives
 the same result from the same lake, and a fix to the rules applies to every past week without fetching anything
 again.
+
+One row of stg_product_rule_inputs gives one row here, and nothing else decides it: so a build keeps the rows whose
+input is as it was and reads only the others (stg_products__pending, which covenant writes; contracts/models/
+staging.odcs.yaml, `incremental`). Any change to the package or to this file has every row worked out again.
 """
+
+from functools import cache
 
 import pyarrow as pa
 
@@ -46,16 +52,17 @@ SCHEMA = pa.schema(
         ("is_decaf", pa.bool_()),
         # The rules leave the coffee incompletely described (extract.needs_llm), so Claude is asked for it.
         ("needs_llm", pa.bool_()),
+        ("row_input_hash", pa.string()),
     ]
 )
 # The rule attributes: after the decision's columns, up to needs_llm (computed separately in row()).
 ATTRS = SCHEMA.names[SCHEMA.names.index("clean_title") + 1 : SCHEMA.names.index("needs_llm")]
 
 
-def row(r: dict, verdicts: dict[str, tuple[str, str]], filters=(), baseline=()) -> dict:
+def row(r: dict, verdict: tuple[str | None, str | None] = (None, None), filters=(), baseline=()) -> dict:
     # The decisions live in coffeedata.products, shared with the enrichment job and the registry.
     item = products.item(r["title"], r["product_type"], r["tags"], r["grams"], r["body_hash"], r["body_text"])
-    label, verdict_model = verdicts.get(r["input_hash"], (None, None))
+    label, verdict_model = verdict
     is_coffee, classified_by, reason = products.decide_why(item, label, filters)
     keyword = reason.removeprefix("excluded:") if reason.startswith("excluded:keyword:") else None
     was = classify.keyword_match(item, baseline) if classify.exclusion(item) is None else None
@@ -81,16 +88,20 @@ def row(r: dict, verdicts: dict[str, tuple[str, str]], filters=(), baseline=()) 
     )
 
 
+@cache
+def parsed(filters: tuple[tuple[str, str], ...]) -> tuple[classify.KeywordFilter, ...]:
+    return classify.keyword_filters({"phrase": p, "field": f} for p, f in filters)
+
+
+def chosen(r: dict, which: str) -> tuple[classify.KeywordFilter, ...]:
+    return parsed(tuple((f["phrase"], f["field"]) for f in r["filters"] if f[which]))
+
+
 def model(dbt, session):
-    dbt.config(materialized="table")
-    inputs = dbt.ref("stg_product_inputs").to_arrow_table()
-    verdicts = {
-        v["input_hash"]: (v["label"], v["model"])
-        for v in dbt.ref("stg_verdicts").to_arrow_table().to_pylist()
-    }
-    kf = dbt.ref("stg_prefilter").to_arrow_table().to_pylist()
-    filters = classify.keyword_filters(f for f in kf if f["applies"])
-    baseline = classify.keyword_filters(f for f in kf if f["baseline"])
-    return pa.Table.from_pylist(
-        [row(r, verdicts, filters, baseline) for r in inputs.to_pylist()], schema=SCHEMA
-    )
+    rows = dbt.ref("stg_products__pending").to_arrow_table().to_pylist()
+    made = [
+        row(r, (r["verdict"], r["verdict_model"]), chosen(r, "applies"), chosen(r, "baseline"))
+        | {"row_input_hash": r["row_input_hash"]}
+        for r in rows
+    ]
+    return pa.Table.from_pylist(made, schema=SCHEMA)
