@@ -337,6 +337,16 @@ erDiagram
     int_origin_country {
         varchar raw_value PK
     }
+    int_origin_lists {
+        varchar raw_value PK
+    }
+    int_origin_parts {
+        varchar raw_value PK
+        bigint part_no PK
+    }
+    int_origin_spellings {
+        varchar raw_value PK
+    }
     int_past_builds {
         varchar build_id PK
     }
@@ -522,7 +532,10 @@ erDiagram
 | `int_last_probe` | intermediate | 3 | One row per roaster probed: its newest probe, ok or not. | unique: roaster_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_latest_records` | intermediate | 19 | One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of its first one. | unique: coffee_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_llm_enrichments` | intermediate | 14 | One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. | unique_key: roaster_id, product_id, body_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
-| `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed (macros/origin_iso.sql): kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique: raw_value | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique: raw_value | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_origin_lists` | intermediate | 6 | One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one country named by all of them, several places, or a part nobody knows. | unique: raw_value | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
+| `int_origin_parts` | intermediate | 3 | One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split on commas, ampersands, slashes, brackets and the word "and". | unique_key: raw_value, part_no | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
+| `int_origin_spellings` | intermediate | 2 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows). | unique: raw_value | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_past_builds` | intermediate | 3 | One row per build a later one is compared with; it passed, and a draft among them has been published. | unique: build_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_product_inputs` | intermediate | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_product_rule_inputs` | intermediate | 10 | One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |

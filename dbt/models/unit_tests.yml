@@ -1604,6 +1604,159 @@ unit_tests:
       rows:
         - {run_date: 2026-11-09, coffee_id: "indie.com:1", roaster_id: indie.com, variant_id: v1, event: new, price_usd: 20.0}
 
+  - name: origin_spellings_are_the_rules_and_claudes
+    description: >-
+      int_origin_spellings: each spelling once, from the rules (int_products) and from Claude (stg_enrichments, method
+      llm alone), as captured; a key of its own is trimmed and in lower case. Blank and missing ones have no row.
+    model: int_origin_spellings
+    given:
+      - input: ref('int_products')
+        rows:
+          - {origin_country: Brazil}
+          - {origin_country: " brazil "}
+          - {origin_country: ""}
+          - {origin_country: null}
+      - input: ref('stg_enrichments')
+        rows:
+          - {method: llm, origin_country: Brazil}
+          - {method: llm, origin_country: "Hawaii, Usa"}
+          - {method: rules, origin_country: Wakanda}
+    expect:
+      rows:
+        - {raw_value: Brazil, spelling_key: brazil}
+        - {raw_value: " brazil ", spelling_key: brazil}
+        - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
+
+  - name: an_origin_the_seed_lacks_is_split_into_parts
+    description: >-
+      int_origin_parts: a spelling the seed has is never split (Trinidad and Tobago is one country); any other is split
+      on commas, ampersands, slashes, brackets and the word "and", never inside a word (Andes).
+    model: int_origin_parts
+    given:
+      - input: ref('int_origin_spellings')
+        rows:
+          - {raw_value: "Brazil", spelling_key: "brazil"}
+          - {raw_value: "Puerto Rico", spelling_key: "puerto rico"}
+          - {raw_value: "New Guinea", spelling_key: "new guinea"}
+          - {raw_value: "Tanzania", spelling_key: "tanzania"}
+          - {raw_value: "Trinidad and Tobago", spelling_key: "trinidad and tobago"}
+          - {raw_value: "Brasil", spelling_key: "brasil"}
+          - {raw_value: "Democratic Republic Of Congo", spelling_key: "democratic republic of congo"}
+          - {raw_value: "Việt Nam", spelling_key: "việt nam"}
+          - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
+          - {raw_value: "Kenya, Hawaii (Usa)", spelling_key: "kenya, hawaii (usa)"}
+          - {raw_value: "Colombia & Peru", spelling_key: "colombia & peru"}
+          - {raw_value: "Colombia/Costa Rica", spelling_key: "colombia/costa rica"}
+          - {raw_value: "Central America And Indonesia", spelling_key: "central america and indonesia"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", spelling_key: "uganda, kenya, rwanda, burundi"}
+          - {raw_value: "East Africa", spelling_key: "east africa"}
+          - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
+          - {raw_value: "Narnia", spelling_key: "narnia"}
+          - {raw_value: "Andes", spelling_key: "andes"}
+      - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
+        rows:
+          - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {raw_value: Colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {raw_value: Costa Rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
+          - {raw_value: Democratic Republic of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {raw_value: Hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {raw_value: Indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+          - {raw_value: Kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
+          - {raw_value: Peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {raw_value: Puerto Rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+          - {raw_value: Rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
+          - {raw_value: Burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+          - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+          - {raw_value: Trinidad and Tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+          - {raw_value: Uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
+          - {raw_value: Usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+          - {raw_value: Việt Nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+          - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+    expect:
+      rows:
+        - {raw_value: "Hawaii, Usa", part_no: 1, spelling_key: "hawaii"}
+        - {raw_value: "Hawaii, Usa", part_no: 2, spelling_key: "usa"}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 1, spelling_key: "kenya"}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 2, spelling_key: "hawaii"}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 3, spelling_key: "usa"}
+        - {raw_value: "Colombia & Peru", part_no: 1, spelling_key: "colombia"}
+        - {raw_value: "Colombia & Peru", part_no: 2, spelling_key: "peru"}
+        - {raw_value: "Colombia/Costa Rica", part_no: 1, spelling_key: "colombia"}
+        - {raw_value: "Colombia/Costa Rica", part_no: 2, spelling_key: "costa rica"}
+        - {raw_value: "Central America And Indonesia", part_no: 1, spelling_key: "central america"}
+        - {raw_value: "Central America And Indonesia", part_no: 2, spelling_key: "indonesia"}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 1, spelling_key: "uganda"}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 2, spelling_key: "kenya"}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 3, spelling_key: "rwanda"}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 4, spelling_key: "burundi"}
+        - {raw_value: "Peru, Atlantis", part_no: 1, spelling_key: "peru"}
+        - {raw_value: "Peru, Atlantis", part_no: 2, spelling_key: "atlantis"}
+        - {raw_value: "Narnia", part_no: 1, spelling_key: "narnia"}
+        - {raw_value: "Andes", part_no: 1, spelling_key: "andes"}
+
+  - name: an_origin_list_names_one_country_or_several
+    description: >-
+      int_origin_lists: a list of several countries is multiple, never its first; a list naming one country twice is
+      that country, keeping the sub-national place; a country beside a continent is multiple; one part, or a part the
+      seed doesn't know, is unmapped.
+    model: int_origin_lists
+    given:
+      - input: ref('int_origin_parts')
+        rows:
+          - {raw_value: "Hawaii, Usa", part_no: 1, spelling_key: "hawaii"}
+          - {raw_value: "Hawaii, Usa", part_no: 2, spelling_key: "usa"}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 1, spelling_key: "kenya"}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 2, spelling_key: "hawaii"}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 3, spelling_key: "usa"}
+          - {raw_value: "Colombia & Peru", part_no: 1, spelling_key: "colombia"}
+          - {raw_value: "Colombia & Peru", part_no: 2, spelling_key: "peru"}
+          - {raw_value: "Colombia/Costa Rica", part_no: 1, spelling_key: "colombia"}
+          - {raw_value: "Colombia/Costa Rica", part_no: 2, spelling_key: "costa rica"}
+          - {raw_value: "Central America And Indonesia", part_no: 1, spelling_key: "central america"}
+          - {raw_value: "Central America And Indonesia", part_no: 2, spelling_key: "indonesia"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 1, spelling_key: "uganda"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 2, spelling_key: "kenya"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 3, spelling_key: "rwanda"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 4, spelling_key: "burundi"}
+          - {raw_value: "Peru, Atlantis", part_no: 1, spelling_key: "peru"}
+          - {raw_value: "Peru, Atlantis", part_no: 2, spelling_key: "atlantis"}
+          - {raw_value: "Narnia", part_no: 1, spelling_key: "narnia"}
+      - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
+        rows:
+          - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {raw_value: Colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {raw_value: Costa Rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
+          - {raw_value: Democratic Republic of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {raw_value: Hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {raw_value: Indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+          - {raw_value: Kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
+          - {raw_value: Peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {raw_value: Puerto Rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+          - {raw_value: Rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
+          - {raw_value: Burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+          - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+          - {raw_value: Trinidad and Tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+          - {raw_value: Uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
+          - {raw_value: Usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+          - {raw_value: Việt Nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+          - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+    expect:
+      rows:
+        - {raw_value: "Hawaii, Usa", list_kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+        - {raw_value: "Kenya, Hawaii (Usa)", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Colombia & Peru", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Colombia/Costa Rica", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Central America And Indonesia", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Peru, Atlantis", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Narnia", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+
   - name: origin_spellings_resolve_to_iso_3166_1
     description: >-
       Tricky origin spellings from the 2026-11-09 release (eval/origin_iso), resolved by the real origin_country_iso
@@ -1612,32 +1765,38 @@ unit_tests:
       one country twice is that country, keeping the sub-national place; a continent, alone or in a list, has no
       country; a country whose name has "and" in it isn't split; New Guinea, shared by two countries, has none; an unknown spelling is unmapped, never title-cased into a
       country. With var origin_names common (the default), display_name is the origin_display_name
-      seed's name where it has one, else the ISO short name. Only Claude's rows (method llm) count from stg_enrichments.
+      seed's name where it has one, else the ISO short name.
     model: int_origin_country
     given:
-      - input: ref('int_products')
+      - input: ref('int_origin_spellings')
         rows:
-          - {origin_country: Brazil}
-          - {origin_country: Puerto Rico}
-          - {origin_country: New Guinea}
-          - {origin_country: Tanzania}
-          - {origin_country: Trinidad and Tobago}
-          - {origin_country: null}
-      - input: ref('stg_enrichments')
+          - {raw_value: "Brazil", spelling_key: "brazil"}
+          - {raw_value: "Puerto Rico", spelling_key: "puerto rico"}
+          - {raw_value: "New Guinea", spelling_key: "new guinea"}
+          - {raw_value: "Tanzania", spelling_key: "tanzania"}
+          - {raw_value: "Trinidad and Tobago", spelling_key: "trinidad and tobago"}
+          - {raw_value: "Brasil", spelling_key: "brasil"}
+          - {raw_value: "Democratic Republic Of Congo", spelling_key: "democratic republic of congo"}
+          - {raw_value: "Việt Nam", spelling_key: "việt nam"}
+          - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
+          - {raw_value: "Kenya, Hawaii (Usa)", spelling_key: "kenya, hawaii (usa)"}
+          - {raw_value: "Colombia & Peru", spelling_key: "colombia & peru"}
+          - {raw_value: "Colombia/Costa Rica", spelling_key: "colombia/costa rica"}
+          - {raw_value: "Central America And Indonesia", spelling_key: "central america and indonesia"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", spelling_key: "uganda, kenya, rwanda, burundi"}
+          - {raw_value: "East Africa", spelling_key: "east africa"}
+          - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
+          - {raw_value: "Narnia", spelling_key: "narnia"}
+      - input: ref('int_origin_lists')
         rows:
-          - {method: llm, origin_country: Brasil}
-          - {method: llm, origin_country: Democratic Republic Of Congo}
-          - {method: llm, origin_country: Việt Nam}
-          - {method: llm, origin_country: "Hawaii, Usa"}
-          - {method: llm, origin_country: "Kenya, Hawaii (Usa)"}
-          - {method: llm, origin_country: "Colombia & Peru"}
-          - {method: llm, origin_country: "Colombia/Costa Rica"}
-          - {method: llm, origin_country: "Central America And Indonesia"}
-          - {method: llm, origin_country: "Uganda, Kenya, Rwanda, Burundi"}
-          - {method: llm, origin_country: East Africa}
-          - {method: llm, origin_country: "Peru, Atlantis"}
-          - {method: llm, origin_country: Narnia}
-          - {method: rules, origin_country: Wakanda}
+          - {raw_value: "Hawaii, Usa", list_kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {raw_value: "Kenya, Hawaii (Usa)", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Colombia & Peru", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Colombia/Costa Rica", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Central America And Indonesia", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Peru, Atlantis", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Narnia", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
       - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
         rows:
           - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
@@ -1693,10 +1852,10 @@ unit_tests:
     overrides:
       vars: {origin_names: iso}
     given:
-      - input: ref('int_products')
+      - input: ref('int_origin_spellings')
         rows:
-          - {origin_country: Tanzania}
-      - input: ref('stg_enrichments')
+          - {raw_value: Tanzania, spelling_key: tanzania}
+      - input: ref('int_origin_lists')
         rows: []
       - input: ref('origin_country_iso')
         rows:

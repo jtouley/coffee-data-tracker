@@ -7,7 +7,7 @@
 
 The databases are two `coffeedata build`s of one read-only copy of the lake: main's and the change's. Only
 census.json, packet*.json and the labelers' files stay out of git (they quote product titles); labels.json holds
-spellings, labels and product counts only. Scoring runs the build's own resolution (dbt/macros/origin_iso.sql),
+spellings, labels and product counts only. Scoring runs the build's own resolution (dbt's int_origin_country),
 rendered with Jinja over the seed, so it scores the code the build runs.
 """
 
@@ -19,7 +19,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = ROOT / "dbt" / "seeds" / "origin_country_iso.csv"
-MACRO = ROOT / "dbt" / "macros" / "origin_iso.sql"
 SALT = "coffeedata-origin-iso-2026-11-11"
 NONE = {"MULTIPLE", "NOT_A_COUNTRY", "AMBIGUOUS"}  # no single country: the public column stays null
 EXAMPLES = 5
@@ -146,20 +145,26 @@ def settle(out: Path) -> None:
 
 def predict(spellings: list[str], seed: Path = SEED) -> dict[str, str]:
     """What the build publishes for each spelling: an alpha-2 code, or MULTIPLE / NOT_A_COUNTRY / AMBIGUOUS /
-    UNMAPPED. Renders dbt/macros/origin_iso.sql (plain Jinja) over the seed CSV."""
+    UNMAPPED. Runs dbt's own int_origin_country over the spellings, through the seed CSV."""
     import duckdb
-    import jinja2
 
-    env = jinja2.Environment()
-    macro = env.from_string(MACRO.read_text()).module.origin_iso  # type: ignore[attr-defined]
+    from coffeedata import dbt_sql
+
     con = duckdb.connect()
-    con.execute("create temp table census (raw_value varchar)")
-    con.executemany("insert into census values (?)", [(s,) for s in spellings])
-    seed_rel = f"read_csv('{seed}', header = true, all_varchar = true)"
-    sql = str(macro("census", seed_rel))
+    con.execute("create temp table int_origin_spellings (raw_value varchar, spelling_key varchar)")
+    con.executemany(
+        "insert into int_origin_spellings values (?, lower(trim(?)))", [(s, s) for s in spellings]
+    )
+    con.execute(
+        "create temp table origin_country_iso as select * from read_csv(?, header = true, all_varchar = true)",
+        [str(seed)],
+    )
+    given = {"int_origin_spellings", "origin_country_iso"}
+    model = dbt_sql.Models(con, str, {}, given).make("int_origin_country")
     kinds = {"multiple": "MULTIPLE", "not_a_country": "NOT_A_COUNTRY", "ambiguous": "AMBIGUOUS",
              "unmapped": "UNMAPPED"}  # fmt: skip
-    return {r[0]: (r[2] if r[1] == "country" else kinds[r[1]]) for r in con.execute(sql).fetchall()}
+    rows = con.execute(f"select raw_value, kind, alpha2 from {model}").fetchall()
+    return {raw: (code if kind == "country" else kinds[kind]) for raw, kind, code in rows}
 
 
 def score(labels: dict[str, dict], pred: dict[str, str]) -> dict:

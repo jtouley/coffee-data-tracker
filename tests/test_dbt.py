@@ -582,7 +582,7 @@ def test_public_tables_never_carry_an_openstreetmap_value(lake, tmp_path):
     ]
     con.close()
     r = run_dbt(lake, tmp_path, "test", "--select", "public_values_have_open_provenance")
-    assert r.returncode == 0 and "PASS=67 " in r.stdout, r.stdout[-2000:]
+    assert r.returncode == 0 and "PASS=70 " in r.stdout, r.stdout[-2000:]
 
 
 def test_old_and_new_shots_with_equipment_and_bags(lake, tmp_path):
@@ -1188,7 +1188,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=67 " in r.stdout
+    assert "PASS=70 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1671,7 +1671,7 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
     shutil.copy(db, clean)
     for guard, break_it in GUARD_BREAKS.items():
         ok = run_dbt(lake, tmp_path, "test", "--select", guard)
-        assert ok.returncode == 0 and "PASS=67 " in ok.stdout, (guard, ok.stdout[-2000:])
+        assert ok.returncode == 0 and "PASS=70 " in ok.stdout, (guard, ok.stdout[-2000:])
         with duckdb.connect(str(db)) as con:
             con.execute(break_it)
         bad = run_dbt(lake, tmp_path, "test", "--select", guard)
@@ -1708,7 +1708,7 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
     assert coffee == [("counterculturecoffee.com", "NC"), ("onyxcoffeelab.com", "AR"), ("stl.example", "MO")]
     for guard in ("public_states_are_usps", "public_cities_are_clean", "public_values_have_open_provenance"):
         ok = run_dbt(lake, tmp_path, "test", "--select", guard)
-        assert ok.returncode == 0 and "PASS=67 " in ok.stdout, (guard, ok.stdout[-2000:])
+        assert ok.returncode == 0 and "PASS=70 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
 # covenant's unique_key on int_runs (roaster_id, run_date), on mart_dial_in, whose grinder_id and key may be null, and
@@ -1757,14 +1757,14 @@ def test_the_grain_test_fails_on_a_duplicate_key_and_on_a_null_key_part(lake, tm
     shutil.copy(db, clean)
     for test in dict.fromkeys(t for t, *_ in GRAIN_CASES):  # each passes on the clean build
         ok = run_dbt(lake, tmp_path, "test", "--select", test)
-        assert ok.returncode == 0 and "PASS=67 " in ok.stdout, (test, ok.stdout[-2000:])
+        assert ok.returncode == 0 and "PASS=70 " in ok.stdout, (test, ok.stdout[-2000:])
     for test, write, fails in GRAIN_CASES:
         with duckdb.connect(str(db)) as con:
             for statement in write.split(";"):
                 con.execute(statement)
         r = run_dbt(lake, tmp_path, "test", "--select", test)
         assert (r.returncode != 0 and "ERROR=1 " in r.stdout) == fails, (test, write, r.stdout[-2000:])
-        assert fails or "PASS=67 " in r.stdout, (test, write, r.stdout[-2000:])
+        assert fails or "PASS=70 " in r.stdout, (test, write, r.stdout[-2000:])
         shutil.copy(clean, db)
 
 
@@ -1938,7 +1938,7 @@ def test_a_chain_is_crawled_and_kept_internally_but_never_public(lake, tmp_path)
         assert chains == 0 and indies > 0, table
     con.close()
     ok = run_dbt(lake, tmp_path, "test", "--select", "public_tables_have_no_chain")
-    assert ok.returncode == 0 and "PASS=67 " in ok.stdout, ok.stdout[-2000:]
+    assert ok.returncode == 0 and "PASS=70 " in ok.stdout, ok.stdout[-2000:]
     out = tmp_path / "site"
     site.build(tmp_path / "coffee.duckdb", out)
     assert chain not in (out / "catalog" / "catalog.json").read_text()
@@ -1968,7 +1968,7 @@ def test_suspected_bug_unit_tests(lake, tmp_path, unit_test):
         raise RuntimeError(f"{unit_test} wasn't selected and run:\n{r.stdout[-2000:]}")
     if r.returncode and "differs from" not in r.stdout:
         raise RuntimeError(r.stdout[-2000:])
-    assert r.returncode == 0 and "PASS=67 " in r.stdout, r.stdout[-2000:]
+    assert r.returncode == 0 and "PASS=70 " in r.stdout, r.stdout[-2000:]
 
 
 @pytest.mark.xfail(

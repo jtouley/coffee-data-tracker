@@ -635,3 +635,50 @@ models:
       - name: build_id
         description: The build's id.
         data_tests: [unique, not_null]
+  - name: int_origin_spellings
+    description: One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows).
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [unique, not_null]
+      - name: spelling_key
+        description: The spelling trimmed and in lower case, as the origin_country_iso seed is looked up by.
+        data_tests: [not_null]
+  - name: int_origin_parts
+    description: >-
+      One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split on
+      commas, ampersands, slashes, brackets and the word "and".
+    data_tests:
+      - unique_key:
+          arguments: {columns: [raw_value, part_no], may_be_empty: []}
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [not_null]
+      - name: part_no
+        description: The part's place in the spelling, from 1; an empty part keeps its number and has no row.
+        data_tests: [not_null]
+      - name: spelling_key
+        description: The part trimmed and in lower case.
+        data_tests: [not_null]
+  - name: int_origin_lists
+    description: >-
+      One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one
+      country named by all of them, several places, or a part nobody knows.
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [unique, not_null]
+      - name: list_kind
+        description: What the parts name together.
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [country, multiple, unmapped]}}
+      - name: alpha2
+        description: ISO 3166-1 alpha-2 code of the one country; null unless list_kind is country.
+      - name: alpha3
+        description: Its alpha-3 code.
+      - name: iso_short_name
+        description: Its ISO 3166-1 English short name.
+      - name: region
+        description: The sub-national places the parts name, in alphabetical order.

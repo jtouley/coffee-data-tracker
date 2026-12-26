@@ -1,7 +1,7 @@
 # Origin spelling to ISO 3166-1: a census
 
 This measures the mapping from each origin spelling the lake has captured to ISO 3166-1
-(`dbt/seeds/origin_country_iso.csv`, resolved by `dbt/macros/origin_iso.sql` through `int_origin_country`), which
+(`dbt/seeds/origin_country_iso.csv`, resolved by `int_origin_country`), which
 dim_coffee and the public tables publish as `origin_country` (the ISO English short name) and `origin_country_code`
 (alpha-2). The owner's decision: "Clean up the spelling, standardize in our model to the ISO names, that's what
 should be public."
