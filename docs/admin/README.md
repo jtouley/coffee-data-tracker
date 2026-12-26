@@ -61,7 +61,7 @@ Adding a job is one `Action` in `admin/jobs.py` and its name in `local.admin_job
   Undo appends a `reverted` event. Several products decided together are a group, undone together.
 - **Build a draft:** the admin writes the effective decisions as an immutable snapshot to its snapshot bucket, then
   starts the build job with `build --draft <id> --snapshot <id> --snapshot-sha256 <digest>`. The build checks the
-  digest (a changed or missing snapshot fails it), applies the decisions in dbt (`stg_decisions`, `decided()`,
+  digest (a changed or missing snapshot fails it), applies the decisions in dbt (`stg_decisions`, `dec_product_versions`,
   the `decisions_applied` test), records the build with its draft id and snapshot, and never serves it.
 - **Publish** is off until:
   - the draft build passed;

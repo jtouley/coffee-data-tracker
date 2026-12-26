@@ -10,10 +10,10 @@
 -- dim_coffee also leaves aliases' copies of their canonical id's catalog out.
 with obs as (
     select s.coffee_id, s.roaster_id, s.run_date, s.fetched_at, v.variant_id, v.price_usd, v.is_usd,
-           coalesce(v.available, true) as available
+           v.available
     from {{ ref('int_snapshots') }} s
-    join {{ ref('int_products') }} p using (input_hash), unnest(s.variants) as t(v)
-    where {{ decided('s.decision', 'p.is_coffee') }}
+    join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash), unnest(s.variants) as t(v)
+    where d.is_coffee
       and s.coffee_id in (select coffee_id from {{ ref('dim_coffee') }})
 ),
 o as (

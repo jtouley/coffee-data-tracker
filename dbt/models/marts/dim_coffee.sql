@@ -1,14 +1,13 @@
 -- Every coffee ever seen, with its most recent listing. Delisted coffees stay (is_listed = false), so price
 -- history and shots that reference them keep resolving. Whether a product is coffee, and its attributes, come
 -- from int_products (the current rules over the raw snapshots), so rebuilding from the same lake gives the same
--- table. The owner's include or exclude (int_snapshots.decision) overrides the classifier (macro decided).
-with s as (
-    select s.*, {{ decided('s.decision', 'p.is_coffee') }} as is_coffee, p.classified_by, p.verdict_model
-    from {{ ref('int_snapshots') }} s join {{ ref('int_products') }} p using (input_hash)
-),
-seen as (
-    select coffee_id, min(run_date) as first_seen, max(run_date) as last_seen, count(*) as weeks_listed
-    from s where is_coffee group by coffee_id
+-- table. The owner's include or exclude overrides the classifier (dec_product_versions).
+with seen as (
+    select s.coffee_id, min(s.run_date) as first_seen, max(s.run_date) as last_seen, count(*) as weeks_listed
+    from {{ ref('int_snapshots') }} s
+    join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
+    where d.is_coffee
+    group by s.coffee_id
 ),
 -- The latest record decides: a product the classifier no longer considers coffee drops out entirely.
 -- Each variant's grams are the bag-weight rules' (int_variant_grams, by position): the crawler's reading of the
@@ -19,17 +18,16 @@ latest as (
     select l.* replace (
         if(g.grams is null, l.variants,
            list_transform(l.variants, lambda v, i: struct_update(v, grams := g.grams[i]))) as variants)
-    from (
-        select * from s qualify row_number() over (partition by coffee_id order by run_date desc) = 1
-    ) l
+    from {{ ref('int_latest_records') }} l
+    join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
     left join {{ ref('int_variant_grams') }} g using (grams_key)
-    where l.is_coffee
+    where d.is_coffee
 ),
 -- Claude's extraction of a description, where there is one, replaces the rules' attributes for it.
 llm as (select * from {{ ref('stg_enrichments') }} where method = 'llm'),
 attrs as (
     select
-        l.coffee_id, p.clean_title, p.is_wholesale,
+        l.coffee_id, p.clean_title, p.is_wholesale, p.classified_by, p.verdict_model,
         if(e.roaster_id is null, p.origin_country, e.origin_country) as origin_country,
         if(e.roaster_id is null, p.origin_region, e.origin_region) as origin_region,
         if(e.roaster_id is null, p.producer, e.producer) as producer,
@@ -54,13 +52,13 @@ variants as (
 prices as (
     select
         coffee_id,
-        bool_or(coalesce(available, true)) as any_available,
+        bool_or(available) as any_available,
         min(price_usd) filter (where price_usd > 0) as min_price_usd,
         -- A price outside $0.50-$100 per 100 g is a misread weight or price, not a real bag. Wholesale bags and
         -- cases get no per-weight price, so they stay out of medians and price sorting.
         min(round(price_usd / grams * 100, 2)) filter (where not is_wholesale and grams between 150 and 2500
                                                          and price_usd > 0
-                                                         and coalesce(available, true)
+                                                         and available
                                                          and price_usd / grams * 100 between 0.5 and 100)
             as price_per_100g,
         list(distinct grams order by grams) filter (where grams is not null) as bag_sizes_g
@@ -95,7 +93,7 @@ select
     a.enrichment_method, a.rules_complete, a.is_wholesale,
     -- What decided that the latest version is coffee: Claude's verdict (and its model) or the rules
     -- (verdicts_cover_catalog checks the share).
-    l.classified_by, l.verdict_model,
+    a.classified_by, a.verdict_model,
     run.is_current and coalesce(p.any_available, false) as in_stock,
     -- What a shopper can get now versus the roaster's back catalog. Every coffee is kept either way; a sold-out
     -- coffee the roaster tags as archived or a past offering is history, not "out of stock for now".
@@ -152,6 +150,10 @@ region_shown as (
            ) as shown
     from region_spelling
 )
-select c.* replace (coalesce(r.shown, c.origin_region) as origin_region)
+select c.* replace (coalesce(r.shown, c.origin_region) as origin_region),
+    -- What counts as on sale now, decided here for every reader (macros in macros/catalog_rules.sql).
+    {{ is_current('c') }} as is_current,
+    {{ is_retail_current('c') }} as is_retail_current,
+    {{ is_single_origin('c') }} as is_single_origin
 from coffee c
 left join region_shown r on r.origin_country is not distinct from c.origin_country and r.origin_region = c.origin_region

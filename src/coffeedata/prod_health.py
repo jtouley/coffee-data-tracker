@@ -2,7 +2,7 @@
 
 Production has no labels, so a rule's health is read from proxies (docs/TRIAGE.md):
 - fill and abstain rates per rule and per platform, over the listed retail coffees of the served release's
-  dim_coffee (is_listed, not wholesale): origin, process, roast level, bag grams, price_per_100g, the classifier's
+  dim_coffee (is_retail_current: listed, not the archived back catalog, not wholesale): origin, process, roast level, bag grams, price_per_100g, the classifier's
   verdict coverage (classified_by = 'claude', once a release carries it), the extraction rules' abstain rate (the
   share the rules leave incompletely described, dim_coffee.rules_complete false, whether or not Claude has reached
   it) and Claude's coverage of those (the share with a Claude row: how far the weekly enrichment backlog has got);
@@ -41,6 +41,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, get_args
 
+from .catalog import with_current
 from .models import Platform
 
 log = logging.getLogger("coffeedata.prod_health")
@@ -161,9 +162,10 @@ def _columns(con, path: Path) -> set[str]:
     return {r[0] for r in con.execute(f"describe select * from {_read(path)}").fetchall()}
 
 
-def _listed(cols: set[str]) -> str:
-    """The listed retail coffees (as the site counts them); a release before is_wholesale has only retail."""
-    return "is_listed and not coalesce(is_wholesale, false)" if "is_wholesale" in cols else "is_listed"
+def _listed(path: Path, cols: set[str]) -> str:
+    """The current retail coffees of a release's dim_coffee, as the site and the build's own metrics count them
+    (dim_coffee.is_retail_current; worked out by dbt's rule for a release from before the column)."""
+    return f"(select * from {with_current(_read(path), cols)} where is_retail_current)"
 
 
 def release_metrics(dim_coffee: Path) -> dict[str, float]:
@@ -185,7 +187,7 @@ def release_metrics(dim_coffee: Path) -> dict[str, float]:
     # "unknown" row, never mistaken for the whole catalog
     q = (
         f"select grouping(platform) as overall, coalesce(platform, 'unknown') as platform, count(*) as n, "
-        f"{', '.join(exprs)} from {_read(dim_coffee)} where {_listed(cols)}"
+        f"{', '.join(exprs)} from {_listed(dim_coffee, cols)}"
     )
     out: dict[str, float] = {}
     rows = con.execute(q + " group by grouping sets ((platform), ())").fetchall()
@@ -206,8 +208,7 @@ def shift_metrics(current: Path, previous: Path) -> dict[str, float]:
     """How the served release moved against the previous run's: volume, retention, changed values, medians."""
     con = _connect()
     cc, pc = _columns(con, current), _columns(con, previous)
-    cur = f"(select * from {_read(current)} where {_listed(cc)})"
-    prev = f"(select * from {_read(previous)} where {_listed(pc)})"
+    cur, prev = _listed(current, cc), _listed(previous, pc)
     out: dict[str, float] = {}
     (n_cur,) = con.execute(f"select count(*) from {cur}").fetchone()
     (n_prev,) = con.execute(f"select count(*) from {prev}").fetchone()

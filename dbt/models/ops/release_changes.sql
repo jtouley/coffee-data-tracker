@@ -52,20 +52,20 @@ prev_run as (
     select coalesce(cast(nullif('{{ var("previous_release_run_date", "") }}', '') as date),
                     (select max(last_seen) from prev_coffee)) as run_date
 ),
-coffee_records as (
-    select s.coffee_id, s.run_date, {{ decided('s.decision', 'p.is_coffee') }} as is_coffee, s.decision
-    from {{ ref('int_snapshots') }} s join {{ ref('int_products') }} p using (input_hash)
-),
 latest as (
-    select coffee_id, is_coffee, decision, min(run_date) over (partition by coffee_id) as first_record
-    from coffee_records
-    qualify row_number() over (partition by coffee_id order by run_date desc) = 1
+    select l.coffee_id, d.is_coffee, d.decision, l.first_record
+    from {{ ref('int_latest_records') }} l
+    join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
 ),
 -- Runs since the previous release in which each coffee was seen as coffee: its weekly advance of weeks_listed
 -- (dim_coffee counts the same records).
 advance as (
-    select coffee_id, count(*) as runs from coffee_records, prev_run
-    where is_coffee and coffee_records.run_date > prev_run.run_date group by coffee_id
+    select s.coffee_id, count(*) as runs
+    from {{ ref('int_snapshots') }} s
+    join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
+    join prev_run on s.run_date > prev_run.run_date
+    where d.is_coffee
+    group by s.coffee_id
 ),
 history_moved as (
     select p.coffee_id from prev_coffee p join cur_coffee c using (coffee_id) left join advance a using (coffee_id)
@@ -120,7 +120,7 @@ roaster_changes as (
            case when d.roaster_id <> d.canonical_roaster_id then 'alias'
                 when p.roaster_id not in (select roaster_id from {{ ref('dim_coffee') }}) then 'no_coffee_left'
                 when d.opted_out then 'opted_out'
-                when not regexp_matches(coalesce(d.sources, ''), '(^|\+)(overture|curated|manual)') then 'source'
+                when not {{ is_open_source('d.sources') }} then 'source'
                 when d.country is distinct from 'US' then 'outside_us'
                 when d.is_chain then 'chain'
                 else 'unexplained' end
@@ -141,7 +141,7 @@ roaster_changes as (
 {%- set qualifies = is_single_origin() %}
 qualifying as (
     {%- for side, rel in [('prev', 'prev_coffee'), ('cur', 'cur_coffee')] %}
-    select '{{ side }}' as side, origin_country, coalesce(process, 'unknown') as process,
+    select '{{ side }}' as side, origin_country, {{ market_process('process') }} as process,
            md5(string_agg(concat_ws('|', coffee_id, roaster_id, in_stock, price_per_100g), ',' order by coffee_id))
                as contents
     from {{ rel }} where {{ qualifies }} group by all

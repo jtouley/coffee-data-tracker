@@ -15,8 +15,8 @@
 -- redirect is set by hand in config/roasters.csv alias_of).
 with t as (
     select distinct roaster_id, trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) as title
-    from {{ ref('int_current_catalog') }}
-    where not is_wholesale and title is not null
+    from {{ ref('dim_coffee') }}
+    where is_retail_current and title is not null
 ),
 titles as (select * from t where title <> ''),
 listed_by as (select title, count(*) as roasters from titles group by title),

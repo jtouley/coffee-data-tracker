@@ -31,6 +31,28 @@ models:
       - name: canonical_roaster_id
         description: "The one roaster_id its store is crawled and published under (macros/roaster_alias.sql); roaster_id itself when it is its store's."
         data_tests: [not_null]
+  - name: dec_product_versions
+    description: >-
+      One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it
+      counts as coffee, which the decision settles and else the classifier (int_products). The catalog, the price
+      events, the owner's list of products, the flags and the release's changes all read it here.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, input_hash], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: "<roaster domain>:<store product id> (int_snapshots.coffee_id)."
+        data_tests: [not_null]
+      - name: input_hash
+        description: The product version's key (int_snapshots.input_hash).
+        data_tests: [not_null]
+      - name: decision
+        description: "The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none."
+        data_tests:
+          - accepted_values: {arguments: {values: [include, exclude]}}
+      - name: is_coffee
+        description: Whether the version counts as coffee in this build.
+        data_tests: [not_null]
   - name: dec_catalog_candidates
     description: >-
       One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the

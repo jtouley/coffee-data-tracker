@@ -5125,7 +5125,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.1.1",
+   "version": "1.2.0",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -5814,6 +5814,36 @@
        "references": [],
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "is_current",
+       "type": "BOOLEAN",
+       "description": "On sale or sold out for now: listed, and not the roaster's archived back catalog (catalog_status archived). The one definition of the current catalog (macro is_current).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_retail_current",
+       "type": "BOOLEAN",
+       "description": "is_current and not a wholesale listing: the coffees the site, the roasters' counts and the volume checks count.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_single_origin",
+       "type": "BOOLEAN",
+       "description": "is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
       }
      ]
     },
@@ -5962,7 +5992,7 @@
      "model": "mart_market",
      "export_of": null,
      "layer": "marts",
-     "description": "One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes.",
+     "description": "One row per origin_country x process over the current retail single origins (dim_coffee.is_single_origin) of US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes.",
      "key": [
       "origin_country",
       "process"

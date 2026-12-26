@@ -10,9 +10,7 @@
 -- states USD, or states no currency and the roaster is in the US (int_registry.country), which is how every
 -- older row of a US roaster reads, as before. A stated non-USD currency, or none from a roaster outside the US (or
 -- not in the registry), is never published as dollars.
--- decision: the owner's include or exclude for the coffee (coffee_id) or, failing that, for its version (input_hash),
--- from stg_decisions; the coffee's own decision is the more specific one, so it wins. Null: the classifier decides.
-with base as (
+-- A variant whose availability the store doesn't state is available (available: true), said here for every reader.
 select s.roaster_id || ':' || s.product_id as coffee_id,
        s.* exclude (batch_id, fetched_at, is_coffee, payload_hash) replace (
            list_transform(s.variants, lambda v, i: struct_update(v, variant_id :=
@@ -20,7 +18,8 @@ select s.roaster_id || ':' || s.product_id as coffee_id,
                     then v.variant_id || '#' || (i - 1) else v.variant_id end,
                price := v.price_usd,
                is_usd := {{ is_usd('v.currency', 'g.country') }},
-               price_usd := case when {{ is_usd('v.currency', 'g.country') }} then v.price_usd end)) as variants,
+               price_usd := case when {{ is_usd('v.currency', 'g.country') }} then v.price_usd end,
+               available := coalesce(v.available, true))) as variants,
            {{ decode_tags_with('s.tags', 'html.tag_map') }} as tags),
        r.fetched_at,
        -- Everything the classifier and the extraction rules read. int_products runs them once per distinct value.
@@ -31,8 +30,3 @@ from {{ ref('base_snapshots') }} s
 join {{ ref('int_runs') }} r using (roaster_id, run_date, batch_id)
 left join {{ ref('int_registry') }} g using (roaster_id)
 cross join {{ html_tag_decodings(ref('base_snapshots')) }} html
-)
-select b.*, coalesce(c.action, h.action) as decision
-from base b
-left join {{ ref('stg_decisions') }} c on c.subject_kind = 'coffee_id' and c.subject = b.coffee_id
-left join {{ ref('stg_decisions') }} h on h.subject_kind = 'input_hash' and h.subject = b.input_hash

@@ -2,16 +2,15 @@
 version: 2
 models:
 - name: mart_market
-  description: 'One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale,
-    non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster
-    ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles
-    and the origin''s top tasting notes.'
+  description: One row per origin_country x process over the current retail single origins (dim_coffee.is_single_origin)
+    of US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
+    with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes.
   config:
     contract:
       enforced: true
   meta:
     contract: mart_market
-    contract_version: 1.1.1
+    contract_version: 1.2.0
   columns:
   - name: origin_country
     data_type: varchar

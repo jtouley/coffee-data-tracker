@@ -78,5 +78,3 @@ remote:
         - {files: "coffeedata.releases:files", with: run}
 views_layer: staging
 contracted_layers: [marts, personal, public, ops]
-layer_exceptions:
-  int_current_catalog: "reads the mart dim_coffee"

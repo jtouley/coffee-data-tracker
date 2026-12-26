@@ -24,6 +24,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from markupsafe import Markup
 
 from . import beacon, public
+from .catalog import with_current
 from .discover import STATE_NAMES, US_STATES
 from .http import USER_AGENT
 
@@ -77,20 +78,28 @@ SITE_VIEWS = (
         if INCLUDE_CHAINS
         else " where roaster_id not in (select roaster_id from dim_roaster where is_chain)"
     ),
-    "create temp view site_coffee as select * from dim_coffee where roaster_id in (select roaster_id from site_roaster)",
+    "create temp view site_coffee as select * from {dim_coffee} "
+    "where roaster_id in (select roaster_id from site_roaster)",
 )
 # Every count and chart on the site uses one of two definitions over site_coffee, computed from this build's data
-# (never written into a template or a page by hand; tests/test_stated_counts.py fails if one comes back):
+# (never written into a template or a page by hand; tests/test_stated_counts.py fails if one comes back). Both are
+# columns dbt writes on every coffee (dim_coffee; the rules are in dbt/macros/catalog_rules.sql), which the marts, the
+# public market table and the volume checks read too:
 # - LISTED, the current retail catalog: listed, not the roaster's archived back catalog, not wholesale. The headline
-#   coffees, in stock and roasters, and the states. The same filter as int_current_catalog less wholesale, which
-#   mart_build_profile's listed_coffees and roasters_with_coffee count.
+#   coffees, in stock and roasters, and the states.
 # - SINGLE_ORIGIN: LISTED, not a blend, origin known. The origin count and all three charts (in stock by origin, by
 #   process, and the median price by origin). Over the same roasters it selects public_market_weekly's coffees
 #   (tests/test_dbt.py checks the two cell for cell).
-# dbt states the same two rules once, as macros (dbt/macros/catalog_rules.sql: is_current, is_single_origin), which
-# int_current_catalog, public_market_weekly and release_changes use; the site reads its views with these strings.
-LISTED = "is_listed and catalog_status <> 'archived' and not is_wholesale"
-SINGLE_ORIGIN = f"{LISTED} and not is_blend and origin_country is not null"
+LISTED = "is_retail_current"
+SINGLE_ORIGIN = "is_single_origin"
+
+
+def open_views(con) -> None:
+    """SITE_VIEWS on `con`. A release from before dim_coffee's is_current columns (a rollback) has them worked out."""
+    cols = {r[0] for r in con.execute("describe dim_coffee").fetchall()}
+    for view in SITE_VIEWS:
+        con.execute(view.format(dim_coffee=with_current("dim_coffee", cols)))
+
 
 # --- inline SVG charts (single series, role-based colors from CSS variables) -------------------------
 
@@ -420,8 +429,7 @@ def build(db: Path, out: Path) -> Path:
     import duckdb
 
     con = duckdb.connect(str(db), read_only=True)
-    for view in SITE_VIEWS:
-        con.execute(view)
+    open_views(con)
     shown = origin_display_column(con)
     origin_price = _q(
         con,

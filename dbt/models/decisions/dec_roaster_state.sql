@@ -26,7 +26,7 @@ recent as (
     select roaster_id, count(*) filter (where rn <= {{ var('max_failures') }}) as attempts,
            count(*) filter (where rn <= {{ var('max_failures') }} and not ok) as errors, max(last_at) as last_fetch,
            -- the first run that read a catalog (history: it only ever moves earlier), for the canonical id
-           min(run_date) filter (where ok and products > 0) as first_catalog_run
+           min(run_date) filter (where read_catalog) as first_catalog_run
     from runs group by roaster_id
 ),
 -- The chain overrides: the build's snapshot's chain flags (var chain_flags, the admin's Sources page, which

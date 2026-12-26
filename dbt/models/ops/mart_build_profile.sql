@@ -29,7 +29,7 @@
 with q as (select * from {{ ref('int_run_quality') }}),
 latest as (select max(run_date) as run_date from q),
 catalog as (select * from {{ ref('run_completeness') }} where has_catalog),
-listed as (select * from {{ ref('int_current_catalog') }} where not is_wholesale),
+listed as (select * from {{ ref('dim_coffee') }} where is_retail_current),
 this_run as (
     select coalesce(cast(nullif('{{ var("as_of_run") }}', '') as date),
                     (select max(run_date) from {{ ref('int_runs') }})) as run_date
@@ -45,7 +45,7 @@ fetched as (
                    lambda v: coalesce(v.price_usd > 0, false)))) as priced
         from {{ ref('int_snapshots') }} group by all
     ) s using (roaster_id, run_date)
-    where r.ok and r.products > 0
+    where r.read_catalog
 ),
 same_store as (
     select c.adapter, f.products, f.priced, p.products as prev_products, p.priced as prev_priced
@@ -57,12 +57,11 @@ same_store as (
     ) p on true
     where c.catalog_ok
 )
-select 'listed_coffees' as metric, count(*)::double as value from {{ ref('int_current_catalog') }} where not is_wholesale
+select 'listed_coffees' as metric, count(*)::double as value from listed
 union all
-select 'in_stock_coffees', count(*)::double from {{ ref('dim_coffee') }} where in_stock and not is_wholesale
+select 'in_stock_coffees', count(*)::double from listed where in_stock
 union all
-select 'roasters_with_coffee', count(distinct roaster_id)::double from {{ ref('int_current_catalog') }}
-where not is_wholesale
+select 'roasters_with_coffee', count(distinct roaster_id)::double from listed
 union all
 select 'suspect_runs_latest_week', count(*)::double from q, latest
 where q.run_date = latest.run_date and q.suspect and q.override_action is null

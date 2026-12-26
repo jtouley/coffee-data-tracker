@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.1.1
+version: 1.2.0
 status: active
 domain: coffee
 tags:
@@ -413,6 +413,23 @@ schema:
     customProperties:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
+  - name: is_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status archived).
+      The one definition of the current catalog (macro is_current).'
+    required: true
+  - name: is_retail_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts and the volume checks
+      count.'
+    required: true
+  - name: is_single_origin
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
+    required: true
 - name: fct_price_event
   physicalName: fct_price_event
   physicalType: table
@@ -502,8 +519,8 @@ schema:
 - name: mart_market
   physicalName: mart_market
   physicalType: table
-  description: 'One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend
-    coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
+  description: 'One row per origin_country x process over the current retail single origins (dim_coffee.is_single_origin) of
+    US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
     with coffee and roaster counts, price per 100 g quantiles and the origin''s top tasting notes.'
   customProperties:
   - property: mayChange

@@ -9,17 +9,13 @@ with prev as (
     {%- else %}
     select null::varchar as coffee_id where false
     {%- endif %}
-),
-latest as (
-    select s.*, min(s.run_date) over (partition by s.coffee_id) as first_record
-    from {{ ref('int_snapshots') }} s
-    qualify row_number() over (partition by s.coffee_id order by s.run_date desc, s.input_hash) = 1
 )
 select
     l.coffee_id, l.roaster_id, l.product_id, l.run_date, l.input_hash, l.title, l.product_type, l.tags, l.body_hash,
-    l.variants, l.url, l.decision, p.is_coffee, p.classified_by, p.reason, v.label as verdict_label, l.first_record,
+    l.variants, l.url, d.decision, p.is_coffee, p.classified_by, p.reason, v.label as verdict_label, l.first_record,
     l.coffee_id in (select coffee_id from prev) as was_public,
-    l.coffee_id in (select coffee_id from prev) or p.is_coffee or l.decision = 'include' as relevant
-from latest l
+    l.coffee_id in (select coffee_id from prev) or p.is_coffee or d.is_coffee as relevant
+from {{ ref('int_latest_records') }} l
+join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
 join {{ ref('int_products') }} p using (input_hash)
 left join {{ ref('stg_verdicts') }} v using (input_hash)

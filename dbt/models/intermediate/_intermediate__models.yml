@@ -3,15 +3,17 @@ version: 2
 # Intermediate models that models/schema.yml doesn't describe. dbt takes one entry per model, so a model is
 # described either here or there, never in both (docs/dbt/CONVENTION.md, section 7).
 models:
-  - name: int_current_catalog
+  - name: int_latest_records
     description: >-
-      One row per coffee in the current catalog, as on the site: dim_coffee's rows that are listed now, without the
-      roasters' archived back catalogs (macro is_current). Its columns are dim_coffee's. mart_market and the volume
-      metrics of mart_build_profile count it.
+      One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of
+      its first one. Every "what is it now" and "since when is it known" reads this.
     columns:
       - name: coffee_id
-        description: "<roaster domain>:<store product id> (dim_coffee.coffee_id)."
+        description: "<roaster domain>:<store product id> (int_snapshots.coffee_id)."
         data_tests: [unique, not_null]
+      - name: first_record
+        description: The run the product was first recorded in, whether or not it counted as coffee then.
+        data_tests: [not_null]
   - name: int_screen_products
     description: >-
       One row per product a screen read (stg_screen_products), with what the current rules say of it

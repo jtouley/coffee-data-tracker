@@ -12,8 +12,8 @@
 -- merchandise). Real rare lots sit between 4 and 6 more often than above, hence the asymmetric bounds.
 with p as (
     select coffee_id, roaster_id, origin_country, process, price_per_100g, ln(price_per_100g) as lp
-    from {{ ref('int_current_catalog') }}
-    where not is_wholesale and price_per_100g is not null
+    from {{ ref('dim_coffee') }}
+    where is_retail_current and price_per_100g is not null
 ),
 -- Each level's centre and spread over all of its coffees.
 op as (

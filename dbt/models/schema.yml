@@ -227,6 +227,9 @@ models:
         description: The latest attempt's adapter.
       - name: products
         description: The most products an ok attempt read in the run.
+      - name: read_catalog
+        description: An ok attempt in the run brought products (false when it brought none, or older files don't say).
+        data_tests: [not_null]
       - name: unavailable
         description: >-
           The store was found closed in the run (fetch status unavailable) and no attempt was ok. Such a run says
@@ -402,7 +405,7 @@ models:
   - name: int_snapshots
     description: >-
       One row per roaster, counted run and product: what the store listed at the fetch that counts for the week,
-      with prices in USD only and tags decoded.
+      with prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available.
     data_tests:
       - unique_key:
           arguments: {columns: [roaster_id, run_date, product_id], may_be_empty: []}

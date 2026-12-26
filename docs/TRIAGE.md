@@ -79,7 +79,8 @@ pinned lake revisions in `eval/floor_inputs.py` (RULES.md, Private inputs). Then
 ## prod-health: the served release looks wrong
 
 Production has no labels, so each rule is watched through proxies of the served release's `dim_coffee`. The
-population is listed retail coffees: `is_listed` and not wholesale, as the site counts them. Each metric is listed
+population is the current retail catalog, as the site and the build count it: `dim_coffee.is_retail_current` (listed, not
+a roaster's archived back catalog, not wholesale), worked out by the same rule for a release from before the column. Each metric is listed
 in `config/prod_health.toml` with its baseline, its history, its bounds and any `flagged` history values.
 
 The issue, the run's summary and its log name each metric, its status and the bound it crossed, never the measured

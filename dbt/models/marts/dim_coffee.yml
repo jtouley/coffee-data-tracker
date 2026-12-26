@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: dim_coffee
-    contract_version: 1.1.1
+    contract_version: 1.2.0
   columns:
   - name: coffee_id
     data_type: varchar
@@ -176,6 +176,24 @@ models:
   - name: release_run_date
     data_type: date
     description: The run the release is built from.
+  - name: is_current
+    data_type: boolean
+    description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status
+      archived). The one definition of the current catalog (macro is_current).'
+    data_tests:
+    - not_null
+  - name: is_retail_current
+    data_type: boolean
+    description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts
+      and the volume checks count.'
+    data_tests:
+    - not_null
+  - name: is_single_origin
+    data_type: boolean
+    description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market
+      tables count.'
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:

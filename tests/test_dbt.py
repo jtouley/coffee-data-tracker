@@ -730,8 +730,8 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
     ).fetchone() == (0,)
     # what the process chart's note counts as left out (single origins only)
     left = con.execute(
-        f"select count(*) filter (where is_blend), count(*) filter (where not is_blend and origin_country is null) "
-        f"from dim_coffee where {site.LISTED} and in_stock"
+        "select count(*) filter (where is_blend), count(*) filter (where not is_blend and origin_country is null) "
+        "from dim_coffee where is_retail_current and in_stock"
     ).fetchone()
     con.close()
 
@@ -954,8 +954,7 @@ def test_the_sites_single_origin_definition_selects_public_market_weeklys_coffee
     assert got["D"][0] is False and got["A"][1] == "archived" and got["W"][2] is True
     assert got["B"][3] is True and got["U"][4] is None and got["E"][1] == "sold_out"
     cells = "select origin_country, coalesce(process, 'unknown'), count(*), count(*) filter (where in_stock)"
-    for view in site.SITE_VIEWS:
-        con.execute(view)
+    site.open_views(con)
     by_site = con.execute(f"{cells} from site_coffee where {site.SINGLE_ORIGIN} group by all").fetchall()
     by_table = con.execute(
         "select origin_country, process, coffees, in_stock from public_market_weekly"
@@ -1188,7 +1187,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=48 " in r.stdout
+    assert "PASS=51 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
