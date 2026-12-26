@@ -135,6 +135,14 @@ models:
         description: The tags as the lake has them.
       - name: tags
         description: The same tags decoded (decode_html_entities_list).
+  - name: int_tag_decision_inputs
+    description: >-
+      One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is
+      made from.
+    columns:
+      - name: input_hash
+        description: The product-version key, over the raw tags.
+        data_tests: [unique, not_null]
   - name: int_tag_decoding_parity
     description: >-
       One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on
@@ -146,9 +154,15 @@ models:
     columns:
       - name: differs
         description: >-
-          The outputs that differ: is_coffee (classify.is_coffee: registry.py's coffee count), excluded
-          (classify.excluded: whether a stored verdict applies), rules and rules_with_coffee_verdict
-          (products.rules with no verdict and with a "coffee" one: enrich.py's candidates and their bases).
+          The outputs that differ (int_tag_decisions.differs), never an empty list.
+  - name: int_crawl_rule_inputs
+    description: >-
+      One row per product version (input_hash) of int_fetch_product_inputs: everything a row of
+      int_crawl_rule_coffees is made from.
+    columns:
+      - name: input_hash
+        description: The product version's key (product_input_hash).
+        data_tests: [unique, not_null]
   - name: int_fetch_coffees
     description: >-
       One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them
@@ -438,59 +452,22 @@ models:
         data_tests: [unique, not_null]
       - name: variants
         description: "Each option's title, price as the store states it, and the grams the crawler stored."
-  - name: stg_variant_grams
+  - name: stg_product_rule_inputs
     description: >-
-      The bag-weight rules (coffeedata.bag_weight), run once per stg_variant_grams_inputs row: each variant's
-      grams, in the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths
-      and the range.
-    columns:
-      - name: grams_key
-        data_tests: [unique, not_null]
-      - name: options
-        description: "How many options the version has: the length grams must have."
-      - name: grams
-        description: >-
-          One per variant, by position: what the option's price buys, from the option's own title; else the one
-          weight the product title, size tags, description or URL handle states when the options cost the same; a
-          stored weight the listing doesn't state is dropped; null where the text doesn't say (eval/bag_grams).
-  - name: stg_products
-    description: The classifier and extraction rules, run once per distinct product version (input_hash).
+      One row per product version (input_hash) with everything a row of stg_products is made from: its text, Claude's
+      verdict and the owner's keyword filters.
     columns:
       - name: input_hash
+        description: The product version's key (macro product_input_hash).
         data_tests: [unique, not_null]
-      - name: classified_by
-        description: "claude (a stored verdict decided) or rules."
+      - name: verdict
+        description: Claude's label for the version (stg_verdicts), or null.
       - name: verdict_model
-        description: "The verdict's model when classified_by = claude, else null."
-      - name: reason
+        description: The model that gave the label, or null.
+      - name: filters
         description: >-
-          Why (products.decide_why): verdict:<label> when Claude's verdict decided, else the rule that did
-          (classify.decision): excluded:<rule>, sauce, sweets, drinks, coffee_words, country, demonym, coffee_type, or
-          signals:<n>; excluded:keyword:<field>:<phrase> when an owner's keyword filter excluded it. An explanation
-          only (product_decisions); nothing public reads it, and no test on it gates a release.
-      - name: prefilter
-        description: >-
-          The owner's keyword filter that excludes the version, as keyword:<field>:<phrase>, when one does and no
-          rule of the code already did; else null. A version a filter excludes is never a coffee and gets no
-          Claude verdict.
-      - name: prefilter_new
-        description: >-
-          A filter excludes it and none of the served build's filters would: this build is the first to exclude it.
-          eval_prefilter's excluded rows.
-      - name: prefilter_restored
-        description: >-
-          A filter of the served build excluded it and none of this build's does (and no rule of the code does): it
-          goes back to Claude and the rules. eval_prefilter's restored rows.
-      - name: baseline_prefilter
-        description: "The served build's filter that excluded a restored version: keyword:<field>:<phrase>; else null."
-      - name: unfiltered_is_coffee
-        description: >-
-          The answer without any keyword filter: Claude's verdict where there is one, else the rules. What a product a
-          filter excludes would be if the filter were removed.
-      - name: needs_llm
-        description: >-
-          The rules leave the coffee incompletely described (extract.needs_llm: no origin and not a blend, no
-          process, or no tasting notes), so the enrichment job asks Claude for it. Null for a non-coffee.
+          The owner's keyword filters (stg_prefilter), the same on every row, so that a filter that changes has every
+          version worked out again.
   - name: int_catalog_candidates
     description: >-
       One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the

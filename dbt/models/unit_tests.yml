@@ -201,6 +201,47 @@ unit_tests:
         - {roaster_id: elt.com, batch_id: e1, coffees: 1}
         - {roaster_id: gear.com, batch_id: g1, coffees: 0}
 
+  - name: fetch_coffees_count_a_version_once_per_fetch
+    description: >-
+      Each version is judged once (int_crawl_rule_coffees) and counted in every fetch that lists it; a fetch of which
+      the rules call nothing coffee counts 0.
+    model: int_fetch_coffees
+    given:
+      - input: ref('int_fetch_product_inputs')
+        rows:
+          - {roaster_id: r, batch_id: b1, input_hash: beans}
+          - {roaster_id: r, batch_id: b1, input_hash: mug}
+          - {roaster_id: r, batch_id: b2, input_hash: beans}
+          - {roaster_id: s, batch_id: b2, input_hash: mug}
+      - input: ref('int_crawl_rule_coffees')
+        rows:
+          - {input_hash: beans, is_coffee: true}
+          - {input_hash: mug, is_coffee: false}
+    expect:
+      rows:
+        - {roaster_id: r, batch_id: b1, coffees: 1}
+        - {roaster_id: r, batch_id: b2, coffees: 1}
+        - {roaster_id: s, batch_id: b2, coffees: 0}
+
+  - name: tag_decoding_parity_keeps_what_differs
+    description: One row for each product and version that the two readings of its tags decide differently, and no other.
+    model: int_tag_decoding_parity
+    given:
+      - input: ref('int_escaped_tag_inputs')
+        rows:
+          - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
+          - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
+          - {roaster_id: r, product_id: o, input_hash: same, title: Mug}
+      - input: ref('int_tag_decisions')
+        format: sql
+        rows: |
+          select 'h' as input_hash, ['is_coffee'] as differs
+          union all select 'same', []::varchar[]
+    expect:
+      rows:
+        - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
+        - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
+
   - name: unavailable_stores_have_no_catalog_this_run
     description: >-
       run_completeness.has_catalog, its first branch: a store found closed this run (unavailable) is left out of the

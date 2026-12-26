@@ -1,5 +1,5 @@
 -- One row per distinct product version (title, type, tags, bag sizes, description), with its description text.
--- stg_products runs the current classifier and rules over these on every build.
+-- stg_products runs the current classifier and rules over these (stg_product_rule_inputs adds the rest it reads).
 with v as (
     select distinct on (input_hash) input_hash, title, product_type, tags, body_hash,
            list_transform(variants, lambda x: x.grams) as grams

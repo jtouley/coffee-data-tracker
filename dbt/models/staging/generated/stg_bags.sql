@@ -2,21 +2,25 @@
 -- A table: mart_bag and fct_shot both read it; a table reads the lake once per build.
 {{ config(materialized='table') }}
 select
-  "bag_id",
-  coalesce("user_id", '{{ var("owner_user_id") }}') AS "user_id",
-  "coffee_id",
-  "coffee_freetext",
-  "roast_date",
-  "opened_on",
-  "finished_on",
-  "weight_g",
-  "photo_id",
-  "read_json",
-  "match_score",
-  "logged_at" AS "updated_at"
+    "bag_id",
+    coalesce("user_id", '{{ var("owner_user_id") }}') as "user_id",
+    "coffee_id",
+    "coffee_freetext",
+    "roast_date",
+    "opened_on",
+    "finished_on",
+    "weight_g",
+    "photo_id",
+    "read_json",
+    "match_score",
+    "logged_at" as "updated_at"
 from {{ ref('base_bags') }}
 where "bag_id" is not null
-qualify row_number() over (
-  partition by "bag_id" order by "logged_at" desc
-  , "user_id", "coffee_id", "coffee_freetext", "roast_date", "opened_on", "finished_on", "weight_g", "photo_id", "read_json", "match_score", "deleted" -- where those tie
-) = 1 and not coalesce("deleted", false)
+qualify
+    row_number() over (
+        partition by "bag_id"
+        order by
+            "logged_at" desc,
+            -- where those tie
+            "user_id" asc, "coffee_id" asc, "coffee_freetext" asc, "roast_date" asc, "opened_on" asc, "finished_on" asc, "weight_g" asc, "photo_id" asc, "read_json" asc, "match_score" asc, "deleted" asc
+    ) = 1 and not coalesce("deleted", false)

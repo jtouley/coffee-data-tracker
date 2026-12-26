@@ -260,8 +260,9 @@ def previous_release(lake: Lake, build_id: str, dest: Path) -> dict[str, list[st
     return out
 
 
-def make(lake: Lake, given: Inputs, *, rules_only: bool = False) -> Made:
-    """Build the lake as it is now, and serve it if it passed and `notes` name no draft."""
+def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = False) -> Made:
+    """Build the lake as it is now, and serve it if it passed and `notes` name no draft. `twice` builds the same
+    inputs once more with every row worked out, and fails unless both give the same tables."""
     found, at = project(lake, rules_only=rules_only), home(lake)
     runs = at / "builds" / release.RUNS
     before = len(read_records(runs))
@@ -271,8 +272,9 @@ def make(lake: Lake, given: Inputs, *, rules_only: bool = False) -> Made:
     )
     try:
         made = run.build(
-            found, at, staged=staged, notes=given.notes, draft=f"draft {draft}" if draft else None
-        )
+            found, at, rebuild=twice, staged=staged, notes=given.notes,
+            draft=f"draft {draft}" if draft else None,
+        )  # fmt: skip
     except run.BuildHeld as e:
         # What it would take from customers, without covenant's way to serve it: here that is `rollback --to`, which
         # serves the very build that was looked at, on any day.

@@ -972,8 +972,9 @@ def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, overri
     }  # fmt: skip
     attached = {"decisions": snap} if snap is not None else {}
     made = build.make(
-        lake, build.Inputs(build.variables(lake, extra), paths, attached, notes), rules_only=bool(override)
-    )
+        lake, build.Inputs(build.variables(lake, extra), paths, attached, notes), rules_only=bool(override),
+        twice=getattr(args, "rebuild", False),
+    )  # fmt: skip
     build.link(lake, made.build_id, db)
     _print_reports(db)
     try:  # the share verdicts_cover_catalog judges, so a failing (or narrowly passing) build shows it
@@ -1732,6 +1733,12 @@ def main(argv: list[str] | None = None) -> None:
 
     b.add_argument(
         "--draft", type=_draft_id, help="a draft build (the admin's): recorded with this id, never served"
+    )
+    b.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="build once more with every row worked out again, none taken over from the build in use, and fail unless "
+        "both give the same tables",
     )
     b.add_argument("--snapshot", help="the decisions snapshot to apply (its id in COFFEEDATA_SNAPSHOTS)")
     b.add_argument("--snapshot-sha256", help="the snapshot's digest, as the admin recorded it")

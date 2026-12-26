@@ -45,8 +45,8 @@ a flag (`stg_run_quality.counted`).
 | `any_value()` over values that can differ within the group | The same | `max()`, or `arg_max()` with a total order. `any_value()` is fine only where the group key decides the value (`body_text` by `body_hash`) |
 | `list()` or `string_agg()` without `order by` | The list's order is the read order | `list(x order by x)` |
 | The session's time zone: a timestamp cast to a date or to text without a zone | A rebuild on a laptop differs from CI's | State the zone (`at time zone 'UTC'`); `profiles.yml` also pins the session to UTC |
-| Reading an earlier build's tables: the database file, `marts/`, a release, the lake's `builds` records | The output then depends on which builds ran before | Derive from raw. Two exceptions, below |
-| Incremental models, snapshots | Their output depends on the state the last run left | Rebuild everything from raw on every build ([section 9](#9-materializations)) |
+| Reading an earlier build's tables: the database file, `marts/`, a release, the lake's `builds` records | The output then depends on which builds ran before | Derive from raw. Two exceptions, below. covenant's `incremental` is no third: a row it keeps is the one a rebuild gives ([section 9](#9-materializations)) |
+| dbt's own incremental models (`is_incremental()`) and snapshots | Their output depends on the state the last run left | A rebuild from raw, or covenant's `incremental`, which gives what a rebuild gives ([section 9](#9-materializations)) |
 | A Python model that reads a file, the network or the clock, or iterates a `set` or an unsorted `dict` into its output | The same | A pure `row()` over a SQL `*_inputs` model ([section 8](#8-python-models)) |
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
@@ -236,16 +236,27 @@ A Python model is allowed only to run a rule that lives in `src/coffeedata` and 
 - a SQL `*_inputs` model that dedupes by an input hash, so the rule runs once per distinct input;
 - a pinned `pyarrow` `SCHEMA`;
 - a pure `row()`: no I/O, clock or network, and no order taken from a `set`;
-- `materialized="table"` and a grain test;
+- a contract in `contracts/models/`, which states its columns and its key, and `incremental` in it
+  ([section 9](#9-materializations));
 - its logic tested by pytest on `row()`, since a dbt unit test can't mock a Python model.
 
 It lives in intermediate.
 
 ## 9. Materializations
 
-As in the table in [section 3](#3-layers-folders-and-prefixes). No incremental models and no snapshots: every build
-re-derives everything from raw ([section 2](#2-idempotent-builds-immutable-ingestion)). Revisit one model only
-when its build time is measured as a problem; `docs/ingestion/DESIGN.md` follow-up 20 is the first candidate.
+As in the table in [section 3](#3-layers-folders-and-prefixes). Every build re-derives everything from raw
+([section 2](#2-idempotent-builds-immutable-ingestion)), but for the Python models. Those run a rule once per distinct
+input, and most inputs of a week were there the week before, so they keep the rows of the build in use whose input is as
+it was: `stg_products`, `stg_variant_grams`, `int_crawl_rule_coffees` and `int_tag_decisions`.
+
+- **The contract says so, not the model**: `incremental: {from: <inputs model>, fingerprint: row_input_hash}`. covenant writes
+  `<model>__pending`, the rows of the inputs model to work out, and the model reads that one alone.
+- **An input that changed in any column is worked out again**, whatever its age. So the inputs model holds everything the
+  rule reads (`stg_product_rule_inputs`: the text, Claude's verdict and the keyword filters), and nothing else.
+- **A change to the code has every row worked out again**: the package, the model, its contract, a macro, `uv.lock`.
+- **A build is the same either way.** `coffeedata build --rebuild` works everything out once more and fails unless both
+  give the same tables.
+- `<model>__changes` lists what the build added, changed and removed. Only a report may read it.
 
 ## 10. Unit tests
 
