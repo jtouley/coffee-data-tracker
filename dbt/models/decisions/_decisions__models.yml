@@ -248,3 +248,76 @@ models:
         data_tests:
           - not_null
           - accepted_values: {arguments: {values: [manifest, reconstructed]}}
+  - name: dec_previous_release
+    description: >-
+      One row: the release customers get now, which this build's catalog is compared with.
+    columns:
+      - name: run_date
+        description: "The run it is of; null when nothing is served."
+      - name: has_coffees
+        description: "Its public_coffee is there to compare with; false when nothing is served."
+        data_tests: [unique, not_null]
+  - name: dec_previous_coffees
+    description: >-
+      One row per coffee in the public_coffee customers get now; none when nothing is served.
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [unique, not_null]
+  - name: dec_candidate_texts
+    description: >-
+      One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph,
+      lowercased with its spaces collapsed, of at least params.min_chars characters.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, text_hash], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: "The product (dec_catalog_candidates)."
+        data_tests: [not_null]
+      - name: roaster_id
+        description: "Its roaster."
+      - name: relevant
+        description: "The flags are about it (dec_catalog_candidates.relevant); a text it doesn't share with such a product raises none."
+      - name: text_hash
+        description: "The text's md5."
+        data_tests: [not_null]
+      - name: excerpt
+        description: "The text's first 300 characters, for the flag to show."
+  - name: dec_shared_texts
+    description: >-
+      One row per roaster and text that params.min_products or more of its products carry (rule shared_body).
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, text_hash], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [not_null]
+      - name: text_hash
+        description: "The text's md5."
+        data_tests: [not_null]
+      - name: excerpt
+        description: "Its first 300 characters."
+      - name: products
+        description: "How many of the roaster's products carry it."
+  - name: dec_flags
+    description: >-
+      One row per flag of this build (rule x product), over every rule of var rules.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [rule, coffee_id], may_be_empty: []}
+    columns:
+      - name: rule
+        description: "The rule's id."
+        data_tests: [not_null]
+      - name: family
+        description: "Its family (var rules)."
+      - name: polarity
+        description: "What the flag says of a removal: supports, doubts or restore (var rules)."
+        data_tests: [not_null]
+      - name: coffee_id
+        description: "The flagged product."
+        data_tests: [not_null]
+      - name: evidence_key
+        description: "What the flag rests on, without the product's identity: a store's products with the same evidence group."

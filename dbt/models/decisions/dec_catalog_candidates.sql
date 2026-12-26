@@ -2,20 +2,13 @@
 -- answer (is_coffee, before the owner's decision), the owner's decision, and the served release's view of it:
 -- was_public (in the served public_coffee; var previous_release, false when nothing is served). relevant: a product
 -- the flags are about, public in the served release or coffee now; the rest are already out and stay out.
-{%- set prev = served_file('public_coffee') %}
-with prev as (
-    {%- if prev %}
-    select coffee_id from read_parquet('{{ prev }}', hive_partitioning = false)
-    {%- else %}
-    select null::varchar as coffee_id where false
-    {%- endif %}
-)
 select
     l.coffee_id, l.roaster_id, l.product_id, l.run_date, l.input_hash, l.title, l.product_type, l.tags, l.body_hash,
     l.variants, l.url, d.decision, p.is_coffee, p.classified_by, p.reason, v.label as verdict_label, l.first_record,
-    l.coffee_id in (select coffee_id from prev) as was_public,
-    l.coffee_id in (select coffee_id from prev) or p.is_coffee or d.is_coffee as relevant
-from {{ ref('int_latest_records') }} l
-join {{ ref('dec_product_versions') }} d using (coffee_id, input_hash)
-join {{ ref('int_products') }} p using (input_hash)
-left join {{ ref('stg_verdicts') }} v using (input_hash)
+    c.coffee_id is not null as was_public,
+    was_public or p.is_coffee or d.is_coffee as relevant
+from {{ ref('int_latest_records') }} as l
+inner join {{ ref('dec_product_versions') }} as d on d.coffee_id = l.coffee_id and d.input_hash = l.input_hash
+inner join {{ ref('int_products') }} as p on p.input_hash = l.input_hash
+left join {{ ref('stg_verdicts') }} as v on v.input_hash = l.input_hash
+left join {{ ref('dec_previous_coffees') }} as c on c.coffee_id = l.coffee_id

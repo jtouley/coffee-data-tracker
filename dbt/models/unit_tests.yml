@@ -904,27 +904,23 @@ unit_tests:
           - {coffee_id: E, roaster_id: r, decision: null, is_coffee: true, was_public: false}
           - {coffee_id: F, roaster_id: bad, decision: null, is_coffee: true, was_public: false}
           - {coffee_id: G, roaster_id: r, decision: null, is_coffee: true, was_public: false}
-      - input: ref('flag_verdict_flip')
+      - input: ref('dec_flags')
         rows:
-          - {coffee_id: A, roaster_id: r, direction: removed, evidence: "{}", evidence_key: "removed:verdict:not_coffee"}
-          - {coffee_id: B, roaster_id: r, direction: removed, evidence: "{}", evidence_key: "removed:verdict:not_coffee"}
-          - {coffee_id: E, roaster_id: r, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
-          - {coffee_id: F, roaster_id: bad, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
-          - {coffee_id: G, roaster_id: r, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
-      - input: ref('flag_shared_body')
-        rows:
-          - {coffee_id: A, roaster_id: r, direction: "", evidence: "{}", evidence_key: p1}
-          - {coffee_id: G, roaster_id: r, direction: "", evidence: "{}", evidence_key: p2}
-      - input: ref('flag_non_coffee_type')
-        rows:
-          - {coffee_id: E, roaster_id: r, direction: "", evidence: "{}", evidence_key: drink mix}
-          - {coffee_id: F, roaster_id: bad, direction: "", evidence: "{}", evidence_key: drink mix}
-          - {coffee_id: G, roaster_id: r, direction: "", evidence: "{}", evidence_key: drink mix}
+          - {rule: verdict_flip, family: classifier, polarity: restore, direction: removed, coffee_id: A, roaster_id: r, evidence_key: "removed:verdict:not_coffee"}
+          - {rule: verdict_flip, family: classifier, polarity: restore, direction: removed, coffee_id: B, roaster_id: r, evidence_key: "removed:verdict:not_coffee"}
+          - {rule: verdict_flip, family: classifier, polarity: supports, direction: added, coffee_id: E, roaster_id: r, evidence_key: "added:verdict:coffee"}
+          - {rule: verdict_flip, family: classifier, polarity: supports, direction: added, coffee_id: F, roaster_id: bad, evidence_key: "added:verdict:coffee"}
+          - {rule: verdict_flip, family: classifier, polarity: supports, direction: added, coffee_id: G, roaster_id: r, evidence_key: "added:verdict:coffee"}
+          - {rule: shared_body, family: catalog, polarity: doubts, direction: "", coffee_id: A, roaster_id: r, evidence_key: p1}
+          - {rule: shared_body, family: catalog, polarity: doubts, direction: "", coffee_id: G, roaster_id: r, evidence_key: p2}
+          - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: E, roaster_id: r, evidence_key: drink mix}
+          - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: F, roaster_id: bad, evidence_key: drink mix}
+          - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: G, roaster_id: r, evidence_key: drink mix}
       - input: ref('int_roaster_runs')
         rows:
-          - {roaster_id: r, run_date: "2026-11-02", ok: true, partial: false}
-          - {roaster_id: bad, run_date: "2026-10-26", ok: true, partial: false}
-          - {roaster_id: bad, run_date: "2026-11-02", ok: false, partial: false}
+          - {roaster_id: r, run_date: "2026-11-02", runs_back: 1, ok: true, partial: false}
+          - {roaster_id: bad, run_date: "2026-10-26", runs_back: 2, ok: true, partial: false}
+          - {roaster_id: bad, run_date: "2026-11-02", runs_back: 1, ok: false, partial: false}
     expect:
       rows:
         - {coffee_id: A, ready_flags: false, supports_families: 0, doubts: 1, restores: 1}
@@ -932,6 +928,70 @@ unit_tests:
         - {coffee_id: E, ready_flags: true, supports_families: 2, doubts: 0, restores: 0}
         - {coffee_id: F, ready_flags: false, supports_families: 2, doubts: 0, restores: 0}
         - {coffee_id: G, ready_flags: false, supports_families: 2, doubts: 1, restores: 0}
+
+  - name: each_flag_carries_its_rules_family_and_polarity
+    description: >-
+      dec_flags: every rule's flags, with the family of the rule and the polarity its settings give the flag's direction.
+    model: dec_flags
+    overrides:
+      vars:
+        rules:
+          rules:
+            verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {"": supports}}
+          readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+    given:
+      - input: ref('flag_verdict_flip')
+        rows:
+          - {coffee_id: A, roaster_id: r, direction: removed, evidence: "{}", evidence_key: "removed:verdict:not_coffee"}
+          - {coffee_id: B, roaster_id: r, direction: added, evidence: "{}", evidence_key: "added:verdict:coffee"}
+      - input: ref('flag_shared_body')
+        rows:
+          - {coffee_id: A, roaster_id: r, direction: "", evidence: "{}", evidence_key: p1}
+      - input: ref('flag_non_coffee_type')
+        rows:
+          - {coffee_id: B, roaster_id: r, direction: "", evidence: "{}", evidence_key: drink mix}
+    expect:
+      rows:
+        - {rule: verdict_flip, family: classifier, polarity: restore, coffee_id: A, evidence_key: "removed:verdict:not_coffee"}
+        - {rule: verdict_flip, family: classifier, polarity: supports, coffee_id: B, evidence_key: "added:verdict:coffee"}
+        - {rule: shared_body, family: catalog, polarity: doubts, coffee_id: A, evidence_key: p1}
+        - {rule: non_coffee_type, family: listing, polarity: supports, coffee_id: B, evidence_key: drink mix}
+
+  - name: an_event_that_moved_says_why
+    description: >-
+      rpt_event_changes: an event leaves with its coffee (gone) and joins with it (new); one of a run after the previous
+      release's is the week's own; one on a coffee whose history moved is re-derived; any other, a past price rewritten
+      in place (its old and new values, two rows), is unexplained.
+    model: rpt_event_changes
+    given:
+      - input: ref('dec_previous_release')
+        rows: [{run_date: 2026-10-26, has_coffees: true}]
+      - input: ref('public_coffee')
+        rows: [{coffee_id: new}, {coffee_id: moved}, {coffee_id: same}]
+      - input: ref('rpt_previous_coffees')
+        rows: [{coffee_id: gone}, {coffee_id: moved}, {coffee_id: same}]
+      - input: ref('rpt_history_moves')
+        rows: [{coffee_id: moved}]
+      - input: ref('rpt_event_moves')
+        rows:
+          - {coffee_id: gone, variant_id: v, run_date: 2026-10-26, event: new, change: removed}
+          - {coffee_id: new, variant_id: v, run_date: 2026-10-26, event: new, change: added}
+          - {coffee_id: moved, variant_id: v, run_date: 2026-10-26, event: new, change: removed}
+          - {coffee_id: moved, variant_id: v, run_date: 2026-10-19, event: new, change: added}
+          - {coffee_id: same, variant_id: v, run_date: 2026-11-02, event: price, change: added}
+          - {coffee_id: same, variant_id: v, run_date: 2026-10-26, event: price, change: removed}
+          - {coffee_id: same, variant_id: v, run_date: 2026-10-26, event: price, change: added}
+    expect:
+      rows:
+        - {coffee_id: gone, run_date: 2026-10-26, change: removed, reason: coffee_left}
+        - {coffee_id: new, run_date: 2026-10-26, change: added, reason: coffee_joined}
+        - {coffee_id: moved, run_date: 2026-10-26, change: removed, reason: history_changed}
+        - {coffee_id: moved, run_date: 2026-10-19, change: added, reason: history_changed}
+        - {coffee_id: same, run_date: 2026-11-02, change: added, reason: new_run}
+        - {coffee_id: same, run_date: 2026-10-26, change: removed, reason: unexplained}
+        - {coffee_id: same, run_date: 2026-10-26, change: added, reason: unexplained}
 
   - name: non_coffee_type_matches_whole_words_singular_or_plural
     description: >-

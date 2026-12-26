@@ -132,10 +132,84 @@ erDiagram
 | `product_decisions.roaster_id` | no |
 | `screen_scores.screen_id` | no |
 
+## reports
+
+```mermaid
+erDiagram
+    rpt_cell_changes
+    rpt_cell_coffees
+    rpt_coffee_changes {
+        varchar coffee_id PK
+    }
+    rpt_event_changes {
+        varchar coffee_id
+        varchar variant_id
+    }
+    rpt_event_moves {
+        varchar coffee_id
+        varchar roaster_id
+        varchar variant_id
+    }
+    rpt_history_moves {
+        varchar coffee_id PK
+    }
+    rpt_previous_cells
+    rpt_previous_coffees {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    rpt_previous_events {
+        varchar coffee_id
+        varchar roaster_id
+        varchar variant_id
+    }
+    rpt_previous_roasters {
+        varchar roaster_id PK
+    }
+    rpt_roaster_changes {
+        varchar roaster_id PK
+    }
+    rpt_schema_gaps
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `rpt_cell_changes` | reports | 4 | One row per market cell this build's public_market_weekly adds, removes or changes, with the reason. | unique_key (warn, not a key): origin_country, process | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_cell_coffees` | reports | 4 | One row per release and market cell, with a hash of the coffees that make it up. | unique_key (warn, not a key): side, origin_country, market_process | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_coffee_changes` | reports | 3 | One row per coffee this build's public_coffee adds, removes or changes, with the reason. | unique: coffee_id | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_event_changes` | reports | 6 | One row per price event this build's public_price_event adds or removes (rpt_event_moves), with the reason. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event, change | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_event_moves` | reports | 9 | One row per price event that only one of the two releases has, every compared column taken into account. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event, change | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_history_moves` | reports | 1 | One row per coffee both releases have whose history moved other than by the weeks since the previous release. | unique: coffee_id | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_previous_cells` | reports | 8 | One row per cell of the public_market_weekly customers get now, with the columns release_changes compares. | unique_key (warn, not a key): origin_country, process | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_previous_coffees` | reports | 16 | One row per coffee in the public_coffee customers get now, with the columns release_changes compares. | unique: coffee_id | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_previous_events` | reports | 8 | One row per price event in the public_price_event customers get now, with the columns release_changes compares. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_previous_roasters` | reports | 8 | One row per roaster in the public_roaster customers get now, with the columns release_changes compares. | unique: roaster_id | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_roaster_changes` | reports | 3 | One row per roaster this build's public_roaster adds, removes or changes, with the reason. | unique: roaster_id | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+| `rpt_schema_gaps` | reports | 3 | One row per compared table the served release lacks, and per compared column a table of it lacks. | unique_key (warn, not a key): table_name, item | [dbt/models/reports/_reports__models.yml](../dbt/models/reports/_reports__models.yml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `rpt_event_changes.coffee_id` | no |
+| `rpt_event_changes.variant_id` | no |
+| `rpt_event_moves.coffee_id` | no |
+| `rpt_event_moves.roaster_id` | no |
+| `rpt_event_moves.variant_id` | no |
+| `rpt_previous_coffees.roaster_id` | no |
+| `rpt_previous_events.coffee_id` | no |
+| `rpt_previous_events.roaster_id` | no |
+| `rpt_previous_events.variant_id` | no |
+
 ## decisions
 
 ```mermaid
 erDiagram
+    dec_candidate_texts {
+        varchar coffee_id PK
+        varchar roaster_id
+        varchar text_hash PK
+    }
     dec_catalog {
         varchar coffee_id PK
         varchar roaster_id
@@ -172,6 +246,11 @@ erDiagram
     dec_expected_roasters {
         varchar roaster_id PK
     }
+    dec_flags {
+        varchar rule PK
+        varchar coffee_id PK
+        varchar roaster_id
+    }
     dec_host_groups {
         varchar roaster_id PK
         varchar store_roaster_id
@@ -183,6 +262,12 @@ erDiagram
     dec_origin_regions {
         varchar region_country PK "nullable"
         varchar region_key PK
+    }
+    dec_previous_coffees {
+        varchar coffee_id PK
+    }
+    dec_previous_release {
+        boolean has_coffees PK
     }
     dec_price_observations {
         varchar coffee_id PK
@@ -201,6 +286,10 @@ erDiagram
     dec_roaster_state {
         varchar roaster_id PK
         varchar canonical_roaster_id
+    }
+    dec_shared_texts {
+        varchar roaster_id PK
+        varchar text_hash PK
     }
     dec_slo_listed {
         varchar roaster_id
@@ -225,6 +314,7 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
+| `dec_candidate_texts` | decisions | 5 | One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph, lowercased with its spaces collapsed, of at least params.min_chars characters. | unique_key: coffee_id, text_hash | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_catalog` | decisions | 2 | One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's canonical one. | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_catalog_candidates` | decisions | 19 | One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_catalog_decided` | decisions | 12 | One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready as far as the build can tell (ready_flags). | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
@@ -232,13 +322,17 @@ erDiagram
 | `dec_coffee_history` | decisions | 4 | One row per product that ever counted as coffee: since when, until when and in how many weekly runs. | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_crawl_slo_roasters` | decisions | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `dec_expected_roasters` | decisions | 3 | One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and every roaster it tried. | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_flags` | decisions | 8 | One row per flag of this build (rule x product), over every rule of var rules. | unique_key: rule, coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by (the rule and its order stand in the model). | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_previous_coffees` | decisions | 1 | One row per coffee in the public_coffee customers get now; none when nothing is served. | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_previous_release` | decisions | 2 | Not stated in the model's description. | unique: has_coffees | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_price_observations` | decisions | 16 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_roaster_state` | decisions | 21 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_shared_texts` | decisions | 4 | One row per roaster and text that params.min_products or more of its products carry (rule shared_body). | unique_key: roaster_id, text_hash | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_slo_listed` | decisions | 5 | One row per scored run and roaster it set out to fetch, and how the run left it. | unique_key (warn, not a key): run_date, roaster_id | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `dec_slo_runs` | decisions | 5 | One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at all, up to the run being built. | unique: run_date | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `flag_non_coffee_type` | decisions | 5 | One row per product whose store product type names a kind in params.types (rule non_coffee_type, family listing). | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
@@ -249,17 +343,22 @@ erDiagram
 
 | Column | Part of the entity's key |
 |---|---|
+| `dec_candidate_texts.coffee_id` | yes |
+| `dec_candidate_texts.roaster_id` | no |
 | `dec_catalog.roaster_id` | no |
 | `dec_catalog_candidates.product_id` | no |
 | `dec_catalog_candidates.roaster_id` | no |
 | `dec_catalog_decided.roaster_id` | no |
 | `dec_crawl_slo_roasters.roaster_id` | no |
+| `dec_flags.coffee_id` | yes |
+| `dec_flags.roaster_id` | no |
 | `dec_host_groups.store_roaster_id` | no |
 | `dec_price_observations.coffee_id` | yes |
 | `dec_price_observations.roaster_id` | no |
 | `dec_price_observations.variant_id` | yes |
 | `dec_product_versions.coffee_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
+| `dec_shared_texts.roaster_id` | yes |
 | `dec_slo_listed.roaster_id` | no |
 | `flag_non_coffee_type.roaster_id` | no |
 | `flag_shared_body.roaster_id` | no |

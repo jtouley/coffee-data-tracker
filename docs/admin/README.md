@@ -159,7 +159,7 @@ the control plane, checked against the deployed code before they are saved. Each
 settings and the crawl flags, so builds read them without the database; a build without a snapshot uses the
 defaults.
 
-- **Flags** are computed in the build (dbt `flag_<rule>`, collected in the ops table `mart_flags`), never in the
+- **Flags** are computed in the build (dbt `flag_<rule>`, together in `dec_flags`, shown by the ops table `mart_flags`), never in the
   admin. Each has a polarity: `supports` a removal, `doubts` it, or argues to `restore` the product.
   - `verdict_flip` (classifier): the classifier's answer differs from the served release. `removed` (it was public)
     is `restore`; `added` (seen before, now coffee) is `supports`.
@@ -184,7 +184,7 @@ defaults.
 - **The crawl flag.** Off stops scheduled crawls of the store (`ingest.select_states`, crawl-retry's parked stores
   and the fetch-health re-fetch) once a draft carrying it is published; a live check still runs.
 - **Adding a rule** is one `RuleType` entry in `coffeedata.rules`, its model `dbt/models/decisions/flags/
-  flag_<id>.sql` and its `schema.yml` entry, and its default in `dbt_project.yml`'s `rules` var (a test checks the
+  flag_<id>.sql` and its entry in `_decisions__models.yml`, its line in `dec_flags`, and its default in `dbt_project.yml`'s `rules` var (a test checks the
   var matches the code). The settings schema, the Queue, the Case and the readiness come from the entry.
 
 ## The control plane

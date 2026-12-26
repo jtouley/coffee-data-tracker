@@ -201,6 +201,11 @@ models:
     public:
       # Facts-only tables for public release (Hugging Face public dataset, Snowflake, Databricks).
       +materialized: table
+    reports:
+      # The steps of the ops reports that compare this build's public tables with the served release's. Run after the
+      # gate, as the reports are (covenant.yaml, report_only).
+      +materialized: table
+      +tags: [report_only]
     ops:
       # What the owner reads about a build: its run, its flags, what it changes. Never public.
       +materialized: table

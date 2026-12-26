@@ -64,7 +64,18 @@ MAIN = (
     "dim_equipment",
     "base_snapshots",
 )
-LAYERS = ("public", "marts", "personal", "ops", "decisions", "intermediate", "staging", "base", "seeds")
+LAYERS = (
+    "public",
+    "marts",
+    "personal",
+    "ops",
+    "reports",
+    "decisions",
+    "intermediate",
+    "staging",
+    "base",
+    "seeds",
+)
 
 # ERD.md's boxes: one with more columns than this shows its keys, FK and `*_id` columns, nested columns and the
 # ones named here, then `+N more`. A name here that the built relation doesn't have fails the generator.

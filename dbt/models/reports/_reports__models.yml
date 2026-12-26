@@ -1,0 +1,190 @@
+version: 2
+
+# Report only (tag report_only, set for the folder in dbt_project.yml): the steps of release_changes, run after the gate
+# like it, so they can never hold back a release. Their tests are warnings for the same reason.
+models:
+  - name: rpt_previous_coffees
+    description: >-
+      One row per coffee in the public_coffee customers get now, with the columns release_changes compares.
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+  - name: rpt_previous_events
+    description: >-
+      One row per price event in the public_price_event customers get now, with the columns release_changes compares.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, variant_id, run_date, event], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: variant_id
+        description: "The bag."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: run_date
+        description: "The run it was seen in."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: event
+        description: "What happened (public_price_event.event)."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+  - name: rpt_previous_roasters
+    description: >-
+      One row per roaster in the public_roaster customers get now, with the columns release_changes compares.
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+  - name: rpt_previous_cells
+    description: >-
+      One row per cell of the public_market_weekly customers get now, with the columns release_changes compares.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [origin_country, process], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: origin_country
+        description: "The cell's origin."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: process
+        description: "The cell's process."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+  - name: rpt_history_moves
+    description: >-
+      One row per coffee both releases have whose history moved other than by the weeks since the previous release.
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+  - name: rpt_coffee_changes
+    description: >-
+      One row per coffee this build's public_coffee adds, removes or changes, with the reason.
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+      - name: change
+        description: "What happened to it."
+        data_tests:
+          - accepted_values: {arguments: {values: [added, removed, changed]}, config: {severity: warn}}
+      - name: reason
+        description: "Why, as far as the build can show (release_changes); unexplained otherwise."
+  - name: rpt_event_moves
+    description: >-
+      One row per price event that only one of the two releases has, every compared column taken into account. An event
+      rewritten in place is two rows.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, variant_id, run_date, event, change], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: variant_id
+        description: "The bag."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: run_date
+        description: "The run it was seen in."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: event
+        description: "What happened (public_price_event.event)."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: change
+        description: "removed: the previous release's; added: this build's."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+  - name: rpt_event_changes
+    description: >-
+      One row per price event this build's public_price_event adds or removes (rpt_event_moves), with the reason.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, variant_id, run_date, event, change], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: variant_id
+        description: "The bag."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: run_date
+        description: "The run it was seen in."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: event
+        description: "What happened (public_price_event.event)."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: change
+        description: "added or removed."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: reason
+        description: "Why, as far as the build can show (release_changes); unexplained otherwise."
+  - name: rpt_roaster_changes
+    description: >-
+      One row per roaster this build's public_roaster adds, removes or changes, with the reason.
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+      - name: change
+        description: "What happened to it."
+        data_tests:
+          - accepted_values: {arguments: {values: [added, removed, changed]}, config: {severity: warn}}
+      - name: reason
+        description: "Why, as far as the build can show (release_changes); unexplained otherwise."
+  - name: rpt_cell_coffees
+    description: >-
+      One row per release and market cell, with a hash of the coffees that make it up.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [side, origin_country, market_process], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: side
+        description: "previous (the release customers get now) or current (this build)."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: origin_country
+        description: "The cell's origin."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: market_process
+        description: "The cell's process."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: contents
+        description: "The md5 of its qualifying coffees and what each contributes."
+  - name: rpt_cell_changes
+    description: >-
+      One row per market cell this build's public_market_weekly adds, removes or changes, with the reason.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [origin_country, process], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: origin_country
+        description: "The cell's origin."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: process
+        description: "The cell's process."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: change
+        description: "What happened to it."
+        data_tests:
+          - accepted_values: {arguments: {values: [added, removed, changed]}, config: {severity: warn}}
+      - name: reason
+        description: "Why, as far as the build can show (release_changes); unexplained otherwise."
+  - name: rpt_schema_gaps
+    description: >-
+      One row per compared table the served release lacks, and per compared column a table of it lacks.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [table_name, item], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: table_name
+        description: "The public table."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: item
+        description: "The missing column, or the table itself."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: reason
+        description: "missing_table, or missing_column with the column's name."

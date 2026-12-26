@@ -7,15 +7,16 @@
 -- build's, else the served release's for a product this build already removes). And what the Case page shows of
 -- the product, so it reads one file: its classifier answer, link, tags, bag sizes, prices and description.
 {%- set prev = served_file('public_price_event') %}
-with flags as ({{ all_flags() }}),
-events as (
-    select coffee_id, count(*) as n from {{ ref('public_price_event') }} group by coffee_id
+with events as (
+    select coffee_id, count(*) as events from {{ ref('public_price_event') }} group by coffee_id
 ),
-prev_events as (
+previous_events as (
     {%- if prev %}
-    select coffee_id, count(*) as n from read_parquet('{{ prev }}', hive_partitioning = false) group by coffee_id
+    select coffee_id, count(*) as events
+    from read_parquet('{{ prev }}', hive_partitioning = false)
+    group by coffee_id
     {%- else %}
-    select null::varchar as coffee_id, 0 as n where false
+    select cast(null as varchar) as coffee_id, 0 as events where false
     {%- endif %}
 )
 select
@@ -23,15 +24,19 @@ select
     f.evidence, f.evidence_key, d.evidence_hash, d.decision, d.classifier_is_coffee, d.was_public,
     d.ready_flags, d.coverage_problem, d.supports_families, d.doubts, d.restores,
     -- this build's public row and events, else the served release's; a product public in neither touches none
-    case when f.coffee_id in (select coffee_id from {{ ref('public_coffee') }}) then 1 + coalesce(e.n, 0)
-         when d.was_public then 1 + coalesce(pe.n, 0) else 0 end as public_rows,
+    case
+        when p.coffee_id is not null then 1 + coalesce(e.events, 0)
+        when d.was_public then 1 + coalesce(pe.events, 0)
+        else 0
+    end as public_rows,
     c.verdict_label, c.classified_by, c.reason, c.url, c.tags,
     list_transform(c.variants, lambda v: v.grams) as bag_sizes_g,
     list_transform(c.variants, lambda v: v.price_usd) as prices_usd,
     left(i.body_text, 2000) as description
-from flags f
-join {{ ref('dec_catalog_decided') }} d using (coffee_id)
-join {{ ref('dec_catalog_candidates') }} c using (coffee_id)
-left join {{ ref('int_product_inputs') }} i using (input_hash)
-left join events e using (coffee_id)
-left join prev_events pe using (coffee_id)
+from {{ ref('dec_flags') }} as f
+inner join {{ ref('dec_catalog_decided') }} as d on d.coffee_id = f.coffee_id
+inner join {{ ref('dec_catalog_candidates') }} as c on c.coffee_id = f.coffee_id
+left join {{ ref('int_product_inputs') }} as i on i.input_hash = c.input_hash
+left join {{ ref('public_coffee') }} as p on p.coffee_id = f.coffee_id
+left join events as e on e.coffee_id = f.coffee_id
+left join previous_events as pe on pe.coffee_id = f.coffee_id

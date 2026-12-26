@@ -30,7 +30,9 @@ def test_adding_a_rule_is_one_entry_and_its_model():
     """Each rule type has its dbt model (the flag_* contract) and is documented; each evaluation named in EVALUATED
     is a folder on main with its README, RESULTS and SHA256SUMS."""
     schema = (ROOT / "dbt" / "models" / "decisions" / "_decisions__models.yml").read_text()
+    collected = (ROOT / "dbt" / "models" / "decisions" / "dec_flags.sql").read_text()
     for rid in rules.RULE_TYPES:
+        assert f"'{rid}': ref('flag_{rid}')" in collected, rid
         sql = (ROOT / "dbt" / "models" / "decisions" / "flags" / f"flag_{rid}.sql").read_text()
         assert "evidence_key" in sql and "direction" in sql, rid
         assert f"name: flag_{rid}" in schema, rid
