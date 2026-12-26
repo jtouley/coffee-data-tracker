@@ -238,3 +238,155 @@ models:
         description: Each variant's stored bag size in grams, where known.
       - name: body_text
         description: The description as text; null when the lake holds no body for the hash.
+  - name: int_snapshot_variants
+    description: >-
+      One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, run_date, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: The product (int_snapshots.coffee_id).
+        data_tests: [not_null]
+      - name: run_date
+        description: The run that recorded it.
+      - name: position
+        description: >-
+          The bag's place in the store's list, from 1: how int_variant_grams' grams are matched to it.
+      - name: variant_id
+        description: The store's id of the bag, unique within the product's record.
+      - name: price_usd
+        description: Its price when it is in US dollars, else null (macro cleaned_variants).
+      - name: grams
+        description: Its weight as the crawler read it; int_coffee_variants has the rules' reading.
+      - name: available
+        description: Whether the store has it; true when the store doesn't say.
+        data_tests: [not_null]
+      - name: is_usd
+        description: Whether its price is in US dollars.
+        data_tests: [not_null]
+  - name: int_llm_enrichments
+    description: >-
+      One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from.
+      int_coffee_attributes takes them over the rules'.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, product_id, body_hash], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [not_null]
+      - name: product_id
+        description: The store's product id.
+      - name: body_hash
+        description: The description they were read from.
+  - name: int_coffee_attributes
+    description: >-
+      One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where
+      it read the description and else the rules'. Coffee or not: dim_coffee keeps the coffees.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: title
+        description: The title, cleaned (int_products.clean_title).
+      - name: is_wholesale
+        description: A roaster's wholesale listing (int_products).
+        data_tests: [not_null]
+      - name: origin_country_raw
+        description: The origin as the text spells it; null when it gives none or a blank.
+      - name: enrichment_method
+        description: >-
+          Whose attributes these are: llm (Claude's) or rules.
+        data_tests: [not_null]
+      - name: rules_complete
+        description: The rules alone describe it fully (int_products.needs_llm is false).
+        data_tests: [not_null]
+      - name: is_blend
+        description: A blend of several origins.
+        data_tests: [not_null]
+      - name: is_decaf
+        description: Decaffeinated.
+        data_tests: [not_null]
+  - name: int_coffee_variants
+    description: >-
+      One row per bag of each product's latest record, with the weight the bag-weight rules read.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [not_null]
+      - name: position
+        description: The bag's place in the store's list, from 1.
+      - name: grams
+        description: >-
+          Its weight in grams as the rules read it (int_variant_grams), else as the crawler did; null when neither
+          did.
+      - name: price_usd
+        description: Its price in US dollars; null when the store states another currency, or none.
+      - name: is_wholesale
+        description: Whether the product is a wholesale listing.
+        data_tests: [not_null]
+  - name: int_coffee_prices
+    description: >-
+      One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in
+      stock.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: any_available
+        description: The store has at least one of its bags.
+        data_tests: [not_null]
+      - name: min_price_usd
+        description: The lowest price above 0 of any bag, sold out or not.
+      - name: price_per_100g
+        description: The lowest price per 100 g of a retail bag in stock (macros is_retail_bag, price_per_100g).
+      - name: bag_sizes_g
+        description: The distinct bag weights, smallest first; null when none is known.
+  - name: int_coffee_stock
+    description: >-
+      One row per product (coffee_id): whether its store lists it now, and whether it can be bought.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: is_listed
+        description: >-
+          The store lists it (its last run is current: int_runs.is_current).
+        data_tests: [not_null]
+      - name: in_stock
+        description: Listed, with at least one bag available.
+        data_tests: [not_null]
+      - name: catalog_status
+        description: available, preorder, sold_out, archived (the roaster's back catalog) or delisted.
+  - name: int_coffee_flavors
+    description: >-
+      One row per product with at least one tasting note in the flavor_lexicon seed: the categories its notes fall in.
+    columns:
+      - name: coffee_id
+        description: The product (int_coffee_attributes).
+        data_tests: [unique, not_null]
+      - name: flavor_categories
+        description: The distinct categories, in alphabetical order.
+        data_tests: [not_null]
+  - name: int_coffee_origins
+    description: >-
+      One row per product that names an origin country or region: the country as ISO 3166-1 (int_origin_country) and
+      the region as captured.
+    columns:
+      - name: coffee_id
+        description: The product (int_coffee_attributes).
+        data_tests: [unique, not_null]
+      - name: origin_country
+        description: The ISO short name; null when the text names no one country.
+      - name: origin_country_code
+        description: Its alpha-2 code.
+      - name: origin_country_display
+        description: The name the site shows (var origin_names).
+      - name: origin_region
+        description: >-
+          The region as captured, else the one the country's spelling names. dec_origin_regions gives its one
+          spelling.

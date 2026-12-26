@@ -96,3 +96,65 @@ models:
         data_tests: [unique, not_null]
       - name: ready_flags
         data_tests: [not_null]
+  - name: dec_coffee_history
+    description: >-
+      One row per product that ever counted as coffee: since when, until when and in how many weekly runs.
+    columns:
+      - name: coffee_id
+        description: The product (int_snapshots.coffee_id).
+        data_tests: [unique, not_null]
+      - name: first_seen
+        description: The first run that recorded it as coffee.
+        data_tests: [not_null]
+      - name: last_seen
+        description: The last one.
+        data_tests: [not_null]
+      - name: weeks_listed
+        description: How many did.
+        data_tests: [not_null]
+  - name: dec_catalog
+    description: >-
+      One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's
+      canonical one. dim_coffee and the price events hold these and no others.
+    columns:
+      - name: coffee_id
+        description: The coffee (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: roaster_id
+        description: Its roaster.
+        data_tests: [not_null]
+  - name: dec_origin_region_spellings
+    description: >-
+      One row per origin country and spelling of one of its regions among the catalog's coffees. dec_origin_regions
+      picks the spelling to show.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [origin_country, origin_region], may_be_empty: [origin_country]}
+    columns:
+      - name: origin_country
+        description: The country (int_coffee_origins); null for coffees that name a region and no one country.
+      - name: origin_region
+        description: The region as spelled.
+        data_tests: [not_null]
+      - name: region_key
+        description: What spellings of one region share (macro origin_region_key).
+        data_tests: [not_null]
+      - name: coffees
+        description: How many coffees spell it so.
+        data_tests: [not_null]
+  - name: dec_origin_regions
+    description: >-
+      One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in
+      int_products and stg_enrichments.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [region_country, region_key], may_be_empty: [region_country]}
+    columns:
+      - name: region_country
+        description: The country; null for regions named without one.
+      - name: region_key
+        description: What the region's spellings share (macro origin_region_key).
+        data_tests: [not_null]
+      - name: region_shown
+        description: The spelling shown.
+        data_tests: [not_null]

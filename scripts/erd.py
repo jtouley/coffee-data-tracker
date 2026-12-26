@@ -177,9 +177,8 @@ HOW_TO_READ = (
     ),
     (
         "Variants are nested.",
-        "A product's bag sizes are a list of structs inside its snapshot row (`variants`), not a table of their "
-        "own; models unnest them where they need one row per bag (`fct_price_event`, then "
-        "`public_price_event`).",
+        "A product's bag sizes are a list of structs inside its snapshot row (`variants`), as the store lists them; "
+        "`int_snapshot_variants` has one row per bag, for the catalog's prices and the price events.",
     ),
     (
         "One path to the roaster.",
