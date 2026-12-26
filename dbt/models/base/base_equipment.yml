@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: equipment
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: equipment_id
     data_type: varchar

@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: run_overrides
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: added_at
     data_type: timestamp with time zone

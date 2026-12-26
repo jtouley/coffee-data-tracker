@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: serving_log
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: served_at
     data_type: timestamp with time zone
