@@ -194,6 +194,16 @@ models:
       tables count.'
     data_tests:
     - not_null
+  - name: is_buyable
+    data_type: boolean
+    description: 'is_retail_current and in stock: what a person can buy now.'
+    data_tests:
+    - not_null
+  - name: is_us_market
+    data_type: boolean
+    description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:

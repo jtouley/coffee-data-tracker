@@ -5,7 +5,7 @@ with coffees as (
     -- Wholesale listings (a roaster's wholesale twin of a retail coffee) aren't counted as more coffees.
     select roaster_id,
            count(*) filter (where is_retail_current) as coffees_listed,
-           count(*) filter (where is_retail_current and in_stock) as coffees_in_stock,
+           count(*) filter (where is_buyable) as coffees_in_stock,
            count(*) filter (where catalog_status = 'archived' and not is_wholesale) as coffees_archived
     from {{ ref('dim_coffee') }} group by roaster_id
 )

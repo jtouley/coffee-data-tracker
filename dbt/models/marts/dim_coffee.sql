@@ -18,7 +18,9 @@ select
     -- What counts as on sale now, decided here for every reader (macros in macros/catalog_rules.sql).
     {{ is_current() }} as is_current,
     {{ is_retail_current() }} as is_retail_current,
-    {{ is_single_origin() }} as is_single_origin
+    {{ is_single_origin() }} as is_single_origin,
+    is_retail_current and s.in_stock as is_buyable,
+    coalesce({{ is_single_origin() }} and not rs.is_chain and r.country = 'US', false) as is_us_market
 from {{ ref('dec_catalog') }} c
 inner join {{ ref('int_latest_records') }} l using (coffee_id)
 inner join {{ ref('dec_coffee_history') }} h using (coffee_id)

@@ -205,3 +205,31 @@ models:
       - name: store_roaster_id
         description: The one id its host's store is crawled and published under.
         data_tests: [not_null]
+  - name: dec_price_observations
+    description: >-
+      One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after,
+      with the change it shows. fct_price_event reads the changes and the bags gone since.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, variant_id, run_date, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        data_tests: [not_null]
+      - name: run_date
+        description: The run that listed the bag.
+        data_tests: [not_null]
+      - name: position
+        description: The bag's place among the product's in that run, which orders a variant listed twice.
+        data_tests: [not_null]
+      - name: previous_run
+        description: The bag's previous observation (always a counted run); next_run its next one. Null for none.
+      - name: previous_same_currency_run
+        description: Its previous observation priced alike (in USD, or not), which a price is compared with.
+      - name: previous_price_usd
+        description: The price it had then, or at its previous observation when this one isn't in USD.
+      - name: next_complete_run
+        description: The roaster's next counted run that wasn't partial; a bag not seen again by then is gone.
+      - name: event
+        description: The change this observation shows against the one before it; null when nothing changed.
+        data_tests:
+          - accepted_values: {arguments: {values: [new, relisted, price, availability]}}

@@ -5854,6 +5854,26 @@
        "references": [],
        "only_warns": [],
        "custom": {}
+      },
+      {
+       "name": "is_buyable",
+       "type": "BOOLEAN",
+       "description": "is_retail_current and in stock: what a person can buy now.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_us_market",
+       "type": "BOOLEAN",
+       "description": "is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
       }
      ]
     },

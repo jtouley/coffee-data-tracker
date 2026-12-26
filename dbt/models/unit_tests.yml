@@ -40,26 +40,25 @@ unit_tests:
       Over three counted runs: a new bag, a price change, an availability change, a bag gone from the next run
       (removed) and back the run after (relisted), an unchanged bag (no event), and a bag first listed without a
       price that then gets one.
-    model: fct_price_event
+    model: dec_price_observations
     given:
-      - input: ref('dim_coffee')
-        format: sql
-        rows: select unnest(['r:A', 'r:B', 'r:C', 'r:D']) as coffee_id
-      - input: ref('int_snapshots')
-        format: sql
-        rows: |
-          select * from (values
-              ('r:A', 'r', date '2026-10-05', 'h', [{'variant_id': 'A', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
-              ('r:A', 'r', date '2026-10-12', 'h', [{'variant_id': 'A', 'price_usd': 22.0, 'available': true, 'is_usd': true}]),
-              ('r:A', 'r', date '2026-10-19', 'h', [{'variant_id': 'A', 'price_usd': 22.0, 'available': false, 'is_usd': true}]),
-              ('r:B', 'r', date '2026-10-05', 'h', [{'variant_id': 'B', 'price_usd': 18.0, 'available': true, 'is_usd': true}]),
-              ('r:B', 'r', date '2026-10-19', 'h', [{'variant_id': 'B', 'price_usd': 18.0, 'available': true, 'is_usd': true}]),
-              ('r:C', 'r', date '2026-10-05', 'h', [{'variant_id': 'C', 'price_usd': 15.0, 'available': true, 'is_usd': true}]),
-              ('r:C', 'r', date '2026-10-12', 'h', [{'variant_id': 'C', 'price_usd': 15.0, 'available': true, 'is_usd': true}]),
-              ('r:D', 'r', date '2026-10-12', 'h', [{'variant_id': 'D', 'price_usd': null, 'available': true, 'is_usd': true}]),
-              ('r:D', 'r', date '2026-10-19', 'h', [{'variant_id': 'D', 'price_usd': 16.0, 'available': true, 'is_usd': true}])
-          ) t(coffee_id, roaster_id, run_date, input_hash, variants)
-          cross join (select timestamptz '2026-10-05 12:00:00+00' as fetched_at)
+      - input: ref('dec_catalog')
+        rows:
+          - {coffee_id: "r:A", roaster_id: r}
+          - {coffee_id: "r:B", roaster_id: r}
+          - {coffee_id: "r:C", roaster_id: r}
+          - {coffee_id: "r:D", roaster_id: r}
+      - input: ref('int_snapshot_variants')
+        rows:
+          - {coffee_id: "r:A", variant_id: A, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 20.0, available: true, is_usd: true}
+          - {coffee_id: "r:A", variant_id: A, run_date: 2026-10-12, position: 1, roaster_id: r, input_hash: h, price_usd: 22.0, available: true, is_usd: true}
+          - {coffee_id: "r:A", variant_id: A, run_date: 2026-10-19, position: 1, roaster_id: r, input_hash: h, price_usd: 22.0, available: false, is_usd: true}
+          - {coffee_id: "r:B", variant_id: B, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 18.0, available: true, is_usd: true}
+          - {coffee_id: "r:B", variant_id: B, run_date: 2026-10-19, position: 1, roaster_id: r, input_hash: h, price_usd: 18.0, available: true, is_usd: true}
+          - {coffee_id: "r:C", variant_id: C, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 15.0, available: true, is_usd: true}
+          - {coffee_id: "r:C", variant_id: C, run_date: 2026-10-12, position: 1, roaster_id: r, input_hash: h, price_usd: 15.0, available: true, is_usd: true}
+          - {coffee_id: "r:D", variant_id: D, run_date: 2026-10-12, position: 1, roaster_id: r, input_hash: h, price_usd: null, available: true, is_usd: true}
+          - {coffee_id: "r:D", variant_id: D, run_date: 2026-10-19, position: 1, roaster_id: r, input_hash: h, price_usd: 16.0, available: true, is_usd: true}
       - input: ref('dec_product_versions')
         rows:
           - {coffee_id: "r:A", input_hash: h, is_coffee: true}
@@ -77,38 +76,35 @@ unit_tests:
         - {run_date: 2026-10-12, coffee_id: "r:A", event: price, price_usd: 22.0, previous_price_usd: 20.0}
         - {run_date: 2026-10-19, coffee_id: "r:A", event: availability, price_usd: 22.0, previous_price_usd: 22.0}
         - {run_date: 2026-10-05, coffee_id: "r:B", event: new, price_usd: 18.0, previous_price_usd: null}
-        - {run_date: 2026-10-12, coffee_id: "r:B", event: removed, price_usd: null, previous_price_usd: 18.0}
         - {run_date: 2026-10-19, coffee_id: "r:B", event: relisted, price_usd: 18.0, previous_price_usd: 18.0}
         - {run_date: 2026-10-05, coffee_id: "r:C", event: new, price_usd: 15.0, previous_price_usd: null}
-        - {run_date: 2026-10-19, coffee_id: "r:C", event: removed, price_usd: null, previous_price_usd: 15.0}
+        - {run_date: 2026-10-12, coffee_id: "r:C", event: null, price_usd: 15.0, previous_price_usd: 15.0}
         - {run_date: 2026-10-12, coffee_id: "r:D", event: new, price_usd: null, previous_price_usd: null}
         - {run_date: 2026-10-19, coffee_id: "r:D", event: price, price_usd: 16.0, previous_price_usd: null}
 
   - name: price_events_skip_partial_runs
     description: >-
       Complete 10-05, partial 10-12, complete 10-19, partial 10-26. A partial run can't show a bag is gone: P, unread
-      in the partial 10-12 and back on 10-19, gets no removed and no relisted event. Q, gone from both later runs, is
-      removed at the next complete run (10-19), not at the partial one. R, gone from the complete 10-19 and read
-      again in the partial 10-26, is relisted there. S, first read in a partial run, is new.
-    model: fct_price_event
+      in the partial 10-12 and back on 10-19, isn't relisted. R, gone from the complete 10-19 and read again in the
+      partial 10-26, is relisted there. S, first read in a partial run, is new.
+    model: dec_price_observations
     given:
-      - input: ref('dim_coffee')
-        format: sql
-        rows: select unnest(['r:P', 'r:Q', 'r:R', 'r:S']) as coffee_id
-      - input: ref('int_snapshots')
-        format: sql
-        rows: |
-          select * from (values
-              ('r:P', 'r', date '2026-10-05', 'h', [{'variant_id': 'P', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
-              ('r:P', 'r', date '2026-10-19', 'h', [{'variant_id': 'P', 'price_usd': 20.0, 'available': true, 'is_usd': true}]),
-              ('r:Q', 'r', date '2026-10-05', 'h', [{'variant_id': 'Q', 'price_usd': 18.0, 'available': true, 'is_usd': true}]),
-              ('r:R', 'r', date '2026-10-05', 'h', [{'variant_id': 'R', 'price_usd': 15.0, 'available': true, 'is_usd': true}]),
-              ('r:R', 'r', date '2026-10-12', 'h', [{'variant_id': 'R', 'price_usd': 15.0, 'available': true, 'is_usd': true}]),
-              ('r:R', 'r', date '2026-10-26', 'h', [{'variant_id': 'R', 'price_usd': 16.0, 'available': true, 'is_usd': true}]),
-              ('r:S', 'r', date '2026-10-12', 'h', [{'variant_id': 'S', 'price_usd': 12.0, 'available': true, 'is_usd': true}]),
-              ('r:S', 'r', date '2026-10-19', 'h', [{'variant_id': 'S', 'price_usd': 12.0, 'available': true, 'is_usd': true}])
-          ) t(coffee_id, roaster_id, run_date, input_hash, variants)
-          cross join (select timestamptz '2026-10-05 12:00:00+00' as fetched_at)
+      - input: ref('dec_catalog')
+        rows:
+          - {coffee_id: "r:P", roaster_id: r}
+          - {coffee_id: "r:Q", roaster_id: r}
+          - {coffee_id: "r:R", roaster_id: r}
+          - {coffee_id: "r:S", roaster_id: r}
+      - input: ref('int_snapshot_variants')
+        rows:
+          - {coffee_id: "r:P", variant_id: P, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 20.0, available: true, is_usd: true}
+          - {coffee_id: "r:P", variant_id: P, run_date: 2026-10-19, position: 1, roaster_id: r, input_hash: h, price_usd: 20.0, available: true, is_usd: true}
+          - {coffee_id: "r:Q", variant_id: Q, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 18.0, available: true, is_usd: true}
+          - {coffee_id: "r:R", variant_id: R, run_date: 2026-10-05, position: 1, roaster_id: r, input_hash: h, price_usd: 15.0, available: true, is_usd: true}
+          - {coffee_id: "r:R", variant_id: R, run_date: 2026-10-12, position: 1, roaster_id: r, input_hash: h, price_usd: 15.0, available: true, is_usd: true}
+          - {coffee_id: "r:R", variant_id: R, run_date: 2026-10-26, position: 1, roaster_id: r, input_hash: h, price_usd: 16.0, available: true, is_usd: true}
+          - {coffee_id: "r:S", variant_id: S, run_date: 2026-10-12, position: 1, roaster_id: r, input_hash: h, price_usd: 12.0, available: true, is_usd: true}
+          - {coffee_id: "r:S", variant_id: S, run_date: 2026-10-19, position: 1, roaster_id: r, input_hash: h, price_usd: 12.0, available: true, is_usd: true}
       - input: ref('dec_product_versions')
         rows:
           - {coffee_id: "r:P", input_hash: h, is_coffee: true}
@@ -124,12 +120,44 @@ unit_tests:
     expect:
       rows:
         - {run_date: 2026-10-05, coffee_id: "r:P", event: new, price_usd: 20.0, previous_price_usd: null}
+        - {run_date: 2026-10-19, coffee_id: "r:P", event: null, price_usd: 20.0, previous_price_usd: 20.0}
         - {run_date: 2026-10-05, coffee_id: "r:Q", event: new, price_usd: 18.0, previous_price_usd: null}
-        - {run_date: 2026-10-19, coffee_id: "r:Q", event: removed, price_usd: null, previous_price_usd: 18.0}
         - {run_date: 2026-10-05, coffee_id: "r:R", event: new, price_usd: 15.0, previous_price_usd: null}
-        - {run_date: 2026-10-19, coffee_id: "r:R", event: removed, price_usd: null, previous_price_usd: 15.0}
+        - {run_date: 2026-10-12, coffee_id: "r:R", event: null, price_usd: 15.0, previous_price_usd: 15.0}
         - {run_date: 2026-10-26, coffee_id: "r:R", event: relisted, price_usd: 16.0, previous_price_usd: 15.0}
         - {run_date: 2026-10-12, coffee_id: "r:S", event: new, price_usd: 12.0, previous_price_usd: null}
+        - {run_date: 2026-10-19, coffee_id: "r:S", event: null, price_usd: 12.0, previous_price_usd: 12.0}
+
+  - name: a_bag_gone_from_the_next_complete_run_is_removed
+    description: >-
+      fct_price_event: an observation's change is an event, one without a change is none. A bag not seen again by the
+      next complete run is removed as of that run (Q; R, though it came back later), at no price and not available,
+      with its last price before. Not one seen in the run after a partial one (P), nor one with no complete run since
+      (S). Runs as in price_events_skip_partial_runs.
+    model: fct_price_event
+    given:
+      - input: ref('dec_price_observations')
+        rows:
+          - {coffee_id: "r:P", variant_id: P, roaster_id: r, run_date: 2026-10-05, event: new, price_usd: 20.0, available: true, next_run: 2026-10-19, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:P", variant_id: P, roaster_id: r, run_date: 2026-10-19, event: null, price_usd: 20.0, previous_price_usd: 20.0, available: true, next_run: null, next_complete_run: null}
+          - {coffee_id: "r:Q", variant_id: Q, roaster_id: r, run_date: 2026-10-05, event: new, price_usd: 18.0, available: true, next_run: null, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-12, event: null, price_usd: 15.0, previous_price_usd: 15.0, available: true, next_run: 2026-10-26, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-26, event: relisted, price_usd: 16.0, previous_price_usd: 15.0, available: true, next_run: null, next_complete_run: null}
+          - {coffee_id: "r:S", variant_id: S, roaster_id: r, run_date: 2026-10-26, event: new, price_usd: 12.0, available: true, next_run: null, next_complete_run: null}
+      - input: ref('int_runs')
+        rows:
+          - {roaster_id: r, run_date: 2026-10-05, fetched_at: "2026-10-05 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-12, fetched_at: "2026-10-12 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-26, fetched_at: "2026-10-26 12:00:00+00"}
+    expect:
+      rows:
+        - {run_date: 2026-10-05, coffee_id: "r:P", event: new, price_usd: 20.0, previous_price_usd: null, previous_price_run: null, available: true}
+        - {run_date: 2026-10-05, coffee_id: "r:Q", event: new, price_usd: 18.0, previous_price_usd: null, previous_price_run: null, available: true}
+        - {run_date: 2026-10-19, coffee_id: "r:Q", event: removed, price_usd: null, previous_price_usd: 18.0, previous_price_run: 2026-10-05, available: false}
+        - {run_date: 2026-10-19, coffee_id: "r:R", event: removed, price_usd: null, previous_price_usd: 15.0, previous_price_run: 2026-10-12, available: false}
+        - {run_date: 2026-10-26, coffee_id: "r:R", event: relisted, price_usd: 16.0, previous_price_usd: 15.0, previous_price_run: null, available: true}
+        - {run_date: 2026-10-26, coffee_id: "r:S", event: new, price_usd: 12.0, previous_price_usd: null, previous_price_run: null, available: true}
 
   - name: the_weeks_batch_is_the_latest_complete_one_unless_pinned
     description: >-
@@ -463,6 +491,42 @@ unit_tests:
         - {coffee_id: "r.com:unknown", variants: "[{'variant_id': v, 'title': 12 oz, 'price_usd': 20.0, 'grams': 340, 'available': true, 'currency': USD, 'price': 20.0, 'is_usd': true}]"}
         - {coffee_id: "r.com:yes", variants: "[{'variant_id': v, 'title': 12 oz, 'price_usd': 20.0, 'grams': 340, 'available': true, 'currency': USD, 'price': 20.0, 'is_usd': true}]"}
         - {coffee_id: "r.com:no", variants: "[{'variant_id': v, 'title': 12 oz, 'price_usd': 20.0, 'grams': 340, 'available': false, 'currency': USD, 'price': 20.0, 'is_usd': true}]"}
+
+  - name: an_unrated_shot_is_no_best_recipe
+    description: >-
+      mart_dial_in: a shot nobody rated is the best one only where none was rated, however late it was pulled; a value
+      the best shot doesn't have is null, not another shot's.
+    model: mart_dial_in
+    given:
+      - input: ref('fct_shot')
+        rows:
+          - {shot_id: a, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-20 07:00:00+00", rating: 4, grinder_setting: null, time_s: 28.0}
+          - {shot_id: b, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-21 07:00:00+00", rating: 3, grinder_setting: 9.0, time_s: 27.0}
+          - {shot_id: c, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-22 07:00:00+00", rating: null, grinder_setting: 8.0, time_s: 26.0}
+          - {shot_id: d, user_id: u1, coffee_freetext: Unrated, brewed_at: "2026-10-20 07:00:00+00", rating: null, grinder_setting: 7.0, time_s: 25.0}
+    expect:
+      rows:
+        - {key: "freetext:rated", shots: 3, best_rating: 4, best_grind: null, best_time_s: 28.0}
+        - {key: "freetext:unrated", shots: 1, best_rating: null, best_grind: 7.0, best_time_s: 25.0}
+
+  - name: an_unrated_shot_is_no_bags_best
+    description: "mart_bag: the best shot is the highest rated, not a later one without a rating."
+    model: mart_bag
+    given:
+      - input: ref('stg_bags')
+        rows:
+          - {bag_id: b1, user_id: u}
+      - input: ref('fct_shot')
+        rows:
+          - {shot_id: s1, user_id: u, bag_id: b1, rating: 4, brewed_at: "2026-10-20 07:00:00+00"}
+          - {shot_id: s2, user_id: u, bag_id: b1, rating: null, brewed_at: "2026-10-21 07:00:00+00"}
+      - input: ref('dim_coffee')
+        rows: []
+      - input: ref('dec_roaster_state')
+        rows: []
+    expect:
+      rows:
+        - {bag_id: b1, shot_count: 2, best_shot_id: s1, best_rating: 4}
 
   - name: dial_in_best_recipe_is_one_shot_whatever_the_order
     description: >-
@@ -1312,20 +1376,20 @@ unit_tests:
 
   - name: mart_market_is_us_retail_single_origins_without_chains
     description: >-
-      mart_market counts the current catalog's coffees from US roasters that aren't chains, wholesale or blends and
-      have an origin; a missing process is 'unknown'. top_notes_for_origin: the origin's five most frequent notes
+      mart_market counts dim_coffee's is_us_market coffees (US roasters that aren't chains, no wholesale or blends, an
+      origin); a missing process is 'unknown'. top_notes_for_origin: the origin's five most frequent notes
       over those coffees, ties by note, across all its processes.
     model: mart_market
     given:
       - input: ref('dim_coffee')
         rows:
-          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, is_chain: false, roaster_country: US, is_single_origin: true, in_stock: true, price_per_100g: 6.0, tasting_notes: "['blackcurrant', 'tomato', 'grapefruit']"}
-          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: null, is_chain: false, roaster_country: US, is_single_origin: true, in_stock: false, price_per_100g: 8.0, tasting_notes: "['blackcurrant', 'tomato', 'cola', 'honey', 'lime', 'rhubarb']"}
-          - {coffee_id: "k:1", roaster_id: k, origin_country: Kenya, process: washed, is_chain: true, roaster_country: US, is_single_origin: true, in_stock: true, price_per_100g: 9.0, tasting_notes: "['chain note']"}
-          - {coffee_id: "c:1", roaster_id: c, origin_country: Kenya, process: washed, is_chain: false, roaster_country: CA, is_single_origin: true, in_stock: true, price_per_100g: 9.0, tasting_notes: "['canada note']"}
-          - {coffee_id: "a:2", roaster_id: a, origin_country: Kenya, process: washed, is_chain: false, roaster_country: US, is_single_origin: false, in_stock: true, price_per_100g: null, tasting_notes: "['wholesale note']"}
-          - {coffee_id: "a:3", roaster_id: a, origin_country: Kenya, process: washed, is_chain: false, roaster_country: US, is_single_origin: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['blend note']"}
-          - {coffee_id: "a:4", roaster_id: a, origin_country: null, process: washed, is_chain: false, roaster_country: US, is_single_origin: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['no origin']"}
+          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: true, in_stock: true, price_per_100g: 6.0, tasting_notes: "['blackcurrant', 'tomato', 'grapefruit']"}
+          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: null, is_us_market: true, in_stock: false, price_per_100g: 8.0, tasting_notes: "['blackcurrant', 'tomato', 'cola', 'honey', 'lime', 'rhubarb']"}
+          - {coffee_id: "k:1", roaster_id: k, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['chain note']"}
+          - {coffee_id: "c:1", roaster_id: c, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['canada note']"}
+          - {coffee_id: "a:2", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: null, tasting_notes: "['wholesale note']"}
+          - {coffee_id: "a:3", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['blend note']"}
+          - {coffee_id: "a:4", roaster_id: a, origin_country: null, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['no origin']"}
     expect:
       rows:
         - {origin_country: Kenya, process: washed, coffees: 1, roasters: 1, in_stock: 1, median_price_per_100g: 6.0, top_notes_for_origin: "['blackcurrant', 'tomato', 'cola', 'grapefruit', 'honey']"}
@@ -1426,7 +1490,7 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {coffee_id: "r:A", title: House, url: null, weeks_listed: 2, flavor_categories: "[]", bag_sizes_g: null, origin_region: null, is_current: true, is_retail_current: true, is_single_origin: false}
+        - {coffee_id: "r:A", title: House, url: null, weeks_listed: 2, flavor_categories: "[]", bag_sizes_g: null, origin_region: null, is_current: true, is_retail_current: true, is_single_origin: false, is_buyable: false, is_us_market: false}
 
 
   - name: flavor_lookup_ignores_case

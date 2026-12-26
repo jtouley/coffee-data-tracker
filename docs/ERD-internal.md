@@ -181,6 +181,13 @@ erDiagram
         varchar region_country PK "nullable"
         varchar region_key PK
     }
+    dec_price_observations {
+        varchar coffee_id PK
+        varchar variant_id PK
+        date run_date PK
+        bigint position PK
+        varchar roaster_id
+    }
     dec_product_versions {
         varchar coffee_id PK
         varchar input_hash PK
@@ -218,6 +225,7 @@ erDiagram
 | `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by (the rule and its order stand in the model). | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_price_observations` | decisions | 16 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_roaster_state` | decisions | 21 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
@@ -235,6 +243,9 @@ erDiagram
 | `dec_catalog_decided.roaster_id` | no |
 | `dec_crawl_slo_roasters.roaster_id` | no |
 | `dec_host_groups.store_roaster_id` | no |
+| `dec_price_observations.coffee_id` | yes |
+| `dec_price_observations.roaster_id` | no |
+| `dec_price_observations.variant_id` | yes |
 | `dec_product_versions.coffee_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
 | `flag_non_coffee_type.roaster_id` | no |

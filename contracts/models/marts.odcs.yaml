@@ -435,6 +435,16 @@ schema:
     physicalType: boolean
     description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
     required: true
+  - name: is_buyable
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current and in stock: what a person can buy now.'
+    required: true
+  - name: is_us_market
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
+    required: true
 - name: fct_price_event
   physicalName: fct_price_event
   physicalType: table
