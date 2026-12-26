@@ -245,6 +245,11 @@ def _client_ip(request: Request, hops: int) -> str:
     return request.client.host if request.client else ""
 
 
+def _short(build_id: str) -> str:
+    """A build's id as a page shows it: covenant's is 70 characters, wider than a phone. Links keep all of it."""
+    return f"{build_id[:18]}…" if build_id.startswith("build-") and len(build_id) > 19 else build_id
+
+
 def _fmt_n(v: Any) -> str:
     if v is None:
         return "—"
@@ -297,6 +302,7 @@ def create_app(
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     assets = Assets()
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(["html"]))
+    env.filters["short"] = _short
     env.globals |= {
         "asset": assets,
         "pages": PAGES,

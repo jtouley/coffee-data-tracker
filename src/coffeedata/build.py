@@ -346,9 +346,10 @@ def _have(lake: Lake, found: Project, build_id: str) -> None:
     _take_in(lake, found, build_id)
 
 
-def publish(lake: Lake, build_id: str, reason: str) -> None:
-    """Serve a draft the owner looked at. What it takes from customers is what they decided on, so that holds nothing."""
-    found = project(lake)
+def publish(lake: Lake, build_id: str, reason: str, *, rules_only: bool = False) -> None:
+    """Serve a draft the owner looked at. What it takes from customers is what they decided on, so that holds nothing.
+    `rules_only` as in rollback."""
+    found = project(lake, rules_only=rules_only)
     _have(lake, found, build_id)
     run.serve(found, build_id, reason, home(lake), accept_shrink=True)
 

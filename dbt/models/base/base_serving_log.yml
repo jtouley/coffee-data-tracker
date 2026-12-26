@@ -7,7 +7,6 @@ models:
   config:
     contract:
       enforced: true
-    schema: main
     materialized: table
   meta:
     contract: serving_log

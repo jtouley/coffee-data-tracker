@@ -830,7 +830,8 @@ release. If the publish is what failed, go to **f**.
    ```
 
 2. A real catalog-wide change (a `catalog_volume_vs_last_build` failure): rebuild with `--accept-volume-change`. The
-   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone.
+   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone. Where
+   coffees were lost, the build passes and is held: look at the rows and serve it as step 3 says.
 
    ```sh
    gcloud run jobs execute build --region $REGION --wait \

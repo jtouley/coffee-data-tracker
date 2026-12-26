@@ -1006,9 +1006,11 @@ def cmd_publish_release(args: argparse.Namespace) -> None:
     earlier release, never an unpublished draft. The site and the public export follow from the served release
     (site.yml), as after the weekly build. Re-serving the same build is idempotent, so a failed upload is retried by
     running this again."""
-    from . import build, quality
+    from . import build, quality, verdict
 
     lake = Lake()
+    # Refused on a remote lake, where a release needs Claude's verdicts.
+    rules_only = bool(verdict.rules_only_override(lake_url=lake.url))
     now = build.ready(lake)
     if args.action == "publish":
         if args.build not in quality.drafts(lake):
@@ -1017,9 +1019,9 @@ def cmd_publish_release(args: argparse.Namespace) -> None:
             raise SystemExit(f"publish-release: the served release is {now}, not the draft's baseline {args.baseline}: "
                              "build the draft again on it")  # fmt: skip
         if args.build != now:
-            build.publish(lake, args.build, args.reason)
+            build.publish(lake, args.build, args.reason, rules_only=rules_only)
     else:
-        build.rollback(lake, args.build, args.reason)
+        build.rollback(lake, args.build, args.reason, rules_only=rules_only)
     build.served_tables(lake, SERVED_DB)
     cmd_publish(argparse.Namespace(message=f"{args.action} release {args.build}"))
     print(f"serving release {args.build}")
@@ -1725,7 +1727,8 @@ def main(argv: list[str] | None = None) -> None:
         "--accept-volume-change",
         action="store_true",
         help="let one build through the volume check and the anomaly bands (it becomes the next baseline, and "
-        "the bands' history starts again at it); the fixed floors still apply",
+        "the bands' history starts again at it); the fixed floors still apply, and a release that takes more from "
+        "a served table than its contract allows is held until `coffeedata rollback --to` serves it",
     )
     b.add_argument(
         "--allow-rules-only",

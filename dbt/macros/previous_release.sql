@@ -32,8 +32,13 @@ select {{ columns | join(', ') }} from {{ ref(table) }} where false
 md5(concat_ws('|', {% for c in columns %}coalesce(cast({{ alias }}.{{ c }} as varchar), '<null>'){{ ', ' if not loop.last }}{% endfor %}))
 {%- endmacro %}
 
-{#- The copy of one of the served release's public tables, or none when nothing was served or it lacks the table. -#}
+{#- The copy of one of the served release's public tables, when it is there to read, else none. The rules
+    (int_catalog_candidates, flag_verdict_flip) run in the gate, unlike release_changes: a served copy that is
+    missing must never fail a build, so they read none and raise no flag that needs it. -#}
 {% macro served_file(table) -%}
 {%- set have = (var('previous_release_columns', {}) or {}).get(table) -%}
-{{ return(var('previous_release') ~ '/' ~ table ~ '.parquet' if have else none) }}
+{%- set path = var('previous_release') ~ '/' ~ table ~ '.parquet' if have else none -%}
+{%- if not path or not execute -%}{{ return(path) }}{%- endif -%}
+{%- set found = run_query("select count(*) from glob('" ~ path | replace("'", "''") ~ "')") -%}
+{{ return(path if found.columns[0].values()[0] > 0 else none) }}
 {%- endmacro %}

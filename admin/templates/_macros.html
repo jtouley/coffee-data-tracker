@@ -47,7 +47,7 @@
 {% macro build_picker(builds, build, action, extra={}) -%}
 <form class="picker" method="get" action="{{ action }}">
   <label class="label" for="build">Build</label>
-  <select id="build" name="build" class="select">{% for b in builds %}<option value="{{ b.build_id }}"{% if b.build_id == build %} selected{% endif %}>{{ b.build_id }} · week {{ b.run_date }} · {{ "passed" if b.passed else "failed" }}</option>{% endfor %}</select>
+  <select id="build" name="build" class="select">{% for b in builds %}<option value="{{ b.build_id }}"{% if b.build_id == build %} selected{% endif %}>{{ b.build_id | short }} · week {{ b.run_date }} · {{ "passed" if b.passed else "failed" }}</option>{% endfor %}</select>
   {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <button class="btn secondary inline" type="submit">Show</button>
 </form>

@@ -13,7 +13,7 @@ import yaml
 from coffeedata import cli, decisions, ingest, quality, rules
 from coffeedata.lake import Lake
 
-from .lakehelp import ANY_SHARE, batch, build_rows, builds_with, needs_dbt, product, run
+from .lakehelp import ANY_SHARE, batch, build_rows, builds_with, needs_dbt, product, run, serve_held
 
 ROOT = Path(__file__).resolve().parent.parent
 RID = "onyxcoffeelab.com"
@@ -219,8 +219,10 @@ def test_flags_are_raised_in_the_build_and_change_nothing_public(lake, monkeypat
     base = quality.served(lake)["build_id"]
     assert {f"{RID}:0", f"{RID}:5"} <= coffees(base)
     run(lake, "2026-10-26", RID, week2)
-    assert cli.cmd_build(args("2026-10-26")) is True
-    week = quality.served(lake)["build_id"]
+    # 2 of 30 coffees gone is more than a release may take by itself: it is held, and the owner serves it.
+    assert cli.cmd_build(args("2026-10-26")) is False
+    assert quality.served(lake)["build_id"] == base
+    week = serve_held(lake, "two mugs")
     assert not ({f"{RID}:0", f"{RID}:5"} & coffees(week))
     f = quality.ops_files(lake, week)["mart_flags"]
     flags = (

@@ -26,7 +26,8 @@ from covenant.lake.exports import Event
 from . import quality
 from .lake import SCHEMAS, Lake
 
-# covenant's word for a move, and serving_log's (quality.SERVING_ACTIONS).
+# covenant's word for a move, and serving_log's (quality.SERVING_ACTIONS). A draft is published whatever it takes from
+# customers, which covenant calls accept_shrink where that is more than a release may take by itself (_move).
 ACTIONS = {"serve": "serve", "accept_shrink": "serve", "serve_draft": "publish", "rollback": "rollback",
            "reexport": "reexport"}  # fmt: skip
 
@@ -109,8 +110,9 @@ def _move(event: Event, record: dict[str, Any], folder: Path) -> dict[str, Path]
     entry, run_date = event.entry, _run_date(event, record)
     at = datetime.fromisoformat(entry["at"]).astimezone(UTC)
     reason, run = _why(event, record, run_date), entry.get("run")
+    published = entry["action"] == "accept_shrink" and "draft" in record["notes"] and record["notes"]["draft"]
     row = {
-        "served_at": at, "action": ACTIONS[entry["action"]], "build_id": event.build_id, "run_date": run_date,
+        "served_at": at, "action": "publish" if published else ACTIONS[entry["action"]], "build_id": event.build_id, "run_date": run_date,
         "reason": reason, "actor": entry["who"], "previous_build_id": entry["from"],
         "ci_run_id": run.rsplit("/", 1)[-1] if run else None, "ci_run_url": run,
     }  # fmt: skip

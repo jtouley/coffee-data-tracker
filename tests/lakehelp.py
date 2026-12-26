@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from coffeedata import build, quality
 from coffeedata.lake import Lake
 
 # Tests that build with dbt skip where it isn't installed, except under REQUIRE_DBT=1 (CI's test and smoke jobs):
@@ -225,6 +226,17 @@ def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
 
 # The real seed list has ~2,700 roasters that a small lake never fetches; completeness has its own tests.
 ANY_SHARE = {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}
+
+
+def serve_held(lake: Lake, reason: str) -> str:
+    """The build just made took more from customers than a release may by itself, so it is held: serve it by its id, as
+    the owner does (docs/ingestion/RUNBOOK.md). Its id."""
+    before, (held, _, passed) = quality.served(lake), quality.builds(lake)[-1]
+    assert passed and before["build_id"] != held
+    build.rollback(lake, held, reason, rules_only=True)
+    build.push(lake)  # writes the lake's own files of it, which quality reads
+    assert quality.served(lake)["build_id"] == held
+    return held
 
 
 def builds_with(monkeypatch, **over) -> list[dict]:

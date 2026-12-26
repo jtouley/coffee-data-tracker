@@ -13,7 +13,7 @@ import pytest
 from coffeedata import build, cli, decisions, quality
 from coffeedata.lake import Lake
 
-from .lakehelp import ANY_SHARE, builds_with, needs_dbt, product, run
+from .lakehelp import ANY_SHARE, builds_with, needs_dbt, product, run, serve_held
 
 RID = "onyxcoffeelab.com"
 FULL = [product(str(i)) for i in range(30)] + [product("mug", coffee=False)]
@@ -239,8 +239,8 @@ def test_a_version_include_never_breaks_a_build_over_an_aliass_copy(lake, monkey
     for rid in (main, alias):
         run(lake, "2026-10-26", rid, FULL)
     today["d"] = "2026-10-26"
-    assert cli.cmd_build(args("2026-10-26")) is True
-    weekly = quality.served(lake)["build_id"]
+    assert cli.cmd_build(args("2026-10-26")) is False  # held: half of the coffees are the alias's
+    weekly = serve_held(lake, "one store, two addresses")
     assert (
         weekly != d1
         and f"{main}:mug" in coffees(weekly)

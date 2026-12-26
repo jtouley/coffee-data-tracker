@@ -42,6 +42,9 @@ def snapshot_views(db: Path, time_zone: str) -> list[str]:
     """Copy every view of db into a table of schema snap, read in a session in time_zone: a view is evaluated when
     it is read, in the reader's session, so comparing views in one session could never show a time-zone dependence.
     Returns the views."""
+    copy = db.with_suffix(".copy")  # a finished build is read-only, and db is another name of its file
+    shutil.copyfile(db, copy)
+    copy.replace(db)
     with duckdb.connect(str(db)) as con:
         con.execute(f"set TimeZone = '{time_zone}'")
         views = [r[0] for r in con.execute(

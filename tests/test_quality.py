@@ -967,7 +967,7 @@ def test_run_manifest_modes_are_the_writers(lake, tmp_path):
         manifest(lake, "2026-10-26", [RID], mode=mode)
     build(lake, tmp_path).close()
     assert _test(lake, tmp_path, "run_manifest_mode_values").returncode == 0
-    manifest(lake, "2026-10-26", [RID], mode="partial")  # not a mode: run_completeness wouldn't know it
+    _break(tmp_path, "update base_run_manifests set mode = 'partial' where mode = 'only'")  # not a mode
     r = _test(lake, tmp_path, "run_manifest_mode_values")
     assert r.returncode != 0 and re.search(r"FAIL 1 run_manifest_mode_values", r.stdout), r.stdout[-3000:]
 
