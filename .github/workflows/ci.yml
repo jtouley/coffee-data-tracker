@@ -31,9 +31,16 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
       - run: make lint
 
-  test:
+  # Every test but the smoke job's, in two parts at once: those that build with dbt (the `dbt` marker), and the rest.
+  # Branch protection requires `test`, the job below that waits for both.
+  test-part:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [dbt, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -56,7 +63,7 @@ jobs:
           key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
       - run: bash ../../scripts/playwright_browser.sh install
         working-directory: tests/browser
-      - run: make test-only      # every test but the smoke job's; the lint job runs the hooks
+      - run: make test-only PART=${{ matrix.part }}  # the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
@@ -64,13 +71,25 @@ jobs:
       # On main, the floors' report is kept for eval-alerts.yml, which runs once ci completes (so alerting never
       # changes ci's result, which deploy waits on). On a pull request a failed floor fails this job, and its
       # message and annotation name the eval, the set, the measured value and the floor.
-      - if: always() && github.event_name == 'push'
+      - if: always() && github.event_name == 'push' && matrix.part == 'rest'  # every floor over inputs in git is there
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: eval-report
           path: ${{ runner.temp }}/eval-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+  # A run cancelled by a newer push or by hand leaves this job cancelled, not failed. A part that failed, was skipped or
+  # timed out fails it, or at worst leaves it cancelled: either way `test` never passes.
+  test:
+    needs: test-part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test-part.result }}
 
   # The fast check on every PR and push (`make smoke`): three parts in parallel, over the recorded fixtures, with no
   # network. Branch protection requires `smoke`, the job below that waits for all three.

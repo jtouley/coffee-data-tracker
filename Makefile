@@ -70,13 +70,17 @@ erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixt
 lint:  ## the same checks as the pre-commit hooks, on every file
 	uv run pre-commit run --all-files
 
-UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
+UNIT_TESTS = uv run pytest -q -n auto --durations=20 -m
 
 test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest-xdist worker per CPU; `make smoke` runs the rest
-	$(UNIT_TESTS)
+	$(UNIT_TESTS) "not smoke"
 
-test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
-	$(UNIT_TESTS)
+test-only:  ## `make test` without the lint first; PART=dbt or PART=rest for one of the two parts CI runs at once
+	$(UNIT_TESTS) "$(PART_$(or $(PART),all))"
+
+PART_all = not smoke
+PART_dbt = dbt and not smoke
+PART_rest = not dbt and not smoke
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
 	tests/test_generated_models.py
@@ -88,7 +92,7 @@ check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS
 	uv run pytest -q tests/test_dbt.py::test_dbt_unit_tests & unit=$$!; \
 	wait $$rows || s=1; wait $$smoke || s=1; wait $$unit || s=1; exit $$s
 
-test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): as long as CI's test job, which runs them
+test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): the dbt part of CI's test job
 	REQUIRE_DBT=1 uv run pytest -q -n auto -m "dbt and not smoke"
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network
