@@ -8,12 +8,12 @@
 with open_records as (
     select roaster_id, name, city, state from {{ ref('stg_registry_records') }} where is_open_source
     union all
-    select roaster_id, name, city, state from {{ ref('stg_roaster_seed') }} where {{ is_open_source('sources') }}
+    select roaster_id, name, city, state from {{ ref('stg_roaster_seed') }} where is_open_source
 ),
 open_values as (
     unpivot open_records on name, city, state into name field value value
 ),
--- int_registry cleans the city and state it picks before they are served (macros clean_cities and usps_state: "Saint
+-- int_registry cleans the city and state it picks before they are served (int_city_tidied, int_city_exact and macro usps_state: "Saint
 -- Louis" is published as St. Louis, Overture's US-MI as MI), so a published value that is int_registry's cleaned
 -- one is checked as the value it was cleaned from (city_raw, state_raw): a format of an open value, from the public
 -- domain Census Gazetteer at most, is still that value. Any other published value is checked as it is.

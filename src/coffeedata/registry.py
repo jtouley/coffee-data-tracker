@@ -25,7 +25,7 @@ SEED_FIELDS = [
     "city",
     "state",
     "sources",
-    # the store count (US Overture roastery places listing the site, discover.overture): dbt's dec_roaster_state calls
+    # the store count (US Overture roastery places listing the site, discover.overture): dbt's dec_roaster_crawl calls
     # a roaster with more than chain_store_threshold of them a chain, unless dbt/seeds/chain_overrides.csv says not
     "locations",
     "confidence",

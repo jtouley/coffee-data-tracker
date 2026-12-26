@@ -132,7 +132,7 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
   refuses a draft, rather than treating the registry as empty. If the flags can't be read (control plane down),
   Sources still lists the places but shows no status and no flag counts.
 - **Chain flags.** The owner's decision: chains are still crawled, but left out of the public data, and a chain is
-  anything with more than 20 stores (dbt `dec_roaster_state.is_chain`, var `chain_store_threshold`; the store count
+  anything with more than 20 stores (dbt `dec_roaster_crawl.is_chain`, var `chain_store_threshold`; the store count
   is the registry's `locations`). A registry roaster's ⋯ menu says whether it is a chain and why (its count, or the
   flag and its reason), and offers the way to the other status: Mark as a chain, Not a chain, or Clear the chain
   flag where clearing gives the other status (the count decides again). Each asks a reason in the confirm sheet. The

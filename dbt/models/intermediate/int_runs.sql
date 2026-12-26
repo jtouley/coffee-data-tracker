@@ -7,11 +7,8 @@
 -- read as they were, instead of delisting them. Without partial runs it equals is_latest_run, and the
 -- prev/next_complete_run columns equal prev/next_run. A roaster whose counted runs are all partial has every run
 -- current: nothing it ever listed is delisted until a complete run lands.
-with counted as (
-    select roaster_id, run_date, batch_id, fetched_at, partial from {{ ref('int_run_quality') }} where counted
-)
 select
-    *,
+    roaster_id, run_date, batch_id, fetched_at, partial,
     lag(run_date) over w as prev_run,
     lead(run_date) over w as next_run,
     max(run_date) filter (where not partial) over (
@@ -25,5 +22,6 @@ select
         max(run_date) filter (where not partial) over (partition by roaster_id),
         min(run_date) over (partition by roaster_id)
     ) as is_current
-from counted
+from {{ ref('int_run_quality') }}
+where counted
 window w as (partition by roaster_id order by run_date)

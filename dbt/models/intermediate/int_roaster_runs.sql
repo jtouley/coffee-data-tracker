@@ -3,7 +3,10 @@
 -- successful attempt returned (null: none succeeded, or older files without the count). Failure streaks
 -- (dim_roaster) and run completeness (run_completeness) count runs, not attempts.
 select
-    roaster_id, run_date, bool_or(status = 'ok') as ok, min(fetched_at) as first_at, max(fetched_at) as last_at,
+    roaster_id, run_date,
+    -- 1 is the roaster's newest run, 2 the one before it
+    row_number() over (partition by roaster_id order by run_date desc) as runs_back,
+    bool_or(status = 'ok') as ok, min(fetched_at) as first_at, max(fetched_at) as last_at,
     arg_max(adapter, (fetched_at, adapter)) as adapter, max(products) filter (where status = 'ok') as products,
     -- a successful attempt brought products: the run read a catalog there (false when the count is unknown)
     coalesce(max(products) filter (where status = 'ok') > 0, false) as read_catalog,

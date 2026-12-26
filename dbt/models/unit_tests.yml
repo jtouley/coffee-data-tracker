@@ -131,6 +131,33 @@ unit_tests:
         - {run_date: 2026-10-26, coffee_id: "r:R", event: relisted, price_usd: 16.0, previous_price_usd: 15.0}
         - {run_date: 2026-10-12, coffee_id: "r:S", event: new, price_usd: 12.0, previous_price_usd: null}
 
+  - name: the_weeks_batch_is_the_latest_complete_one_unless_pinned
+    description: >-
+      int_run_picks: a later partial batch never replaces a complete one; of two complete ones the later counts, and in
+      the same second the later id; a use_batch override pins the batch it names, and nothing when that one failed.
+    model: int_run_picks
+    given:
+      - input: ref('stg_fetches')
+        rows:
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: b1, fetched_at: "2026-10-12 06:00:00+00", status: ok, products: 40, partial: false}
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: b2, fetched_at: "2026-10-12 07:00:00+00", status: ok, products: 9, partial: true}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: b3, fetched_at: "2026-10-19 06:00:00+00", status: ok, products: 40, partial: false}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: b4, fetched_at: "2026-10-19 06:00:00+00", status: ok, products: 41, partial: false}
+          - {roaster_id: a, run_date: 2026-10-26, batch_id: b5, fetched_at: "2026-10-26 06:00:00+00", status: ok, products: 42, partial: false}
+          - {roaster_id: a, run_date: 2026-10-26, batch_id: b6, fetched_at: "2026-10-26 07:00:00+00", status: ok, products: 43, partial: false}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: b7, fetched_at: "2026-11-02 06:00:00+00", status: ok, products: 44, partial: false}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: b8, fetched_at: "2026-11-02 07:00:00+00", status: error, products: null, partial: false}
+      - input: ref('stg_run_overrides')
+        rows:
+          - {roaster_id: a, run_date: 2026-10-26, action: use_batch, batch_id: b5, reason: "the later one is short"}
+          - {roaster_id: a, run_date: 2026-11-02, action: use_batch, batch_id: b8, reason: "a failed one"}
+    expect:
+      rows:
+        - {roaster_id: a, run_date: 2026-10-12, batch_id: b1, pinned: false, week: 1}
+        - {roaster_id: a, run_date: 2026-10-19, batch_id: b4, pinned: false, week: 2}
+        - {roaster_id: a, run_date: 2026-10-26, batch_id: b5, pinned: true, week: 3}
+        - {roaster_id: a, run_date: 2026-11-02, batch_id: b7, pinned: false, week: 4}
+
   - name: run_sequence_skips_partial_runs_for_complete_neighbours
     description: >-
       prev/next_complete_run are the roaster's nearest counted runs that weren't partial (int_runs). Roaster q has no
@@ -743,192 +770,244 @@ unit_tests:
         - {coffee_id: J, evidence_key: glasses}
   - name: one_store_one_canonical_roaster
     description: >-
-      dec_roaster_state.canonical_roaster_id (eval/roaster_dedup, macros/roaster_alias.sql): ids whose resolved hosts
-      share a key serve one store. Jones: three ids, one host spelled www.Jonescoffeeroasters.com, so case must not
-      matter; all were first read in the same run, so the canonical is the id equal to the host. wonderstate/kickapoo:
-      a rebrand, both curated, so curated can't decide; the id equal to the host does. Union: no id equals
-      unionroasters.com, so the one sharing its first label. Two white-label stores (one supplier's catalog, separate
-      businesses on their own domains) are not aliases.
-    model: dec_roaster_state
+      dec_host_groups (eval/roaster_dedup): ids whose resolved hosts share a key serve one store. Jones: three ids,
+      one host spelled www.Jonescoffeeroasters.com, so case must not matter; all were first read in the same run, so
+      the canonical is the id equal to the host. wonderstate/kickapoo: a rebrand, both curated, so curated can't
+      decide; the id equal to the host does. Union: no id equals unionroasters.com, so the one sharing its first
+      label. Two white-label stores (one supplier's catalog, separate businesses on their own domains) are not
+      aliases.
+    model: dec_host_groups
     given:
-      - input: ref('chain_overrides')  # no override: every roaster's count decides
-        rows: []
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: jonescoffee.com, host: www.Jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: jonescoffeeroasters.com, host: www.jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: thebestcoffee.com, host: www.jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: kickapoocoffee.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: wonderstate.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: silvercupcoffeeroasters.com, host: unionroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: unionroasters.co, host: unionroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: bluechipcoffeeroaster.com, host: bluechipcoffeeroaster.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: piatanoirroast.com, host: www.piatanoirroast.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('int_registry')
-        rows:
-          - {roaster_id: jonescoffee.com, sources: overture, seed_host: www.Jonescoffeeroasters.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: jonescoffeeroasters.com, sources: overture, seed_host: www.jonescoffeeroasters.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: thebestcoffee.com, sources: overture, seed_host: www.jonescoffeeroasters.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: kickapoocoffee.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: wonderstate.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: silvercupcoffeeroasters.com, sources: overture, seed_host: unionroasters.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: unionroasters.co, sources: overture, seed_host: unionroasters.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: bluechipcoffeeroaster.com, sources: overture, seed_host: bluechipcoffeeroaster.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: piatanoirroast.com, sources: overture, seed_host: www.piatanoirroast.com, seed_platform: shopify, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
-        rows:
-          - {roaster_id: jonescoffee.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 30, read_catalog: true}
-          - {roaster_id: jonescoffeeroasters.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 30, read_catalog: true}
-          - {roaster_id: thebestcoffee.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 30, read_catalog: true}
-          - {roaster_id: kickapoocoffee.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 25, read_catalog: true}
-          - {roaster_id: wonderstate.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 25, read_catalog: true}
-          - {roaster_id: silvercupcoffeeroasters.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 9, read_catalog: true}
-          - {roaster_id: unionroasters.co, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 9, read_catalog: true}
-          - {roaster_id: bluechipcoffeeroaster.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 40, read_catalog: true}
-          - {roaster_id: piatanoirroast.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 40, read_catalog: true}
-      - input: ref('int_fetches')
-        rows:
-          - {roaster_id: jonescoffee.com, batch_id: b0, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 30, coffees: 29}
-          - {roaster_id: jonescoffeeroasters.com, batch_id: b1, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 30, coffees: 29}
-          - {roaster_id: thebestcoffee.com, batch_id: b2, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 30, coffees: 29}
-          - {roaster_id: kickapoocoffee.com, batch_id: b3, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 25, coffees: 23}
-          - {roaster_id: wonderstate.com, batch_id: b4, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 25, coffees: 23}
-          - {roaster_id: silvercupcoffeeroasters.com, batch_id: b5, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 9, coffees: 8}
-          - {roaster_id: unionroasters.co, batch_id: b6, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 9, coffees: 8}
-          - {roaster_id: bluechipcoffeeroaster.com, batch_id: b7, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 40, coffees: 38}
-          - {roaster_id: piatanoirroast.com, batch_id: b8, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 40, coffees: 38}
     expect:
       rows:
-        - {roaster_id: jonescoffee.com, status: alias, canonical_roaster_id: jonescoffeeroasters.com}
-        - {roaster_id: jonescoffeeroasters.com, status: active, canonical_roaster_id: jonescoffeeroasters.com}
-        - {roaster_id: thebestcoffee.com, status: alias, canonical_roaster_id: jonescoffeeroasters.com}
-        - {roaster_id: kickapoocoffee.com, status: alias, canonical_roaster_id: wonderstate.com}
-        - {roaster_id: wonderstate.com, status: active, canonical_roaster_id: wonderstate.com}
-        - {roaster_id: silvercupcoffeeroasters.com, status: alias, canonical_roaster_id: unionroasters.co}
-        - {roaster_id: unionroasters.co, status: active, canonical_roaster_id: unionroasters.co}
-        - {roaster_id: bluechipcoffeeroaster.com, status: active, canonical_roaster_id: bluechipcoffeeroaster.com}
-        - {roaster_id: piatanoirroast.com, status: active, canonical_roaster_id: piatanoirroast.com}
+        - {roaster_id: jonescoffee.com, store_roaster_id: jonescoffeeroasters.com}
+        - {roaster_id: jonescoffeeroasters.com, store_roaster_id: jonescoffeeroasters.com}
+        - {roaster_id: thebestcoffee.com, store_roaster_id: jonescoffeeroasters.com}
+        - {roaster_id: kickapoocoffee.com, store_roaster_id: wonderstate.com}
+        - {roaster_id: wonderstate.com, store_roaster_id: wonderstate.com}
+        - {roaster_id: silvercupcoffeeroasters.com, store_roaster_id: unionroasters.co}
+        - {roaster_id: unionroasters.co, store_roaster_id: unionroasters.co}
+        - {roaster_id: bluechipcoffeeroaster.com, store_roaster_id: bluechipcoffeeroaster.com}
+        - {roaster_id: piatanoirroast.com, store_roaster_id: piatanoirroast.com}
+
 
   - name: a_new_domain_never_takes_over_a_published_store
     description: >-
-      The canonical id is sticky (review of #137, M2). coffeemasters.shop (added by discovery, its id equal to the
-      host) was read once on 11-09 ("Pull now", or before this change): thecafeconnection.com's catalog was read first
-      (10-26), so it keeps the store and its history. Parked domains (expireddomains.com, a shared host) never group,
-      whatever their status. A hand-checked alias_of (a rebrand that doesn't redirect) decides over the host. An
-      OSM-only id equal to the key never hides a publishable one (L2). A seed-only id (first_added null: the oldest)
-      is canonical before one the lake added later (L1).
-    model: dec_roaster_state
+      dec_host_groups: the canonical id is sticky (review of #137, M2). coffeemasters.shop (added by discovery, its id
+      equal to the host) was read once on 11-09 ("Pull now", or before this change), and thecafeconnection.com's
+      catalog was read first (10-26), so it keeps the store and its history. Parked domains (expireddomains.com, a
+      shared host) never group, and a roaster with a hand-checked alias_of has no group of its own, so neither has a
+      row. An OSM-only id equal to the key never hides a publishable one (L2). A seed-only id (first_added null: the
+      oldest) is canonical before one the lake added later (L1).
+    model: dec_host_groups
     given:
-      - input: ref('chain_overrides')  # no override: every roaster's count decides
-        rows: []
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: thecafeconnection.com, host: www.coffeemasters.shop, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-26, first_added: null, alias_of: null}
+          - {roaster_id: coffeemasters.shop, host: www.coffeemasters.shop, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09, first_added: "2026-11-01 06:00:00+00", alias_of: null}
+          - {roaster_id: altruisticjoe.com, host: expireddomains.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: timbertowncoffee.com, host: www.expireddomains.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: oldname.com, host: oldname.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: newname.com}
+          - {roaster_id: newname.com, host: newname.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: null}
+          - {roaster_id: osmonly.com, host: osmonly.com, sources: osm, is_publishable: false, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: bean-and-co.com, host: osmonly.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: roasterone.com, host: beanbag.coffee, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: "2026-11-01 06:00:00+00", alias_of: null}
+          - {roaster_id: roastertwo.com, host: beanbag.coffee, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('int_registry')
-        rows:
-          - {roaster_id: thecafeconnection.com, sources: overture, seed_host: www.coffeemasters.shop, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: coffeemasters.shop, sources: overture, seed_host: www.coffeemasters.shop, seed_platform: shopify, first_added: "2026-11-01 06:00:00+00", opted_out: false, country: US}
-          - {roaster_id: altruisticjoe.com, sources: overture, seed_host: expireddomains.com, seed_platform: other, opted_out: false, country: US}
-          - {roaster_id: timbertowncoffee.com, sources: overture, seed_host: www.expireddomains.com, seed_platform: other, opted_out: false, country: US}
-          - {roaster_id: oldname.com, sources: curated, seed_host: oldname.com, seed_platform: shopify, alias_of: newname.com, opted_out: false, country: US}
-          - {roaster_id: newname.com, sources: overture, seed_host: newname.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: osmonly.com, sources: osm, seed_host: osmonly.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: bean-and-co.com, sources: overture, seed_host: osmonly.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: roasterone.com, sources: overture, seed_host: beanbag.coffee, seed_platform: shopify, first_added: "2026-11-01 06:00:00+00", opted_out: false, country: US}
-          - {roaster_id: roastertwo.com, sources: overture, seed_host: beanbag.coffee, seed_platform: shopify, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
-        rows:
-          - {roaster_id: thecafeconnection.com, run_date: 2026-10-26, ok: true, last_at: "2026-10-26 09:00:00+00", products: 12, read_catalog: true}
-          - {roaster_id: thecafeconnection.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 12, read_catalog: true}
-          - {roaster_id: coffeemasters.shop, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 12, read_catalog: true}
-          - {roaster_id: altruisticjoe.com, run_date: 2026-11-02, ok: true, last_at: "2026-11-02 09:00:00+00", products: 0, read_catalog: false}
-          - {roaster_id: timbertowncoffee.com, run_date: 2026-11-02, ok: true, last_at: "2026-11-02 09:00:00+00", products: 0, read_catalog: false}
-          - {roaster_id: oldname.com, run_date: 2026-11-02, ok: true, last_at: "2026-11-02 09:00:00+00", products: 12, read_catalog: true}
-          - {roaster_id: newname.com, run_date: 2026-11-02, ok: true, last_at: "2026-11-02 09:00:00+00", products: 12, read_catalog: true}
-      - input: ref('int_fetches')
-        rows:
-          - {roaster_id: thecafeconnection.com, batch_id: b1, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 12, coffees: 10}
-          - {roaster_id: coffeemasters.shop, batch_id: b2, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 12, coffees: 10}
-          - {roaster_id: altruisticjoe.com, batch_id: b3, run_date: 2026-11-02, fetched_at: "2026-11-02 09:00:00+00", status: ok, products: 0, coffees: 0}
-          - {roaster_id: timbertowncoffee.com, batch_id: b4, run_date: 2026-11-02, fetched_at: "2026-11-02 09:00:00+00", status: ok, products: 0, coffees: 0}
-          - {roaster_id: oldname.com, batch_id: b5, run_date: 2026-11-02, fetched_at: "2026-11-02 09:00:00+00", status: ok, products: 12, coffees: 10}
-          - {roaster_id: newname.com, batch_id: b6, run_date: 2026-11-02, fetched_at: "2026-11-02 09:00:00+00", status: ok, products: 12, coffees: 10}
     expect:
       rows:
-        - {roaster_id: thecafeconnection.com, status: active, canonical_roaster_id: thecafeconnection.com}
-        - {roaster_id: coffeemasters.shop, status: alias, canonical_roaster_id: thecafeconnection.com}
-        - {roaster_id: altruisticjoe.com, status: no_catalog, canonical_roaster_id: altruisticjoe.com}
-        - {roaster_id: timbertowncoffee.com, status: no_catalog, canonical_roaster_id: timbertowncoffee.com}
-        - {roaster_id: oldname.com, status: alias, canonical_roaster_id: newname.com}
-        - {roaster_id: newname.com, status: active, canonical_roaster_id: newname.com}
-        - {roaster_id: osmonly.com, status: alias, canonical_roaster_id: bean-and-co.com}
-        - {roaster_id: bean-and-co.com, status: pending, canonical_roaster_id: bean-and-co.com}
-        - {roaster_id: roasterone.com, status: alias, canonical_roaster_id: roastertwo.com}
-        - {roaster_id: roastertwo.com, status: pending, canonical_roaster_id: roastertwo.com}
+        - {roaster_id: thecafeconnection.com, store_roaster_id: thecafeconnection.com}
+        - {roaster_id: coffeemasters.shop, store_roaster_id: thecafeconnection.com}
+        - {roaster_id: newname.com, store_roaster_id: newname.com}
+        - {roaster_id: osmonly.com, store_roaster_id: bean-and-co.com}
+        - {roaster_id: bean-and-co.com, store_roaster_id: bean-and-co.com}
+        - {roaster_id: roasterone.com, store_roaster_id: roastertwo.com}
+        - {roaster_id: roastertwo.com, store_roaster_id: roastertwo.com}
+
 
   - name: a_store_keeps_its_aliases_through_an_outage
     description: >-
-      Grouping never reads the crawl status (review of #137, H1 and M7). wonderstate.com failed its last 3 runs
-      (unreachable) and kickapoocoffee.com's last read is stale (active, never crawled since it became the alias):
-      still one store, under wonderstate.com. vervecoffee.com's last read had products but no coffee (no_coffee):
-      vervecoffeeroasters.com stays its alias. intelligentsia.com opted out: the opt-out covers the store, so its
-      other domain is an alias, never crawled or published. javaboulevard.com (its shop is shop.magnumcoffee.com)
-      read a catalog and magnumcoffee.com never did (no_catalog): the store's id is the one that read it.
-    model: dec_roaster_state
+      dec_host_groups never reads the crawl status (review of #137, H1 and M7). wonderstate.com is unreachable and
+      kickapoocoffee.com active: still one store, under wonderstate.com. vervecoffee.com's last read had no coffee:
+      vervecoffeeroasters.com stays its alias. intelligentsia.com opted out, and the opt-out covers the store.
+      javaboulevard.com (its shop is shop.magnumcoffee.com) read a catalog and magnumcoffee.com never did: the store's
+      id is the one that read it.
+    model: dec_host_groups
     given:
-      - input: ref('chain_overrides')  # no override: every roaster's count decides
-        rows: []
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: wonderstate.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: unreachable}
+          - {roaster_id: kickapoocoffee.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: vervecoffee.com, host: vervecoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: no_coffee}
+          - {roaster_id: vervecoffeeroasters.com, host: www.vervecoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: intelligentsia.com, host: intelligentsia.com, sources: overture, is_publishable: true, opted_out: true, first_catalog_run: 2026-10-19, crawl_status: opted_out}
+          - {roaster_id: intelligentsiacoffee.com, host: www.intelligentsia.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: javaboulevard.com, host: shop.magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: magnumcoffee.com, host: magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, crawl_status: no_catalog}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
           - {host: facebook.com, kind: not_a_roaster}
-      - input: ref('int_registry')
-        rows:
-          - {roaster_id: wonderstate.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: kickapoocoffee.com, sources: curated, seed_host: wonderstate.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: vervecoffee.com, sources: overture, seed_host: vervecoffee.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: vervecoffeeroasters.com, sources: overture, seed_host: www.vervecoffee.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: intelligentsia.com, sources: overture, seed_host: intelligentsia.com, seed_platform: shopify, opted_out: true, country: US}
-          - {roaster_id: intelligentsiacoffee.com, sources: overture, seed_host: www.intelligentsia.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: javaboulevard.com, sources: overture, seed_host: shop.magnumcoffee.com, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: magnumcoffee.com, sources: overture, seed_host: magnumcoffee.com, seed_platform: other, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
-        rows:
-          - {roaster_id: wonderstate.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 25, read_catalog: true}
-          - {roaster_id: wonderstate.com, run_date: 2026-10-26, ok: false, last_at: "2026-10-26 09:00:00+00", products: null, read_catalog: false}
-          - {roaster_id: wonderstate.com, run_date: 2026-11-02, ok: false, last_at: "2026-11-02 09:00:00+00", products: null, read_catalog: false}
-          - {roaster_id: wonderstate.com, run_date: 2026-11-09, ok: false, last_at: "2026-11-09 09:00:00+00", products: null, read_catalog: false}
-          - {roaster_id: kickapoocoffee.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 25, read_catalog: true}
-          - {roaster_id: vervecoffee.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 40, read_catalog: true}
-          - {roaster_id: vervecoffee.com, run_date: 2026-11-09, ok: true, last_at: "2026-11-09 09:00:00+00", products: 40, read_catalog: true}
-          - {roaster_id: vervecoffeeroasters.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 40, read_catalog: true}
-          - {roaster_id: intelligentsia.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 50, read_catalog: true}
-          - {roaster_id: intelligentsiacoffee.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 50, read_catalog: true}
-          - {roaster_id: javaboulevard.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 20, read_catalog: true}
-          - {roaster_id: magnumcoffee.com, run_date: 2026-10-19, ok: true, last_at: "2026-10-19 09:00:00+00", products: 0, read_catalog: false}
-      - input: ref('int_fetches')
-        rows:
-          - {roaster_id: wonderstate.com, batch_id: b1, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 25, coffees: 23}
-          - {roaster_id: kickapoocoffee.com, batch_id: b2, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 25, coffees: 23}
-          - {roaster_id: vervecoffee.com, batch_id: b3, run_date: 2026-11-09, fetched_at: "2026-11-09 09:00:00+00", status: ok, products: 40, coffees: 0}
-          - {roaster_id: vervecoffeeroasters.com, batch_id: b4, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 40, coffees: 30}
-          - {roaster_id: intelligentsia.com, batch_id: b5, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 50, coffees: 45}
-          - {roaster_id: intelligentsiacoffee.com, batch_id: b6, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 50, coffees: 45}
-          - {roaster_id: javaboulevard.com, batch_id: b7, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 20, coffees: 18}
-          - {roaster_id: magnumcoffee.com, batch_id: b8, run_date: 2026-10-19, fetched_at: "2026-10-19 09:00:00+00", status: ok, products: 0, coffees: 0}
     expect:
       rows:
-        - {roaster_id: wonderstate.com, status: unreachable, canonical_roaster_id: wonderstate.com}
-        - {roaster_id: kickapoocoffee.com, status: alias, canonical_roaster_id: wonderstate.com}
-        - {roaster_id: vervecoffee.com, status: no_coffee, canonical_roaster_id: vervecoffee.com}
-        - {roaster_id: vervecoffeeroasters.com, status: alias, canonical_roaster_id: vervecoffee.com}
-        - {roaster_id: intelligentsia.com, status: opted_out, canonical_roaster_id: intelligentsia.com}
-        - {roaster_id: intelligentsiacoffee.com, status: alias, canonical_roaster_id: intelligentsia.com}
-        - {roaster_id: javaboulevard.com, status: active, canonical_roaster_id: javaboulevard.com}
-        - {roaster_id: magnumcoffee.com, status: alias, canonical_roaster_id: javaboulevard.com}
+        - {roaster_id: wonderstate.com, store_roaster_id: wonderstate.com}
+        - {roaster_id: kickapoocoffee.com, store_roaster_id: wonderstate.com}
+        - {roaster_id: vervecoffee.com, store_roaster_id: vervecoffee.com}
+        - {roaster_id: vervecoffeeroasters.com, store_roaster_id: vervecoffee.com}
+        - {roaster_id: intelligentsia.com, store_roaster_id: intelligentsia.com}
+        - {roaster_id: intelligentsiacoffee.com, store_roaster_id: intelligentsia.com}
+        - {roaster_id: javaboulevard.com, store_roaster_id: javaboulevard.com}
+        - {roaster_id: magnumcoffee.com, store_roaster_id: javaboulevard.com}
+
+
+  - name: an_alias_is_any_id_but_its_stores
+    description: >-
+      dec_roaster_state: a roaster whose store goes by another id is an alias of it, whatever its own status, but an
+      opted-out one stays opted_out. alias_of, set by hand, decides over the host, and names the store of the roaster
+      it names, so it never makes a chain; one naming no known roaster is kept as it is, for roaster_aliases_resolve
+      to fail. A roaster on a shared host (no group) is its own store.
+    model: dec_roaster_state
+    given:
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: store.com, alias_of: null, crawl_status: unreachable}
+          - {roaster_id: old.com, alias_of: null, crawl_status: active}
+          - {roaster_id: rebrand.com, alias_of: old.com, crawl_status: active}
+          - {roaster_id: lost.com, alias_of: nobody.com, crawl_status: pending}
+          - {roaster_id: parked.com, alias_of: null, crawl_status: no_catalog}
+          - {roaster_id: quit.com, alias_of: store.com, crawl_status: opted_out}
+      - input: ref('dec_host_groups')
+        rows:
+          - {roaster_id: store.com, store_roaster_id: store.com}
+          - {roaster_id: old.com, store_roaster_id: store.com}
+    expect:
+      rows:
+        - {roaster_id: store.com, status: unreachable, canonical_roaster_id: store.com}
+        - {roaster_id: old.com, status: alias, canonical_roaster_id: store.com}
+        - {roaster_id: rebrand.com, status: alias, canonical_roaster_id: store.com}
+        - {roaster_id: lost.com, status: alias, canonical_roaster_id: nobody.com}
+        - {roaster_id: parked.com, status: no_catalog, canonical_roaster_id: parked.com}
+        - {roaster_id: quit.com, status: opted_out, canonical_roaster_id: store.com}
+
+
+  - name: crawl_status_follows_probes_and_runs
+    description: >-
+      dec_roaster_crawl.crawl_status. Three failed runs in a row are unreachable (down.com), unless a later ok probe
+      answered (back.com), and two are not (twice.com). A site with no platform, or whose home page answered with an
+      error, is unreachable whatever it once gave (gone.com, error.com). Else the last ok fetch decides: coffee,
+      products without coffee, or none; never read is pending. An opt-out comes first.
+    model: dec_roaster_crawl
+    given:
+      - input: ref('int_registry')
+        rows:
+          - {roaster_id: down.com, opted_out: false, locations: 1}
+          - {roaster_id: back.com, opted_out: false, locations: 1}
+          - {roaster_id: twice.com, opted_out: false, locations: 1}
+          - {roaster_id: gone.com, opted_out: false, locations: 1}
+          - {roaster_id: error.com, opted_out: false, locations: 1}
+          - {roaster_id: coffee.com, opted_out: false, locations: 1}
+          - {roaster_id: tea.com, opted_out: false, locations: 1}
+          - {roaster_id: empty.com, opted_out: false, locations: 1}
+          - {roaster_id: new.com, opted_out: false, locations: 1}
+          - {roaster_id: quit.com, opted_out: true, locations: 1}
+      - input: ref('int_roaster_sites')
+        rows:
+          - {roaster_id: down.com, platform: shopify, probed_at: "2026-11-01 06:00:00+00", probe_status: ok}
+          - {roaster_id: back.com, platform: shopify, probed_at: "2026-11-10 06:00:00+00", probe_status: ok}
+          - {roaster_id: twice.com, platform: shopify, probed_at: "2026-11-01 06:00:00+00", probe_status: ok}
+          - {roaster_id: gone.com, platform: null, probed_at: null, probe_status: null}
+          - {roaster_id: error.com, platform: http_404, probed_at: "2026-11-10 06:00:00+00", probe_status: http_404}
+          - {roaster_id: coffee.com, platform: shopify, probed_at: null, probe_status: null}
+          - {roaster_id: tea.com, platform: shopify, probed_at: null, probe_status: null}
+          - {roaster_id: empty.com, platform: shopify, probed_at: null, probe_status: null}
+          - {roaster_id: new.com, platform: shopify, probed_at: null, probe_status: null}
+          - {roaster_id: quit.com, platform: shopify, probed_at: null, probe_status: null}
+      - input: ref('dec_chain_overrides')
+        rows: []
+      - input: ref('int_roaster_fetch_history')
+        rows:
+          - {roaster_id: down.com, recent_runs: 3, recent_failures: 3, last_fetch: "2026-11-09 09:00:00+00"}
+          - {roaster_id: back.com, recent_runs: 3, recent_failures: 3, last_fetch: "2026-11-09 09:00:00+00"}
+          - {roaster_id: twice.com, recent_runs: 2, recent_failures: 2, last_fetch: "2026-11-09 09:00:00+00"}
+          - {roaster_id: coffee.com, recent_runs: 3, recent_failures: 2, last_fetch: "2026-11-09 09:00:00+00"}
+      - input: ref('int_last_ok_fetch')
+        rows:
+          - {roaster_id: down.com, products: 9, coffees: 9}
+          - {roaster_id: back.com, products: 9, coffees: 9}
+          - {roaster_id: twice.com, products: 9, coffees: 9}
+          - {roaster_id: gone.com, products: 9, coffees: 9}
+          - {roaster_id: coffee.com, products: 9, coffees: 2}
+          - {roaster_id: tea.com, products: 9, coffees: 0}
+          - {roaster_id: empty.com, products: 0, coffees: 0}
+          - {roaster_id: quit.com, products: 9, coffees: 9}
+    expect:
+      rows:
+        - {roaster_id: down.com, crawl_status: unreachable}
+        - {roaster_id: back.com, crawl_status: active}
+        - {roaster_id: twice.com, crawl_status: active}
+        - {roaster_id: gone.com, crawl_status: unreachable}
+        - {roaster_id: error.com, crawl_status: unreachable}
+        - {roaster_id: coffee.com, crawl_status: active}
+        - {roaster_id: tea.com, crawl_status: no_coffee}
+        - {roaster_id: empty.com, crawl_status: no_catalog}
+        - {roaster_id: new.com, crawl_status: pending}
+        - {roaster_id: quit.com, crawl_status: opted_out}
+
+
+  - name: a_refusal_is_no_answer_about_a_site
+    description: >-
+      int_site_probes leaves out a probe that a pause or an unreadable robots.txt stopped; a site's own error stays.
+    model: int_site_probes
+    given:
+      - input: ref('stg_probes')
+        rows:
+          - {roaster_id: a.com, probed_at: "2026-11-01 06:00:00+00", status: ok}
+          - {roaster_id: a.com, probed_at: "2026-11-02 06:00:00+00", status: http_429}
+          - {roaster_id: a.com, probed_at: "2026-11-03 06:00:00+00", status: http_430}
+          - {roaster_id: a.com, probed_at: "2026-11-04 06:00:00+00", status: pause_503}
+          - {roaster_id: a.com, probed_at: "2026-11-05 06:00:00+00", status: robots_unavailable}
+          - {roaster_id: a.com, probed_at: "2026-11-06 06:00:00+00", status: http_404}
+    expect:
+      rows:
+        - {roaster_id: a.com, status: ok}
+        - {roaster_id: a.com, status: http_404}
+
+
+  - name: streaks_count_the_last_runs
+    description: >-
+      int_roaster_fetch_history: failures are counted over the last 3 runs only (var max_failures), and the first run
+      that read a catalog never moves later.
+    model: int_roaster_fetch_history
+    given:
+      - input: ref('int_roaster_runs')
+        rows:
+          - {roaster_id: a.com, run_date: 2026-10-12, runs_back: 5, ok: true, read_catalog: false}
+          - {roaster_id: a.com, run_date: 2026-10-19, runs_back: 4, ok: true, read_catalog: true}
+          - {roaster_id: a.com, run_date: 2026-10-26, runs_back: 3, ok: false, read_catalog: false}
+          - {roaster_id: a.com, run_date: 2026-11-02, runs_back: 2, ok: true, read_catalog: true}
+          - {roaster_id: a.com, run_date: 2026-11-09, runs_back: 1, ok: false, read_catalog: false}
+    expect:
+      rows:
+        - {roaster_id: a.com, recent_runs: 3, recent_failures: 2, first_catalog_run: 2026-10-19}
+
 
   - name: coffee_prices_use_the_rules_grams_by_position
     description: >-
@@ -1372,30 +1451,32 @@ unit_tests:
 
   - name: a_chain_has_more_than_20_stores_unless_overridden
     description: >-
-      The owner's rule: a chain is anything with over 20 stores (int_registry.locations). 20 stores is not a chain;
-      21 is. seeds/chain_overrides.csv decides over the count either way: a chain of cafes whose count reads 1 (the
-      count reads roastery places only), and a roaster the count calls a chain that isn't one.
-    model: dec_roaster_state
+      The owner's rule: a chain is anything with over 20 stores (int_registry.locations). 20 stores is not a chain; 21
+      is. dec_chain_overrides decides over the count either way: a chain of cafes whose count reads 1 (the count reads
+      roastery places only), and a roaster the count calls a chain that isn't one.
+    model: dec_roaster_crawl
     given:
-      - input: ref('shared_hosts')
-        rows: []
-      - input: ref('chain_overrides')
-        rows:
-          - {roaster_id: cafes.com, is_chain: true, reason: "hundreds of cafes, one roastery place"}
-          - {roaster_id: notachain.com, is_chain: false, reason: "a wholesaler's warehouses, not stores"}
       - input: ref('int_registry')
         rows:
-          - {roaster_id: twenty.com, locations: 20, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: twentyone.com, locations: 21, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: one.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: cafes.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: notachain.com, locations: 62, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
+          - {roaster_id: twenty.com, locations: 20, opted_out: false}
+          - {roaster_id: twentyone.com, locations: 21, opted_out: false}
+          - {roaster_id: one.com, locations: 1, opted_out: false}
+          - {roaster_id: cafes.com, locations: 1, opted_out: false}
+          - {roaster_id: notachain.com, locations: 62, opted_out: false}
+      - input: ref('int_roaster_sites')
+        rows:
+          - {roaster_id: twenty.com, platform: shopify}
+          - {roaster_id: twentyone.com, platform: shopify}
+          - {roaster_id: one.com, platform: shopify}
+          - {roaster_id: cafes.com, platform: shopify}
+          - {roaster_id: notachain.com, platform: shopify}
+      - input: ref('dec_chain_overrides')
+        rows:
+          - {roaster_id: cafes.com, is_chain: true}
+          - {roaster_id: notachain.com, is_chain: false}
+      - input: ref('int_roaster_fetch_history')
         rows: []
-      - input: ref('int_fetches')
+      - input: ref('int_last_ok_fetch')
         rows: []
     expect:
       rows:
@@ -1405,73 +1486,42 @@ unit_tests:
         - {roaster_id: cafes.com, locations: 1, is_chain: true}
         - {roaster_id: notachain.com, locations: 62, is_chain: false}
 
+
   - name: a_snapshots_chain_flags_replace_the_seed
     description: >-
-      Once the build's snapshot carries chain flags (var chain_flags, the admin's Sources page), they are the
-      overrides and the seed is not read: peets.com, a chain only by the seed, is decided by its count again, and a
-      flag either way decides over the count.
-    model: dec_roaster_state
+      dec_chain_overrides: once the build's snapshot carries chain flags (var chain_flags, the admin's Sources page),
+      they are the overrides and the seed is not read: peets.com, a chain only by the seed, has none.
+    model: dec_chain_overrides
     overrides:
       vars:
         chain_flags:
           - {roaster_id: one.com, chain: true}
           - {roaster_id: notachain.com, chain: false}
     given:
-      - input: ref('shared_hosts')
-        rows: []
       - input: ref('chain_overrides')
         rows:
-          - {roaster_id: peets.com, is_chain: true, reason: "the seed's override"}
-      - input: ref('int_registry')
-        rows:
-          - {roaster_id: peets.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: one.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: notachain.com, locations: 62, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: twentyone.com, locations: 21, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
-        rows: []
-      - input: ref('int_fetches')
-        rows: []
+          - {roaster_id: peets.com, is_chain: true, reason: the seed's override}
     expect:
       rows:
-        - {roaster_id: peets.com, is_chain: false}
         - {roaster_id: one.com, is_chain: true}
         - {roaster_id: notachain.com, is_chain: false}
-        - {roaster_id: twentyone.com, is_chain: true}
+
 
   - name: an_empty_chain_flags_list_means_no_override
     description: >-
-      chain_flags is [] when the owner has cleared every chain flag and published it: no override at all, so the
-      store count decides every roaster. It is not "no snapshot": the seed is not read (peets.com, a chain only by
-      the seed, is not a chain).
-    model: dec_roaster_state
+      dec_chain_overrides: chain_flags is [] when the owner has cleared every chain flag and published it, so there is
+      no override at all, the seed's neither (peets.com). It is not "no snapshot".
+    model: dec_chain_overrides
     overrides:
       vars:
         chain_flags: []
     given:
-      - input: ref('shared_hosts')
-        rows: []
       - input: ref('chain_overrides')
         rows:
-          - {roaster_id: peets.com, is_chain: true, reason: "the seed's override"}
-      - input: ref('int_registry')
-        rows:
-          - {roaster_id: peets.com, locations: 1, sources: curated, seed_platform: shopify, opted_out: false, country: US}
-          - {roaster_id: twentyone.com, locations: 21, sources: overture, seed_platform: shopify, opted_out: false, country: US}
-      - input: ref('stg_probes')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::timestamptz as probed_at, null::varchar as final_host, null::varchar as platform where false
-      - input: ref('int_roaster_runs')
-        rows: []
-      - input: ref('int_fetches')
-        rows: []
+          - {roaster_id: peets.com, is_chain: true, reason: the seed's override}
     expect:
-      rows:
-        - {roaster_id: peets.com, is_chain: false}
-        - {roaster_id: twentyone.com, is_chain: true}
+      rows: []
+
 
   - name: public_roaster_leaves_out_chains
     description: >-
@@ -1482,10 +1532,10 @@ unit_tests:
     given:
       - input: ref('dim_roaster')
         rows:
-          - {roaster_id: indie.com, roaster_name: Indie, is_chain: false, opted_out: false, sources: overture, country: US}
-          - {roaster_id: chain.com, roaster_name: Chain, is_chain: true, opted_out: false, sources: curated+overture, country: US}
-          - {roaster_id: optedout.com, roaster_name: Opted, is_chain: false, opted_out: true, sources: overture, country: US}
-          - {roaster_id: osmonly.com, roaster_name: OSM, is_chain: false, opted_out: false, sources: osm, country: US}
+          - {roaster_id: indie.com, roaster_name: Indie, is_chain: false, opted_out: false, sources: overture, country: US, is_publishable: true}
+          - {roaster_id: chain.com, roaster_name: Chain, is_chain: true, opted_out: false, sources: curated+overture, country: US, is_publishable: true}
+          - {roaster_id: optedout.com, roaster_name: Opted, is_chain: false, opted_out: true, sources: overture, country: US, is_publishable: true}
+          - {roaster_id: osmonly.com, roaster_name: OSM, is_chain: false, opted_out: false, sources: osm, country: US, is_publishable: false}
       - input: ref('dim_coffee')
         rows:
           - {roaster_id: indie.com}
@@ -1635,19 +1685,13 @@ unit_tests:
       rows:
         - {raw_value: Tanzania, alpha2: TZ, iso_short_name: "Tanzania, United Republic of", display_name: "Tanzania, United Republic of"}
 
-  - name: registry_values_come_from_open_sources
+  - name: registry_records_give_the_newest_value_open_and_any
     description: >-
-      Field-level provenance (#90). A roaster known from an open source (Overture, the curated seed, a manual add)
-      takes its name, city and state from open sources only: a later OpenStreetMap record (ODbL) never replaces
-      them, and a value only OpenStreetMap gave stays null. These columns pass unchanged through dec_roaster_state
-      and dim_roaster to public_roaster and public_coffee. A roaster known only from OpenStreetMap, which
-      public_roaster leaves out, keeps the newest values, as before.
-    model: int_registry
+      int_registry_added: per field, the newest non-null value from the open records alone (open_*) and from every
+      record. A record tagged overture+osm is not an open record (stg_registry_records), though Overture is one of its
+      roaster's sources; a source that only starts like an open one (manual-osm-import) is not open.
+    model: int_registry_added
     given:
-      - input: ref('stg_roaster_seed')
-        rows:
-          # curated in the seed, then found by OpenStreetMap: the seed's values stay
-          - {roaster_id: seeded.coffee, name: Seeded Roasters, city: Durham, state: NC, sources: curated, locations: 1, opted_out: false}
       - input: ref('stg_registry_records')
         rows:
           - {roaster_id: seeded.coffee, source: osm, added_at: "2026-10-08 06:00:00+00", name: Seeded OSM, city: Raleigh, state: VA, is_open_source: false}
@@ -1671,55 +1715,60 @@ unit_tests:
           # a source that only starts like an open one is not open: this roaster is known from no open source, so it
           # keeps the newest values (and public_roaster leaves it out)
           - {roaster_id: prefixed.coffee, source: manual-osm-import, added_at: "2026-10-01 06:00:00+00", name: Prefixed Import, city: Bangor, state: ME, is_open_source: false}
-      # the reference lists the picks are cleaned with (clean_cities): each city here is already the Gazetteer's
-      - input: ref('us_places')
-        rows:
-          - {state: NC, name: Durham}
-          - {state: OR, name: Salem}
-      - input: ref('usps_states')
-        rows:
-          - {code: NC, name: North Carolina, kind: state}
-          - {code: OR, name: Oregon, kind: state}
-          - {code: ME, name: Maine, kind: state}
     expect:
       rows:
-        - {roaster_id: seeded.coffee, roaster_name: Seeded Roasters, city: Durham, state: NC, sources: curated+osm}
-        - {roaster_id: overture.coffee, roaster_name: Overture Roasters, city: null, state: OR, sources: osm+overture-2026-09-17.0}
-        - {roaster_id: manual.coffee, roaster_name: Manual Roasters, city: null, state: NH, sources: manual+osm}
-        - {roaster_id: osmonly.coffee, roaster_name: OSM Only, city: Augusta, state: ME, sources: osm}
-        - {roaster_id: twice.coffee, roaster_name: Twice New, city: Salem, state: OR, sources: osm+overture-2026-08-20.0+overture-2026-09-17.0}
-        - {roaster_id: mixed.coffee, roaster_name: Mixed Overture, city: null, state: ID, sources: overture+overture+osm}
-        - {roaster_id: prefixed.coffee, roaster_name: Prefixed Import, city: Bangor, state: ME, sources: manual-osm-import}
+        - {roaster_id: seeded.coffee, open_name: null, open_city: null, open_state: null, name: Seeded OSM, city: Raleigh, state: VA, sources: osm, has_open_source: false}
+        - {roaster_id: overture.coffee, open_name: Overture Roasters, open_city: null, open_state: OR, name: OSM Roasters, city: Portland, state: WA, sources: osm+overture-2026-09-17.0, has_open_source: true}
+        - {roaster_id: manual.coffee, open_name: Manual Roasters, open_city: null, open_state: NH, name: New OSM, city: Concord, state: VT, sources: manual+osm, has_open_source: true}
+        - {roaster_id: osmonly.coffee, open_name: null, open_city: null, open_state: null, name: OSM Only, city: Augusta, state: ME, sources: osm, has_open_source: false}
+        - {roaster_id: twice.coffee, open_name: Twice New, open_city: Salem, open_state: OR, name: Twice OSM, city: Eugene, state: WA, sources: osm+overture-2026-08-20.0+overture-2026-09-17.0, has_open_source: true}
+        - {roaster_id: mixed.coffee, open_name: Mixed Overture, open_city: null, open_state: ID, name: Mixed Both, city: Boise, state: WA, sources: overture+overture+osm, has_open_source: true}
+        - {roaster_id: prefixed.coffee, open_name: null, open_city: null, open_state: null, name: Prefixed Import, city: Bangor, state: ME, sources: manual-osm-import, has_open_source: false}
 
-  - name: roaster_locations_are_cleaned
+
+  - name: registry_values_come_from_open_sources
     description: >-
-      int_registry writes a US roaster's state as its USPS code (macro usps_state) and cleans its city once
-      (macros/clean_city.sql): a trailing state, one-case text and spacing are tidied, and the Census Gazetteer's
-      spelling of the place in the roaster's own state is used when its key matches exactly one place there. A
-      city with no such place, or one only another state has, is kept as tidied: never matched across states. A
-      roaster outside the US keeps its state as written. The picks stay as state_raw and city_raw.
-    model: int_registry
+      Field-level provenance (#90), int_registry_picked. A roaster known from an open source (Overture, the curated
+      seed, a manual add) takes its name, city and state from open sources only: a later OpenStreetMap record (ODbL)
+      never replaces them, and a value only OpenStreetMap gave stays null. These columns pass through int_registry,
+      dec_roaster_state and dim_roaster to public_roaster and public_coffee. A roaster known only from OpenStreetMap,
+      which public_roaster leaves out, keeps the newest values. US-MI reads MI, but not for a store outside the US.
+    model: int_registry_picked
     given:
       - input: ref('stg_roaster_seed')
         rows:
-          - {roaster_id: seed.coffee, name: Seed, city: "St Louis", state: MO, sources: curated, locations: 1, opted_out: false}
-          - {roaster_id: abroad.coffee, name: Abroad, city: Sydney, state: null, sources: curated, locations: 1, opted_out: false, country: AU}
-      - input: ref('stg_registry_records')
+          # curated in the seed, then found by OpenStreetMap: the seed's values stay
+          - {roaster_id: seeded.coffee, name: Seeded Roasters, city: Durham, state: NC, sources: curated, is_open_source: true, locations: 1, opted_out: false, country: null}
+          - {roaster_id: abroad.coffee, name: Abroad, city: Sydney, state: null, sources: curated, is_open_source: true, locations: 1, opted_out: false, country: AU}
+      - input: ref('int_registry_added')
         rows:
-          - {roaster_id: detroit.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: D, city: "DETROIT, MI", state: US-MI, is_open_source: true}
-          - {roaster_id: lansing.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: L, city: " lansing  michigan ", state: US-MI, is_open_source: true}
-          - {roaster_id: kapaa.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: K, city: "Kapaʻa", state: US-HI, is_open_source: true}
-          - {roaster_id: portland.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: P, city: "portland", state: US-ME, is_open_source: true}
-          - {roaster_id: brooklyn.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: B, city: Brooklyn, state: US-NY, is_open_source: true}
-          - {roaster_id: empty.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: E, city: "", state: US-OR, is_open_source: true}
-          - {roaster_id: abroad.coffee, source: overture, added_at: "2026-10-01 06:00:00+00", name: A, city: Sydney, state: US-CA, is_open_source: true}
-      - input: ref('us_places')
+          - {roaster_id: seeded.coffee, open_name: null, open_city: null, open_state: null, name: Seeded OSM, city: Raleigh, state: VA, sources: osm, has_open_source: false}
+          - {roaster_id: overture.coffee, open_name: Overture Roasters, open_city: null, open_state: US-OR, name: OSM Roasters, city: Portland, state: WA, sources: osm+overture, has_open_source: true}
+          - {roaster_id: osmonly.coffee, open_name: null, open_city: null, open_state: null, name: OSM Only, city: Augusta, state: ME, sources: osm, has_open_source: false}
+          - {roaster_id: abroad.coffee, open_name: A, open_city: Sydney, open_state: US-CA, name: A, city: Sydney, state: US-CA, sources: overture, has_open_source: true}
+    expect:
+      rows:
+        - {roaster_id: seeded.coffee, name_raw: Seeded Roasters, city_raw: Durham, state_raw: NC, state: NC, sources: curated+osm, country: US, is_publishable: true}
+        - {roaster_id: overture.coffee, name_raw: Overture Roasters, city_raw: null, state_raw: US-OR, state: OR, sources: osm+overture, country: US, is_publishable: true}
+        - {roaster_id: osmonly.coffee, name_raw: OSM Only, city_raw: Augusta, state_raw: ME, state: ME, sources: osm, country: US, is_publishable: false}
+        - {roaster_id: abroad.coffee, name_raw: A, city_raw: Sydney, state_raw: US-CA, state: US-CA, sources: curated+overture, country: AU, is_publishable: false}
+
+
+  - name: a_city_is_tidied_one_step_after_another
+    description: >-
+      int_city_tidied: whitespace, a trailing country, the roaster's own state at the end (its code or its name, never
+      another state's), text of one case, and St. A roaster outside the US has no USPS state, so nothing is cut.
+    model: int_city_tidied
+    given:
+      - input: ref('int_registry_picked')
         rows:
-          - {state: MO, name: St. Louis}
-          - {state: MI, name: Detroit}
-          - {state: MI, name: Lansing}
-          - {state: HI, name: Kapaa}
-          - {state: OR, name: Portland}
+          - {roaster_id: seed.coffee, city_raw: "St Louis", state: MO}
+          - {roaster_id: abroad.coffee, city_raw: Sydney, state: US-CA}
+          - {roaster_id: detroit.coffee, city_raw: "DETROIT, MI, USA", state: MI}
+          - {roaster_id: lansing.coffee, city_raw: " lansing  michigan ", state: MI}
+          - {roaster_id: kapaa.coffee, city_raw: "Kapaʻa", state: HI}
+          - {roaster_id: other.coffee, city_raw: "Portland, OR", state: ME}
+          - {roaster_id: empty.coffee, city_raw: "", state: OR}
       - input: ref('usps_states')
         rows:
           - {code: MO, name: Missouri, kind: state}
@@ -1730,14 +1779,79 @@ unit_tests:
           - {code: OR, name: Oregon, kind: state}
     expect:
       rows:
-        - {roaster_id: seed.coffee, city: St. Louis, city_raw: St Louis, city_match: exact, state: MO, state_raw: MO}
-        - {roaster_id: abroad.coffee, city: Sydney, city_raw: Sydney, city_match: none, state: US-CA, state_raw: US-CA}
-        - {roaster_id: detroit.coffee, city: Detroit, city_raw: "DETROIT, MI", city_match: exact, state: MI, state_raw: US-MI}
-        - {roaster_id: lansing.coffee, city: Lansing, city_raw: " lansing  michigan ", city_match: exact, state: MI, state_raw: US-MI}
-        - {roaster_id: kapaa.coffee, city: "Kapaʻa", city_raw: "Kapaʻa", city_match: exact, state: HI, state_raw: US-HI}
-        - {roaster_id: portland.coffee, city: Portland, city_raw: portland, city_match: none, state: ME, state_raw: US-ME}
-        - {roaster_id: brooklyn.coffee, city: Brooklyn, city_raw: Brooklyn, city_match: none, state: NY, state_raw: US-NY}
-        - {roaster_id: empty.coffee, city: null, city_raw: "", city_match: empty, state: OR, state_raw: US-OR}
+        - {roaster_id: seed.coffee, city_tidied: St. Louis, city_key: stlouis}
+        - {roaster_id: abroad.coffee, city_tidied: Sydney, city_key: sydney}
+        - {roaster_id: detroit.coffee, city_tidied: Detroit, city_key: detroit}
+        - {roaster_id: lansing.coffee, city_tidied: Lansing, city_key: lansing}
+        - {roaster_id: kapaa.coffee, city_tidied: "Kapaʻa", city_key: kapaa}
+        - {roaster_id: other.coffee, city_tidied: "Portland, OR", city_key: portlandor}
+        - {roaster_id: empty.coffee, city_tidied: null, city_key: null}
+
+
+  - name: a_city_is_matched_in_its_own_state_only
+    description: >-
+      int_city_exact: the Gazetteer's place whose key is the city's, in the roaster's own state; several places that
+      share the key are counted, for int_registry to take none.
+    model: int_city_exact
+    given:
+      - input: ref('int_city_tidied')
+        rows:
+          - {roaster_id: seed.coffee, state: MO, city_key: stlouis}
+          - {roaster_id: portland.coffee, state: ME, city_key: portland}
+          - {roaster_id: twins.coffee, state: OR, city_key: mtpleasant}
+          - {roaster_id: nowhere.coffee, state: null, city_key: portland}
+      - input: ref('us_places')
+        rows:
+          - {state: MO, name: St. Louis}
+          - {state: OR, name: Portland}
+          - {state: OR, name: Mount Pleasant}
+          - {state: OR, name: Mt. Pleasant}
+    expect:
+      rows:
+        - {roaster_id: seed.coffee, places: 1, place: St. Louis}
+        - {roaster_id: twins.coffee, places: 2, place: Mount Pleasant}
+
+
+  - name: roaster_locations_are_cleaned
+    description: >-
+      int_registry takes the Gazetteer's spelling of the one place a city's key names. It keeps the tidied name when
+      several places share the key, when none has it, and when it has letters the Gazetteer's lacks (Kapaʻa). The picks
+      stay as state_raw and city_raw.
+    model: int_registry
+    given:
+      - input: ref('int_registry_picked')
+        rows:
+          - {roaster_id: seed.coffee, name_raw: Seed, city_raw: Saint Louis, state_raw: US-MO, state: MO}
+          - {roaster_id: kapaa.coffee, name_raw: K, city_raw: "Kapaʻa", state_raw: HI, state: HI}
+          - {roaster_id: twins.coffee, name_raw: T, city_raw: MT PLEASANT, state_raw: OR, state: OR}
+          - {roaster_id: brooklyn.coffee, name_raw: B, city_raw: Brooklyn, state_raw: NY, state: NY}
+          - {roaster_id: boise.coffee, name_raw: F, city_raw: Boisee, state_raw: ID, state: ID}
+          - {roaster_id: empty.coffee, name_raw: E, city_raw: "", state_raw: OR, state: OR}
+      - input: ref('int_city_tidied')
+        rows:
+          - {roaster_id: seed.coffee, city_raw: Saint Louis, city_tidied: Saint Louis}
+          - {roaster_id: kapaa.coffee, city_raw: "Kapaʻa", city_tidied: "Kapaʻa"}
+          - {roaster_id: twins.coffee, city_raw: MT PLEASANT, city_tidied: Mt Pleasant}
+          - {roaster_id: brooklyn.coffee, city_raw: Brooklyn, city_tidied: Brooklyn}
+          - {roaster_id: boise.coffee, city_raw: Boisee, city_tidied: Boisee}
+          - {roaster_id: empty.coffee, city_raw: "", city_tidied: null}
+      - input: ref('int_city_exact')
+        rows:
+          - {roaster_id: seed.coffee, places: 1, place: St. Louis}
+          - {roaster_id: kapaa.coffee, places: 1, place: Kapaa}
+          - {roaster_id: twins.coffee, places: 2, place: Mount Pleasant}
+      - input: ref('int_city_fuzzy')
+        rows:
+          - {roaster_id: boise.coffee, places: 1, place: Boise City}
+    expect:
+      rows:
+        - {roaster_id: seed.coffee, roaster_name: Seed, city: St. Louis, city_raw: Saint Louis, city_match: exact, state: MO, state_raw: US-MO}
+        - {roaster_id: kapaa.coffee, roaster_name: K, city: "Kapaʻa", city_raw: "Kapaʻa", city_match: exact, state: HI, state_raw: HI}
+        - {roaster_id: twins.coffee, roaster_name: T, city: Mt Pleasant, city_raw: MT PLEASANT, city_match: exact_ambiguous, state: OR, state_raw: OR}
+        - {roaster_id: brooklyn.coffee, roaster_name: B, city: Brooklyn, city_raw: Brooklyn, city_match: none, state: NY, state_raw: NY}
+        - {roaster_id: boise.coffee, roaster_name: F, city: Boise City, city_raw: Boisee, city_match: fuzzy, state: ID, state_raw: ID}
+        - {roaster_id: empty.coffee, roaster_name: E, city: null, city_raw: "", city_match: empty, state: OR, state_raw: OR}
+
 
   - name: screen_features_and_the_latest_screen
     description: >-
@@ -1760,6 +1874,10 @@ unit_tests:
           - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, origin_country: Peru, bag_grams: [], vendor_key: other co, own_vendor: false, other_roaster: true, currencies: [USD]}
           - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD]}
           - {screen_id: s1, product_id: p5, is_coffee: false, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD, CAD]}
+      - input: ref('int_screen_origins')
+        rows:
+          - {screen_id: s1, origin_country: Ethiopia, coffees: 2}
+          - {screen_id: s1, origin_country: Peru, coffees: 1}
       - input: ref('int_screen_home')
         rows:
           - {screen_id: s1, roast_phrase: we roast, serves_phrase: null}
@@ -1789,6 +1907,8 @@ unit_tests:
           - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, bag_grams: [340], own_vendor: true}
           - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, bag_grams: [], own_vendor: false}
           - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, bag_grams: [], own_vendor: false}
+      - input: ref('int_screen_origins')
+        rows: []
       - input: ref('int_screen_home')
         rows:
           - {screen_id: another, roast_phrase: null, serves_phrase: null}

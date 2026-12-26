@@ -174,7 +174,15 @@ models:
       # Results more than one model reads, computed once.
       +materialized: table
       # Read once, by the model that runs a rule over them, or a join of tables that hold the same text already.
+      int_city_tidied: {+materialized: view}
       int_escaped_tags: {+materialized: view}
+      int_last_good_probe: {+materialized: view}
+      int_last_probe: {+materialized: view}
+      int_registry_added: {+materialized: view}
+      int_roaster_fetch_history: {+materialized: view}
+      int_roaster_sites: {+materialized: view}
+      int_screen_origins: {+materialized: view}
+      int_site_probes: {+materialized: view}
       int_product_inputs: {+materialized: view}
       int_product_rule_inputs: {+materialized: view}
       int_variant_grams_inputs: {+materialized: view}

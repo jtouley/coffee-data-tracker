@@ -460,7 +460,7 @@ seeds:
         data_tests: [not_null]
   - name: shared_hosts
     description: >-
-      Hosts many unrelated domains resolve to, so sharing one is no evidence of one store (macros/roaster_alias.sql):
+      Hosts many unrelated domains resolve to, so sharing one is no evidence of one store (macro is_shared_host):
       not_a_roaster (registry.NOT_A_ROASTER_SITE: social, listing and ordering sites, never a roaster's storefront),
       platform (a platform's own home page, where a closed store can redirect), parked (domains for sale),
       shortener and directory. A host covers its subdomains. registry.py reads the same file.
@@ -546,7 +546,7 @@ seeds:
       50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description
       ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a
       consolidated government ("Nashville-Davidson") are rows of their own. int_registry matches a roaster's city
-      against it within the roaster's state (macros/clean_city.sql). Written by scripts/us_places_seed.py.
+      against it within the roaster's state (int_city_exact). Written by scripts/us_places_seed.py.
     config:
       meta:
         source: >-

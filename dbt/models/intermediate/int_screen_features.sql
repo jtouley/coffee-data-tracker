@@ -21,14 +21,8 @@ with products as (
     from {{ ref('int_screen_products') }}
     group by screen_id
 ),
-origin_counts as (
-    select screen_id, origin_country, count(*) as n
-    from {{ ref('int_screen_products') }}
-    where named and origin_country is not null
-    group by screen_id, origin_country
-),
 origin_repeats as (
-    select screen_id, count(*) as origin_repeat from origin_counts where n >= 2 group by screen_id
+    select screen_id, count(*) as origin_repeat from {{ ref('int_screen_origins') }} where coffees >= 2 group by screen_id
 )
 select s.screen_id, s.roaster_id, s.screened_at, s.batch_id, s.status, s.refusal, s.platform, s.page_full,
     s.page_timeout,

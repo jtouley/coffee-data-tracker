@@ -5241,6 +5241,16 @@
        "custom": {}
       },
       {
+       "name": "is_publishable",
+       "type": "BOOLEAN",
+       "description": "Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap alone), and in the US (int_registry_picked). public_roaster lists no other.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "host",
        "type": "VARCHAR",
        "description": "The store's host (the last good probe's, else the seed's).",
@@ -5303,7 +5313,7 @@
       {
        "name": "canonical_roaster_id",
        "type": "VARCHAR",
-       "description": "The one roaster_id its store is crawled and published under (dec_roaster_state; the rule and its order are in macros/roaster_alias.sql): roasters whose resolved hosts share a key (macro host_key), whatever their status, unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal to it.",
+       "description": "The one roaster_id its store is crawled and published under (dec_roaster_state; the rule and its order are in dec_host_groups): roasters whose resolved hosts share a key (macro host_key), whatever their status, unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal to it.",
        "required": true,
        "unique": false,
        "references": [],

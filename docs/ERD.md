@@ -107,7 +107,7 @@ erDiagram
         varchar canonical_roaster_id
         bigint coffees_listed
         varchar release_build_id
-        more columns "+11 more"
+        more columns "+12 more"
     }
     fct_price_event {
         date run_date PK
@@ -186,7 +186,7 @@ erDiagram
 | `public_price_event` | public | 10 | One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. | unique_key: coffee_id, variant_id, run_date, event | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_market_weekly` | public | 12 | One row per origin country and process (no process counts as unknown) over public_coffee's single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. | unique_key: origin_country, process | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `dim_coffee` | marts | 47 | One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest listing; delisted coffees stay with is_listed = false. | unique_key: coffee_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
-| `dim_roaster` | marts | 21 | One row per roaster in the registry, with its site, platform, status and coffee counts. | unique_key: roaster_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_roaster` | marts | 22 | One row per roaster in the registry, with its site, platform, status and coffee counts. | unique_key: roaster_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `fct_shot` | personal | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique_key: shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `dim_equipment` | personal | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique_key: equipment_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |

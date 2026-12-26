@@ -1,6 +1,6 @@
 -- A published city (public_roaster.city; the site's labels and city search read it) is null or cleaned text: no
 -- leading or trailing whitespace, no run of spaces, and no trailing state ("Detroit, MI", "Detroit MI"), which
--- int_registry's clean_cities strips (macros/clean_city.sql). One row per roaster.
+-- int_city_tidied strips. One row per roaster.
 select roaster_id, city
 from {{ ref('public_roaster') }}
 where city is not null

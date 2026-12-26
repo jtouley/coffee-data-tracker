@@ -11,7 +11,7 @@ with coffees as (
 )
 select
     s.roaster_id, s.roaster_name, s.city, s.state, s.country, s.locations, s.is_chain, s.opted_out, s.sources,
-    s.host, s.platform, s.last_probed, s.last_ok_run, s.last_fetch, s.status, s.canonical_roaster_id,
+    s.is_publishable, s.host, s.platform, s.last_probed, s.last_ok_run, s.last_fetch, s.status, s.canonical_roaster_id,
     coalesce(c.coffees_listed, 0) as coffees_listed, coalesce(c.coffees_in_stock, 0) as coffees_in_stock,
     coalesce(c.coffees_archived, 0) as coffees_archived,
     {{ release_columns() }}

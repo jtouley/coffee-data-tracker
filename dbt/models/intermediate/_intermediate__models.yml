@@ -161,7 +161,7 @@ models:
   - name: int_registry
     description: >-
       One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake
-      adds by discovery or by hand (stg_registry_records, the newest record per roaster). Every roaster stays a row:
+      adds by discovery or by hand (int_registry_added). Every roaster stays a row:
       opted-out ones and aliases are flagged (opted_out, alias_of), not removed. A roaster known from an open source
       (Overture, curated, manual) takes its name, city and state from open sources only, never from OpenStreetMap
       (ODbL), so the public tables carry no OpenStreetMap value (#90).
@@ -176,12 +176,12 @@ models:
           newest, else the seed's.
       - name: city
         description: >-
-          The roaster's city, picked as roaster_name is (city_raw), then cleaned (macros/clean_city.sql): whitespace,
+          The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace,
           a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that place in
           the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
           Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
       - name: city_raw
-        description: The city as picked, before clean_cities, kept so a cleaning can be checked against what was given.
+        description: The city as picked, before it is cleaned, kept so a cleaning can be checked against what was given.
       - name: city_match
         description: >-
           How city was cleaned: exact (the Gazetteer's spelling of the place in that state), exact_ambiguous (several
@@ -191,7 +191,7 @@ models:
           - accepted_values: {arguments: {values: [exact, exact_ambiguous, none, fuzzy, empty]}}
       - name: state_raw
         description: >-
-          The state as picked, before usps_state (Overture's records give US-MI, the seed MI).
+          The state as picked, before macro usps_state (Overture's records give US-MI, the seed MI).
       - name: state
         description: >-
           The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro
@@ -199,11 +199,16 @@ models:
       - name: locations
         description: >-
           Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1
-          when unknown. dec_roaster_state decides is_chain from it.
+          when unknown. dec_roaster_crawl decides is_chain from it.
       - name: opted_out
         description: The roaster asked not to be crawled, in the seed or in the lake.
       - name: sources
         description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+      - name: is_publishable
+        description: >-
+          Known from a source the public tables may list (Overture, the curated seed or a manual add, never
+          OpenStreetMap alone), and in the US.
+        data_tests: [not_null]
       - name: seed_host
         description: The host the seed list recorded (final_host), if any.
       - name: seed_platform
@@ -215,7 +220,7 @@ models:
       - name: alias_of
         description: >-
           Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect).
-          Null: decided by host alone (macros/roaster_alias.sql).
+          Null: decided by host alone (dec_host_groups).
       - name: first_added
         description: When the lake first listed it; null for a roaster from the seed list alone.
   - name: int_product_inputs
@@ -390,3 +395,231 @@ models:
         description: >-
           The region as captured, else the one the country's spelling names. dec_origin_regions gives its one
           spelling.
+  - name: int_registry_added
+    description: >-
+      One row per roaster the lake's registry records name (stg_registry_records): the newest name, city and state,
+      from the open records alone and from all, its sources and since when.
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [unique, not_null]
+      - name: open_name
+        description: >-
+          The newest name an open source gave (Overture, curated, manual); null when none did. open_city and
+          open_state likewise.
+      - name: name
+        description: The newest name any record gave. city and state likewise.
+      - name: locations
+        description: The most stores any record counted.
+      - name: opted_out
+        description: A record says it asked not to be crawled.
+      - name: sources
+        description: Its records' sources, alphabetically, joined with +.
+      - name: has_open_source
+        description: One of those is an open source (macro is_open_source).
+        data_tests: [not_null]
+      - name: first_added
+        description: Its first record's added_at.
+      - name: opted_out_at
+        description: Its first opt-out record's added_at; null when none is.
+  - name: int_registry_picked
+    description: >-
+      One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from
+      open sources only for a roaster one knows), before its city is cleaned. int_registry is this with the clean
+      city.
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [unique, not_null]
+      - name: name_raw
+        description: The name picked.
+      - name: city_raw
+        description: The city picked, before int_city_tidied.
+      - name: state_raw
+        description: The state picked, before macro usps_state.
+      - name: state
+        description: Its USPS code for a US roaster (macro usps_state).
+      - name: is_publishable
+        description: Known from an open source (Overture, the curated seed, a manual add) and in the US.
+        data_tests: [not_null]
+  - name: int_city_tidied
+    description: >-
+      One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or
+      state, one-case text, St), and the key it is looked up by among the Gazetteer's places.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_registry_picked).
+        data_tests: [unique, not_null]
+      - name: city_raw
+        description: The city as picked.
+      - name: state
+        description: Its state's USPS code.
+      - name: city_spaced
+        description: city_raw with its whitespace tidied; null when it is empty.
+      - name: city_without_country
+        description: city_spaced without a trailing ', USA'.
+      - name: city_without_state
+        description: city_without_country without the roaster's own state at its end.
+      - name: city_tidied
+        description: city_without_state in title case when it was all of one case, with St as 'St.'.
+      - name: city_key
+        description: What a match compares (macro city_key).
+  - name: int_city_exact
+    description: >-
+      One row per roaster whose city, tidied, is a Gazetteer place of its state by key.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_city_tidied).
+        data_tests: [unique, not_null]
+      - name: places
+        description: How many of the state's places share the key; int_registry takes the spelling of one alone.
+        data_tests: [not_null]
+      - name: place
+        description: The place as the Gazetteer spells it; the first by name when several share the key.
+        data_tests: [not_null]
+  - name: int_city_fuzzy
+    description: >-
+      One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it
+      isn't set).
+    columns:
+      - name: roaster_id
+        description: The roaster (int_city_tidied).
+        data_tests: [unique, not_null]
+      - name: places
+        description: How many of the state's places are that similar; int_registry takes the spelling of one alone.
+        data_tests: [not_null]
+      - name: place
+        description: The place as the Gazetteer spells it; the first by name when there are several.
+        data_tests: [not_null]
+  - name: int_last_probe
+    description: >-
+      One row per roaster probed: its newest probe, ok or not.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: probed_at
+        description: When.
+      - name: status
+        description: ok, or how the site failed.
+  - name: int_last_good_probe
+    description: >-
+      One row per roaster an ok probe reached: the newest one.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: probed_at
+        description: When.
+      - name: final_host
+        description: >-
+          The host it ended at: its store's (macro host_key).
+      - name: platform
+        description: The platform it recognised.
+  - name: int_roaster_sites
+    description: >-
+      One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list
+      has them, and its newest probe.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_registry).
+        data_tests: [unique, not_null]
+      - name: host
+        description: The store's host; the roaster_id when neither gives one.
+        data_tests: [not_null]
+      - name: platform
+        description: >-
+          The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+      - name: last_probed
+        description: The day of its newest probe.
+      - name: probed_at
+        description: Its newest probe in the lake; null when none is.
+      - name: probe_status
+        description: What that probe found, ok or how the site failed.
+  - name: int_roaster_fetch_history
+    description: >-
+      One row per roaster the lake has a fetch of: how its last max_failures runs went, and the first that read a
+      catalog.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: recent_runs
+        description: How many of its last max_failures (3) runs there are.
+        data_tests: [not_null]
+      - name: recent_failures
+        description: How many of those had no ok fetch.
+        data_tests: [not_null]
+      - name: last_fetch
+        description: When it was last tried.
+      - name: first_catalog_run
+        description: The first run that read a catalog there (an ok fetch with products); null when none did.
+  - name: int_last_ok_fetch
+    description: >-
+      One row per roaster a fetch ever read: its newest ok one.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: The run it was in.
+      - name: batch_id
+        description: Its write batch.
+      - name: fetched_at
+        description: When.
+      - name: products
+        description: Products it read.
+      - name: coffees
+        description: How many are coffee, as its crawl recorded or the build counts (int_fetches).
+  - name: int_site_probes
+    description: >-
+      One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable
+      robots.txt stopped.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, probed_at], may_be_empty: []}
+          config: {severity: warn}  # as stg_probes'
+    columns:
+      - name: roaster_id
+        description: The roaster probed.
+        data_tests: [not_null]
+      - name: status
+        description: ok, or how the site failed.
+      - name: final_host
+        description: The host an ok probe ended at.
+  - name: int_run_picks
+    description: >-
+      One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an
+      override pins another) and the week's override, before int_run_walk says whether it counts.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: The roaster.
+      - name: run_date
+        description: The weekly run's date.
+      - name: batch_id
+        description: The batch picked.
+      - name: override_action
+        description: A person's decision on the week, if any (stg_run_overrides).
+      - name: pinned
+        description: The override names this batch (use_batch), and it was read.
+        data_tests: [not_null]
+      - name: week
+        description: The place of the week among the roaster's weeks with a successful fetch, from 1.
+        data_tests: [not_null]
+  - name: int_screen_origins
+    description: >-
+      One row per screen and origin country among its named coffees.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [screen_id, origin_country], may_be_empty: []}
+    columns:
+      - name: screen_id
+        description: The screen.
+      - name: origin_country
+        description: The country, as the rules read it.
+      - name: coffees
+        description: How many named coffees name it.
+        data_tests: [not_null]

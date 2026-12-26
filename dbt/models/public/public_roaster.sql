@@ -12,7 +12,7 @@
 --     has no coffee in dim_coffee, so it is left out with its coffees and price events. Its products are the
 --     canonical id's own (the same store's product ids), so no history moves across;
 --     tests/public_roasters_unique_by_host.sql holds the line.
---   * not a chain (dec_roaster_state.is_chain: more than chain_store_threshold stores, or a hand-checked override in
+--   * not a chain (dec_roaster_crawl.is_chain: more than chain_store_threshold stores, or a hand-checked override in
 --     seeds/chain_overrides.csv). A chain is still crawled and stays in the lake and the internal marts. This is the
 --     one place that decides it: public_coffee joins this table, public_price_event and public_market_weekly read
 --     public_coffee, and the site, the public dataset and the Snowflake and Databricks shares read these tables.
@@ -23,5 +23,5 @@ select
 from {{ ref('dim_roaster') }}
 where not opted_out
   and roaster_id in (select roaster_id from {{ ref('dim_coffee') }})
-  and {{ is_publishable('sources', 'country') }}
+  and is_publishable
   and not is_chain
