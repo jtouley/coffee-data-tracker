@@ -527,6 +527,12 @@ models:
       - name: host
         description: The store's host; the roaster_id when neither gives one.
         data_tests: [not_null]
+      - name: host_key
+        description: Its host as one store's key (macro host_key).
+        data_tests: [not_null]
+      - name: id_key
+        description: The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
+        data_tests: [not_null]
       - name: platform
         description: >-
           The store's platform; http_<code> for a site that answered only with an error, null when unknown.
@@ -623,3 +629,9 @@ models:
       - name: coffees
         description: How many named coffees name it.
         data_tests: [not_null]
+  - name: int_past_builds
+    description: One row per build a later one is compared with; it passed, and a draft among them has been published.
+    columns:
+      - name: build_id
+        description: The build's id.
+        data_tests: [unique, not_null]

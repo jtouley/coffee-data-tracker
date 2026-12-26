@@ -1,7 +1,7 @@
 -- Current roaster state: dec_roaster_crawl, with each roaster's store (canonical_roaster_id). One store, one
 -- roaster_id: the ids whose resolved hosts are one (dec_host_groups), and a roaster whose alias_of names another, by
 -- hand, joins that one's store (an alias_of target that is itself an alias of its host group never makes a chain).
--- registry.STATE_SQL decides the same for the crawl (tests/test_dbt.py checks the two agree on every roaster).
+-- The crawl runs this file too, with every model it reads (registry.state_models), so both have one answer.
 -- Upstream of dim_coffee (which leaves aliases out), so it reads no coffee table: dim_roaster adds the coffee counts.
 select
     c.roaster_id, c.roaster_name, c.city, c.state, c.country, c.locations, c.is_chain, c.opted_out, c.sources,

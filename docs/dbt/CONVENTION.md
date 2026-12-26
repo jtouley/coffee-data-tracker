@@ -51,7 +51,7 @@ a flag (`int_run_quality.counted`).
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
-(`macros/metrics_out_of_band.sql`) find the earlier builds through `stg_builds`, and read their metrics from the
+(`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics from the
 lake's raw `builds` records directly (`base_builds`). And `release_changes`, a report-only model run after the gate, compares this build's public tables
 with the served release. No model that feeds a release table reads either.
 

@@ -223,7 +223,7 @@ the registry). There is no per-service copy.
   intermediate models, with the crawl's own rule (`classify.is_coffee`, the rules alone: no verdicts, not the
   listed count, no suspect-run filter): `int_fetch_product_inputs` → `int_crawl_rule_coffees` → `int_fetch_coffees` → `int_fetches`
   (`coalesce(recorded, counted)`). `dim_roaster.sql` is `main`'s, except that it reads `int_fetches` instead of
-  `stg_fetches`; `registry.STATE_SQL` counts the same way. Moving status out of the dim is a follow-up (section 13).
+  `stg_fetches`; the crawl's own count (`registry.count_last_ok`) does the same. Moving status out of the dim is a follow-up (section 13).
 - **Checked on a local, read-only copy of the lake** (runs 10-26 to 10-30), with `coffeedata build` on `main` and on
   this branch, for run dates 10-26 and 10-30:
   - every table both builds share is identical row for row, on every column they share (build ids aside);
@@ -1071,7 +1071,7 @@ order:
   from different shots. Now it is one shot: the highest rated, the latest of equal ratings, then `shot_id`. That is
   the rule `mart_bag` already stated, which now adds `shot_id` too.
 
-`registry.STATE_SQL` breaks ties as `dim_roaster` does, so the two still agree. On a copy of the real lake
+`registry.STATE_SQL` (now the build's own models: `registry.state_models`) breaks ties as `dim_roaster` does, so the two still agree. On a copy of the real lake
 (2026-11-04), none of the catalog picks had a tie, and no roaster had two lake sources. So the catalog doesn't change
 (step 9 of CLAUDE.md: 0 products). One of the shot log's four coffee-and-grinder groups had equally top-rated shots
 with different recipes. Built on `main` and on this branch, the fixture lake without its ties gives identical tables,

@@ -5303,7 +5303,7 @@
       {
        "name": "status",
        "type": "VARCHAR",
-       "description": "As on main, from the last ok fetch's coffee count (int_fetches.coffees: as the crawl recorded it, else counted with the crawl's rule). Moving status to facts is a follow-up (DESIGN.md). alias: another roaster_id serves the same store (canonical_roaster_id); an alias is never crawled (registry.STATE_SQL decides the same), has no coffee in dim_coffee and is never public. The site's coverage table counts aliases on a row of their own.",
+       "description": "As on main, from the last ok fetch's coffee count (int_fetches.coffees: as the crawl recorded it, else counted with the crawl's rule). Moving status to facts is a follow-up (DESIGN.md). alias: another roaster_id serves the same store (canonical_roaster_id); an alias is never crawled (the crawl runs the same models), has no coffee in dim_coffee and is never public. The site's coverage table counts aliases on a row of their own.",
        "required": false,
        "unique": false,
        "references": [],

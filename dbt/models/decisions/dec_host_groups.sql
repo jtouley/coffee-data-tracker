@@ -1,4 +1,3 @@
-{%- set key = host_key('c.host') -%}
 -- One row per roaster that may share its store with another: the id its resolved host's store goes by.
 -- Grouping never reads the crawl status, so a store that is down, reads no coffee for a week, or is parked for a run
 -- keeps its aliases: the group changes only when a later successful probe resolves a member to another host (host is
@@ -14,15 +13,15 @@
 --   4. the id equal to the key; 5. one whose first label is the key's (unionroasters.co for unionroasters.com);
 --   6. a curated one; 7. the earliest added (null: from the seed alone, so the oldest); 8. the first by name.
 select
-    c.roaster_id, {{ key }} as host_key,
+    c.roaster_id, c.host_key,
     first_value(c.roaster_id) over (
-        partition by {{ key }}
+        partition by c.host_key
         order by
-            c.opted_out desc, c.is_publishable desc, c.first_catalog_run asc nulls last, c.roaster_id = {{ key }} desc,
-            split_part(c.roaster_id, '.', 1) = split_part({{ key }}, '.', 1) desc,
+            c.opted_out desc, c.is_publishable desc, c.first_catalog_run asc nulls last, c.roaster_id = c.host_key desc,
+            split_part(c.roaster_id, '.', 1) = split_part(c.host_key, '.', 1) desc,
             regexp_matches(coalesce(c.sources, ''), '(^|\+)curated') desc, c.first_added asc nulls first, c.roaster_id
     ) as store_roaster_id
 from {{ ref('dec_roaster_crawl') }} as c
 where c.alias_of is null
-  and not {{ is_shared_host(key, ref('shared_hosts')) }}
-  and not {{ is_shared_host(host_key('c.roaster_id'), ref('shared_hosts')) }}
+  and not {{ is_shared_host('c.host_key', ref('shared_hosts')) }}
+  and not {{ is_shared_host('c.id_key', ref('shared_hosts')) }}

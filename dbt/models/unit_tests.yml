@@ -780,15 +780,15 @@ unit_tests:
     given:
       - input: ref('dec_roaster_crawl')
         rows:
-          - {roaster_id: jonescoffee.com, host: www.Jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: jonescoffeeroasters.com, host: www.jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: thebestcoffee.com, host: www.jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: kickapoocoffee.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: wonderstate.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: silvercupcoffeeroasters.com, host: unionroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: unionroasters.co, host: unionroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: bluechipcoffeeroaster.com, host: bluechipcoffeeroaster.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-          - {roaster_id: piatanoirroast.com, host: www.piatanoirroast.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: jonescoffee.com, host_key: jonescoffeeroasters.com, id_key: jonescoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: jonescoffeeroasters.com, host_key: jonescoffeeroasters.com, id_key: jonescoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: thebestcoffee.com, host_key: jonescoffeeroasters.com, id_key: thebestcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: kickapoocoffee.com, host_key: wonderstate.com, id_key: kickapoocoffee.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: wonderstate.com, host_key: wonderstate.com, id_key: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: silvercupcoffeeroasters.com, host_key: unionroasters.com, id_key: silvercupcoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: unionroasters.co, host_key: unionroasters.com, id_key: unionroasters.co, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: bluechipcoffeeroaster.com, host_key: bluechipcoffeeroaster.com, id_key: bluechipcoffeeroaster.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
+          - {roaster_id: piatanoirroast.com, host_key: piatanoirroast.com, id_key: piatanoirroast.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
@@ -805,6 +805,29 @@ unit_tests:
         - {roaster_id: bluechipcoffeeroaster.com, store_roaster_id: bluechipcoffeeroaster.com}
         - {roaster_id: piatanoirroast.com, store_roaster_id: piatanoirroast.com}
 
+  - name: a_hosts_spelling_does_not_matter
+    description: >-
+      int_roaster_sites: the host is the last ok probe's, else the seed's, else the roaster_id; however it is spelled
+      (case, www., a port), its key is one. A failed probe since changes neither host nor platform, only what the
+      newest probe said.
+    model: int_roaster_sites
+    given:
+      - input: ref('int_registry')
+        rows:
+          - {roaster_id: jonescoffee.com, seed_host: www.Jonescoffeeroasters.com, seed_platform: shopify}
+          - {roaster_id: thebestcoffee.com, seed_host: old.example.com, seed_platform: woo}
+          - {roaster_id: new.example.com, seed_host: null, seed_platform: null}
+      - input: ref('int_last_probe')
+        rows:
+          - {roaster_id: thebestcoffee.com, probed_at: "2026-11-09 06:00:00+00", status: http_503}
+      - input: ref('int_last_good_probe')
+        rows:
+          - {roaster_id: thebestcoffee.com, probed_at: "2026-11-02 06:00:00+00", final_host: "jonescoffeeroasters.com:443", platform: shopify}
+    expect:
+      rows:
+        - {roaster_id: jonescoffee.com, host: www.Jonescoffeeroasters.com, host_key: jonescoffeeroasters.com, platform: shopify, probe_status: null}
+        - {roaster_id: thebestcoffee.com, host: "jonescoffeeroasters.com:443", host_key: jonescoffeeroasters.com, platform: shopify, probe_status: http_503}
+        - {roaster_id: new.example.com, host: new.example.com, host_key: new.example.com, platform: null, probe_status: null}
 
   - name: a_new_domain_never_takes_over_a_published_store
     description: >-
@@ -818,16 +841,16 @@ unit_tests:
     given:
       - input: ref('dec_roaster_crawl')
         rows:
-          - {roaster_id: thecafeconnection.com, host: www.coffeemasters.shop, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-26, first_added: null, alias_of: null}
-          - {roaster_id: coffeemasters.shop, host: www.coffeemasters.shop, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09, first_added: "2026-11-01 06:00:00+00", alias_of: null}
-          - {roaster_id: altruisticjoe.com, host: expireddomains.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
-          - {roaster_id: timbertowncoffee.com, host: www.expireddomains.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
-          - {roaster_id: oldname.com, host: oldname.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: newname.com}
-          - {roaster_id: newname.com, host: newname.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: null}
-          - {roaster_id: osmonly.com, host: osmonly.com, sources: osm, is_publishable: false, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
-          - {roaster_id: bean-and-co.com, host: osmonly.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
-          - {roaster_id: roasterone.com, host: beanbag.coffee, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: "2026-11-01 06:00:00+00", alias_of: null}
-          - {roaster_id: roastertwo.com, host: beanbag.coffee, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: thecafeconnection.com, host_key: coffeemasters.shop, id_key: thecafeconnection.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-26, first_added: null, alias_of: null}
+          - {roaster_id: coffeemasters.shop, host_key: coffeemasters.shop, id_key: coffeemasters.shop, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09, first_added: "2026-11-01 06:00:00+00", alias_of: null}
+          - {roaster_id: altruisticjoe.com, host_key: expireddomains.com, id_key: altruisticjoe.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: timbertowncoffee.com, host_key: expireddomains.com, id_key: timbertowncoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: oldname.com, host_key: oldname.com, id_key: oldname.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: newname.com}
+          - {roaster_id: newname.com, host_key: newname.com, id_key: newname.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-02, first_added: null, alias_of: null}
+          - {roaster_id: osmonly.com, host_key: osmonly.com, id_key: osmonly.com, sources: osm, is_publishable: false, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: bean-and-co.com, host_key: osmonly.com, id_key: bean-and-co.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
+          - {roaster_id: roasterone.com, host_key: beanbag.coffee, id_key: roasterone.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: "2026-11-01 06:00:00+00", alias_of: null}
+          - {roaster_id: roastertwo.com, host_key: beanbag.coffee, id_key: roastertwo.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
@@ -854,14 +877,14 @@ unit_tests:
     given:
       - input: ref('dec_roaster_crawl')
         rows:
-          - {roaster_id: wonderstate.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: unreachable}
-          - {roaster_id: kickapoocoffee.com, host: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
-          - {roaster_id: vervecoffee.com, host: vervecoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: no_coffee}
-          - {roaster_id: vervecoffeeroasters.com, host: www.vervecoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
-          - {roaster_id: intelligentsia.com, host: intelligentsia.com, sources: overture, is_publishable: true, opted_out: true, first_catalog_run: 2026-10-19, crawl_status: opted_out}
-          - {roaster_id: intelligentsiacoffee.com, host: www.intelligentsia.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
-          - {roaster_id: javaboulevard.com, host: shop.magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
-          - {roaster_id: magnumcoffee.com, host: magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, crawl_status: no_catalog}
+          - {roaster_id: wonderstate.com, host_key: wonderstate.com, id_key: wonderstate.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: unreachable}
+          - {roaster_id: kickapoocoffee.com, host_key: wonderstate.com, id_key: kickapoocoffee.com, sources: curated, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: vervecoffee.com, host_key: vervecoffee.com, id_key: vervecoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: no_coffee}
+          - {roaster_id: vervecoffeeroasters.com, host_key: vervecoffee.com, id_key: vervecoffeeroasters.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: intelligentsia.com, host_key: intelligentsia.com, id_key: intelligentsia.com, sources: overture, is_publishable: true, opted_out: true, first_catalog_run: 2026-10-19, crawl_status: opted_out}
+          - {roaster_id: intelligentsiacoffee.com, host_key: intelligentsia.com, id_key: intelligentsiacoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: javaboulevard.com, host_key: magnumcoffee.com, id_key: javaboulevard.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
+          - {roaster_id: magnumcoffee.com, host_key: magnumcoffee.com, id_key: magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, crawl_status: no_catalog}
       - input: ref('shared_hosts')
         rows:
           - {host: expireddomains.com, kind: parked}
@@ -1918,3 +1941,26 @@ unit_tests:
     expect:
       rows:
         - {screen_id: s1, named: 3, bag_share: 0.6666666666666666, roast_share: 0.6666666666666666, own_vendor_share: 0.6666666666666666, wholesale_share: 0.3333333333333333}
+
+  - name: a_build_is_compared_with_passed_and_published_ones
+    description: >-
+      int_past_builds: a build that failed never counts, and a draft that passed counts only once the serving log says
+      it was published.
+    model: int_past_builds
+    given:
+      - input: ref('stg_builds')
+        rows:
+          - {build_id: passed, passed: true, is_draft: false}
+          - {build_id: failed, passed: false, is_draft: false}
+          - {build_id: draft, passed: true, is_draft: true}
+          - {build_id: published_draft, passed: true, is_draft: true}
+          - {build_id: failed_draft, passed: false, is_draft: true}
+      - input: ref('base_serving_log')
+        rows:
+          - {build_id: published_draft}
+          - {build_id: published_draft}
+          - {build_id: failed_draft}
+    expect:
+      rows:
+        - {build_id: passed}
+        - {build_id: published_draft}

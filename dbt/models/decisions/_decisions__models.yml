@@ -6,7 +6,8 @@ models:
   - name: dec_roaster_state
     description: >-
       One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
-      (canonical_roaster_id, dec_host_groups). registry.STATE_SQL decides both the same way for the crawl.
+      (canonical_roaster_id, dec_host_groups). The crawl runs this model's own file, and those it reads, before
+      any build (registry.state_models).
       Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts.
     columns:
       - name: roaster_id

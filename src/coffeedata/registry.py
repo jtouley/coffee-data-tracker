@@ -10,10 +10,11 @@ from __future__ import annotations
 import csv
 import logging
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import classify, products
+from . import classify, dbt_sql, products
 from .lake import Lake, retry_transient
 from .models import Roaster
 
@@ -71,18 +72,6 @@ def host_key(host: str) -> str:
     return normalize_domain(host)
 
 
-ALIAS_MACROS = ROOT / "dbt" / "macros" / "roaster_alias.sql"
-
-
-def alias_macros():
-    """dbt/macros/roaster_alias.sql as a jinja2 module (host_key, is_shared_host, is_publishable, roaster_canonical):
-    the one statement of the alias rule, which dbt calls in dec_roaster_state and STATE_SQL renders here."""
-    import jinja2
-
-    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
-    return env.from_string(ALIAS_MACROS.read_text()).module
-
-
 def not_a_roaster_site(domain: str) -> bool:
     """The domain is, or is under, a NOT_A_ROASTER_SITE host."""
     return any(domain == s or domain.endswith("." + s) for s in NOT_A_ROASTER_SITE)
@@ -110,222 +99,102 @@ def load_seed(path: Path = SEED) -> list[dict]:
 
 # --- current state -----------------------------------------------------------------------------------
 
-STATE_SQL = r"""
-with seed as (
-    select roaster_id, name, coalesce(nullif(city, ''), null) as city, nullif(state, '') as state,
-           coalesce(try_cast(locations as integer), 1) as locations, coalesce(opted_out, 'false') = 'true' as opted_out,
-           nullif(final_host, '') as final_host,
-           nullif(platform, '') as platform, try_cast(nullif(last_probed, '') as date) as last_probed,
-           sources, nullif(country, '') as country, nullif(lower(trim(alias_of)), '') as alias_of
-    from read_csv(?, header = true, all_varchar = true)
-),
-added as (
-    -- ties broken as in dbt's int_registry and dim_roaster. The two agree on every roaster's status and canonical id
-    -- (tests/test_dbt.py), not on names: dbt takes name, city and state from open sources only for a roaster one
-    -- knows (#90), and this, which only picks what to crawl and publishes nothing, takes the newest from any source
-    select roaster_id, arg_max(name, (added_at, name)) as name, arg_max(city, (added_at, city)) as city,
-           arg_max(state, (added_at, state)) as state, max(locations) as locations, bool_or(opted_out) as opted_out,
-           string_agg(distinct source, '+' order by source) as sources, min(added_at) as first_added
-    from {registry} where roaster_id is not null group by roaster_id
-),
--- Hosts many unrelated domains resolve to (dbt's seed shared_hosts); not_a_roaster ones are never a roaster.
-shared_hosts as (select host, kind from read_csv('{shared_hosts}', header = true, all_varchar = true)),
-roasters as (
-    select coalesce(s.roaster_id, a.roaster_id) as roaster_id, coalesce(a.name, s.name) as name,
-           coalesce(a.city, s.city) as city, {usps_state} as state,
-           coalesce(s.locations, a.locations, 1) as locations,
-           coalesce(a.opted_out, false) or coalesce(s.opted_out, false) as opted_out,
-           s.final_host as seed_host, s.platform as seed_platform, s.last_probed as seed_probed,
-           concat_ws('+', s.sources, a.sources) as sources, coalesce(s.country, 'US') as country, s.alias_of,
-           a.first_added
-    from seed s full outer join added a using (roaster_id)
-    -- Dropped before the state and the stores are decided, so a dropped roaster never groups, as alias or
-    -- canonical: a platform or vendor site (NOT_A_ROASTER_SITE: an older seed or a lake registry row), and any
-    -- roaster the caller drops (registry.current's `dropped`: the admin's "not a roaster" flags, which dbt drops in
-    -- int_registry). dbt keeps NOT_A_ROASTER_SITE ids in dim_roaster, but the alias rule never groups them either
-    -- (macro roaster_canonical: a shared host), so both sides decide every other roaster's store alike.
-    where not exists (
-        select 1 from shared_hosts sh
-        where sh.kind = 'not_a_roaster'
-          and (coalesce(s.roaster_id, a.roaster_id) = sh.host or ends_with(coalesce(s.roaster_id, a.roaster_id), '.' || sh.host))
-    ){dropped}
-),
--- A probe whose robots.txt didn't answer, or that a pause stopped (http_429, http_430, pause_<code>:
--- discover._refused), is no answer about the site: it doesn't count as probed, so the next probe run (stale-probe
--- selection reads last_probed) tries the roaster again.
-probes as (
-    select * from {probes}
-    where roaster_id is not null and status not in ('robots_unavailable', 'http_429', 'http_430')
-      and not starts_with(status, 'pause_')
-),
-last_probe as (
-    select * from probes
-    qualify row_number() over (partition by roaster_id order by probed_at desc, status, final_host, platform) = 1
-),
-last_good_probe as (
-    select * from probes where status = 'ok'
-    qualify row_number() over (partition by roaster_id order by probed_at desc, final_host, platform) = 1
-),
--- Probes that failed since the roaster's last ok one (all of them, if none was ok): the re-probe backoff of an
--- unreachable roaster doubles with each (cli.probe_todo).
-failed_probes as (
+# What the crawl alone asks of the build's tables: how often a roaster failed since it last answered, which sets how
+# long to wait before probing it again (cli.unreachable_backoff_days). Failed probes: since its last ok one (all of
+# them, if none was). Failed runs: since that probe too (since the seed's probe date when the lake has none), since a
+# store whose home page answers but whose catalog keeps failing or refusing us backs off as well.
+STATE_SQL = """
+with failed_probes as (
     select p.roaster_id, count(*) as failed_probes
-    from probes p left join last_good_probe g using (roaster_id)
+    from int_site_probes as p
+    left join int_last_good_probe as g on g.roaster_id = p.roaster_id
     where p.status <> 'ok' and (g.probed_at is null or p.probed_at > g.probed_at)
     group by p.roaster_id
 ),
-fetches as (select * from {fetches} where roaster_id is not null),
--- Failure streaks count runs, not attempts: a run is ok if any attempt in it succeeded.
-runs as (
-    select roaster_id, run_date, bool_or(status = 'ok') as ok, max(fetched_at) as last_at,
-           max(products) filter (where status = 'ok') as products,
-           row_number() over (partition by roaster_id order by run_date desc) as rn
-    from fetches group by roaster_id, run_date
-),
-recent as (
-    select roaster_id, count(*) filter (where rn <= {k}) as attempts,
-           count(*) filter (where rn <= {k} and not ok) as errors, max(last_at) as last_fetch,
-           -- the first run that read a catalog (history: it only ever moves earlier), for the canonical id
-           min(run_date) filter (where ok and products > 0) as first_catalog_run
-    from runs group by roaster_id
-),
--- Crawl runs that failed since the roaster's last ok probe (since the seed's probe date when the lake has none): a
--- store whose home page answers the probe but whose catalog keeps failing or refusing us backs off too.
 failed_runs as (
-    select r.roaster_id, count(*) as failed_runs
-    from roasters r
-    join runs ru using (roaster_id)
-    left join last_good_probe g using (roaster_id)
+    select ru.roaster_id, count(*) as failed_runs
+    from int_roaster_runs as ru
+    inner join int_registry as r on r.roaster_id = ru.roaster_id
+    left join int_last_good_probe as g on g.roaster_id = ru.roaster_id
     where not ru.ok
       and case when g.probed_at is not null then ru.last_at > g.probed_at
                when r.seed_probed is not null then ru.run_date > r.seed_probed
                else true end
-    group by r.roaster_id
-),
-last_ok as (
-    select * from fetches where status = 'ok'
-    qualify row_number() over (partition by roaster_id order by fetched_at desc, batch_id desc) = 1
-),
-base as (
-select
-    r.roaster_id, r.name, r.city, r.state, r.locations, r.opted_out, r.sources, r.country, r.alias_of,
-    r.first_added, rc.first_catalog_run, coalesce(g.final_host, r.seed_host, r.roaster_id) as host,
-    -- A failed probe never erases a platform we already know; only fetch history decides unreachability.
-    coalesce(g.platform, r.seed_platform) as platform,
-    coalesce(cast(lp.probed_at as date), r.seed_probed) as last_probed,
-    coalesce(fp.failed_probes, 0) as failed_probes,
-    coalesce(fr.failed_runs, 0) as failed_runs,
-    case
-        when r.opted_out then 'opted_out'
-        when rc.attempts >= {k} and rc.errors = rc.attempts
-             and (lp.probed_at is null or lp.probed_at < rc.last_fetch or lp.status <> 'ok') then 'unreachable'
-        when coalesce(g.platform, r.seed_platform) is null
-             or coalesce(g.platform, r.seed_platform) like 'http\_%' escape '\' then 'unreachable'
-        when lo.roaster_id is null then 'pending'
-        when coalesce(lo.coffees, lc.coffees, 0) > 0 then 'active'  -- as recorded by the crawl, else counted
-        when lo.products > 0 then 'no_coffee'
-        else 'no_catalog'
-    end as status
-from roasters r
-left join last_probe lp using (roaster_id)
-left join last_good_probe g using (roaster_id)
-left join failed_probes fp using (roaster_id)
-left join failed_runs fr using (roaster_id)
-left join recent rc using (roaster_id)
-left join last_ok lo using (roaster_id)
-left join last_ok_coffees lc using (roaster_id)  -- registered by connect_for_state
-),
--- One store, one roaster_id: dbt/macros/roaster_alias.sql, rendered (alias_macros), so dbt's dec_roaster_state
--- decides the same. Any roaster but its store's canonical id is an alias: never crawled (ingest.crawlable), still
--- probed, so it becomes its own store again if a later ok probe resolves it elsewhere.
-canonical as (
-{canonical}
+    group by ru.roaster_id
 )
 select
-    b.roaster_id, b.name, b.city, b.state, b.locations, b.opted_out, b.host, b.platform, b.last_probed,
-    b.failed_probes, b.failed_runs,
-    case when b.status <> 'opted_out' and c.canonical_roaster_id <> b.roaster_id then 'alias' else b.status end
-        as status,
-    c.canonical_roaster_id
-from base b
-join canonical c using (roaster_id)
+    s.roaster_id, s.roaster_name as name, s.city, s.state, s.locations, s.opted_out, s.host, s.platform,
+    s.last_probed, coalesce(p.failed_probes, 0) as failed_probes, coalesce(f.failed_runs, 0) as failed_runs,
+    s.status, s.canonical_roaster_id
+from dec_roaster_state as s
+left join failed_probes as p on p.roaster_id = s.roaster_id
+left join failed_runs as f on f.roaster_id = s.roaster_id
+order by s.roaster_id
 """
 
 
-def state_sql(
-    lake: Lake, sources: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
-) -> str:
-    """STATE_SQL over the lake. `sources`: places of the source list (`candidates`) the published snapshot flags as
-    roasters (flagged_sources): the registry includes them, as if discovery had added them, so the probe and the
-    crawl pick them up. Any other place of the source list is never probed or crawled. `dropped`: roaster_ids the
-    snapshot flags not a roaster, left out before the stores are decided."""
-    registry = lake.scan("registry")
-    if sources:
-        listed = ", ".join(f"'{_sql_str(d)}'" for d in sources)
-        cols = "added_at, source, roaster_id, name, city, state, locations"
-        registry = (f"(select {cols}, opted_out from {registry} "
-                    f"union all select {cols}, false as opted_out "
-                    f"from {lake.scan('candidates')} c where roaster_id in ({listed}) "
-                    f"and not exists (select 1 from {registry} r where r.roaster_id = c.roaster_id "
-                    f"and r.source is not distinct from c.source))")  # fmt: skip
-    return STATE_SQL.format(
-        registry=registry,
-        probes=lake.scan("probes"),
-        fetches=lake.scan("fetches"),
-        k=MAX_FAILURES,
-        shared_hosts=_sql_str(str(SHARED_HOSTS_CSV)),
-        dropped=(
-            "\n    and coalesce(s.roaster_id, a.roaster_id) not in ("
-            + ", ".join(f"'{_sql_str(d)}'" for d in sorted(dropped))
-            + ")"
-            if dropped
-            else ""
-        ),
-        canonical=alias_macros().roaster_canonical("base", "shared_hosts"),
-        # the USPS code, as dbt's int_registry writes it (Overture's older records say US-MI)
-        usps_state=alias_macros().usps_state("coalesce(a.state, s.state)", "coalesce(s.country, 'US')"),
+def state_models(
+    lake: Lake, seed: Path, sources: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
+) -> dbt_sql.Models:
+    """The build's roaster state (dec_roaster_state) worked out from the lake as it is now, by the build's own files,
+    so the crawl and the build agree on every roaster, its status and its store.
+
+    `sources`: places of the source list (`candidates`) the published snapshot flags as roasters (flagged_sources):
+    the registry includes them, as if discovery had added them, so the probe and the crawl pick them up. Any other
+    place of the source list is never probed or crawled. `dropped`: roaster_ids the snapshot flags not a roaster,
+    left out before the stores are decided."""
+    con = lake.connect()
+    con.execute(f"create temp table int_fetch_coffees ({FETCH_COFFEES})")
+    models = dbt_sql.Models(
+        con,
+        lake.scan,
+        {
+            "roasters_csv": str(seed),
+            "max_failures": MAX_FAILURES,
+            "source_roasters": sources or [],
+            "not_roasters": sorted(dropped),
+        },
+        given={"int_fetch_coffees"},
     )
+    models.make("int_last_ok_fetch")
+    if count_last_ok(lake, con):
+        models.again("int_fetches", "int_last_ok_fetch")
+    models.make("dec_roaster_state")
+    return models
 
 
-def _sql_str(v: str) -> str:
-    return v.replace("'", "''")
-
+FETCH_COFFEES = "roaster_id varchar, batch_id varchar, coffees bigint"
 
 # The products of each roaster's last ok fetch whose crawl recorded no coffee count (fetches.coffees is null: an ELT
 # crawl doesn't classify). Older fetches keep the count their crawl recorded.
 LAST_OK_PRODUCTS_SQL = r"""
-with last_ok as (
-    select roaster_id, batch_id, coffees from {fetches} where roaster_id is not null and status = 'ok'
-    qualify row_number() over (partition by roaster_id order by fetched_at desc) = 1
-)
-select distinct on (s.roaster_id, s.product_id) s.roaster_id, s.product_id, s.title, s.product_type, s.tags,
-       list_transform(s.variants, lambda v: v.grams) as grams, s.body_hash, b.body_text
+select s.roaster_id, s.batch_id, s.title, s.product_type, s.tags, list_transform(s.variants, lambda v: v.grams) as grams,
+       s.body_hash, b.body_text
 from {snapshots} s
-join last_ok lo on s.roaster_id = lo.roaster_id and s.batch_id = lo.batch_id and lo.coffees is null
-left join (select body_hash, any_value(body_text) as body_text from {bodies} group by 1) b using (body_hash)
+join int_last_ok_fetch lo on s.roaster_id = lo.roaster_id and s.batch_id = lo.batch_id and lo.coffees is null
+left join (select body_hash, min(body_text) as body_text from {bodies} group by body_hash) b on b.body_hash = s.body_hash
+-- a batch holds one row per product; the order only makes a repeat pick the same row
+qualify row_number() over (
+    partition by s.roaster_id, s.product_id order by s.fetched_at desc, md5(cast(to_json(s) as varchar))
+) = 1
 """
 
 
-def connect_for_state(lake: Lake):
-    """A connection with `last_ok_coffees` (roaster_id, coffees) registered for STATE_SQL: the coffees in each
-    roaster's last ok fetch, counted as the crawl used to count them (classify.is_coffee, the rules alone, no
-    verdicts), for a fetch whose crawl recorded no count (ELT). dbt's int_fetch_coffees counts the same way."""
-    from collections import Counter
-
-    import pyarrow as pa
-
-    con = lake.connect()
-    sql = LAST_OK_PRODUCTS_SQL.format(
-        fetches=lake.scan("fetches"), snapshots=lake.scan("snapshots"), bodies=lake.scan("bodies")
-    )
+def count_last_ok(lake: Lake, con) -> int:
+    """Fills int_fetch_coffees for the last ok fetches whose crawl recorded no count (ELT), counted as dbt's
+    int_fetch_coffees counts them (classify.is_coffee, the rules alone, no verdicts): that model does every fetch,
+    which is the build's work and not the crawl's. Returns how many fetches that is."""
     n: Counter = Counter()
-    for rid, _pid, title, ptype, tags, grams, bh, body in con.execute(sql).fetchall():
-        n[rid] += classify.is_coffee(products.item(title, ptype, tags, grams, bh, body))
-    schema = pa.schema([("roaster_id", pa.string()), ("coffees", pa.int64())])
-    con.register(
-        "last_ok_coffees", pa.table({"roaster_id": list(n), "coffees": list(n.values())}, schema=schema)
-    )
-    return con
+    if not con.execute(
+        "select count(*) from int_last_ok_fetch where coffees is null and products > 0"
+    ).fetchone()[0]:
+        return 0
+    sql = LAST_OK_PRODUCTS_SQL.format(snapshots=lake.scan("snapshots"), bodies=lake.scan("bodies"))
+    for rid, batch, title, ptype, tags, grams, bh, body in con.execute(sql).fetchall():
+        n[(rid, batch)] += classify.is_coffee(products.item(title, ptype, tags, grams, bh, body))
+    if n:
+        con.executemany("insert into int_fetch_coffees values (?, ?, ?)", [(*k, v) for k, v in n.items()])
+    return len(n)
 
 
 def same_store(probed: list[str], before: list[RoasterState], after: list[RoasterState]) -> dict[str, str]:
@@ -404,15 +273,17 @@ def source_flags(lake: Lake, doc: object = UNREAD) -> tuple[list[str], set[str]]
 def _current(
     lake: Lake, seed: Path, added: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
 ) -> list[RoasterState]:
-    con = connect_for_state(lake)
-    # the owner's not-a-roaster flags are dropped in the SQL, before the stores are decided (never probed or crawled)
-    cur = con.execute(state_sql(lake, added, dropped) + " order by roaster_id", [str(seed)])
+    cur = state_models(lake, seed, added, dropped).con.execute(STATE_SQL)
     cols = [d[0] for d in cur.description]
     out = []
     from .http import schedule_only_host
 
     for row in cur.fetchall():
         r = dict(zip(cols, row, strict=True))
+        # A platform or vendor site (an older seed, or a lake registry row) is no roaster. dbt keeps it in
+        # dim_roaster, but never groups it with a store (macro is_shared_host), so leaving it out here moves no other.
+        if not_a_roaster_site(r["roaster_id"]):
+            continue
         # a host only the scheduled importers job may fetch is never a roaster, from the seed or a lake addition
         if schedule_only_host(r["roaster_id"]) or schedule_only_host(r["host"]):
             continue

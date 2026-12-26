@@ -5,7 +5,8 @@ select
     -- A chain: more than chain_store_threshold stores (locations), unless an override (dec_chain_overrides) says
     -- otherwise. Still crawled and kept in the internal marts; public_roaster leaves it out of every public output.
     coalesce(o.is_chain, r.locations > {{ var('chain_store_threshold') }}) as is_chain,
-    r.opted_out, r.sources, r.is_publishable, r.alias_of, r.first_added, h.first_catalog_run, s.host, s.platform,
+    r.opted_out, r.sources, r.is_publishable, r.alias_of, r.first_added, h.first_catalog_run, s.host, s.host_key,
+    s.id_key, s.platform,
     s.last_probed, f.run_date as last_ok_run, h.last_fetch,
     case
         when r.opted_out then 'opted_out'

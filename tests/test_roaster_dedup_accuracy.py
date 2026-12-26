@@ -2,8 +2,8 @@
 
 Everything it reads is in git: the train and validation pairs and their labels, and the seed list
 (config/roasters.csv), whose resolved hosts are the rule's only input on the eval's lake (its registry and probes
-held no rows). A pair is called the same store when registry.current gives both ids one canonical_roaster_id, the
-macro dbt's dec_roaster_state renders too. Only totals are printed.
+held no rows). A pair is called the same store when registry.current gives both ids one canonical_roaster_id, which
+runs dbt's own dec_host_groups and dec_roaster_state. Only totals are printed.
 """
 
 import json

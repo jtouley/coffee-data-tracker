@@ -226,7 +226,7 @@ def unreachable_backoff_days(failures: int, unreachable_days: int, stale_days: i
 
 def probe_todo(states: list, run_date: str, stale_days: int, unreachable_days: int = 7) -> list[str]:
     """Roasters to probe: not opted out, and never probed or last probed more than `stale_days` before `run_date`; or
-    unreachable (the crawl stopped trying it: registry STATE_SQL) and last probed longer ago than its backoff
+    unreachable (the crawl stopped trying it: dbt's dec_roaster_crawl) and last probed longer ago than its backoff
     (unreachable_backoff_days). A probe that answers ok after its failed fetches puts an unreachable roaster back in
     the crawl; before, nothing re-probed one inside `stale_days`, and the seed's probe date (2026-10-26) kept 66
     roasters out of the 2026-11-16 run (probe todo 0). Never-probed ones (new from discovery) first, then the

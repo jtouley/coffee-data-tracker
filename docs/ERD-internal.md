@@ -219,7 +219,7 @@ erDiagram
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
-| `dec_roaster_crawl` | decisions | 19 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
+| `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `dec_roaster_state` | decisions | 21 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique: roaster_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `flag_non_coffee_type` | decisions | 5 | One row per product whose store product type names a kind in params.types (rule non_coffee_type, family listing). | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
 | `flag_shared_body` | decisions | 5 | One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's products (rule shared_body, family catalog). | unique: coffee_id | [dbt/models/decisions/_decisions__models.yml](../dbt/models/decisions/_decisions__models.yml) |
@@ -336,6 +336,9 @@ erDiagram
     }
     int_origin_country {
         varchar raw_value PK
+    }
+    int_past_builds {
+        varchar build_id PK
     }
     int_product_inputs {
         varchar input_hash PK
@@ -520,6 +523,7 @@ erDiagram
 | `int_latest_records` | intermediate | 19 | One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of its first one. | unique: coffee_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_llm_enrichments` | intermediate | 14 | One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. | unique_key: roaster_id, product_id, body_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed (macros/origin_iso.sql): kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique: raw_value | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_past_builds` | intermediate | 3 | One row per build a later one is compared with; it passed, and a draft among them has been published. | unique: build_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_product_inputs` | intermediate | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_product_rule_inputs` | intermediate | 10 | One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_product_versions` | intermediate | 6 | One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and description hash that every record of the version shares. | unique: input_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
@@ -531,7 +535,7 @@ erDiagram
 | `int_registry_picked` | intermediate | 16 | One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from open sources only for a roaster one knows), before its city is cleaned. | unique: roaster_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_roaster_fetch_history` | intermediate | 5 | One row per roaster the lake has a fetch of: how its last max_failures runs went, and the first that read a catalog. | unique: roaster_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_roaster_runs` | intermediate | 14 | One row per roaster and run, over all of the run's attempts (a run counts, not an attempt). | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_roaster_sites` | intermediate | 6 | One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list has them, and its newest probe. | unique: roaster_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
+| `int_roaster_sites` | intermediate | 8 | One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list has them, and its newest probe. | unique: roaster_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_run_picks` | intermediate | 11 | One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an override pins another) and the week's override, before int_run_walk says whether it counts. | unique_key: roaster_id, run_date | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_run_quality` | intermediate | 12 | One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken. | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_run_walk` | intermediate | 11 | One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged against. | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
@@ -614,6 +618,7 @@ erDiagram
     }
     stg_builds {
         varchar build_id PK
+        varchar draft_id
     }
     stg_decisions {
         varchar decision_id
@@ -697,7 +702,7 @@ erDiagram
 |---|---|---|---|---|---|
 | `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique: bag_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_bodies` | staging | 2 | One row per description text (body_hash), which the lake keeps once per run that first saw it. | unique: body_hash | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_builds` | staging | 4 | One row per recorded build and whether it passed; the one definition of a passing build. | unique: build_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_builds` | staging | 6 | One row per recorded build and whether it passed; the one definition of a passing build. | unique: build_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_decisions` | staging | 5 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. | unique: subject_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_equipment` | staging | 14 | One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. | unique: equipment_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
@@ -722,6 +727,7 @@ erDiagram
 | `stg_bags.coffee_id` | no |
 | `stg_bags.photo_id` | no |
 | `stg_bags.user_id` | no |
+| `stg_builds.draft_id` | no |
 | `stg_decisions.decision_id` | no |
 | `stg_enrichments.product_id` | yes |
 | `stg_enrichments.roaster_id` | yes |

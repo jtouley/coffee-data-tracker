@@ -7,7 +7,7 @@
     least min_adapter_roasters roasters with a catalog. One row per metric out of band. The rules are in
     tests/build_metrics_in_band.sql. -#}
 {% macro metrics_out_of_band(banded, min_share_halfwidth=none) -%}
--- depends_on: {{ ref('stg_builds') }}
+-- depends_on: {{ ref('int_past_builds') }}
 -- depends_on: {{ ref('base_builds') }}
 -- depends_on: {{ ref('mart_build_profile') }}
 {# The refs below sit inside the var check (as_of_run); the three lines above declare them whatever the vars, so a
@@ -18,8 +18,8 @@
 with this_run as (select cast('{{ var("as_of_run") }}' as date) as run_date),
 passing as (
     select b.build_id, b.run_date, b.built_at
-    from {{ ref('stg_builds') }} b, this_run
-    where b.passed and b.run_date <= this_run.run_date
+    from {{ ref('int_past_builds') }} b, this_run
+    where b.run_date <= this_run.run_date
 ),
 recorded as (
     select build_id, unique_id as metric, value
