@@ -32,7 +32,15 @@ ROOT = Path(__file__).parent.parent
 # Models whose rows are about the builds themselves, so two builds never share them: stg_builds reads the lake's
 # builds table, which every build appends its own record to, and the serving log, which publishing appends to; the
 # generated base_builds and base_serving_log are those raw tables as read.
-PER_BUILD_MODELS = ("stg_builds", "int_past_builds", "base_builds", "base_serving_log")
+PER_BUILD_MODELS = (
+    "stg_builds",
+    "int_past_builds",
+    "int_build_marks",
+    "int_band_builds",
+    "int_metric_bands",
+    "base_builds",
+    "base_serving_log",
+)
 # Views whose rows depend on the session's time zone: a known bug, pinned as a strict xfail
 # (test_dbt.py::test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone). Remove it with the fix.
 TIME_ZONE_DEPENDENT_VIEWS = ("stg_enrichments",)

@@ -178,6 +178,8 @@ models:
       int_escaped_tags: {+materialized: view}
       int_last_good_probe: {+materialized: view}
       int_last_probe: {+materialized: view}
+      int_band_builds: {+materialized: view}
+      int_catalog_reads: {+materialized: view}
       int_registry_added: {+materialized: view}
       int_roaster_fetch_history: {+materialized: view}
       int_roaster_sites: {+materialized: view}

@@ -10,6 +10,8 @@ select
     arg_max(adapter, (fetched_at, adapter)) as adapter, max(products) filter (where status = 'ok') as products,
     -- a successful attempt brought products: the run read a catalog there (false when the count is unknown)
     coalesce(max(products) filter (where status = 'ok') > 0, false) as read_catalog,
+    -- the run fetched it, with products or without saying how many (older files): what run_catalog_ok counts
+    bool_or(status = 'ok') and coalesce(max(products) filter (where status = 'ok') > 0, true) as catalog_ok,
     -- closed this run (Shopify's closed-store page, a password page, robots disallowing the whole site) and never
     -- fetched: not a failure of the run, so run_ok_rate and adapter_ok_rate leave it out (run_completeness)
     bool_or(status = 'unavailable') and not bool_or(status = 'ok') as unavailable,

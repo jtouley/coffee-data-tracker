@@ -1,8 +1,8 @@
-# The crawl success SLO (#96): dec_crawl_slo_roasters' properties and the SLO's unit tests, kept apart from schema.yml
-# and unit_tests.yml. Its marts, mart_crawl_slo and mart_crawl_slo_profile, are described in
+# The crawl success SLO (#96): the properties of dec_slo_runs, dec_slo_listed and dec_crawl_slo_roasters, and the SLO's
+# unit tests, kept apart from schema.yml and unit_tests.yml. Its marts, mart_crawl_slo and mart_crawl_slo_profile, are described in
 # contracts/models/ops.odcs.yaml. The definition in words: docs/TRIAGE.md, "The crawl success SLO".
 #
-# A benchmark, never a gate. The three models are tagged report_only, so `coffeedata build` builds and tests them after
+# A benchmark, never a gate. The five models are tagged report_only, so `coffeedata build` builds and tests them after
 # the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads them.
 # Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's grain
 # test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds nothing that can fail
@@ -10,6 +10,46 @@
 version: 2
 
 models:
+  - name: dec_slo_runs
+    description: >-
+      One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at
+      all, up to the run being built.
+    columns:
+      - name: run_date
+        description: "The scored run."
+        data_tests: [{unique: {config: {severity: warn}}}, {not_null: {config: {severity: warn}}}]
+      - name: started_at
+        description: "When its first ingest or fetch started."
+      - name: has_manifest
+        description: "False for a run from before manifests: what it tried is what it set out to fetch."
+      - name: is_build_run
+        description: "The run is the one being built (int_build_run)."
+      - name: run_no
+        description: "Its number among the scored runs, from 1; an error budget's window is a range of these."
+  - name: dec_slo_listed
+    description: >-
+      One row per scored run and roaster it set out to fetch, and how the run left it.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [run_date, roaster_id], may_be_empty: []}
+          config: {severity: warn}
+    columns:
+      - name: run_date
+        description: "The scored run (dec_slo_runs)."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: roaster_id
+        description: "A roaster the run listed, or tried in a run from before manifests."
+        data_tests: [{not_null: {config: {severity: warn}}}]
+      - name: status
+        description: "Its status when the run's manifest listed it."
+      - name: platform
+        description: "Its connector as the run recorded it; null when neither an attempt nor the manifest says."
+      - name: outcome
+        description: "How the run left it: ok, or why not (dec_crawl_slo_roasters.outcome)."
+        data_tests:
+          - accepted_values:
+              arguments: {values: [ok, unavailable, quarantined, challenged, failed, not_attempted]}
+              config: {severity: warn}
   - name: dec_crawl_slo_roasters
     description: >-
       One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run
@@ -73,22 +113,50 @@ models:
         description: The row's run is the run being built (as_of_run, else the latest stored run).
 
 unit_tests:
-  - name: crawl_slo_scores_the_weekly_runs_on_what_each_run_recorded
+  - name: crawl_slo_scores_the_weekly_runs
     description: >-
-      The SLO's definition, case by case (#96), built as of 2026-11-09. Scored: 10-26 (a Monday from before
-      manifests) and 11-02 (a Monday with a full manifest). Not scored: 10-28, an ad-hoc ingest on a Wednesday;
-      11-09, a Monday with only a sample manifest (so is_build_run is false everywhere and the build records no SLO);
-      11-16, after the run being built. In 11-02: a fetch that worked, one whose retry worked, a failed one, a
-      closed store, a quarantined one, a challenged one, one the manifest listed and the run never reached, and one
-      only the ad-hoc run had listed: all counted. Roasters 10-26 tried and 11-02 didn't list: given up, counted as
-      not fetched with their old connector; opted out before 11-02 (in the lake, or in the seed list with no date),
-      not counted; opted out after it, counted; now an alias, not counted. In 10-26 every roaster it tried counts,
-      whatever became of it later, and late.com, first seen after it, has no row.
-    model: dec_crawl_slo_roasters
-    overrides:
-      vars:
-        as_of_run: "2026-11-09"
+      dec_slo_runs, built as of 2026-11-09. Scored: 10-26 (a Monday from before manifests) and 11-02 (a Monday with a
+      full manifest). Not scored: 10-28, an ad-hoc ingest on a Wednesday; 11-09, a Monday with only a sample manifest
+      (so is_build_run is false everywhere and the build records no SLO); 11-16, after the run being built.
+    model: dec_slo_runs
     given:
+      - input: ref('int_stored_runs')
+        rows:
+          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, has_full_manifest: false}
+          - {run_date: 2026-10-28, started_at: "2026-10-28 09:00:00+00", has_manifest: false, has_full_manifest: false}
+          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, has_full_manifest: true}
+          - {run_date: 2026-11-09, started_at: "2026-11-09 06:00:00+00", has_manifest: true, has_full_manifest: false}
+          - {run_date: 2026-11-16, started_at: "2026-11-16 09:00:00+00", has_manifest: false, has_full_manifest: false}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-09}
+    expect:
+      rows:
+        - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
+        - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
+
+  - name: crawl_slo_lists_what_a_run_set_out_to_fetch
+    description: >-
+      dec_slo_listed: a run from before manifests lists what it tried (10-26); a later one its full manifests'
+      roasters (11-02), so one only a Pull now touched (pullnow.com, a manifest that isn't full) is not listed. In
+      11-02: a fetch that worked, one whose retry worked, a failed one, a closed store, a quarantined one, a
+      challenged one, and one the manifest listed and the run never reached.
+    model: dec_slo_listed
+    given:
+      - input: ref('dec_slo_runs')
+        rows:
+          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
+          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
+      - input: ref('int_run_manifest_roasters')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: a.com, full_run: true, status: active, adapter: shopify}
+          - {run_date: 2026-11-02, roaster_id: b.com, full_run: true, status: active, adapter: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: chal.com, full_run: true, status: no_catalog, adapter: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: closed.com, full_run: true, status: active, adapter: shopify}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, full_run: true, status: active, adapter: generic}
+          - {run_date: 2026-11-02, roaster_id: late.com, full_run: true, status: pending, adapter: generic}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, full_run: true, status: pending, adapter: squarespace}
+          - {run_date: 2026-11-02, roaster_id: pullnow.com, full_run: false, status: pending, adapter: woocommerce}
       - input: ref('int_roaster_runs')
         rows:
           - {run_date: 2026-10-26, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
@@ -107,17 +175,52 @@ unit_tests:
           - {run_date: 2026-11-02, roaster_id: chal.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: siteground, first_at: "2026-11-02 09:00:00+00"}
           - {run_date: 2026-11-09, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-09 09:00:00+00"}
           - {run_date: 2026-11-16, roaster_id: a.com, ok: false, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-16 09:00:00+00"}
-      - input: ref('stg_run_manifests')
+          - {run_date: 2026-11-02, roaster_id: pullnow.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 12:00:00+00"}
+    expect:
+      rows:
+        - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
+        - {run_date: 2026-10-26, roaster_id: alias.com, status: null, platform: shopify, outcome: ok}
+        - {run_date: 2026-10-26, roaster_id: b.com, status: null, platform: woocommerce, outcome: failed}
+        - {run_date: 2026-10-26, roaster_id: gone.com, status: null, platform: squarespace, outcome: ok}
+        - {run_date: 2026-10-26, roaster_id: optlater.com, status: null, platform: generic, outcome: ok}
+        - {run_date: 2026-10-26, roaster_id: optout.com, status: null, platform: shopify, outcome: ok}
+        - {run_date: 2026-10-26, roaster_id: seedout.com, status: null, platform: shopify, outcome: ok}
+        - {run_date: 2026-11-02, roaster_id: a.com, status: active, platform: shopify, outcome: ok}
+        - {run_date: 2026-11-02, roaster_id: b.com, status: active, platform: woocommerce, outcome: ok}
+        - {run_date: 2026-11-02, roaster_id: chal.com, status: no_catalog, platform: woocommerce, outcome: challenged}
+        - {run_date: 2026-11-02, roaster_id: closed.com, status: active, platform: shopify, outcome: unavailable}
+        - {run_date: 2026-11-02, roaster_id: crashed.com, status: active, platform: generic, outcome: quarantined}
+        - {run_date: 2026-11-02, roaster_id: late.com, status: pending, platform: generic, outcome: failed}
+        - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, platform: squarespace, outcome: not_attempted}
+
+  - name: crawl_slo_counts_every_roaster_a_scored_run_has_listed
+    description: >-
+      The SLO's population, case by case (#96): every roaster a run listed counts, whatever became of it later.
+      Roasters 10-26 tried and 11-02 didn't list: given up, counted as not fetched with their old connector; opted out
+      before 11-02 (in the lake, or in the seed list with no date), not counted; opted out after it, counted; now an
+      alias, not counted. late.com, first listed in 11-02, has no row in 10-26.
+    model: dec_crawl_slo_roasters
+    given:
+      - input: ref('dec_slo_runs')
         rows:
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: a.com, status: active, adapter: shopify, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: b.com, status: active, adapter: woocommerce, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m2, started_at: "2026-11-02 21:00:00+00", roaster_id: b.com, status: active, adapter: woocommerce, mode: retry_failed}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: late.com, status: pending, adapter: generic, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: closed.com, status: active, adapter: shopify, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: crashed.com, status: active, adapter: generic, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: chal.com, status: no_catalog, adapter: woocommerce, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: skipped.com, status: pending, adapter: squarespace, mode: full}
-          - {run_date: 2026-11-09, manifest_id: m3, started_at: "2026-11-09 06:00:00+00", roaster_id: a.com, status: active, adapter: shopify, mode: sample}
+          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
+          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
+      - input: ref('dec_slo_listed')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: alias.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: b.com, status: null, platform: woocommerce, outcome: failed}
+          - {run_date: 2026-10-26, roaster_id: gone.com, status: null, platform: squarespace, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: optlater.com, status: null, platform: generic, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: optout.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: seedout.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-11-02, roaster_id: a.com, status: active, platform: shopify, outcome: ok}
+          - {run_date: 2026-11-02, roaster_id: b.com, status: active, platform: woocommerce, outcome: ok}
+          - {run_date: 2026-11-02, roaster_id: chal.com, status: no_catalog, platform: woocommerce, outcome: challenged}
+          - {run_date: 2026-11-02, roaster_id: closed.com, status: active, platform: shopify, outcome: unavailable}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, status: active, platform: generic, outcome: quarantined}
+          - {run_date: 2026-11-02, roaster_id: late.com, status: pending, platform: generic, outcome: failed}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, platform: squarespace, outcome: not_attempted}
       - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
@@ -153,29 +256,21 @@ unit_tests:
         - {run_date: 2026-11-02, roaster_id: seedout.com, platform: shopify, counted: false, excluded_reason: opted_out, expected_by_run: false, ok: false, outcome: not_attempted, is_build_run: false}
         - {run_date: 2026-11-02, roaster_id: alias.com, platform: shopify, counted: false, excluded_reason: alias, expected_by_run: false, ok: false, outcome: not_attempted, is_build_run: false}
 
-  - name: crawl_slo_partial_pulls_and_removed_roasters_are_not_known
+  - name: crawl_slo_removed_roasters_are_not_known
     description: >-
-      Built as of 2026-11-02. A roaster only an --only pull on a Wednesday touched (pulled.com, 10-28), and one only
-      a "Pull now" in the weekly run touched (pullnow.com: an `only` manifest on 11-02, beside the full one), are not
-      known in any run: no row, though both pulls failed. removed.com, tried in 10-26 and since removed from the
-      registry, keeps its 10-26 row and isn't known in 11-02.
+      dec_crawl_slo_roasters: removed.com, tried in 10-26 and since removed from the registry, keeps its 10-26 row and
+      isn't known in 11-02. A roaster no scored run listed (pulled.com, only in the registry) has no row.
     model: dec_crawl_slo_roasters
-    overrides:
-      vars:
-        as_of_run: "2026-11-02"
     given:
-      - input: ref('int_roaster_runs')
+      - input: ref('dec_slo_runs')
         rows:
-          - {run_date: 2026-10-26, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
-          - {run_date: 2026-10-26, roaster_id: removed.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
-          - {run_date: 2026-10-28, roaster_id: pulled.com, ok: false, adapter: generic, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-28 09:00:00+00"}
-          - {run_date: 2026-11-02, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 09:00:00+00"}
-          - {run_date: 2026-11-02, roaster_id: pullnow.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 12:00:00+00"}
-      - input: ref('stg_run_manifests')
+          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
+          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: true, run_no: 2}
+      - input: ref('dec_slo_listed')
         rows:
-          - {run_date: 2026-10-28, manifest_id: m0, started_at: "2026-10-28 08:00:00+00", roaster_id: pulled.com, status: pending, adapter: generic, mode: only}
-          - {run_date: 2026-11-02, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", roaster_id: a.com, status: active, adapter: shopify, mode: full}
-          - {run_date: 2026-11-02, manifest_id: m2, started_at: "2026-11-02 12:00:00+00", roaster_id: pullnow.com, status: pending, adapter: woocommerce, mode: only}
+          - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-10-26, roaster_id: removed.com, status: null, platform: shopify, outcome: ok}
+          - {run_date: 2026-11-02, roaster_id: a.com, status: active, platform: shopify, outcome: ok}
       - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
@@ -207,6 +302,9 @@ unit_tests:
           union all select date '2026-11-02', 'woocommerce', true, i <= 199, true from range(1, 201) t(i)
           union all select date '2026-11-02', 'generic', true, i <= 198, true from range(1, 201) t(i)
           union all select date '2026-11-02', 'generic', false, false, true from range(1, 50) t(i)
+      - input: ref('dec_slo_runs')
+        rows:
+          - {run_date: 2026-11-02, run_no: 1, is_build_run: true}
     expect:
       rows:
         - {platform: shopify, roasters: 2540, ok: 2424, failed: 116, sli: 0.954331, sli_low: 0.945503, sli_high: 0.961786, met: false, burn_rate: 4.566929, window_runs: 1, budget_remaining: -3.566929, is_build_run: true}
@@ -235,6 +333,13 @@ unit_tests:
           union all
           select d, 'generic', true, false, d = date '2026-11-02'
           from (values (date '2026-10-05'), (date '2026-11-02')) r(d)
+      - input: ref('dec_slo_runs')
+        rows:
+          - {run_date: 2026-10-05, run_no: 1, is_build_run: false}
+          - {run_date: 2026-10-12, run_no: 2, is_build_run: false}
+          - {run_date: 2026-10-19, run_no: 3, is_build_run: false}
+          - {run_date: 2026-10-26, run_no: 4, is_build_run: false}
+          - {run_date: 2026-11-02, run_no: 5, is_build_run: true}
     expect:
       rows:
         - {run_date: 2026-10-05, platform: all, roasters: 1001, failed: 501, met: false, burn_rate: 50.04995, window_runs: 1, window_roasters: 1001, window_failed: 501, budget_remaining: -49.04995, is_build_run: false}

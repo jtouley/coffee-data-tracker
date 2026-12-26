@@ -303,34 +303,176 @@ unit_tests:
         - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
         - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
 
+  - name: a_full_manifest_says_what_a_run_should_fetch
+    description: >-
+      dec_expected_roasters: with a full manifest, the roasters the run's manifests list and those it tried, no other;
+      a roaster of an earlier run's manifest isn't expected in this one.
+    model: dec_expected_roasters
+    given:
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: active.com, status: active}
+          - {roaster_id: added_later.com, status: pending}
+          - {roaster_id: seeded.com, status: no_catalog}
+          - {roaster_id: gone.com, status: unreachable}
+          - {roaster_id: out.com, status: opted_out}
+          - {roaster_id: twin.com, status: alias}
+          - {roaster_id: tried.com, status: unreachable}
+      - input: ref('int_registry')
+        rows:
+          - {roaster_id: active.com, first_added: "2026-10-01 00:00:00+00"}
+          - {roaster_id: added_later.com, first_added: "2026-11-02 10:00:00+00"}
+          - {roaster_id: seeded.com, first_added: null}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: gone.com}
+          - {run_date: 2026-11-02, roaster_id: active.com}
+          - {run_date: 2026-11-02, roaster_id: tried.com}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('int_stored_runs')
+        rows:
+          - {run_date: 2026-11-02, first_attempt_at: "2026-11-02 09:00:00+00", has_full_manifest: true}
+      - input: ref('int_run_manifest_roasters')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: gone.com, full_run: true}
+          - {run_date: 2026-11-02, roaster_id: active.com, full_run: true}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, full_run: true}
+          - {run_date: 2026-11-02, roaster_id: pulled.com, full_run: false}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, roaster_id: active.com, expected_from: manifest}
+        - {run_date: 2026-11-02, roaster_id: skipped.com, expected_from: manifest}
+        - {run_date: 2026-11-02, roaster_id: pulled.com, expected_from: manifest}
+        - {run_date: 2026-11-02, roaster_id: tried.com, expected_from: manifest}
+
+  - name: without_a_full_manifest_the_expected_roasters_are_worked_out
+    description: >-
+      dec_expected_roasters: with only a partial manifest, every roaster ingestable now and known before the run's first
+      fetch is expected too (one with no date is of the seed list), not one added since, given up, opted out or an
+      alias, except one the run tried.
+    model: dec_expected_roasters
+    given:
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: active.com, status: active}
+          - {roaster_id: added_later.com, status: pending}
+          - {roaster_id: seeded.com, status: no_catalog}
+          - {roaster_id: gone.com, status: unreachable}
+          - {roaster_id: out.com, status: opted_out}
+          - {roaster_id: twin.com, status: alias}
+          - {roaster_id: tried.com, status: unreachable}
+      - input: ref('int_registry')
+        rows:
+          - {roaster_id: active.com, first_added: "2026-10-01 00:00:00+00"}
+          - {roaster_id: added_later.com, first_added: "2026-11-02 10:00:00+00"}
+          - {roaster_id: seeded.com, first_added: null}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: gone.com}
+          - {run_date: 2026-11-02, roaster_id: active.com}
+          - {run_date: 2026-11-02, roaster_id: tried.com}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('int_stored_runs')
+        rows:
+          - {run_date: 2026-11-02, first_attempt_at: "2026-11-02 09:00:00+00", has_full_manifest: false}
+      - input: ref('int_run_manifest_roasters')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: pulled.com, full_run: false}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, roaster_id: active.com, expected_from: reconstructed}
+        - {run_date: 2026-11-02, roaster_id: seeded.com, expected_from: reconstructed}
+        - {run_date: 2026-11-02, roaster_id: pulled.com, expected_from: reconstructed}
+        - {run_date: 2026-11-02, roaster_id: tried.com, expected_from: reconstructed}
+
+  - name: the_bands_history_starts_again_at_a_reset
+    description: >-
+      int_build_marks and what follows: a build let through with --accept-volume-change is a reset, and so is the first to
+      see one more accept override; the first build to record any is not (there is none before it to compare with). A
+      build of a later run than the one being built isn't compared with.
+    model: int_build_marks
+    given:
+      - input: ref('int_past_builds')
+        rows:
+          - {build_id: b1, run_date: 2026-10-05, built_at: "2026-10-05 12:00:00+00"}
+          - {build_id: b2, run_date: 2026-10-12, built_at: "2026-10-12 12:00:00+00"}
+          - {build_id: b3, run_date: 2026-10-19, built_at: "2026-10-19 12:00:00+00"}
+          - {build_id: b4, run_date: 2026-10-26, built_at: "2026-10-26 12:00:00+00"}
+          - {build_id: b5, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00"}
+          - {build_id: b6, run_date: 2026-11-09, built_at: "2026-11-09 12:00:00+00"}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('base_builds')
+        rows:
+          - {build_id: b1, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b2, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b2, kind: metric, unique_id: accepted_volume_change, value: 1}
+          - {build_id: b3, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b3, kind: metric, unique_id: accepted_volume_change, value: 0}
+          - {build_id: b4, kind: metric, unique_id: accepted_overrides, value: 3}
+          - {build_id: b5, kind: metric, unique_id: listed_coffees, value: 100}
+          - {build_id: b5, kind: node, unique_id: accepted_volume_change, value: 1}
+          - {build_id: b6, kind: metric, unique_id: accepted_volume_change, value: 1}
+    expect:
+      rows:
+        - {build_id: b1, accepted_overrides: 2, is_reset: false}
+        - {build_id: b2, accepted_overrides: 2, is_reset: true}
+        - {build_id: b3, accepted_overrides: 2, is_reset: false}
+        - {build_id: b4, accepted_overrides: 3, is_reset: true}
+        - {build_id: b5, accepted_overrides: null, is_reset: false}
+
+  - name: the_bands_history_is_one_build_a_run_since_the_reset
+    description: >-
+      int_band_builds: from the last reset on (it is the first build of the new history), before the run being built,
+      the latest build of each run (in the same second, the greater id), at most band_window runs.
+    model: int_band_builds
+    overrides:
+      vars:
+        band_window: 2
+    given:
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-09}
+      - input: ref('int_build_marks')
+        rows:
+          - {build_id: old, run_date: 2026-10-05, built_at: "2026-10-05 12:00:00+00", is_reset: false}
+          - {build_id: reset, run_date: 2026-10-19, built_at: "2026-10-19 12:00:00+00", is_reset: true}
+          - {build_id: first, run_date: 2026-10-26, built_at: "2026-10-26 12:00:00+00", is_reset: false}
+          - {build_id: second_a, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
+          - {build_id: second_b, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
+          - {build_id: this_run, run_date: 2026-11-09, built_at: "2026-11-09 12:00:00+00", is_reset: false}
+    expect:
+      rows:
+        - {build_id: first, run_date: 2026-10-26}
+        - {build_id: second_b, run_date: 2026-11-02}
+
   - name: unavailable_stores_have_no_catalog_this_run
     description: >-
       run_completeness.has_catalog, its first branch: a store found closed this run (unavailable) is left out of the
       ok rates even though earlier runs read products from it. A store that failed the same way without being
       closed still counts against the run.
     model: run_completeness
-    overrides:
-      vars:
-        as_of_run: "2026-11-02"
     given:
       - input: ref('int_roaster_runs')
         rows:
-          - {roaster_id: closed.com, run_date: 2026-10-26, ok: true, products: 12, unavailable: false, adapter: shopify, first_at: "2026-10-26 09:00:00+00"}
-          - {roaster_id: closed.com, run_date: 2026-11-02, ok: false, products: null, unavailable: true, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
-          - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, products: 12, unavailable: false, adapter: shopify, first_at: "2026-10-26 09:00:00+00"}
-          - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, products: null, unavailable: false, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
-      - input: ref('dim_roaster')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::varchar as platform where false
-      - input: ref('int_registry')
-        format: sql
-        rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
-      - input: ref('base_run_manifests')
-        format: sql
-        rows: >-
-          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
-          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
-          null::varchar as mode, null::varchar as code_version where false
+          - {roaster_id: closed.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, adapter: shopify, first_at: "2026-10-26 09:00:00+00"}
+          - {roaster_id: closed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: true, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
+          - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, adapter: shopify, first_at: "2026-10-26 09:00:00+00"}
+          - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('dec_expected_roasters')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: closed.com, expected_from: reconstructed}
+          - {run_date: 2026-11-02, roaster_id: failed.com, expected_from: reconstructed}
+      - input: ref('dec_roaster_state')
+        rows: []
     expect:
       rows:
         - {roaster_id: closed.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, unavailable: true}
@@ -341,28 +483,22 @@ unit_tests:
       run_completeness.has_catalog: a store quarantined this run (fetch status crashed: it crashed its crawl twice)
       is left out of the ok rates like a closed one, and flagged quarantined. Not a platform failure.
     model: run_completeness
-    overrides:
-      vars:
-        as_of_run: "2026-11-02"
     given:
       - input: ref('int_roaster_runs')
         rows:
-          - {roaster_id: pill.com, run_date: 2026-10-26, ok: true, products: 12, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-10-26 09:00:00+00"}
-          - {roaster_id: pill.com, run_date: 2026-11-02, ok: false, products: null, unavailable: false, quarantined: true, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
-          - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, products: 12, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-10-26 09:00:00+00"}
-          - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, products: null, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
-      - input: ref('dim_roaster')
-        format: sql
-        rows: select null::varchar as roaster_id, null::varchar as status, null::varchar as platform where false
-      - input: ref('int_registry')
-        format: sql
-        rows: select null::varchar as roaster_id, null::timestamptz as first_added where false
-      - input: ref('base_run_manifests')
-        format: sql
-        rows: >-
-          select null::date as run_date, null::varchar as manifest_id, null::timestamptz as started_at,
-          null::varchar as roaster_id, null::varchar as status, null::varchar as platform, null::varchar as adapter,
-          null::varchar as mode, null::varchar as code_version where false
+          - {roaster_id: pill.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-10-26 09:00:00+00"}
+          - {roaster_id: pill.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, quarantined: true, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
+          - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-10-26 09:00:00+00"}
+          - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('dec_expected_roasters')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: pill.com, expected_from: reconstructed}
+          - {run_date: 2026-11-02, roaster_id: failed.com, expected_from: reconstructed}
+      - input: ref('dec_roaster_state')
+        rows: []
     expect:
       rows:
         - {roaster_id: pill.com, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}

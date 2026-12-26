@@ -682,3 +682,106 @@ models:
         description: Its ISO 3166-1 English short name.
       - name: region
         description: The sub-national places the parts name, in alphabetical order.
+  - name: int_run_manifest_roasters
+    description: >-
+      One row per run and roaster that a manifest of the run lists, over all of the run's manifests.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [run_date, roaster_id], may_be_empty: []}
+    columns:
+      - name: run_date
+        description: "The run."
+        data_tests: [not_null]
+      - name: roaster_id
+        description: "The roaster a manifest lists."
+        data_tests: [not_null]
+      - name: started_at
+        description: "When the first ingest that lists it started."
+      - name: full_run
+        description: "A manifest of mode full lists it."
+      - name: status
+        description: "The roaster's status, as the latest manifest that gives one saw it."
+      - name: adapter
+        description: "Its adapter, likewise."
+  - name: int_stored_runs
+    description: >-
+      One row per run the lake holds a manifest or a fetch of.
+    columns:
+      - name: run_date
+        description: "The run."
+        data_tests: [unique, not_null]
+      - name: started_at
+        description: "When its first ingest or fetch started."
+      - name: first_attempt_at
+        description: "When its first fetch ran; null for a run that fetched nothing."
+      - name: has_manifest
+        description: "An ingest of the run recorded what it set out to fetch."
+      - name: has_full_manifest
+        description: "One of them set out to fetch every roaster (mode full)."
+  - name: int_build_run
+    description: >-
+      One row: the run this build is of (var as_of_run, else the latest).
+    columns:
+      - name: run_date
+        description: "The run."
+        data_tests: [unique]
+      - name: counted_run_date
+        description: "The same run, or without the var the latest one that counts for some roaster (int_runs)."
+  - name: int_catalog_reads
+    description: >-
+      One row per roaster and run whose fetch brought products, with the counts of the roaster's previous such run.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [not_null]
+      - name: run_date
+        description: "The run."
+        data_tests: [not_null]
+      - name: products
+        description: "The products the fetch brought."
+      - name: priced
+        description: "How many of them had a priced variant; null when the week has no snapshots."
+      - name: previous_products
+        description: "The products of its previous such run; null when this is the first."
+      - name: previous_priced
+        description: "How many of those had a priced variant."
+  - name: int_build_marks
+    description: >-
+      One row per earlier build this one can be compared with, and whether the anomaly bands' history starts again at it.
+    columns:
+      - name: build_id
+        description: "The build's id."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run it was of."
+      - name: accepted_overrides
+        description: "The accept overrides in the lake when it was built."
+      - name: is_reset
+        description: "It was let through as a real change, or was the first to see a new accept override."
+  - name: int_band_builds
+    description: >-
+      One row per build the anomaly bands take as history: the latest of each run since the last reset, at most
+      band_window runs.
+    columns:
+      - name: build_id
+        description: "The build's id."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run it was of; one build per run."
+        data_tests: [unique, not_null]
+  - name: int_metric_bands
+    description: >-
+      One row per metric the bands' history recorded, with its middle and its spread there.
+    columns:
+      - name: metric
+        description: "The metric, as mart_build_profile names it."
+        data_tests: [unique, not_null]
+      - name: builds
+        description: "The builds of the history that recorded it."
+      - name: median_value
+        description: "Its median over them."
+      - name: mad
+        description: "The median absolute deviation from that median."

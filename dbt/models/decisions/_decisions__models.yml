@@ -233,3 +233,18 @@ models:
         description: The change this observation shows against the one before it; null when nothing changed.
         data_tests:
           - accepted_values: {arguments: {values: [new, relisted, price, availability]}}
+  - name: dec_expected_roasters
+    description: >-
+      One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and
+      every roaster it tried. run_completeness says how the run left each.
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run (int_build_run)."
+      - name: expected_from
+        description: "manifest: a full manifest of the run says what it set out to fetch; reconstructed: none does."
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [manifest, reconstructed]}}
