@@ -1274,6 +1274,23 @@ unit_tests:
         - {roaster_id: a.com, status: http_404}
 
 
+  - name: the_last_probe_is_the_newest_answer_and_the_last_good_one_the_newest_ok
+    description: >-
+      A store whose newest probe failed keeps the host its last ok probe found (int_last_good_probe), and still counts
+      as probed at the newer time (int_last_probe). An older failure stands behind a newer ok probe.
+    model: int_last_probe
+    given:
+      - input: ref('int_site_probes')
+        rows:
+          - {roaster_id: down.example, probed_at: 2026-10-01 06:00:00, status: ok, probes_back: 1}
+          - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503, probes_back: 1}
+          - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok, probes_back: 1}
+          - {roaster_id: up.example, probed_at: 2026-10-01 06:00:00, status: ok, probes_back: 2}
+          - {roaster_id: up.example, probed_at: 2026-10-01 07:00:00, status: http_503, probes_back: 1}
+    expect:
+      rows:
+        - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503}
+        - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok}
   - name: streaks_count_the_last_runs
     description: >-
       int_roaster_fetch_history: failures are counted over the last 3 runs only (var max_failures), and the first run

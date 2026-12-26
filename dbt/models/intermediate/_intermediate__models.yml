@@ -593,6 +593,10 @@ models:
         description: ok, or how the site failed.
       - name: final_host
         description: The host an ok probe ended at.
+      - name: probes_back
+        description: >-
+          1 for the newest of the roaster's ok probes, and 1 for the newest of its other ones (int_last_good_probe,
+          int_last_probe).
   - name: int_run_picks
     description: >-
       One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an
@@ -721,10 +725,12 @@ models:
   - name: int_build_run
     description: >-
       One row: the run this build is of (var as_of_run, else the latest).
+    data_tests:
+      - unique_key:
+          arguments: {columns: [run_date], may_be_empty: [run_date]}  # empty: no run and no var
     columns:
       - name: run_date
         description: "The run."
-        data_tests: [unique]
       - name: counted_run_date
         description: "The same run, or without the var the latest one that counts for some roaster (int_runs)."
   - name: int_catalog_reads

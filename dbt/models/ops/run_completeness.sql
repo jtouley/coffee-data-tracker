@@ -21,7 +21,7 @@ with earlier as (
     group by r.roaster_id
 )
 select
-    e.run_date, e.roaster_id, t.roaster_id is not null as attempted, coalesce(t.ok, false) as ok, e.expected_from,
+    e.run_date, e.roaster_id, t.roaster_id is not null as attempted, attempted and t.ok as ok, e.expected_from,
     coalesce(t.adapter, p.adapter, case
         when d.platform in ('shopify', 'woocommerce') then d.platform
         when rtrim(d.platform, '?') in ('squarespace', 'square_online') then rtrim(d.platform, '?')
@@ -34,10 +34,10 @@ select
         when t.ok then t.products is null  -- succeeded with 0 products (null: an older file)
         else p.any_ok is not true  -- failed, or not tried, after only empty successes; or unknown
     end as has_catalog,
-    coalesce(t.catalog_ok, false) as catalog_ok,
-    coalesce(t.unavailable, false) as unavailable,
-    coalesce(t.quarantined, false) as quarantined,
-    coalesce(t.partial, false) as partial,
+    attempted and t.catalog_ok as catalog_ok,
+    attempted and t.unavailable as unavailable,
+    attempted and t.quarantined as quarantined,
+    attempted and t.partial as partial,
     t.partial_reason,
     t.challenge
 from {{ ref('dec_expected_roasters') }} as e
