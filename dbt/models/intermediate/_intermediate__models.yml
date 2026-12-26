@@ -3,6 +3,34 @@ version: 2
 # Intermediate models that models/schema.yml doesn't describe. dbt takes one entry per model, so a model is
 # described either here or there, never in both (docs/dbt/CONVENTION.md, section 7).
 models:
+  - name: int_escaped_tags
+    description: >-
+      One row per distinct tag in the lake that holds a '&', with its HTML character references decoded
+      (macros/html_entities.sql).
+    columns:
+      - name: raw_tag
+        description: The tag as the lake has it.
+        data_tests: [unique, not_null]
+      - name: tag
+        description: The tag decoded; the same text when nothing in it was a reference.
+        data_tests: [not_null]
+  - name: int_tag_map
+    description: >-
+      One row, always: int_escaped_tags as one map, to look a product's tags up in (macro decode_tags_with).
+    columns:
+      - name: escaped_tags
+        description: How many tags the map holds.
+        data_tests: [unique, not_null]
+      - name: tag_map
+        description: A tag as the lake has it to its decoded form; null when no tag has a '&'.
+  - name: int_product_versions
+    description: >-
+      One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and
+      description hash that every record of the version shares.
+    columns:
+      - name: input_hash
+        description: "The version's key (macro product_input_hash)."
+        data_tests: [unique, not_null]
   - name: int_latest_records
     description: >-
       One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of

@@ -96,7 +96,7 @@ DERIVED_KEYS = (
         "at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows.",
         (
             ("src/coffeedata/adapters/generic.py", 'vid = f"{vid}#{i}"'),
-            ("dbt/models/intermediate/int_snapshots.sql", "v.variant_id || '#' || (i - 1)"),
+            ("dbt/macros/products.sql", "v.variant_id || '#' || (i - 1)"),
         ),
     ),
     (

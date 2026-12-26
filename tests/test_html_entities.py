@@ -14,10 +14,17 @@ jinja2 = pytest.importorskip("jinja2")
 MACROS = (Path(__file__).parent.parent / "dbt" / "macros" / "html_entities.sql").read_text()
 
 
+MODELS = Path(__file__).parent.parent / "dbt" / "models" / "intermediate"
+
+
+def render_text(text: str) -> str:
+    """`text` with the macros, and with a ref() that gives the model's name."""
+    env = jinja2.Environment(extensions=["jinja2.ext.do"])
+    return env.from_string(MACROS + text).render(ref=lambda model: model)
+
+
 def render(call: str) -> str:
-    return (
-        jinja2.Environment(extensions=["jinja2.ext.do"]).from_string(MACROS + "{{ " + call + " }}").render()
-    )
+    return render_text("{{ " + call + " }}")
 
 
 @pytest.fixture(scope="module")
@@ -103,15 +110,17 @@ def test_a_list_decodes_each_tag_and_keeps_nulls(con):
     ],
 )
 def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, rows):
-    """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (html_tag_decodings) and
-    look tags up (decode_tags_with): the same tags as decoding every row."""
+    """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (int_escaped_tags) and look
+    tags up (int_tag_map, decode_tags_with): the same tags as decoding every row."""
     con.execute(
         "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",
         [rows],
     )
-    by_map = render("decode_tags_with('s.tags', 'html.tag_map')")
-    decodings = render("html_tag_decodings('snaps')")
+    for model in ("int_escaped_tags", "int_tag_map"):
+        sql = (MODELS / f"{model}.sql").read_text().replace("base_snapshots", "snaps")
+        con.execute(f"create or replace temp view {model} as {render_text(sql)}")
+    by_map = render("decode_tags_with('s.tags', 'm.tag_map')")
     by_row = render("decode_html_entities_list('s.tags')")
-    got = con.execute(f"select {by_map} from snaps s cross join {decodings} html order by i").fetchall()
+    got = con.execute(f"select {by_map} from snaps s cross join int_tag_map m order by i").fetchall()
     want = con.execute(f"select {by_row} from snaps s order by i").fetchall()
     assert got == want

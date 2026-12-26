@@ -24,6 +24,21 @@
 # derived column, a join, an aggregate) stays hand-written SQL over the base models: SQL in YAML would have no
 # lint, lineage or tests.
 models:
+  stg_bodies:
+    table: bodies
+    description: >-
+      One row per description text (body_hash), which the lake keeps once per run that first saw it. Everything that
+      reads a product's description joins it here.
+    materialized: table
+    materialized_why: the products', the crawl rule's, the bag weights' and the tags' inputs all read it
+    columns:
+      - body_hash
+      - body_text
+    drop: [first_seen_run]
+    not_null: [body_hash]
+    latest:
+      key: [body_hash]
+      order: [first_seen_run]
   stg_probes:
     table: probes
     description: >-

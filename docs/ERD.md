@@ -199,7 +199,7 @@ Checked against the code: the generator fails if an expression is no longer in i
 | Key | How it is made | Where |
 |---|---|---|
 | `coffee_id` | `roaster_id \|\| ':' \|\| product_id`: the roaster's normalized domain, a colon, the store's product id. There is no separate fetch or product table: the roaster is the prefix of every coffee_id. | [dbt/models/intermediate/int_snapshots.sql](../dbt/models/intermediate/int_snapshots.sql) |
-| `variant_id` | The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows. | [src/coffeedata/adapters/generic.py](../src/coffeedata/adapters/generic.py), [dbt/models/intermediate/int_snapshots.sql](../dbt/models/intermediate/int_snapshots.sql) |
+| `variant_id` | The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows. | [src/coffeedata/adapters/generic.py](../src/coffeedata/adapters/generic.py), [dbt/macros/products.sql](../dbt/macros/products.sql) |
 | `fct_shot.coffee_id` | A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's coffee_id (`canonical_roaster_id \|\| ':' \|\| product_id`), the one dim_coffee keeps. | [dbt/macros/canonical_coffee_id.sql](../dbt/macros/canonical_coffee_id.sql) |
 
 ## Invariants

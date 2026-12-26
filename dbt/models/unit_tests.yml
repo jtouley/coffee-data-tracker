@@ -337,17 +337,38 @@ unit_tests:
         - {roaster_id: sg.com, ok: false, partial: false, partial_reason: null, challenge: siteground}
         - {roaster_id: later.com, ok: true, partial: false, partial_reason: null, challenge: null}
 
-  - name: snapshot_tags_are_decoded
+  - name: escaped_tags_are_decoded_once_each
     description: >-
-      int_snapshots decodes HTML entities in tags (decode_html_entities), as the real lake has them: WooCommerce's
+      int_escaped_tags decodes HTML entities in tags (decode_html_entities), as the real lake has them: WooCommerce's
       escaped term names ("Parts &amp; Equipment", "Coffee &gt; Single Origin"), a tag escaped twice
       (decode_html_entities runs exactly three rounds, so up to three levels of escaping are undone), and a number.
-      A bare '&' and an unknown name stay as they are, and null and empty lists stay so. input_hash stays over the
-      raw tags, so stored verdicts and enrichments still join (the hashes are md5 over the raw values).
+      A bare '&' stays as it is, a tag without one isn't listed, and a tag of several products is listed once.
+    model: int_escaped_tags
+    given:
+      - input: ref('base_snapshots')
+        rows:
+          - {product_id: P, tags: "['Parts &amp; Equipment', 'Coffee &gt; Single Origin', 'Kenya']"}
+          - {product_id: Q, tags: "['Education &amp;amp; Display', 'Light &#8211; Medium', 'R&D', 'Parts &amp; Equipment']"}
+          - {product_id: R, tags: null}
+          - {product_id: S, tags: "[]"}
+    expect:
+      rows:
+        - {raw_tag: "Parts &amp; Equipment", tag: "Parts & Equipment"}
+        - {raw_tag: "Coffee &gt; Single Origin", tag: "Coffee > Single Origin"}
+        - {raw_tag: "Education &amp;amp; Display", tag: "Education & Display"}
+        - {raw_tag: "Light &#8211; Medium", tag: "Light – Medium"}
+        - {raw_tag: "R&D", tag: "R&D"}
+
+
+  - name: snapshot_tags_are_decoded
+    description: >-
+      int_snapshots looks each tag up in int_tag_map: a tag it holds reads decoded, any other as it is, and null and
+      empty lists stay so. input_hash stays over the raw tags, so stored verdicts and enrichments still join (the
+      hashes are md5 over the raw values).
     model: int_snapshots
     given:
       # The lake's snapshots, through their base model (models/base/, generated from the raw contract): every
-      # column of it, as format sql needs. int_snapshots reads it twice (the rows, and the tags to decode).
+      # column of it, as format sql needs.
       - input: ref('base_snapshots')
         format: sql
         rows: |
@@ -364,6 +385,12 @@ unit_tests:
               ('R', null),
               ('S', []::varchar[])
           ) t(product_id, tags)
+      - input: ref('int_tag_map')
+        format: sql
+        rows: |
+          select 4 as escaped_tags, map {'Parts &amp; Equipment': 'Parts & Equipment', 'Coffee &gt; Single Origin': 'Coffee > Single Origin',
+                      'Education &amp;amp; Display': 'Education & Display', 'Light &#8211; Medium': 'Light – Medium'}
+              as tag_map
       - input: ref('int_runs')
         rows:
           - {roaster_id: r.com, run_date: 2026-10-19, batch_id: b1, fetched_at: "2026-10-19 12:00:00+00"}
@@ -376,6 +403,7 @@ unit_tests:
         - {coffee_id: "r.com:Q", tags: "['Education & Display', 'Light – Medium', 'R&D', NULL]", input_hash: 5eea2c56221c71c2e5b3c3bed77c478a}
         - {coffee_id: "r.com:R", tags: null, input_hash: 6917f7444f9e455268154e8ddbf2d243}
         - {coffee_id: "r.com:S", tags: "[]", input_hash: 7fb87725be5e4f4ffd6c4f555de8ec36}
+
 
   - name: a_bag_of_unknown_availability_is_available
     description: >-
@@ -394,6 +422,9 @@ unit_tests:
                    'available': available::boolean, 'currency': 'USD'}] as variants,
                  true as is_coffee, null::timestamptz as published_at, 'p' as payload_hash
           from (values ('unknown', null), ('yes', true), ('no', false)) t(product_id, available)
+      - input: ref('int_tag_map')
+        format: sql
+        rows: select 0 as escaped_tags, null::map(varchar, varchar) as tag_map
       - input: ref('int_runs')
         rows:
           - {roaster_id: r.com, run_date: 2026-10-19, batch_id: b1, fetched_at: "2026-10-19 12:00:00+00"}

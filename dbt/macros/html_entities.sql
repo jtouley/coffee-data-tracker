@@ -13,9 +13,8 @@
     is ê, &Gt; is ≫), so lowercasing a name would decode some wrongly. The uppercase spellings HTML accepts for the
     same character (&AMP;, &LT;, &GT;, &QUOT;, &COPY;, &REG;, &TRADE;) are in the map as names of their own.
 
-    A tag with no '&' has nothing to decode and is kept as it is. For a whole table (int_snapshots,
-    int_fetch_product_inputs), html_tag_decodings decodes each distinct tag that has one once, and
-    decode_tags_with looks tags up in the result, so the build pays for the few escaped tags, not for every row:
+    A tag with no '&' has nothing to decode and is kept as it is. int_escaped_tags decodes each distinct tag that has
+    one once, and decode_tags_with looks tags up in the result (int_tag_map), so the build pays for the few escaped tags, not for every row:
     decoding row by row, even skipping tags with no '&', took about 1s more per table on the lake of 2026-11-02
     (274k snapshot rows, 2.5k distinct escaped tags). -#}
 
@@ -83,16 +82,7 @@ list_transform({{ items }}, lambda html_item: if(contains(html_item, '&'),
     {{ decode_html_entities('html_item', passes) }}, html_item))
 {%- endmacro %}
 
-
-{#- A one-row relation with tag_map: every distinct tag of `items` (a VARCHAR[] column of `relation`) that holds a
-    '&', mapped to its decoded form (null when no tag has one). Cross join it and decode with decode_tags_with. -#}
-{% macro html_tag_decodings(relation, items='tags') -%}
-(select map_from_entries(list({'k': html_tag, 'v': {{ decode_html_entities('html_tag') }}})) as tag_map
- from (select distinct unnest({{ items }}) as html_tag from {{ relation }})
- where contains(html_tag, '&'))
-{%- endmacro %}
-
-{#- Each element of a VARCHAR[] through a tag_map from html_tag_decodings: the same result as
+{#- Each element of a VARCHAR[] through int_tag_map's tag_map: the same result as
     decode_html_entities_list, for tags the map was built from (null stays null). -#}
 {% macro decode_tags_with(items, tag_map) -%}
 list_transform({{ items }}, lambda html_item: coalesce({{ tag_map }}[html_item], html_item))

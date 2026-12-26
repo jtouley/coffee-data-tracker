@@ -2,17 +2,15 @@
 -- loads without classifying), one row per (fetch, product), with what the crawl's coffee rule reads (tags decoded,
 -- as in int_snapshots).
 -- int_fetch_coffees counts them. Fetches from before ELT keep the count their crawl recorded, so they aren't here.
-with fetches as (
-    select roaster_id, batch_id from {{ ref('stg_fetches') }} where status = 'ok' and coffees is null
-),
-b as (select body_hash, any_value(body_text) as body_text from {{ ref('base_bodies') }} group by body_hash)
-select distinct on (s.roaster_id, s.batch_id, s.product_id)
+select
     s.roaster_id, s.batch_id, s.product_id, {{ product_input_hash('s') }} as input_hash,
-    s.title, s.product_type, {{ decode_tags_with('s.tags', 'html.tag_map') }} as tags, s.body_hash,
-    list_transform(s.variants, lambda v: v.grams) as grams, b.body_text
+    s.title, s.product_type, {{ decode_tags_with('s.tags', 'm.tag_map') }} as tags, s.body_hash,
+    list_transform(s.variants, lambda v: v.grams) as grams
 from {{ ref('base_snapshots') }} s
-join fetches f on s.roaster_id = f.roaster_id and s.batch_id = f.batch_id
-left join b using (body_hash)
-cross join {{ html_tag_decodings(ref('base_snapshots')) }} html
+inner join {{ ref('stg_fetches') }} f
+    on f.roaster_id = s.roaster_id and f.batch_id = s.batch_id and f.status = 'ok' and f.coffees is null
+cross join {{ ref('int_tag_map') }} m
 -- a batch holds one row per product; the order only makes a repeat (none in the lake so far) pick the same row
-order by s.roaster_id, s.batch_id, s.product_id, s.fetched_at desc
+qualify row_number() over (
+    partition by s.roaster_id, s.batch_id, s.product_id order by s.fetched_at desc, {{ product_input_hash('s') }}
+) = 1

@@ -224,6 +224,9 @@ erDiagram
         varchar product_id PK
         varchar input_hash PK
     }
+    int_escaped_tags {
+        varchar raw_tag PK
+    }
     int_fetch_coffees {
         varchar roaster_id PK
         varchar batch_id PK
@@ -268,6 +271,9 @@ erDiagram
         varchar field "nested"
         boolean applies "nested"
         boolean baseline "nested"
+    }
+    int_product_versions {
+        varchar input_hash PK
     }
     int_products {
         varchar input_hash PK
@@ -347,6 +353,9 @@ erDiagram
         varchar product_id PK
         varchar input_hash PK
     }
+    int_tag_map {
+        bigint escaped_tags PK
+    }
     int_variant_grams {
         varchar grams_key PK
     }
@@ -382,14 +391,16 @@ erDiagram
 | `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_inputs` | intermediate | 7 | One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_escaped_tag_inputs` | intermediate | 10 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_escaped_tag_inputs` | intermediate | 9 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_escaped_tags` | intermediate | 2 | One row per distinct tag in the lake that holds a '&', with its HTML character references decoded (macros/html_entities.sql). | unique: raw_tag | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | unique_key: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_fetch_product_inputs` | intermediate | 10 | One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the crawl's coffee rule reads. | unique_key: roaster_id, batch_id, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_fetch_product_inputs` | intermediate | 9 | One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the crawl's coffee rule reads. | unique_key: roaster_id, batch_id, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_fetches` | intermediate | 11 | One row per fetch attempt (stg_fetches), with every ok fetch's coffee count: as its crawl recorded it, else as int_fetch_coffees counts it with the same rule. | unique_key: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_latest_records` | intermediate | 19 | One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of its first one. | unique: coffee_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed (macros/origin_iso.sql): kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique: raw_value | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_product_inputs` | intermediate | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_product_rule_inputs` | intermediate | 10 | One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_product_versions` | intermediate | 6 | One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and description hash that every record of the version shares. | unique: input_hash | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_products` | intermediate | 25 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
 | `int_products__changes` | intermediate | 26 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_products.yml](../dbt/models/intermediate/int_products.yml) |
 | `int_products__pending` | intermediate | 11 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_products.yml](../dbt/models/intermediate/int_products.yml) |
@@ -407,6 +418,7 @@ erDiagram
 | `int_tag_decisions__changes` | intermediate | 4 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
 | `int_tag_decisions__pending` | intermediate | 9 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
 | `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_tag_map` | intermediate | 2 | Not stated in the model's description. | unique: escaped_tags | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_variant_grams` | intermediate | 4 | Not stated in the model's description. | unique_key: grams_key | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
 | `int_variant_grams__changes` | intermediate | 5 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_variant_grams.yml](../dbt/models/intermediate/int_variant_grams.yml) |
 | `int_variant_grams__pending` | intermediate | 7 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_variant_grams.yml](../dbt/models/intermediate/int_variant_grams.yml) |
@@ -454,6 +466,9 @@ erDiagram
         varchar user_id
         varchar coffee_id
         varchar photo_id
+    }
+    stg_bodies {
+        varchar body_hash PK
     }
     stg_builds {
         varchar build_id PK
@@ -539,6 +554,7 @@ erDiagram
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
 | `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique: bag_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_bodies` | staging | 2 | One row per description text (body_hash), which the lake keeps once per run that first saw it. | unique: body_hash | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_builds` | staging | 4 | One row per recorded build and whether it passed; the one definition of a passing build. | unique: build_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_decisions` | staging | 5 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. | unique: subject_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |

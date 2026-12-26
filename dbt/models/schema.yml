@@ -118,8 +118,6 @@ models:
         description: The description's hash (raw bodies).
       - name: grams
         description: Each variant's bag size in grams, where known.
-      - name: body_text
-        description: The description as text.
   - name: int_escaped_tag_inputs
     description: >-
       One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what
@@ -134,7 +132,7 @@ models:
       - name: raw_tags
         description: The tags as the lake has them.
       - name: tags
-        description: The same tags decoded (decode_html_entities_list).
+        description: The same tags decoded (int_tag_map).
   - name: int_tag_decision_inputs
     description: >-
       One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is

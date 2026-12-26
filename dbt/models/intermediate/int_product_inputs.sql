@@ -1,9 +1,5 @@
--- One row per distinct product version (title, type, tags, bag sizes, description), with its description text.
--- int_products runs the current classifier and rules over these (int_product_rule_inputs adds the rest it reads).
-with v as (
-    select distinct on (input_hash) input_hash, title, product_type, tags, body_hash,
-           list_transform(variants, lambda x: x.grams) as grams
-    from {{ ref('int_snapshots') }}
-),
-b as (select body_hash, any_value(body_text) as body_text from {{ ref('base_bodies') }} group by body_hash)
-select v.*, b.body_text from v left join b using (body_hash)
+-- One row per product version (int_product_versions) with its description's text. int_products runs the current
+-- classifier and rules over these (int_product_rule_inputs adds the rest it reads).
+select v.input_hash, v.title, v.product_type, v.tags, v.body_hash, v.grams, b.body_text
+from {{ ref('int_product_versions') }} v
+left join {{ ref('stg_bodies') }} b using (body_hash)

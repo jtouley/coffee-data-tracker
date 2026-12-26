@@ -5,4 +5,4 @@
 select i.roaster_id, i.batch_id, count(*) filter (where c.is_coffee) as coffees
 from {{ ref('int_fetch_product_inputs') }} i
 join {{ ref('int_crawl_rule_coffees') }} c using (input_hash)
-group by all
+group by i.roaster_id, i.batch_id
