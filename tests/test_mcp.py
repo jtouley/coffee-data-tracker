@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -94,6 +95,66 @@ async def test_tools_over_mcp_protocol(lake, tmp_path, monkeypatch):
         assert r.is_error
 
 
+CANT_READ = "the dim_coffee export couldn't be read; try again in a minute"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "says"),
+    [
+        ("log_shot", {"notes": "x" * 501}, "not logged: notes is over 500 characters"),
+        ("log_shot", {"grinder_name": "Nope"}, "not logged: no grinder named 'Nope' (known: DF64 V2)"),
+        ("log_shot", {"rating": 9}, "not logged: rating: Input should be less than or equal to 5"),
+        ("log_shot", {"taste": "salty"}, "not logged: taste: Input should be 'sour', 'balanced' or 'bitter'"),
+        ("log_shot", {"roast_date": "last week"}, "not logged: roast_date: Input should be a valid date"),
+        ("log_shot", {"rating": 9, "dose_g": 1}, "greater than or equal to 5; rating: Input should be less"),
+        ("run_sql", {"sql": "drop table x"}, "only a single SELECT (or WITH … SELECT) statement is allowed"),
+        ("run_sql", {"sql": "select titel from dim_coffee"}, 'column "titel" not found'),
+        ("run_sql", {"sql": "select title::int from dim_coffee"}, "Could not convert string 'Geometry'"),
+        ("run_sql", {"sql": "select * from read_text('/etc/hostname')"}, "disabled by configuration"),
+        ("search_coffees", {}, CANT_READ),
+    ],
+)
+async def test_a_failed_call_says_why(lake, tmp_path, monkeypatch, tool, arguments, says):
+    """#357: the assistant sees what to put right, not only "Error executing tool <name>"."""
+    import duckdb
+    from mcp import Client, types
+
+    db = tmp_path / "c.duckdb"
+    with duckdb.connect(str(db)) as con:
+        con.execute("create table dim_coffee as select 'Geometry' as title")
+    monkeypatch.setattr(mcp_server, "DB", db)
+    monkeypatch.setattr(
+        shots, "_index", lambda lake=None: {"onyxcoffeelab.com:1": "Onyx Coffee Lab Geometry"}
+    )
+    _grinder(lake)
+
+    async def confirm(context, params):
+        return types.ElicitResult(action="accept", content={"log_it": True})
+
+    async with Client(mcp_server.mcp, elicitation_callback=confirm) as client:
+        r = await client.call_tool(tool, (SHOT if tool == "log_shot" else {}) | arguments)
+    text = r.content[0].text
+    assert r.is_error and says in text
+    assert "pydantic" not in text and "input_value" not in text  # the reason, not the library's report
+    assert _shots(lake) == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", [ValueError, RuntimeError, OSError])
+async def test_an_unexpected_failure_stays_hidden(lake, monkeypatch, error):
+    from mcp import Client
+
+    def fail(*args, **kwargs):
+        raise error("https://storage.example/lake?token=hidden")
+
+    monkeypatch.setenv(mcp_server.WRITES_VAR, "1")
+    monkeypatch.setattr(shots, "record", fail)
+    async with Client(mcp_server.mcp) as client:
+        r = await client.call_tool("log_shot", SHOT)
+    assert r.is_error and r.content[0].text == "Error executing tool log_shot"
+
+
 @pytest.mark.parametrize(
     "with_status", [True, False], ids=["current export", "export from before catalog_status"]
 )
@@ -176,6 +237,12 @@ SHOT = {
     "grinder_setting": 15,
     "rating": 4,
 }
+
+
+def _grinder(lake) -> None:
+    lake.write("equipment", "equipment/g1__x.parquet", [{"equipment_id": "g1", "kind": "grinder", "name": "DF64 V2",
+               "retired": False, "logged_at": datetime(2026, 1, 1, tzinfo=UTC), "scale_min": 0, "scale_max": 90,
+               "scale_step": 1}])  # fmt: skip
 
 
 def _shots(lake) -> int:

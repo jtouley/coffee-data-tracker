@@ -309,6 +309,10 @@ def match_bag(
     return _pick(coffee, matches, lake, min_score)
 
 
+class UnknownGrinder(ValueError):
+    """No grinder of this name in the user's Setup; the message lists the ones there are."""
+
+
 def grinder_id(name: str, lake: Lake | None = None, user_id: str | None = None) -> str:
     """The equipment_id of the user's (default: the owner's) current grinder with this name."""
     user_id = user_id or owner_user_id()
@@ -322,7 +326,7 @@ def grinder_id(name: str, lake: Lake | None = None, user_id: str | None = None) 
     for e in sorted(named, key=lambda e: (not e["retired"], e["logged_at"]), reverse=True):
         return e["equipment_id"]
     known = ", ".join(sorted(e["name"] for e in grinders if not e["retired"])) or "none yet"
-    raise ValueError(f"no grinder named {name!r} (known: {known})")
+    raise UnknownGrinder(f"no grinder named {name!r} (known: {known})")
 
 
 def record(shot: Shot, lake: Lake, deleted: bool = False, after: datetime | None = None) -> datetime:
