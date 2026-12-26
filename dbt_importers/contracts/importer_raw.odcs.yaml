@@ -1,0 +1,82 @@
+# Internal ODCS contract of the private importers dataset. It stands here, not in contracts/, which holds nothing of the
+# importers (tests/test_importers.py). `covenant check` holds its columns and types to lake.SCHEMAS.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-internal-importers
+version: 1.0.0
+name: Coffee Data internal importers contract
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: 'Internal contract between services: the weekly importer snapshot (coffeedata importer-snapshot) -> the private
+    dbt project dbt_importers/ (stg_importer_lots).'
+  usage: Internal to the private importers project; never published, and never read by the main build.
+  limitations: Every lake column is nullable in the Arrow schema so that older files read back.
+schema:
+- name: importer_raw
+  physicalName: importer_raw
+  physicalType: table
+  description: One lot of an importer's public offer list in one week, word for word, without prices. Private.
+  properties:
+  - name: week
+    logicalType: date
+    physicalType: date32[day]
+    description: The Monday of the ISO week the page was fetched in; one snapshot per importer per week.
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions:
+      timezone: true
+      defaultTimezone: UTC
+    physicalType: timestamp[s, tz=UTC]
+    description: When the page was fetched (UTC).
+  - name: importer
+    logicalType: string
+    physicalType: string
+    description: The importer's key (importers.IMPORTERS).
+  - name: source_url
+    logicalType: string
+    physicalType: string
+    description: The page the lot was read from.
+  - name: parser_version
+    logicalType: string
+    physicalType: string
+    description: The version of the code that read the page.
+  - name: row
+    logicalType: integer
+    physicalType: int32
+    description: The lot's position on the page, from 0.
+  - name: url
+    logicalType: string
+    physicalType: string
+    description: The lot's own page on the importer's site; null when its row links to none.
+  - name: cells
+    logicalType: array
+    physicalType: 'list<element: struct<column: string, text: string>>'
+    description: Every cell of the lot's row under the page's header, verbatim.
+    items:
+      logicalType: object
+      physicalType: 'struct<column: string, text: string>'
+      properties:
+      - name: column
+        logicalType: string
+        physicalType: string
+        description: The page's header of the cell.
+      - name: text
+        logicalType: string
+        physicalType: string
+        description: The cell's text; null when empty.
+  customProperties:
+  - property: lakeGlob
+    value: raw/*/*.parquet
+authoritativeDefinitions:
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/lake.py
+  type: implementation
+customProperties:
+- property: audience
+  value: internal
+- property: producer
+  value: coffeedata importer-snapshot (importers.snapshot)
+- property: consumers
+  value: dbt_importers/models/staging/stg_importer_lots.sql

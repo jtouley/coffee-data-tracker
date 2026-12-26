@@ -1,8 +1,5 @@
-{#- Every raw file of the importers dataset: var('importer_sources'), the globs Lake.sources("importer_raw") gives. -#}
+{#- Every raw file of the importers dataset, from the folder covenant lays out for this build (COVENANT_STAGED, one
+    folder per table; importers.build names the files). -#}
 {% macro importer_raw() -%}
-{%- set paths = [] -%}
-{%- for p in var('importer_sources') -%}
-  {%- do paths.append("'" ~ p ~ "'") -%}
-{%- endfor -%}
-read_parquet([{{ paths | join(', ') }}], union_by_name = true, hive_partitioning = false)
+read_parquet('{{ env_var("COVENANT_STAGED", "none") }}/importer_raw/**/*.parquet', union_by_name = true, hive_partitioning = false)
 {%- endmacro %}

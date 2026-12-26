@@ -61,6 +61,8 @@ fmt:
 contracts:  ## after a change to a contract or dbt/staging.yml: rewrite the usage wire schema, dbt's generated models and tests, and contracts/facts.json; then `make erd` if a model changed
 	uv run python -m app.usage_events --write
 	uv run covenant generate
+	uv run covenant --config dbt_usage/covenant.yaml generate
+	uv run covenant --config dbt_importers/covenant.yaml generate
 
 erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixture dbt build, dbt docs generate, then dbterd and scripts/erd.py over its manifest and catalog. The smoke dbt test fails while they are stale
 	ERD_WRITE=1 REQUIRE_DBT=1 uv run pytest -q -m smoke -p no:cacheprovider \

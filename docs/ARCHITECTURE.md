@@ -77,7 +77,9 @@ dbt project of its own, `dbt_importers/` (`coffeedata importer-build`): staging 
 intermediate models apply the rules (SQL over the vocabulary in `importer_rules.py`, `extract.py` and `origins.py`,
 handed to dbt by a Python model; dbt unit tests in `dbt_importers/models/unit_tests.yml`) into `importer_offers`. It
 builds into its own database file, only ever the checkout's `build/importers.duckdb`, which the main build, the release, the site, the
-exports, the contracts and the MCP server never open (`tests/test_importers.py`). Each build re-derives the whole
+exports, the contracts and the MCP server never open (`tests/test_importers.py`). covenant makes the build, as a
+project of its own (`dbt_importers/covenant.yaml`, `src/coffeedata/private_build.py`), as it does the usage reports'
+([`docs/usage/README.md`](usage/README.md)). Each build re-derives the whole
 history from raw, so a better rule applies to every week. After each weekly snapshot that passes, the workflow's `build` job runs
 `coffeedata importer-build --publish` and keeps the latest build's `importer_offers` in the same private dataset, as
 one file replaced at each build (`derived/importer_offers.parquet`), never read back by the build. dbt's output stays

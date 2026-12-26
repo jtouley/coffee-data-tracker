@@ -1439,10 +1439,10 @@ def cmd_importer_build(args: argparse.Namespace) -> bool:
     into its own database file, build/importers.duckdb (importers.DB, the only place it builds). Exits 1 if a model or
     check failed.
 
-    With --log-file, dbt's output goes to that file and only counts are printed (importers.run_counts): what the
-    workflow does, since its log is public and a failing query's error can quote a lot's value. With --publish, a
-    build that passed is sent to the private dataset (importers.publish_derived, counts printed); a failed build
-    sends nothing, so the copy there stays the last good one."""
+    Prints counts only (importers.run_counts): dbt's output goes to --log-file (default build/importers-dbt.log, never
+    the console), since the workflow's log is public and a failing query's error can quote a lot's value. With
+    --publish, a build that passed is sent to the private dataset (importers.publish_derived, counts printed); a failed
+    build sends nothing, so the copy there stays the last good one."""
     import tempfile
 
     from . import importers
@@ -1452,17 +1452,10 @@ def cmd_importer_build(args: argparse.Namespace) -> bool:
         raise SystemExit(
             f"--publish needs COFFEEDATA_IMPORTERS to be an hf://datasets/ URL, not {lake.url!r}"
         )
-    if args.log_file is None:
-        ok = importers.build(lake)
-        counts = None
-    else:
-        with tempfile.TemporaryDirectory() as target:
-            ok = importers.build(lake, target=Path(target), log=args.log_file)
-            counts = importers.run_counts(Path(target))
-    summary: dict = {"build": "passed" if ok else "failed"}
-    if counts is not None:
-        summary["dbt"] = counts
-    _print(summary)
+    with tempfile.TemporaryDirectory() as target:
+        ok = importers.build(lake, target=Path(target), log=args.log_file)
+        counts = importers.run_counts(Path(target))
+    _print({"build": "passed" if ok else "failed", "dbt": counts})
     if ok and args.publish:
         _print({"published": importers.publish_derived(lake, sha=os.environ.get("GITHUB_SHA"))})
     return ok
@@ -1915,7 +1908,7 @@ def main(argv: list[str] | None = None) -> None:
     ib.add_argument(
         "--log-file",
         type=Path,
-        help="write dbt's output to this file and print only counts (CI: its log is public)",
+        help="where dbt's output goes (default build/importers-dbt.log; never the console)",
     )
     ib.add_argument(
         "--publish",

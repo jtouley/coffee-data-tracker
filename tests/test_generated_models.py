@@ -18,6 +18,9 @@ BASE = ROOT / "dbt/models/base"
 TABLES = sorted(p.stem.removeprefix("base_") for p in BASE.glob("base_*.sql"))
 
 
+PRIVATE = ["dbt_importers", "dbt_usage"]
+
+
 @pytest.mark.parametrize("command", [("generate", "--check"), ("check",)], ids=["generated", "contracts"])
 def test_the_generated_files_and_the_layers_hold(command):
     """`generate --check` names a file that was edited by hand, is stale, or that no contract makes. `check` names a
@@ -26,6 +29,18 @@ def test_the_generated_files_and_the_layers_hold(command):
     done = subprocess.run(["covenant", *command], cwd=ROOT, capture_output=True, text=True, check=False)
     assert done.returncode == 0, f"run make contracts\n{done.stdout}{done.stderr}"
     assert "reads the lake past the contracts" not in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("folder", PRIVATE)
+@pytest.mark.parametrize("command", [("generate", "--check"), ("check",)], ids=["generated", "contracts"])
+def test_the_private_projects_hold_too(command, folder):
+    """Each is a covenant project of its own, with its raw table's contract held to lake.SCHEMAS. Its staging reads the
+    raw files itself: a base model would store the masked address."""
+    config = ["--config", f"{folder}/covenant.yaml"]
+    done = subprocess.run(
+        ["covenant", *config, *command], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, f"run make contracts\n{done.stdout}{done.stderr}"
 
 
 @pytest.mark.parametrize("table", TABLES)

@@ -11,8 +11,11 @@ private usage dataset and in `build/usage.duckdb`, which no public job opens.
 1. Reads `config/geo.lock`, finds each locked file in `build/geo/` or copies it there from the usage dataset
    (`$COFFEEDATA_USAGE`, a local folder or `hf://datasets/jtouley/coffee-usage`, read only), and checks its sha256.
    A file that isn't the locked one stops the build before dbt runs.
-2. Builds `dbt_usage/`, a dbt project of its own like `dbt_importers/`, into `build/usage.duckdb` (the project
-   refuses any other target): models first, then every test, so a failing check never stops a report.
+2. Has [covenant](https://github.com/jtouley/covenant) build `dbt_usage/`, a dbt project of its own like
+   `dbt_importers/`, with settings of its own (`dbt_usage/covenant.yaml`, `src/coffeedata/private_build.py`): models
+   first, then every test, so a failing check never stops a report. dbt reads only the files this build was given, in
+   `build/usage-build/`, which goes when the build ends; the database moves to `build/usage.duckdb` (the project
+   refuses any other target). dbt's output goes to `build/usage-dbt.log`.
 3. Prints counts only. With `--alerts-out`, writes the search-text detector's triage alert for
    `python -m coffeedata.triage prod`: "N searches in week W matched the email pattern", never the text.
 
@@ -30,7 +33,7 @@ Without it every word counts as unknown, so every query needs 5 days.
 | Layer | Model | Grain |
 |---|---|---|
 | staging | `stg_usage_events` | event (dedup by `event_id`), every raw column but the IP prefix |
-| staging | `stg_usage_ip_prefixes` | event: its prefix only (a view; read only by `int_usage_location`) |
+| staging | `stg_usage_ip_prefixes` | event: its prefix only (read only by `int_usage_location`) |
 | staging | `stg_geo_ranges`, `stg_geo_cities` | the two locked geo files |
 | staging | `stg_usage_catalog` | the served release's roaster and coffee ids and their words |
 | intermediate | `int_usage_location` | event: the place every geo row in its prefix's block agrees on |
@@ -48,6 +51,9 @@ Without it every word counts as unknown, so every query needs 5 days.
 | marts | `mart_coffee_clicks_weekly` | week, coffee_id |
 | marts | `mart_click_context_weekly` | week, roaster_id, context_kind, context_value |
 | marts/ops | `ops_usage_build` | locked geo file |
+
+The staging models but `stg_usage_events` are ephemeral: dbt writes them into what reads them, so none leaves a table
+(the prefix stays in raw alone).
 
 Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combination, source, medium, campaign or
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last

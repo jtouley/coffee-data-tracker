@@ -781,10 +781,10 @@ def test_importer_models_are_built_only_in_their_own_project_and_database():
 
     assert yaml.safe_load((root / "covenant.yaml").read_text())["dbt"] == "dbt"
     assert "importer" not in inspect.getsource(build)
-    # the private project's database is only COFFEEDATA_IMPORTERS_DB, which has no default (importers.build sets it)
+    # the private project's database is only COVENANT_WAREHOUSE, which has no default (covenant sets it for importers.build)
     profile = yaml.safe_load((root / "dbt_importers/profiles.yml").read_text())
     outputs = profile[private["profile"]]["outputs"]
-    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COFFEEDATA_IMPORTERS_DB') }}"]
+    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COVENANT_WAREHOUSE') }}"]
     # ... and the project refuses, before building anything, any value but its one fixed file
     assert private["on-run-start"] == ["{{ refuse_unless_private_target() }}"]
     macro = (root / "dbt_importers/macros/private_target.sql").read_text()
@@ -935,13 +935,16 @@ def test_an_interrupted_builds_work_tables_never_stop_the_next(tmp_path):
         assert con.execute("select count(*) from importer_offers").fetchone() == (16,)
 
     project = str(Path(__file__).parent.parent / "dbt_importers")
-    sources = json.dumps({"importer_sources": [str(s) for s in lake.sources("importer_raw")]})
+    # the raw files, laid out as covenant does for a build
+    (tmp_path / "staged").mkdir()
+    (tmp_path / "staged/importer_raw").symlink_to(lake.root / "raw")
+    env = {**os.environ, "COVENANT_WAREHOUSE": importers.DB, "COVENANT_STAGED": str(tmp_path / "staged")}
     for tables, ok in ((("importer_offers__dbt_tmp",), True), (("dim_coffee__dbt_tmp",), False)):
         leave(*tables)
         r = subprocess.run(
             ["dbt", "run", "--select", "stg_importer_lots", "--project-dir", project, "--profiles-dir", project,
-             "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l"), "--vars", sources],
-            cwd=tmp_path, env={**os.environ, "COFFEEDATA_IMPORTERS_DB": importers.DB}, capture_output=True, text=True,
+             "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l")],
+            cwd=tmp_path, env=env, capture_output=True, text=True,
         )  # fmt: skip
         assert (r.returncode == 0) is ok, r.stdout[-2000:]
         if not ok:
@@ -981,7 +984,7 @@ def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
     "target", ["build/coffee.duckdb", "build/served.duckdb", "build/site/importers.duckdb", "x.duckdb"]
 )
 def test_the_private_project_itself_refuses_any_other_database(tmp_path, monkeypatch, target):
-    """Run directly with COFFEEDATA_IMPORTERS_DB set wrong, the private project stops at on-run-start: no model is
+    """Run directly with COVENANT_WAREHOUSE set wrong, the private project stops at on-run-start: no model is
     built and no table is written there."""
     import subprocess
 
@@ -992,9 +995,8 @@ def test_the_private_project_itself_refuses_any_other_database(tmp_path, monkeyp
     project = str(root / "dbt_importers")
     r = subprocess.run(
         ["dbt", "run", "--project-dir", project, "--profiles-dir", project,
-         "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l"),
-         "--vars", json.dumps({"importer_sources": [f"{tmp_path}/none/*.parquet"]})],
-        cwd=tmp_path, env={**os.environ, "COFFEEDATA_IMPORTERS_DB": target}, capture_output=True, text=True,
+         "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l")],
+        cwd=tmp_path, env={**os.environ, "COVENANT_WAREHOUSE": target}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode != 0 and "builds only into build/importers.duckdb" in r.stdout, r.stdout[-2000:]
     path = tmp_path / target

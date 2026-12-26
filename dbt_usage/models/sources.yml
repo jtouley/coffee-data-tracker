@@ -1,7 +1,7 @@
 version: 2
 
 # The raw table this project reads (docs/dbt/CONVENTION.md section 4): declared for lineage and docs. The models read
-# it through the usage_raw() macro (var('usage_sources'): the staged glob and the Hub's), which a plain source can't
+# it through the usage_raw() macro (the files covenant gives this build), which a plain source can't
 # express, as in the main project.
 sources:
   - name: usage

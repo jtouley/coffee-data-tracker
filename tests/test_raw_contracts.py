@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pytest
+import yaml
 
 from coffeedata import control, enrich, ingest, lake, quality, screen_verdict, verdict
 from coffeedata.http import RequestStats
@@ -22,7 +23,7 @@ REPO = "https://github.com/jtouley/coffee-data-tracker/blob/main/"
 NAMES = sorted(f.name.partition(".")[0] for f in INTERNAL_CONTRACTS.glob("*.odcs.yaml"))
 # Tables of lake.SCHEMAS that no contract describes yet: most hold a person's own rows, which only the app reads.
 NO_CONTRACT = {
-    "consents", "contacts", "importer_raw", "invites", "llm_batches", "photos", "prefilter_samples", "ratings",
+    "consents", "contacts", "invites", "llm_batches", "photos", "prefilter_samples", "ratings",
     "rec_responses", "recs_erasures", "users",
 }  # fmt: skip
 
@@ -34,6 +35,9 @@ def _tables(name: str) -> dict[str, dict]:
 def test_every_lake_table_has_a_contract():
     """A new table of lake.SCHEMAS comes with a contract, or with a reason to join the ones that have none."""
     described = {t for name in NAMES for t in _tables(name)}
+    # the importers' stands in their private project: contracts/ holds nothing of them (tests/test_importers.py)
+    private = yaml.safe_load((ROOT / "dbt_importers/contracts/importer_raw.odcs.yaml").read_text())
+    described |= {t["name"] for t in private["schema"]}
     assert set(SCHEMAS) - described == NO_CONTRACT
 
 

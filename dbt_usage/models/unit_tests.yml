@@ -16,38 +16,47 @@ unit_tests:
     model: int_usage_location
     given:
       - input: ref('stg_usage_ip_prefixes')
-        rows:
-          - {event_id: denver, ip_prefix: 198.51.100.0/24}
-          - {event_id: region, ip_prefix: 192.0.2.0/24}
-          - {event_id: border, ip_prefix: 203.0.113.0/24}
-          - {event_id: v6, ip_prefix: "2001:db8::/40"}
-          - {event_id: v6full, ip_prefix: "2001:0db8:0000:0000:0000:0000:0000:0000/40"}
-          - {event_id: v6split, ip_prefix: "2001:db8:100::/40"}
-          - {event_id: gap, ip_prefix: 10.0.0.0/24}
-          - {event_id: junk, ip_prefix: not-an-address}
-          - {event_id: none, ip_prefix: null}
-          - {event_id: filler, ip_prefix: "3000::/40"}
-          - {event_id: murten, ip_prefix: "2a0d:1000::/40"}
-          - {event_id: v4murten, ip_prefix: 198.18.0.0/24}
+        format: sql
+        rows: |
+          select * from (values
+            ('denver', '198.51.100.0/24'),
+            ('region', '192.0.2.0/24'),
+            ('border', '203.0.113.0/24'),
+            ('v6', '2001:db8::/40'),
+            ('v6full', '2001:0db8:0000:0000:0000:0000:0000:0000/40'),
+            ('v6split', '2001:db8:100::/40'),
+            ('gap', '10.0.0.0/24'),
+            ('junk', 'not-an-address'),
+            ('none', null),
+            ('filler', '3000::/40'),
+            ('murten', '2a0d:1000::/40'),
+            ('v4murten', '198.18.0.0/24')
+          ) as t (event_id, ip_prefix)
       - input: ref('stg_geo_ranges')
-        rows:
-          - {ip_start: "00000000000000000000ffffc6336400", ip_end: "00000000000000000000ffffc633647f", country: US, region: Colorado, city: "Denver (Five Points)"}
-          - {ip_start: "00000000000000000000ffffc6336480", ip_end: "00000000000000000000ffffc63364ff", country: US, region: Colorado, city: Denver}
-          - {ip_start: "00000000000000000000ffffc0000200", ip_end: "00000000000000000000ffffc000027f", country: US, region: Colorado, city: Boulder}
-          - {ip_start: "00000000000000000000ffffc0000280", ip_end: "00000000000000000000ffffc00002ff", country: US, region: Colorado, city: Aurora}
-          - {ip_start: "00000000000000000000ffffcb007100", ip_end: "00000000000000000000ffffcb00717f", country: US, region: Washington, city: Blaine}
-          - {ip_start: "00000000000000000000ffffcb007180", ip_end: "00000000000000000000ffffcb0071ff", country: CA, region: British Columbia, city: Surrey}
-          - {ip_start: "20010db8000000000000000000000000", ip_end: "20010db800ffffffffffffffffffffff", country: US, region: Oregon, city: Portland}
-          - {ip_start: "20010db8010000000000000000000000", ip_end: "20010db8017fffffffffffffffffffff", country: US, region: Oregon, city: Portland}
-          - {ip_start: "20010db8018000000000000000000000", ip_end: "20010db801ffffffffffffffffffffff", country: US, region: Washington, city: Seattle}
-          - {ip_start: "00000000000000000000ffff09000000", ip_end: "00000000000000000000ffff09ffffff", country: US, region: Ohio, city: Far}
-          - {ip_start: "30000000000000000000000000000000", ip_end: "3000000fffffffffffffffffffffffff", country: NL, region: North Holland, city: Amsterdam}
-          - {ip_start: "2a0d1000000000000000000000000000", ip_end: "2a0d1000ffffffffffffffffffffffff", country: CH, region: Fribourg, city: Murten/Morat}
-          - {ip_start: "00000000000000000000ffffc6120000", ip_end: "00000000000000000000ffffc61200ff", country: CH, region: Fribourg, city: Murten/Morat}
+        format: sql
+        rows: |
+          select * from (values
+            ('00000000000000000000ffffc6336400', '00000000000000000000ffffc633647f', 'US', 'Colorado', 'Denver (Five Points)'),
+            ('00000000000000000000ffffc6336480', '00000000000000000000ffffc63364ff', 'US', 'Colorado', 'Denver'),
+            ('00000000000000000000ffffc0000200', '00000000000000000000ffffc000027f', 'US', 'Colorado', 'Boulder'),
+            ('00000000000000000000ffffc0000280', '00000000000000000000ffffc00002ff', 'US', 'Colorado', 'Aurora'),
+            ('00000000000000000000ffffcb007100', '00000000000000000000ffffcb00717f', 'US', 'Washington', 'Blaine'),
+            ('00000000000000000000ffffcb007180', '00000000000000000000ffffcb0071ff', 'CA', 'British Columbia', 'Surrey'),
+            ('20010db8000000000000000000000000', '20010db800ffffffffffffffffffffff', 'US', 'Oregon', 'Portland'),
+            ('20010db8010000000000000000000000', '20010db8017fffffffffffffffffffff', 'US', 'Oregon', 'Portland'),
+            ('20010db8018000000000000000000000', '20010db801ffffffffffffffffffffff', 'US', 'Washington', 'Seattle'),
+            ('00000000000000000000ffff09000000', '00000000000000000000ffff09ffffff', 'US', 'Ohio', 'Far'),
+            ('30000000000000000000000000000000', '3000000fffffffffffffffffffffffff', 'NL', 'North Holland', 'Amsterdam'),
+            ('2a0d1000000000000000000000000000', '2a0d1000ffffffffffffffffffffffff', 'CH', 'Fribourg', 'Murten/Morat'),
+            ('00000000000000000000ffffc6120000', '00000000000000000000ffffc61200ff', 'CH', 'Fribourg', 'Murten/Morat')
+          ) as t (ip_start, ip_end, country, region, city)
       - input: ref('stg_geo_cities')
-        rows:
-          - {country: US, region: Colorado, city: denver, population: 715000}
-          - {country: US, region: Oregon, city: portland, population: 650000}
+        format: sql
+        rows: |
+          select * from (values
+            ('US', 'Colorado', 'denver', 715000),
+            ('US', 'Oregon', 'portland', 650000)
+          ) as t (country, region, city, population)
     expect:
       rows:
         - {event_id: denver, country: US, region: Colorado, city: Denver, city_population: 715000}
@@ -90,10 +99,13 @@ unit_tests:
       - input: ref('int_usage_location')
         rows: []
       - input: ref('stg_usage_catalog')
-        rows:
-          - {kind: roaster, id: r.known, words_text: Known Roasters}
-          - {kind: coffee, id: c.known, words_text: Kenya AA}
-          - {kind: coffee, id: r.known, words_text: an id of the other kind}
+        format: sql
+        rows: |
+          select * from (values
+            ('roaster', 'r.known', 'Known Roasters'),
+            ('coffee', 'c.known', 'Kenya AA'),
+            ('coffee', 'r.known', 'an id of the other kind')
+          ) as t (kind, id, words_text)
     expect:
       rows:
         - {event_id: a, source_kind: utm, source: news, query_norm: null, query_words_known: false, bot: false, roaster_id: null, coffee_id: null}

@@ -1,0 +1,22 @@
+# The private usage project as covenant (github.com/jtouley/covenant) sees it: a project of its own, whose build
+# `coffeedata usage-build` starts (src/coffeedata/private_build.py). Paths are the checkout's:
+# `covenant --root . --config dbt_usage/covenant.yaml check`.
+version: 1
+name: coffeedata_usage
+contracts: ["contracts/internal/usage.odcs.yaml"]
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+dbt: dbt_usage
+raw: {dir: null, read: typed, macro: usage_raw}  # checked, with no table of its own: it would hold the masked address
+handwritten: allow
+enum_severity: error
+custom_properties: [audience, consumers, lakeGlob, producer]
+layers:
+  staging: {dir: staging, reads_lake: true}
+  intermediate: {dir: intermediate}
+  marts: {dir: marts}
+contracted_layers: []
+build:
+  private: true  # what dbt says can quote a search, so it stays in a file
+  tests: after  # a failed check, the detector's above all, never stops a report from being built
+  unit_tests: false  # the tests run them (usage_build.build(unit_tests=True))
+  command: coffeedata usage-build
