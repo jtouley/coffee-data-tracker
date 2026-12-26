@@ -11,7 +11,7 @@ models:
     materialized: table
   meta:
     contract: builds
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: build_id
     data_type: varchar

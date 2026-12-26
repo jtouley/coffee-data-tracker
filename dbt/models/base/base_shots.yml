@@ -12,7 +12,7 @@ models:
     materialized: table
   meta:
     contract: shots
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: shot_id
     data_type: varchar

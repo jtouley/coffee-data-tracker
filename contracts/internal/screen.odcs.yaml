@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-screen
-version: 1.2.0
+version: 1.3.0
 name: Coffee Data internal screen contract
 status: active
 domain: coffee
