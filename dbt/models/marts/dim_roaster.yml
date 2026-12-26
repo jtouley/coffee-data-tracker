@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_roaster
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: roaster_id
     data_type: varchar
@@ -37,7 +37,7 @@ models:
       Cafes not tagged as roasteries aren''t counted, so a chain of cafes can read low.'
   - name: is_chain
     data_type: boolean
-    description: 'A chain (int_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless
+    description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless
       seeds/chain_overrides.csv says otherwise. Still crawled; never public.'
   - name: opted_out
     data_type: boolean
@@ -45,6 +45,12 @@ models:
   - name: sources
     data_type: varchar
     description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: is_publishable
+    data_type: boolean
+    description: Known from a source the public tables may list (Overture, the curated seed or a manual
+      add, never OpenStreetMap alone), and in the US (int_registry_picked). public_roaster lists no other.
+    data_tests:
+    - not_null
   - name: host
     data_type: varchar
     description: The store's host (the last good probe's, else the seed's).
@@ -65,16 +71,15 @@ models:
     description: 'As on main, from the last ok fetch''s coffee count (int_fetches.coffees: as the crawl
       recorded it, else counted with the crawl''s rule). Moving status to facts is a follow-up (DESIGN.md).
       alias: another roaster_id serves the same store (canonical_roaster_id); an alias is never crawled
-      (registry.STATE_SQL decides the same), has no coffee in dim_coffee and is never public. The site''s
-      coverage table counts aliases on a row of their own.'
+      (the crawl runs the same models), has no coffee in dim_coffee and is never public. The site''s coverage
+      table counts aliases on a row of their own.'
   - name: canonical_roaster_id
     data_type: varchar
-    description: 'The one roaster_id its store is crawled and published under (int_roaster_state; the
-      rule and its order are in macros/roaster_alias.sql): roasters whose resolved hosts share a key (macro
-      host_key), whatever their status, unless the key is a shared host (seed shared_hosts), are one store;
-      alias_of overrides the host. The canonical id is sticky: an opted-out one, then a publishable one,
-      then the one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal
-      to it.'
+    description: 'The one roaster_id its store is crawled and published under (dec_roaster_state; the
+      rule and its order are in dec_host_groups): roasters whose resolved hosts share a key (macro host_key),
+      whatever their status, unless the key is a shared host (seed shared_hosts), are one store; alias_of
+      overrides the host. The canonical id is sticky: an opted-out one, then a publishable one, then the
+      one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal to it.'
     data_tests:
     - not_null
   - name: coffees_listed

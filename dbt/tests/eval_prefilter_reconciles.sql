@@ -29,7 +29,7 @@ from (select count(*) as n from {{ ref('eval_prefilter_summary') }}) where n <> 
 union all
 select e.coffee_id, 'taken out of the catalog, but not removed in release_changes'
 from {{ ref('eval_prefilter') }} e
-join {{ ref('int_catalog_candidates') }} c using (coffee_id)
+join {{ ref('dec_catalog_candidates') }} c using (coffee_id)
 where e.direction = 'excluded' and not e.is_coffee_after and c.was_public
   and e.coffee_id not in (
       select item from {{ ref('release_changes') }} where table_name = 'public_coffee' and change = 'removed'

@@ -14,10 +14,17 @@ jinja2 = pytest.importorskip("jinja2")
 MACROS = (Path(__file__).parent.parent / "dbt" / "macros" / "html_entities.sql").read_text()
 
 
+MODELS = Path(__file__).parent.parent / "dbt" / "models" / "intermediate"
+
+
+def render_text(text: str) -> str:
+    """`text` with the macros, and with a ref() that gives the model's name."""
+    env = jinja2.Environment(extensions=["jinja2.ext.do"])
+    return env.from_string(MACROS + text).render(ref=lambda model: model)
+
+
 def render(call: str) -> str:
-    return (
-        jinja2.Environment(extensions=["jinja2.ext.do"]).from_string(MACROS + "{{ " + call + " }}").render()
-    )
+    return render_text("{{ " + call + " }}")
 
 
 @pytest.fixture(scope="module")
@@ -103,15 +110,40 @@ def test_a_list_decodes_each_tag_and_keeps_nulls(con):
     ],
 )
 def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, rows):
-    """stg_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (html_tag_decodings) and
-    look tags up (decode_tags_with): the same tags as decoding every row."""
+    """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (int_escaped_tags) and look
+    tags up (int_tag_map, decode_tags_with): the same tags as decoding every row."""
     con.execute(
         "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",
         [rows],
     )
-    by_map = render("decode_tags_with('s.tags', 'html.tag_map')")
-    decodings = render("html_tag_decodings('snaps')")
+    for model in ("int_escaped_tags", "int_tag_map"):
+        sql = (MODELS / f"{model}.sql").read_text().replace("base_snapshots", "snaps")
+        con.execute(f"create or replace temp view {model} as {render_text(sql)}")
+    by_map = render("decode_tags_with('s.tags', 'm.tag_map')")
     by_row = render("decode_html_entities_list('s.tags')")
-    got = con.execute(f"select {by_map} from snaps s cross join {decodings} html order by i").fetchall()
+    got = con.execute(f"select {by_map} from snaps s cross join int_tag_map m order by i").fetchall()
     want = con.execute(f"select {by_row} from snaps s order by i").fetchall()
     assert got == want
+
+
+@pytest.mark.parametrize("model", ["int_fetch_product_inputs", "int_escaped_tag_inputs"])
+def test_no_row_carries_the_tag_map_through_a_window(model):
+    """int_tag_map is one value that holds every escaped tag. A model that picks rows with a window has to pick before
+    it decodes, or the window keeps the whole map once per row: over the real lake that was more than 10 GB, where the
+    build has 6 (dbt_project's memory_limit). 40,000 rows and 5,000 tags would be some 10 GB here."""
+    products = (MODELS.parents[1] / "macros" / "products.sql").read_text()
+    con = duckdb.connect(config={"memory_limit": "600MB", "threads": 2, "max_temp_directory_size": "0B"})
+    con.execute("""
+        create table int_tag_map as select 5000 as escaped_tags, map_from_entries(list(struct_pack(
+            k := 'tag number ' || i || ' &amp; more', v := 'tag number ' || i || ' & more') order by i)) as tag_map
+        from range(5000) t(i);
+        create table base_snapshots as select 'r' || i % 100 as roaster_id, 'b' as batch_id, date '2026-12-14' as run_date,
+            'p' || i // 2 as product_id, timestamptz '2026-12-14 06:00:00+00' as fetched_at, 'Kenya' as title,
+            'Coffee' as product_type, ['Kenya', 'tag number ' || i // 2 % 5000 || ' &amp; more'] as tags, 'h' as body_hash,
+            [{'grams': 340}] as variants
+        from range(40000) t(i);
+        create table stg_fetches as select 'r' || i as roaster_id, 'b' as batch_id, 'ok' as status,
+            null::integer as coffees from range(100) t(i)""")  # fmt: skip
+    con.execute(f"create table made as {render_text(products + (MODELS / f'{model}.sql').read_text())}")
+    want = "[Kenya, tag number 7 & more]"
+    assert con.execute("select tags::varchar from made where product_id = 'p7'").fetchall()[0] == (want,)

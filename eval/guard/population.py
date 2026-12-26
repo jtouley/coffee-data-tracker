@@ -34,10 +34,10 @@ def main(db: str, eval_dir: str) -> None:
                list_transform(c.variants, lambda v: v.grams) as grams, coalesce(i.body_text, '') as body,
                d.doubts > 0 as doubted, d.held
         from flag_verdict_flip f
-        join int_catalog_candidates c using (coffee_id)
-        join int_catalog_decided d using (coffee_id)
-        left join stg_product_inputs i using (input_hash)
-        left join stg_registry r on r.roaster_id = c.roaster_id
+        join dec_catalog_candidates c using (coffee_id)
+        join dec_catalog_decided d using (coffee_id)
+        left join int_product_inputs i using (input_hash)
+        left join int_registry r on r.roaster_id = c.roaster_id
         where f.direction = 'removed'
         order by f.coffee_id
         """

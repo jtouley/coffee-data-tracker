@@ -15,7 +15,7 @@ vars:
   # Failed weekly runs in a row before a roaster is unreachable. The weekly run passes registry.MAX_FAILURES.
   max_failures: 3
   # A roaster with more stores than this is a chain (the owner's rule: "a chain is anything with over 20 stores").
-  # The store count is stg_registry.locations; seeds/chain_overrides.csv decides over it, either way, with a reason.
+  # The store count is int_registry.locations; seeds/chain_overrides.csv decides over it, either way, with a reason.
   # A chain is still crawled and stays in the internal marts; public_roaster leaves it out of every public output.
   chain_store_threshold: 20
   # chain_flags (not set here): the build's snapshot's chain flags, [{roaster_id, chain}], from the admin's Sources
@@ -68,6 +68,14 @@ vars:
   # reconcile).
   previous_release: ""
   previous_release_columns: {}
+  # The columns of each public table that release_changes compares, or needs to say why a row changed.
+  compared_columns:
+    public_coffee: [coffee_id, roaster_id, is_listed, catalog_status, is_wholesale, is_blend, origin_country, process,
+      in_stock, price_per_100g, first_seen, coffee_name, roast_level, min_price_usd, weeks_listed, last_seen]
+    public_price_event: [coffee_id, roaster_id, variant_id, run_date, event, price_usd, previous_price_usd, available]
+    public_roaster: [roaster_id, roaster_name, city, state, platform, status, coffees_listed, coffees_in_stock]
+    public_market_weekly: [origin_country, process, coffees, roasters, in_stock, median_price_per_100g,
+      p10_price_per_100g, p90_price_per_100g]
   # Completeness of the as_of_run run (checked only when as_of_run is set): the share of expected roasters it
   # tried (a skipped roaster is a hole, not a failure) and the share it fetched successfully.
   # The ok share counts only roasters that have a catalog (run_completeness has_catalog: no_catalog stores, which
@@ -142,11 +150,11 @@ vars:
   # 3166-1 short name. Display only: origin_country and origin_country_code stay ISO's in every table. The owner's
   # one switch; `coffeedata build` (the weekly run) and the site, which reads the served release, both follow it.
   origin_names: common
-  # The source-list places (candidates) the build's snapshot flags as roasters: stg_registry adds them (cli._build).
+  # The source-list places (candidates) the build's snapshot flags as roasters: int_registry adds them (cli._build).
   source_roasters: []
-  # The registry roasters the build's snapshot flags not a roaster: stg_registry drops them (cli._build).
+  # The registry roasters the build's snapshot flags not a roaster: int_registry drops them (cli._build).
   not_roasters: []
-  # The rule settings (coffeedata.rules.dbt_var: the flag_* models and readiness in int_catalog_decided).
+  # The rule settings (coffeedata.rules.dbt_var: the flag_* models and readiness in dec_catalog_decided).
   # `coffeedata build` always passes them, from the build's snapshot or rules.DEFAULTS; these are those defaults,
   # for dbt run by hand and the unit tests (tests/test_flags.py checks they match).
   rules:
@@ -161,21 +169,36 @@ models:
     staging:
       +materialized: view
       # Tables for staging read more than once, so each build reads the lake for them once (every read sees the
-      # same lake) and stg_run_quality's walk runs once.
+      # same lake).
       stg_fetches: {+materialized: table}
       # Of files a build is given, which are there only while it runs.
       stg_decisions: {+materialized: table}
       stg_prefilter: {+materialized: table}
-      stg_snapshots: {+materialized: table}
-      stg_run_quality: {+materialized: table}
-      stg_runs: {+materialized: table}
-      stg_registry: {+materialized: table}
-      # Read by stg_registry and by the gate public_values_have_open_provenance: one read of the lake and the seed
+      # Read by int_registry and by the gate public_values_have_open_provenance: one read of the lake and the seed
       # per build, so the gate checks the same records the pick used.
       stg_registry_records: {+materialized: table}
       stg_roaster_seed: {+materialized: table}
     intermediate:
       # Results more than one model reads, computed once.
+      +materialized: table
+      # Read once, by the model that runs a rule over them, or a join of tables that hold the same text already.
+      int_city_tidied: {+materialized: view}
+      int_escaped_tags: {+materialized: view}
+      int_last_good_probe: {+materialized: view}
+      int_last_probe: {+materialized: view}
+      int_band_builds: {+materialized: view}
+      int_catalog_reads: {+materialized: view}
+      int_registry_added: {+materialized: view}
+      int_roaster_fetch_history: {+materialized: view}
+      int_roaster_sites: {+materialized: view}
+      int_screen_origins: {+materialized: view}
+      int_site_probes: {+materialized: view}
+      int_product_inputs: {+materialized: view}
+      int_product_rule_inputs: {+materialized: view}
+      int_variant_grams_inputs: {+materialized: view}
+      int_run_walk: {+materialized: view}
+    decisions:
+      # What the owner decides about a roaster or a product; more than one mart reads each.
       +materialized: table
     marts:
       # What a release holds beside the public tables (quality.RELEASE_TABLES).
@@ -186,6 +209,11 @@ models:
     public:
       # Facts-only tables for public release (Hugging Face public dataset, Snowflake, Databricks).
       +materialized: table
+    reports:
+      # The steps of the ops reports that compare this build's public tables with the served release's. Run after the
+      # gate, as the reports are (covenant.yaml, report_only).
+      +materialized: table
+      +tags: [report_only]
     ops:
       # What the owner reads about a build: its run, its flags, what it changes. Never public.
       +materialized: table

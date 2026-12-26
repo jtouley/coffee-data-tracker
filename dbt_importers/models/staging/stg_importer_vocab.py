@@ -1,6 +1,6 @@
 """The importer rules' words and patterns (importer_rules.vocabulary(): its own, and the catalog's process, variety,
 country and region vocabularies from extract.py and origins.py), as a table the SQL rules read. Calling the package,
-the way stg_products.py calls the catalog's rules, keeps one copy of each vocabulary."""
+the way int_products.py calls the catalog's rules, keeps one copy of each vocabulary."""
 
 import pyarrow as pa
 

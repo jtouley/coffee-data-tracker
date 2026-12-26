@@ -1,0 +1,323 @@
+version: 2
+
+# The decisions layer: what the owner and the owner's settings decide about a roaster or a product (docs/dbt/CONVENTION.md,
+# section 3). dec_crawl_slo_roasters is described in models/crawl_slo.yml, with the rest of the crawl SLO.
+models:
+  - name: dec_roaster_state
+    description: >-
+      One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
+      (canonical_roaster_id, dec_host_groups). The crawl runs this model's own file, and those it reads, before
+      any build (registry.state_models).
+      Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts.
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain (registry roaster_id).
+        data_tests: [unique, not_null]
+      - name: is_chain
+        description: A chain (dec_roaster_crawl decides).
+        data_tests: [not_null]
+      - name: host
+        description: The store's host (int_roaster_sites).
+      - name: crawl_status
+        description: The status from history alone (dec_roaster_crawl).
+        data_tests: [not_null]
+      - name: status
+        description: "crawl_status, or alias when another roaster_id serves the same store (an opted-out id keeps opted_out)."
+        data_tests:
+          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog, alias]}}
+      - name: canonical_roaster_id
+        description: "The one roaster_id its store is crawled and published under (dec_host_groups, or alias_of by hand); roaster_id itself when it is its store's."
+        data_tests: [not_null]
+  - name: dec_product_versions
+    description: >-
+      One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it
+      counts as coffee, which the decision settles and else the classifier (int_products). The catalog, the price
+      events, the owner's list of products, the flags and the release's changes all read it here.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, input_hash], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: "<roaster domain>:<store product id> (int_snapshots.coffee_id)."
+        data_tests: [not_null]
+      - name: input_hash
+        description: The product version's key (int_snapshots.input_hash).
+        data_tests: [not_null]
+      - name: decision
+        description: "The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none."
+        data_tests:
+          - accepted_values: {arguments: {values: [include, exclude]}}
+      - name: is_coffee
+        description: Whether the version counts as coffee in this build.
+        data_tests: [not_null]
+  - name: dec_catalog_candidates
+    description: >-
+      One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the
+      classifier's answer before the owner's decision; was_public is membership of the served
+      release's public_coffee (false when nothing is served).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: flag_verdict_flip
+    description: >-
+      One row per product whose classifier answer differs from the served release (rule verdict_flip, family
+      classifier): direction removed or added. The flag_* contract: coffee_id, roaster_id, direction, evidence (JSON
+      text), evidence_key (the evidence without the product's identity).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+      - name: direction
+        data_tests:
+          - accepted_values: {arguments: {values: [added, removed]}}
+  - name: flag_shared_body
+    description: >-
+      One row per product whose description, or a paragraph of it, is on params.min_products or more of the
+      roaster's products (rule shared_body, family catalog). evidence_key is the shared text's hash.
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: flag_non_coffee_type
+    description: >-
+      One row per product whose store product type names a kind in params.types (rule non_coffee_type, family
+      listing).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+  - name: dec_catalog_decided
+    description: >-
+      One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is
+      ready as far as the build can tell (ready_flags). It changes nothing public. Tested by
+      ready_removals_have_no_doubts (error).
+    columns:
+      - name: coffee_id
+        data_tests: [unique, not_null]
+      - name: ready_flags
+        data_tests: [not_null]
+  - name: dec_coffee_history
+    description: >-
+      One row per product that ever counted as coffee: since when, until when and in how many weekly runs.
+    columns:
+      - name: coffee_id
+        description: The product (int_snapshots.coffee_id).
+        data_tests: [unique, not_null]
+      - name: first_seen
+        description: The first run that recorded it as coffee.
+        data_tests: [not_null]
+      - name: last_seen
+        description: The last one.
+        data_tests: [not_null]
+      - name: weeks_listed
+        description: How many did.
+        data_tests: [not_null]
+  - name: dec_catalog
+    description: >-
+      One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's
+      canonical one. dim_coffee and the price events hold these and no others.
+    columns:
+      - name: coffee_id
+        description: The coffee (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: roaster_id
+        description: Its roaster.
+        data_tests: [not_null]
+  - name: dec_origin_region_spellings
+    description: >-
+      One row per origin country and spelling of one of its regions among the catalog's coffees. dec_origin_regions
+      picks the spelling to show.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [origin_country, origin_region], may_be_empty: [origin_country]}
+    columns:
+      - name: origin_country
+        description: The country (int_coffee_origins); null for coffees that name a region and no one country.
+      - name: origin_region
+        description: The region as spelled.
+        data_tests: [not_null]
+      - name: region_key
+        description: What spellings of one region share (macro origin_region_key).
+        data_tests: [not_null]
+      - name: coffees
+        description: How many coffees spell it so.
+        data_tests: [not_null]
+  - name: dec_origin_regions
+    description: >-
+      One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in
+      int_products and stg_enrichments.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [region_country, region_key], may_be_empty: [region_country]}
+    columns:
+      - name: region_country
+        description: The country; null for regions named without one.
+      - name: region_key
+        description: What the region's spellings share (macro origin_region_key).
+        data_tests: [not_null]
+      - name: region_shown
+        description: The spelling shown.
+        data_tests: [not_null]
+  - name: dec_chain_overrides
+    description: >-
+      One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the seed
+      chain_overrides.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: is_chain
+        description: What was decided.
+        data_tests: [not_null]
+  - name: dec_roaster_crawl
+    description: >-
+      One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history
+      alone. dec_roaster_state adds which ids are one store.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_registry).
+        data_tests: [unique, not_null]
+      - name: is_chain
+        description: >-
+          A chain has more than chain_store_threshold (20) stores (int_registry.locations), unless dec_chain_overrides
+          says otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of
+          every public output.
+        data_tests: [not_null]
+      - name: host
+        description: >-
+          The store's host, the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it.
+      - name: first_catalog_run
+        description: >-
+          The first run that read a catalog (an ok fetch with products); null when none did. History, so it only ever
+          moves earlier, which makes it the canonical id's sticky rank.
+      - name: crawl_status
+        description: The status from history alone, before aliases (dim_roaster.status's values but alias).
+        data_tests:
+          - accepted_values: {arguments: {values: [opted_out, unreachable, pending, active, no_coffee, no_catalog]}}
+  - name: dec_host_groups
+    description: >-
+      One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes
+      by (the rule and its order stand in the model).
+    columns:
+      - name: roaster_id
+        description: The roaster (dec_roaster_crawl).
+        data_tests: [unique, not_null]
+      - name: host_key
+        description: Its host as one store's key (macro host_key).
+        data_tests: [not_null]
+      - name: store_roaster_id
+        description: The one id its host's store is crawled and published under.
+        data_tests: [not_null]
+  - name: dec_price_observations
+    description: >-
+      One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after,
+      with the change it shows. fct_price_event reads the changes and the bags gone since.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, variant_id, run_date, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        data_tests: [not_null]
+      - name: run_date
+        description: The run that listed the bag.
+        data_tests: [not_null]
+      - name: position
+        description: The bag's place among the product's in that run, which orders a variant listed twice.
+        data_tests: [not_null]
+      - name: previous_run
+        description: The bag's previous observation (always a counted run); next_run its next one. Null for none.
+      - name: previous_same_currency_run
+        description: Its previous observation priced alike (in USD, or not), which a price is compared with.
+      - name: previous_price_usd
+        description: The price it had then, or at its previous observation when this one isn't in USD.
+      - name: next_complete_run
+        description: The roaster's next counted run that wasn't partial; a bag not seen again by then is gone.
+      - name: event
+        description: The change this observation shows against the one before it; null when nothing changed.
+        data_tests:
+          - accepted_values: {arguments: {values: [new, relisted, price, availability]}}
+  - name: dec_expected_roasters
+    description: >-
+      One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and
+      every roaster it tried. run_completeness says how the run left each.
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run (int_build_run)."
+      - name: expected_from
+        description: "manifest: a full manifest of the run says what it set out to fetch; reconstructed: none does."
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [manifest, reconstructed]}}
+  - name: dec_previous_release
+    description: >-
+      One row: the release customers get now, which this build's catalog is compared with.
+    columns:
+      - name: run_date
+        description: "The run it is of; null when nothing is served."
+      - name: has_coffees
+        description: "Its public_coffee is there to compare with; false when nothing is served."
+        data_tests: [unique, not_null]
+  - name: dec_previous_coffees
+    description: >-
+      One row per coffee in the public_coffee customers get now; none when nothing is served.
+    columns:
+      - name: coffee_id
+        description: "The coffee."
+        data_tests: [unique, not_null]
+  - name: dec_candidate_texts
+    description: >-
+      One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph,
+      lowercased with its spaces collapsed, of at least params.min_chars characters.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, text_hash], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: "The product (dec_catalog_candidates)."
+        data_tests: [not_null]
+      - name: roaster_id
+        description: "Its roaster."
+      - name: relevant
+        description: "The flags are about it (dec_catalog_candidates.relevant); a text it doesn't share with such a product raises none."
+      - name: text_hash
+        description: "The text's md5."
+        data_tests: [not_null]
+      - name: excerpt
+        description: "The text's first 300 characters, for the flag to show."
+  - name: dec_shared_texts
+    description: >-
+      One row per roaster and text that params.min_products or more of its products carry (rule shared_body).
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, text_hash], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [not_null]
+      - name: text_hash
+        description: "The text's md5."
+        data_tests: [not_null]
+      - name: excerpt
+        description: "Its first 300 characters."
+      - name: products
+        description: "How many of the roaster's products carry it."
+  - name: dec_flags
+    description: >-
+      One row per flag of this build (rule x product), over every rule of var rules.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [rule, coffee_id], may_be_empty: []}
+    columns:
+      - name: rule
+        description: "The rule's id."
+        data_tests: [not_null]
+      - name: family
+        description: "Its family (var rules)."
+      - name: polarity
+        description: "What the flag says of a removal: supports, doubts or restore (var rules)."
+        data_tests: [not_null]
+      - name: coffee_id
+        description: "The flagged product."
+        data_tests: [not_null]
+      - name: evidence_key
+        description: "What the flag rests on, without the product's identity: a store's products with the same evidence group."

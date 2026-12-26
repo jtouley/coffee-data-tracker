@@ -1,28 +1,35 @@
--- Your best recipe per coffee and grinder, and per origin x process across coffees, for each user. A null
--- grinder_id is the grinder used before equipment was recorded. The best recipe is one shot's: the highest rating,
--- the latest brewed among equal ratings (as in mart_bag), then shot_id, so every best_* column comes from the same
--- shot and the same shots always give the same answer.
-with s as (select *, coalesce(coffee_id, 'freetext:' || lower(coffee_freetext)) as coffee_key from {{ ref('fct_shot') }}),
-per_coffee as (
+-- Your best recipe per coffee and grinder (grain coffee), and per origin x process across catalog coffees (grain
+-- origin_process), for each user. A null grinder_id is the grinder used before equipment was recorded. The best recipe
+-- is one shot's: the highest rating (an unrated shot only when none has one), the latest brewed among equal ratings
+-- (as in mart_bag), then shot_id, so every best_* column comes from the same shot and the same shots always give the
+-- same answer.
+with keyed as (
+    -- one row per shot and grain it counts in
     select
-        user_id, grinder_id, any_value(grinder_name) as grinder_name,
-        'coffee' as grain, coffee_key as key, arg_max(coalesce(coffee_title, coffee_freetext), (brewed_at, shot_id)) as label,
-        count(*) as shots, round(avg(rating), 2) as avg_rating, max(rating) as best_rating,
-        arg_max(grinder_setting, (rating, brewed_at, shot_id)) as best_grind, arg_max(dose_g, (rating, brewed_at, shot_id)) as best_dose_g,
-        arg_max(yield_g, (rating, brewed_at, shot_id)) as best_yield_g, arg_max(time_s, (rating, brewed_at, shot_id)) as best_time_s,
-        round(avg(brew_ratio), 2) as avg_ratio, max(brewed_at) as last_brewed_at
-    from s group by user_id, grinder_id, coffee_key
-),
-per_style as (
+        'coffee' as grain, coalesce(coffee_id, 'freetext:' || lower(coffee_freetext)) as key,
+        coalesce(coffee_title, coffee_freetext) as shot_label, user_id, grinder_id, grinder_name, shot_id, brewed_at,
+        rating, grinder_setting, dose_g, yield_g, time_s, brew_ratio
+    from {{ ref('fct_shot') }}
+    union all by name
     select
-        user_id, grinder_id, any_value(grinder_name),
-        'origin_process', coalesce(origin_country, '?') || ' / ' || coalesce(process, '?'),
-        coalesce(origin_country, '?') || ' / ' || coalesce(process, '?'),
-        count(*), round(avg(rating), 2), max(rating), arg_max(grinder_setting, (rating, brewed_at, shot_id)), arg_max(dose_g, (rating, brewed_at, shot_id)),
-        arg_max(yield_g, (rating, brewed_at, shot_id)), arg_max(time_s, (rating, brewed_at, shot_id)), round(avg(brew_ratio), 2), max(brewed_at)
-    from s where coffee_id is not null
-    group by user_id, grinder_id, coalesce(origin_country, '?') || ' / ' || coalesce(process, '?')
+        'origin_process' as grain, coalesce(origin_country, '?') || ' / ' || coalesce(process, '?') as key,
+        coalesce(origin_country, '?') || ' / ' || coalesce(process, '?') as shot_label, user_id, grinder_id,
+        grinder_name, shot_id, brewed_at, rating, grinder_setting, dose_g, yield_g, time_s, brew_ratio
+    from {{ ref('fct_shot') }}
+    where coffee_id is not null
 )
-select * from per_coffee
-union all
-select * from per_style
+select
+    user_id, grinder_id, grinder_name, grain, key,
+    -- the newest shot's spelling of it
+    arg_max(shot_label, (brewed_at, shot_id, shot_label)) over recipe as label,
+    count(*) over recipe as shots,
+    round(avg(rating) over recipe, 2) as avg_rating,
+    rating as best_rating, grinder_setting as best_grind, dose_g as best_dose_g, yield_g as best_yield_g,
+    time_s as best_time_s,
+    round(avg(brew_ratio) over recipe, 2) as avg_ratio,
+    max(brewed_at) over recipe as last_brewed_at
+from keyed
+window recipe as (partition by user_id, grinder_id, grain, key)
+qualify row_number() over (
+        partition by user_id, grinder_id, grain, key order by rating desc nulls last, brewed_at desc, shot_id desc
+    ) = 1

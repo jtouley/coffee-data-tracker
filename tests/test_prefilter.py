@@ -167,10 +167,12 @@ def test_the_build_gets_this_snapshots_filters_and_the_served_ones(tmp_path):
     assert pq.read_table(decisions.write_prefilter(None, None, tmp_path / "e.parquet")).num_rows == 0
 
 
-def test_stg_products_names_the_filter_and_whether_it_is_new():
+def test_int_products_names_the_filter_and_whether_it_is_new():
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("stg_products", ROOT / "dbt/models/staging/stg_products.py")
+    spec = importlib.util.spec_from_file_location(
+        "int_products", ROOT / "dbt/models/intermediate/int_products.py"
+    )
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)  # type: ignore[union-attr]
     r = {"input_hash": "h", "title": "Barista Apron Blend", "product_type": "", "tags": [], "grams": [340],

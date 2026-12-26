@@ -33,7 +33,7 @@ a week changes nothing, and a difference between two builds always has a cause i
 **Raw is append-only.** dbt never writes raw. A correction, an override or a deletion is a new record, and staging
 picks the latest per key (`stg_bags`, `stg_shots`, `stg_run_overrides`). Nothing rewrites or deletes a stored raw
 file: not a job, not a migration, not a fix for bad data. Bad data is superseded by a later record or held out by
-a flag (`stg_run_quality.counted`).
+a flag (`int_run_quality.counted`).
 
 **What a model must not do:**
 
@@ -51,7 +51,7 @@ a flag (`stg_run_quality.counted`).
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
-(`macros/metrics_out_of_band.sql`) find the earlier builds through `stg_builds`, and read their metrics from the
+(`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics (`int_build_marks`, `int_metric_bands`) from the
 lake's raw `builds` records directly (`base_builds`). And `release_changes`, a report-only model run after the gate, compares this build's public tables
 with the served release. No model that feeds a release table reads either.
 
@@ -63,9 +63,8 @@ the settings and the lake files a build reads), not from the clock, and nothing 
 build reads a copy with every file's rows, and every folder's files, in reverse order, in another time zone. Every
 model must have the same rows in both, per-build columns aside. A view is evaluated when it is read, in the
 reader's session, so each build's views are read in a session of its own time zone (UTC, then Asia/Tokyo) before
-the two are compared. Two models are left out: `stg_builds`, which is about the builds themselves, and
-`stg_enrichments`, whose tie-break depends on the session's time zone (a known bug, pinned as a strict xfail in
-`tests/test_dbt.py`; [section 12](#12-where-the-projects-stand)). The lake holds a tie for every "latest" pick on
+the two are compared. Only the models about the builds themselves are left out (`stg_builds` and what reads it for the
+anomaly bands). The lake holds a tie for every "latest" pick on
 purpose. A new pick gets a tie in that fixture.
 
 ## 3. Layers, folders and prefixes
@@ -75,10 +74,12 @@ purpose. A new pick gets a tie in that fixture.
 | raw (the lake, outside dbt) | none | Append-only files from jobs | n/a | n/a |
 | base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()`: the only layer that does | Table: a build reads each lake file once |
 | staging (`staging/`; `staging/generated/` from `dbt/staging.yml`) | `stg_<table>` | One model per raw table or config file: select, rename, cast, decode, null-key handling, dedupe to the table's natural grain (the latest record per id) | Base models, and config files | View; a table when two or more models read it or the read is remote, with the reason as a comment in `dbt_project.yml` (a generated model: `materialized_why` in `dbt/staging.yml`) |
-| intermediate (`intermediate/`) | `int_<entity>_<what>` | Business rules: the classifier, extraction, the run walk, suspect runs, state, joins across entities | Staging, intermediate, seeds | Table |
-| marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | What a release holds beside the public tables: dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Intermediate, staging, other marts | Table |
+| intermediate (`intermediate/`) | `int_<entity>_<what>` | What is true of the data, worked out by a rule: the classifier, extraction, bag weights, the run walk, suspect runs, the registry's picks, joins across entities | Staging, intermediate, seeds | Table; a view when one model reads it, named in `dbt_project.yml` |
+| decisions (`decisions/`) | `dec_<entity>_<what>`; `flag_<rule>` for a rule's flags | What the owner, or a setting of the owner's, decides about that data: a roaster's status, its one store, what a chain is, the owner's include and exclude, the flags on a product, which roasters the crawl SLO counts | Decisions and every layer above, never a mart | Table |
+| marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | What a release holds beside the public tables: dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Decisions, intermediate, staging, other marts | Table |
 | personal (`personal/`) | as marts | A person's own rows (shots, bags, equipment): never in a release, never public | Marts and earlier layers | Table |
 | published (`public/`) | `public_<entity>` | Projections of dimensions and facts filtered by flags; no new logic | Marts only | Table |
+| reports (`reports/`) | `rpt_<what>` | The steps of an ops report that compares this build's public tables with the served release's: the served tables as read, what moved, why. Built after the gate (tag `report_only`), never copied out | Anything, published models included | Table |
 | ops (`ops/`) | `ops_<what>`; what is there now keeps its name | What the owner reads about a build: run completeness, the build profile, the crawl SLO, flags, release changes | Anything, published models included (to reconcile) | Table |
 
 - Each project has one source system, so staging has no `stg_<source>__` double prefix.
@@ -87,8 +88,16 @@ purpose. A new pick gets a tie in that fixture.
   keeps its `dim_`, `fct_` or `mart_` prefix, because a rename breaks its consumers; what marks it as published is
   `access: public` and an enforced contract. A new open table takes `public_`, the prefix the ODCS contract and
   every consumer already use.
-- **No upward refs.** Intermediate never reads a mart, and a mart never reads `public_`. Only the ops layer may, to
-  reconcile. `covenant check` holds the order (`layers:` in `covenant.yaml`).
+- **A decision is not a fact.** Staging and intermediate say what the lake holds, and give the same answer whoever
+  owns the build. A policy the owner can change (a threshold, an exclusion, which id stands for a store) goes in
+  `decisions/`, after them, so no cleaning step can depend on one: `covenant check` refuses an intermediate model that
+  reads a `dec_` or `flag_` one.
+- **A rule is written once, as a column.** What more than one model asks (which coffees are on sale now, which record
+  is a product's latest, what the owner decided about it) is a column of the model that owns it, and the others read the
+  column: `dim_coffee.is_retail_current`, `int_latest_records`, `dec_product_versions`. A macro holds a rule only
+  where there is no such column to read: over the served release's older tables, or in the crawler, which renders it.
+- **No upward refs.** Intermediate never reads a mart, and a mart never reads `public_`. Only the ops layer and its
+  reports may, to reconcile. `covenant check` holds the order (`layers:` in `covenant.yaml`).
 - A vocabulary generated by code (`stg_importer_vocab`) reads no raw, so it is intermediate, not staging.
 
 ## 4. Reading raw
@@ -124,9 +133,9 @@ column, the contract's enum on a defaulted column; a passed-through enum is the 
 adds others with their reasons beside them. Every contract column is output or dropped by name, so a new contract
 column fails generation until the config decides about it.
 
-**Hand-written:** everything with a rule in it, over the base models: an order with an expression in it
-(`stg_verdicts`: coffee wins a tie; `stg_enrichments`: Claude's rows first, then a row hash), derived columns
-(`stg_fetches`), aggregation (`stg_builds`, `stg_screen_places`), merging (`stg_registry`, `stg_registry_records`),
+**Hand-written:** everything with a rule in it, over the base models: an order with an expression in it,
+derived columns
+(`stg_fetches`), aggregation (`stg_builds`, `stg_screen_places`), merging (`int_registry`, `stg_registry_records`),
 the run walk, the snapshots' decoding and joins, the Python models. The config takes column names and directions,
 never SQL: SQL in YAML has no lint, lineage or tests, so a model that needs an expression stays SQL. Config files
 read from outside the lake (`stg_roaster_seed`, `stg_decisions`, `stg_prefilter`) have no contract and stay
@@ -247,12 +256,12 @@ It lives in intermediate.
 As in the table in [section 3](#3-layers-folders-and-prefixes). Every build re-derives everything from raw
 ([section 2](#2-idempotent-builds-immutable-ingestion)), but for the Python models. Those run a rule once per distinct
 input, and most inputs of a week were there the week before, so they keep the rows of the build in use whose input is as
-it was: `stg_products`, `stg_variant_grams`, `int_crawl_rule_coffees` and `int_tag_decisions`.
+it was: `int_products`, `int_variant_grams`, `int_crawl_rule_coffees` and `int_tag_decisions`.
 
 - **The contract says so, not the model**: `incremental: {from: <inputs model>, fingerprint: row_input_hash}`. covenant writes
   `<model>__pending`, the rows of the inputs model to work out, and the model reads that one alone.
 - **An input that changed in any column is worked out again**, whatever its age. So the inputs model holds everything the
-  rule reads (`stg_product_rule_inputs`: the text, Claude's verdict and the keyword filters), and nothing else.
+  rule reads (`int_product_rule_inputs`: the text, Claude's verdict and the keyword filters), and nothing else.
 - **A change to the code has every row worked out again**: the package, the model, its contract, a macro, `uv.lock`.
 - **A build is the same either way.** `coffeedata build --rebuild` works everything out once more and fails unless both
   give the same tables.
@@ -265,9 +274,16 @@ Every SQL model with a rule (a `case`, a window, a non-key join or a filter) has
 
 ## 11. SQL style
 
-For new and touched code: an explicit join type (`inner join`, `left join`), `as` for every alias, one CTE per
-step. This is the importers project's style, the newer and more readable of the two; the public project is not
-reformatted wholesale.
+Each pattern is written one way, the one [covenant's list](https://github.com/jtouley/covenant/blob/main/docs/sql.md)
+gives, and `make lint` holds the public project to it (`covenant lint sql`, settings under `sql:` in `covenant.yaml`):
+
+- a rule or a query stands in one place: a column or a model that others read;
+- a model is one step. Its CTEs read tables, not each other: what a second step needs is a model of its own;
+- a row is picked with `qualify row_number()` over an order that ends in a key, presence is `exists`, a choice is
+  `case when`, a union is `union all by name`, and a join says what it is `on`.
+
+An exception names its model and why it is an algorithm. A model written by hand that a contract could describe is a
+warning for now.
 
 ## 12. Where the projects stand
 
@@ -284,12 +300,11 @@ Not yet met, each for a change of its own:
 
 | Rule | What is open |
 |---|---|
-| 1.2 Idempotent | `run_completeness` falls back to `now()` for a run with no fetch; `stg_shots`, `stg_bags` and `stg_equipment` pick the latest record by `logged_at` alone, so two records of one id in the same second tie; `stg_enrichments` breaks a same-second tie by `md5(to_json(e))`, which renders `extracted_at` in the session's time zone, so the view picks differently when read outside UTC (builds are pinned to UTC, so the tables built from it don't move) |
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
-| 3 Layers | The run walk, the suspect-run rule, the classifier and the bag-weight rules sit in staging; `int_current_catalog` reads `dim_coffee`; `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (`base_builds` and `base_run_manifests`); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
+| 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_escaped_tags`, `int_escaped_tag_inputs`, `int_fetch_product_inputs`; over builds: `int_past_builds`, `int_build_marks`, `int_metric_bands`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values`; `stg_roaster_seed` reads `config/roasters.csv` undeclared |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
-| 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `stg_products`, `stg_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
-| 10 Unit tests | None on `release_changes`, `mart_build_profile`, `stg_fetches`, `dim_roaster`, `mart_new_arrivals`, `stg_variant_grams_inputs`, `int_importer_inputs` |
+| 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
+| 10 Unit tests | None on `release_changes` and most of its steps (`tests/test_dq_rules.py` builds them), `mart_build_profile`, `stg_fetches`, `dim_roaster`, `mart_new_arrivals`, `int_variant_grams_inputs`, `int_importer_inputs` |

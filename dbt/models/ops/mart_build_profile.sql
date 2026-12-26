@@ -26,80 +26,93 @@
 --       platform. Both ratios leave out roasters whose fetch failed (the ok shares count those).
 --   accepted_volume_change (1: this build was let through with --accept-volume-change) and accepted_overrides
 --     (accept overrides in the lake when it was built): where the bands' history starts again.
-with q as (select * from {{ ref('stg_run_quality') }}),
-latest as (select max(run_date) as run_date from q),
-catalog as (select * from {{ ref('run_completeness') }} where has_catalog),
-listed as (select * from {{ ref('int_current_catalog') }} where not is_wholesale),
-this_run as (
-    select coalesce(cast(nullif('{{ var("as_of_run") }}', '') as date),
-                    (select max(run_date) from {{ ref('stg_runs') }})) as run_date
+with catalog as (
+    select roaster_id, run_date, adapter, attempted, catalog_ok from {{ ref('run_completeness') }} where has_catalog
 ),
--- Per roaster and run: the products a successful fetch brought, and how many of them had a priced variant (null
--- when the week has no snapshots, e.g. a rejected roaster-week, so it says nothing about prices).
-fetched as (
-    select r.roaster_id, r.run_date, r.products, s.priced
-    from {{ ref('int_roaster_runs') }} r
-    left join (
-        select roaster_id, run_date,
-               count(distinct product_id) filter (where list_bool_or(list_transform(variants,
-                   lambda v: coalesce(v.price_usd > 0, false)))) as priced
-        from {{ ref('stg_snapshots') }} group by all
-    ) s using (roaster_id, run_date)
-    where r.ok and r.products > 0
+listed as (
+    select roaster_id, in_stock, last_seen, origin_country, process, roast_level, price_per_100g
+    from {{ ref('dim_coffee') }}
+    where is_retail_current
 ),
 same_store as (
-    select c.adapter, f.products, f.priced, p.products as prev_products, p.priced as prev_priced
-    from catalog c
-    join fetched f on f.roaster_id = c.roaster_id and f.run_date = c.run_date
-    join lateral (
-        select products, priced from fetched e
-        where e.roaster_id = c.roaster_id and e.run_date < c.run_date order by e.run_date desc limit 1
-    ) p on true
-    where c.catalog_ok
+    -- the roasters this run read a catalog of that an earlier run had read one of too
+    select c.adapter, f.products, f.priced, f.previous_products, f.previous_priced
+    from {{ ref('run_completeness') }} as c
+    inner join {{ ref('int_catalog_reads') }} as f on f.roaster_id = c.roaster_id and f.run_date = c.run_date
+    where c.has_catalog and c.catalog_ok and f.previous_products is not null
 )
-select 'listed_coffees' as metric, count(*)::double as value from {{ ref('int_current_catalog') }} where not is_wholesale
-union all
-select 'in_stock_coffees', count(*)::double from {{ ref('dim_coffee') }} where in_stock and not is_wholesale
-union all
-select 'roasters_with_coffee', count(distinct roaster_id)::double from {{ ref('int_current_catalog') }}
-where not is_wholesale
-union all
-select 'suspect_runs_latest_week', count(*)::double from q, latest
-where q.run_date = latest.run_date and q.suspect and q.override_action is null
-union all
-select 'run_roasters_expected', count(*)::double from {{ ref('run_completeness') }}
-union all
-select 'run_attempted_share', coalesce(avg(attempted::int), 0)::double from {{ ref('run_completeness') }}
-union all
-select 'run_ok_share', coalesce(avg(ok::int), 0)::double from {{ ref('run_completeness') }}
-union all
-select 'run_quarantined', count(*) filter (where quarantined)::double from {{ ref('run_completeness') }}
-union all
-select 'run_catalog_roasters', count(*)::double from catalog
-union all
-select 'run_catalog_ok_share', coalesce(avg(catalog_ok::int), 0)::double from catalog
-union all
-select 'adapter_roasters:' || adapter, count(*)::double from catalog group by adapter
-union all
-select 'adapter_ok_share:' || adapter, avg(catalog_ok::int)::double from catalog group by adapter
-union all
-select 'adapter_attempted_ok_share:' || adapter, avg(catalog_ok::int)::double from catalog where attempted
+select 'listed_coffees' as metric, cast(count(*) as double) as value
+from listed
+union all by name
+select 'in_stock_coffees' as metric, cast(count(*) as double) as value
+from listed
+where in_stock
+union all by name
+select 'roasters_with_coffee' as metric, cast(count(distinct roaster_id) as double) as value
+from listed
+union all by name
+select 'suspect_runs_latest_week' as metric, cast(count(*) as double) as value
+from {{ ref('int_run_quality') }}
+where suspect and override_action is null
+    and run_date = (select max(run_date) from {{ ref('int_run_quality') }})
+union all by name
+select 'run_roasters_expected' as metric, cast(count(*) as double) as value
+from {{ ref('run_completeness') }}
+union all by name
+select 'run_attempted_share' as metric, cast(coalesce(avg(cast(attempted as int)), 0) as double) as value
+from {{ ref('run_completeness') }}
+union all by name
+select 'run_ok_share' as metric, cast(coalesce(avg(cast(ok as int)), 0) as double) as value
+from {{ ref('run_completeness') }}
+union all by name
+select 'run_quarantined' as metric, cast(count(*) filter (where quarantined) as double) as value
+from {{ ref('run_completeness') }}
+union all by name
+select 'run_catalog_roasters' as metric, cast(count(*) as double) as value
+from catalog
+union all by name
+select 'run_catalog_ok_share' as metric, cast(coalesce(avg(cast(catalog_ok as int)), 0) as double) as value
+from catalog
+union all by name
+select 'adapter_roasters:' || adapter as metric, cast(count(*) as double) as value
+from catalog
 group by adapter
-union all
-select 'adapter_same_store_products:' || adapter, (sum(products) / sum(prev_products))::double from same_store
+union all by name
+select 'adapter_ok_share:' || adapter as metric, cast(avg(cast(catalog_ok as int)) as double) as value
+from catalog
 group by adapter
-union all
-select 'adapter_same_store_priced:' || adapter, (sum(priced) / sum(prev_priced))::double
-from same_store where prev_priced > 0 and priced is not null group by adapter
-union all
+union all by name
+select 'adapter_attempted_ok_share:' || adapter as metric, cast(avg(cast(catalog_ok as int)) as double) as value
+from catalog
+where attempted
+group by adapter
+union all by name
+select
+    'adapter_same_store_products:' || adapter as metric,
+    cast(sum(products) / sum(previous_products) as double) as value
+from same_store
+group by adapter
+union all by name
+select 'adapter_same_store_priced:' || adapter as metric, cast(sum(priced) / sum(previous_priced) as double) as value
+from same_store
+where previous_priced > 0 and priced is not null
+group by adapter
+union all by name
 {%- for column in ['origin_country', 'process', 'roast_level', 'price_per_100g'] %}
-select 'filled_share:{{ column }}', coalesce(avg(({{ column }} is not null)::int), 0)::double from listed
-union all
+select
+    'filled_share:{{ column }}' as metric,
+    cast(coalesce(avg(cast({{ column }} is not null as int)), 0) as double) as value
+from listed
+union all by name
 {%- endfor %}
-select 'listed_seen_this_run_share', coalesce(avg((listed.last_seen = this_run.run_date)::int), 0)::double
-from listed, this_run
-union all
-select 'accepted_volume_change', {{ 1 if var('accept_volume_change') else 0 }}::double
-union all
-select 'accepted_overrides', count(*)::double from {{ ref('base_run_overrides') }}
+select
+    'listed_seen_this_run_share' as metric,
+    cast(coalesce(avg(cast(l.last_seen = b.counted_run_date as int)), 0) as double) as value
+from listed as l
+cross join {{ ref('int_build_run') }} as b
+union all by name
+select 'accepted_volume_change' as metric, cast({{ 1 if var('accept_volume_change') else 0 }} as double) as value
+union all by name
+select 'accepted_overrides' as metric, cast(count(*) as double) as value
+from {{ ref('base_run_overrides') }}
 where roaster_id is not null and action = 'accept'

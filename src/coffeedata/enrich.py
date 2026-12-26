@@ -1,7 +1,7 @@
 """Claude enrichment for coffees the rules couldn't fully describe: the post-load enrichment job.
 
 ELT: it runs after the connectors' raw rows land (after the weekly merge), reads raw snapshots and bodies from the
-lake, and decides as the build does (coffeedata.products, dbt's stg_products): a product version is a candidate
+lake, and decides as the build does (coffeedata.products, dbt's int_products): a product version is a candidate
 when it is a coffee whose rule attributes are incomplete (extract.needs_llm). Work is derived, not tracked: a
 (roaster, product, body_hash) is pending when no llm row exists yet and it isn't in a submitted-but-uncollected
 batch. Anything skipped (over the cap, API error, failed batch item) is simply picked up again next run. Its
@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 SYNC_LIMIT = 100
 
 # Every product version's latest snapshot with its description and Claude's coffee verdict, minus those already
-# enriched by Claude or in flight. products.needs_claude then picks the candidates, in Python, as stg_products would.
+# enriched by Claude or in flight. products.needs_claude then picks the candidates, in Python, as int_products would.
 # The weekly cap goes first to current single origins whose process the rules left empty and whose listing has a
 # process word (extract.process_first): Claude reads the prose the rules don't. Within each group, coffees in stock
 # come first (the site's process chart counts single origins in stock); otherwise this order holds.

@@ -64,7 +64,7 @@ PAGE_SIZES: dict[str, tuple[int, ...]] = {"shopify": (250,), "woocommerce": (25,
 HOME_TEXT_CHARS = (
     50_000  # of the home page's visible text (#130's cap, which its wording rules were tuned on)
 )
-BODY_TEXT_CHARS = 1_500  # of each product's description, as stg_products reads
+BODY_TEXT_CHARS = 1_500  # of each product's description, as int_products reads
 TITLE_CHARS = 300
 WORKERS = 16
 MAX_PER_RUN = 3_000

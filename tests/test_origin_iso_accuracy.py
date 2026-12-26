@@ -2,7 +2,7 @@
 
 Every captured spelling is labeled (eval/origin_iso/labels.json, with the coffees carrying each), so this scores the
 whole population, not a sample: the seed (dbt/seeds/origin_country_iso.csv) through the build's own resolution
-(dbt/macros/origin_iso.sql, rendered with Jinja), exactly as dbt runs it. Labels and seed are both in git, so this
+(int_origin_country, and the models it reads), exactly as dbt runs it. Labels and seed are both in git, so this
 runs in the ordinary test job.
 
 Floors (CLAUDE.md step 8; only ever raised): measured 2026-11-11 by #144, 149 of 149 spellings agree, 100% of the

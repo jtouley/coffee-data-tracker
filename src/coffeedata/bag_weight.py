@@ -4,7 +4,7 @@ The crawler reads a variant's weight from its own title only (models.parse_grams
 in the product title ("Bolivian - 1 lb"), in a slug-style option ("1-lb-custom-whole-bean"), in a size tag or in
 its description ("12 oz bag") stores no weight, and its coffee gets no price per 100 g; and a weight it did store
 can be a misread ("1/2 lb" as 907 g) or not stated anywhere in the listing (Shopify's variant grams, often the
-shipping weight). dbt's stg_variant_grams runs `product_grams` over each coffee's latest product version;
+shipping weight). dbt's int_variant_grams runs `product_grams` over each coffee's latest product version;
 dim_coffee prices bags with its grams instead of the stored ones.
 
 The grams are what the option's price buys: a pack with an explicit count is its total ("4 x 12 oz", "12oz - 3

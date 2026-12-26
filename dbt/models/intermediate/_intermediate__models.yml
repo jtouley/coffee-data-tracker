@@ -3,15 +3,45 @@ version: 2
 # Intermediate models that models/schema.yml doesn't describe. dbt takes one entry per model, so a model is
 # described either here or there, never in both (docs/dbt/CONVENTION.md, section 7).
 models:
-  - name: int_current_catalog
+  - name: int_escaped_tags
     description: >-
-      One row per coffee in the current catalog, as on the site: dim_coffee's rows that are listed now, without the
-      roasters' archived back catalogs (macro is_current). Its columns are dim_coffee's. mart_market and the volume
-      metrics of mart_build_profile count it.
+      One row per distinct tag in the lake that holds a '&', with its HTML character references decoded
+      (macros/html_entities.sql).
+    columns:
+      - name: raw_tag
+        description: The tag as the lake has it.
+        data_tests: [unique, not_null]
+      - name: tag
+        description: The tag decoded; the same text when nothing in it was a reference.
+        data_tests: [not_null]
+  - name: int_tag_map
+    description: >-
+      One row, always: int_escaped_tags as one map, to look a product's tags up in (macro decode_tags_with).
+    columns:
+      - name: escaped_tags
+        description: How many tags the map holds.
+        data_tests: [unique, not_null]
+      - name: tag_map
+        description: A tag as the lake has it to its decoded form; null when no tag has a '&'.
+  - name: int_product_versions
+    description: >-
+      One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and
+      description hash that every record of the version shares.
+    columns:
+      - name: input_hash
+        description: "The version's key (macro product_input_hash)."
+        data_tests: [unique, not_null]
+  - name: int_latest_records
+    description: >-
+      One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of
+      its first one. Every "what is it now" and "since when is it known" reads this.
     columns:
       - name: coffee_id
-        description: "<roaster domain>:<store product id> (dim_coffee.coffee_id)."
+        description: "<roaster domain>:<store product id> (int_snapshots.coffee_id)."
         data_tests: [unique, not_null]
+      - name: first_record
+        description: The run the product was first recorded in, whether or not it counted as coffee then.
+        data_tests: [not_null]
   - name: int_screen_products
     description: >-
       One row per product a screen read (stg_screen_products), with what the current rules say of it
@@ -128,3 +158,636 @@ models:
         description: The place's store count. Context only; a chain can be a roaster.
       - name: is_latest
         description: The place's latest screen (newest screened_at, then batch_id, then screen_id).
+  - name: int_registry
+    description: >-
+      One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake
+      adds by discovery or by hand (int_registry_added). Every roaster stays a row:
+      opted-out ones and aliases are flagged (opted_out, alias_of), not removed. A roaster known from an open source
+      (Overture, curated, manual) takes its name, city and state from open sources only, never from OpenStreetMap
+      (ODbL), so the public tables carry no OpenStreetMap value (#90).
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain; the key of every roaster model.
+        data_tests: [unique, not_null]
+      - name: roaster_name
+        description: >-
+          The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's
+          (when its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from OpenStreetMap (never public): the lake's
+          newest, else the seed's.
+      - name: city
+        description: >-
+          The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace,
+          a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that place in
+          the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+          Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+      - name: city_raw
+        description: The city as picked, before it is cleaned, kept so a cleaning can be checked against what was given.
+      - name: city_match
+        description: >-
+          How city was cleaned: exact (the Gazetteer's spelling of the place in that state), exact_ambiguous (several
+          places share the key; the tidied value kept), none (no such place: the tidied value), fuzzy (only with the
+          var city_fuzzy_min, off by default), empty (no city).
+        data_tests:
+          - accepted_values: {arguments: {values: [exact, exact_ambiguous, none, fuzzy, empty]}}
+      - name: state_raw
+        description: >-
+          The state as picked, before macro usps_state (Overture's records give US-MI, the seed MI).
+      - name: state
+        description: >-
+          The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro
+          usps_state strips Overture's "US-"); a roaster outside the US keeps the value as picked.
+      - name: locations
+        description: >-
+          Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1
+          when unknown. dec_roaster_crawl decides is_chain from it.
+      - name: opted_out
+        description: The roaster asked not to be crawled, in the seed or in the lake.
+      - name: sources
+        description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+      - name: is_publishable
+        description: >-
+          Known from a source the public tables may list (Overture, the curated seed or a manual add, never
+          OpenStreetMap alone), and in the US.
+        data_tests: [not_null]
+      - name: seed_host
+        description: The host the seed list recorded (final_host), if any.
+      - name: seed_platform
+        description: The platform the seed list recorded, if any.
+      - name: seed_probed
+        description: When the seed list's host was last probed, if recorded.
+      - name: country
+        description: ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+      - name: alias_of
+        description: >-
+          Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect).
+          Null: decided by host alone (dec_host_groups).
+      - name: first_added
+        description: When the lake first listed it; null for a roaster from the seed list alone.
+  - name: int_product_inputs
+    description: >-
+      One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the
+      description's text. What int_products runs the classifier and the extraction rules over, once per version.
+    columns:
+      - name: input_hash
+        description: "Everything the classifier and the extraction rules read (macro product_input_hash)."
+        data_tests: [unique, not_null]
+      - name: title
+        description: The product's title.
+      - name: product_type
+        description: The store's product type.
+      - name: tags
+        description: The store's tags, HTML entities decoded (int_snapshots.tags).
+      - name: body_hash
+        description: The description's hash (raw bodies).
+      - name: grams
+        description: Each variant's stored bag size in grams, where known.
+      - name: body_text
+        description: The description as text; null when the lake holds no body for the hash.
+  - name: int_snapshot_variants
+    description: >-
+      One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, run_date, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: The product (int_snapshots.coffee_id).
+        data_tests: [not_null]
+      - name: run_date
+        description: The run that recorded it.
+      - name: position
+        description: >-
+          The bag's place in the store's list, from 1: how int_variant_grams' grams are matched to it.
+      - name: variant_id
+        description: The store's id of the bag, unique within the product's record.
+      - name: price_usd
+        description: Its price when it is in US dollars, else null (macro cleaned_variants).
+      - name: grams
+        description: Its weight as the crawler read it; int_coffee_variants has the rules' reading.
+      - name: available
+        description: Whether the store has it; true when the store doesn't say.
+        data_tests: [not_null]
+      - name: is_usd
+        description: Whether its price is in US dollars.
+        data_tests: [not_null]
+  - name: int_llm_enrichments
+    description: >-
+      One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from.
+      int_coffee_attributes takes them over the rules'.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, product_id, body_hash], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [not_null]
+      - name: product_id
+        description: The store's product id.
+      - name: body_hash
+        description: The description they were read from.
+  - name: int_coffee_attributes
+    description: >-
+      One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where
+      it read the description and else the rules'. Coffee or not: dim_coffee keeps the coffees.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: title
+        description: The title, cleaned (int_products.clean_title).
+      - name: is_wholesale
+        description: A roaster's wholesale listing (int_products).
+        data_tests: [not_null]
+      - name: origin_country_raw
+        description: The origin as the text spells it; null when it gives none or a blank.
+      - name: enrichment_method
+        description: >-
+          Whose attributes these are: llm (Claude's) or rules.
+        data_tests: [not_null]
+      - name: rules_complete
+        description: The rules alone describe it fully (int_products.needs_llm is false).
+        data_tests: [not_null]
+      - name: is_blend
+        description: A blend of several origins.
+        data_tests: [not_null]
+      - name: is_decaf
+        description: Decaffeinated.
+        data_tests: [not_null]
+  - name: int_coffee_variants
+    description: >-
+      One row per bag of each product's latest record, with the weight the bag-weight rules read.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [coffee_id, position], may_be_empty: []}
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [not_null]
+      - name: position
+        description: The bag's place in the store's list, from 1.
+      - name: grams
+        description: >-
+          Its weight in grams as the rules read it (int_variant_grams), else as the crawler did; null when neither
+          did.
+      - name: price_usd
+        description: Its price in US dollars; null when the store states another currency, or none.
+      - name: is_wholesale
+        description: Whether the product is a wholesale listing.
+        data_tests: [not_null]
+  - name: int_coffee_prices
+    description: >-
+      One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in
+      stock.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: any_available
+        description: The store has at least one of its bags.
+        data_tests: [not_null]
+      - name: min_price_usd
+        description: The lowest price above 0 of any bag, sold out or not.
+      - name: price_per_100g
+        description: The lowest price per 100 g of a retail bag in stock (macros is_retail_bag, price_per_100g).
+      - name: bag_sizes_g
+        description: The distinct bag weights, smallest first; null when none is known.
+  - name: int_coffee_stock
+    description: >-
+      One row per product (coffee_id): whether its store lists it now, and whether it can be bought.
+    columns:
+      - name: coffee_id
+        description: The product (int_latest_records).
+        data_tests: [unique, not_null]
+      - name: is_listed
+        description: >-
+          The store lists it (its last run is current: int_runs.is_current).
+        data_tests: [not_null]
+      - name: in_stock
+        description: Listed, with at least one bag available.
+        data_tests: [not_null]
+      - name: catalog_status
+        description: available, preorder, sold_out, archived (the roaster's back catalog) or delisted.
+  - name: int_coffee_flavors
+    description: >-
+      One row per product with at least one tasting note in the flavor_lexicon seed: the categories its notes fall in.
+    columns:
+      - name: coffee_id
+        description: The product (int_coffee_attributes).
+        data_tests: [unique, not_null]
+      - name: flavor_categories
+        description: The distinct categories, in alphabetical order.
+        data_tests: [not_null]
+  - name: int_coffee_origins
+    description: >-
+      One row per product that names an origin country or region: the country as ISO 3166-1 (int_origin_country) and
+      the region as captured.
+    columns:
+      - name: coffee_id
+        description: The product (int_coffee_attributes).
+        data_tests: [unique, not_null]
+      - name: origin_country
+        description: The ISO short name; null when the text names no one country.
+      - name: origin_country_code
+        description: Its alpha-2 code.
+      - name: origin_country_display
+        description: The name the site shows (var origin_names).
+      - name: origin_region
+        description: >-
+          The region as captured, else the one the country's spelling names. dec_origin_regions gives its one
+          spelling.
+  - name: int_registry_added
+    description: >-
+      One row per roaster the lake's registry records name (stg_registry_records): the newest name, city and state,
+      from the open records alone and from all, its sources and since when.
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [unique, not_null]
+      - name: open_name
+        description: >-
+          The newest name an open source gave (Overture, curated, manual); null when none did. open_city and
+          open_state likewise.
+      - name: name
+        description: The newest name any record gave. city and state likewise.
+      - name: locations
+        description: The most stores any record counted.
+      - name: opted_out
+        description: A record says it asked not to be crawled.
+      - name: sources
+        description: Its records' sources, alphabetically, joined with +.
+      - name: has_open_source
+        description: One of those is an open source (macro is_open_source).
+        data_tests: [not_null]
+      - name: first_added
+        description: Its first record's added_at.
+      - name: opted_out_at
+        description: Its first opt-out record's added_at; null when none is.
+  - name: int_registry_picked
+    description: >-
+      One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from
+      open sources only for a roaster one knows), before its city is cleaned. int_registry is this with the clean
+      city.
+    columns:
+      - name: roaster_id
+        description: The roaster's normalized domain.
+        data_tests: [unique, not_null]
+      - name: name_raw
+        description: The name picked.
+      - name: city_raw
+        description: The city picked, before int_city_tidied.
+      - name: state_raw
+        description: The state picked, before macro usps_state.
+      - name: state
+        description: Its USPS code for a US roaster (macro usps_state).
+      - name: is_publishable
+        description: Known from an open source (Overture, the curated seed, a manual add) and in the US.
+        data_tests: [not_null]
+  - name: int_city_tidied
+    description: >-
+      One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or
+      state, one-case text, St), and the key it is looked up by among the Gazetteer's places.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_registry_picked).
+        data_tests: [unique, not_null]
+      - name: city_raw
+        description: The city as picked.
+      - name: state
+        description: Its state's USPS code.
+      - name: city_spaced
+        description: city_raw with its whitespace tidied; null when it is empty.
+      - name: city_without_country
+        description: city_spaced without a trailing ', USA'.
+      - name: city_without_state
+        description: city_without_country without the roaster's own state at its end.
+      - name: city_tidied
+        description: city_without_state in title case when it was all of one case, with St as 'St.'.
+      - name: city_key
+        description: What a match compares (macro city_key).
+  - name: int_city_exact
+    description: >-
+      One row per roaster whose city, tidied, is a Gazetteer place of its state by key.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_city_tidied).
+        data_tests: [unique, not_null]
+      - name: places
+        description: How many of the state's places share the key; int_registry takes the spelling of one alone.
+        data_tests: [not_null]
+      - name: place
+        description: The place as the Gazetteer spells it; the first by name when several share the key.
+        data_tests: [not_null]
+  - name: int_city_fuzzy
+    description: >-
+      One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it
+      isn't set).
+    columns:
+      - name: roaster_id
+        description: The roaster (int_city_tidied).
+        data_tests: [unique, not_null]
+      - name: places
+        description: How many of the state's places are that similar; int_registry takes the spelling of one alone.
+        data_tests: [not_null]
+      - name: place
+        description: The place as the Gazetteer spells it; the first by name when there are several.
+        data_tests: [not_null]
+  - name: int_last_probe
+    description: >-
+      One row per roaster probed: its newest probe, ok or not.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: probed_at
+        description: When.
+      - name: status
+        description: ok, or how the site failed.
+  - name: int_last_good_probe
+    description: >-
+      One row per roaster an ok probe reached: the newest one.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: probed_at
+        description: When.
+      - name: final_host
+        description: >-
+          The host it ended at: its store's (macro host_key).
+      - name: platform
+        description: The platform it recognised.
+  - name: int_roaster_sites
+    description: >-
+      One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list
+      has them, and its newest probe.
+    columns:
+      - name: roaster_id
+        description: The roaster (int_registry).
+        data_tests: [unique, not_null]
+      - name: host
+        description: The store's host; the roaster_id when neither gives one.
+        data_tests: [not_null]
+      - name: host_key
+        description: Its host as one store's key (macro host_key).
+        data_tests: [not_null]
+      - name: id_key
+        description: The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
+        data_tests: [not_null]
+      - name: platform
+        description: >-
+          The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+      - name: last_probed
+        description: The day of its newest probe.
+      - name: probed_at
+        description: Its newest probe in the lake; null when none is.
+      - name: probe_status
+        description: What that probe found, ok or how the site failed.
+  - name: int_roaster_fetch_history
+    description: >-
+      One row per roaster the lake has a fetch of: how its last max_failures runs went, and the first that read a
+      catalog.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: recent_runs
+        description: How many of its last max_failures (3) runs there are.
+        data_tests: [not_null]
+      - name: recent_failures
+        description: How many of those had no ok fetch.
+        data_tests: [not_null]
+      - name: last_fetch
+        description: When it was last tried.
+      - name: first_catalog_run
+        description: The first run that read a catalog there (an ok fetch with products); null when none did.
+  - name: int_last_ok_fetch
+    description: >-
+      One row per roaster a fetch ever read: its newest ok one.
+    columns:
+      - name: roaster_id
+        description: The roaster.
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: The run it was in.
+      - name: batch_id
+        description: Its write batch.
+      - name: fetched_at
+        description: When.
+      - name: products
+        description: Products it read.
+      - name: coffees
+        description: How many are coffee, as its crawl recorded or the build counts (int_fetches).
+  - name: int_site_probes
+    description: >-
+      One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable
+      robots.txt stopped.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, probed_at], may_be_empty: []}
+          config: {severity: warn}  # as stg_probes'
+    columns:
+      - name: roaster_id
+        description: The roaster probed.
+        data_tests: [not_null]
+      - name: status
+        description: ok, or how the site failed.
+      - name: final_host
+        description: The host an ok probe ended at.
+      - name: probes_back
+        description: >-
+          1 for the newest of the roaster's ok probes, and 1 for the newest of its other ones (int_last_good_probe,
+          int_last_probe).
+  - name: int_run_picks
+    description: >-
+      One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an
+      override pins another) and the week's override, before int_run_walk says whether it counts.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: The roaster.
+      - name: run_date
+        description: The weekly run's date.
+      - name: batch_id
+        description: The batch picked.
+      - name: override_action
+        description: A person's decision on the week, if any (stg_run_overrides).
+      - name: pinned
+        description: The override names this batch (use_batch), and it was read.
+        data_tests: [not_null]
+      - name: week
+        description: The place of the week among the roaster's weeks with a successful fetch, from 1.
+        data_tests: [not_null]
+  - name: int_screen_origins
+    description: >-
+      One row per screen and origin country among its named coffees.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [screen_id, origin_country], may_be_empty: []}
+    columns:
+      - name: screen_id
+        description: The screen.
+      - name: origin_country
+        description: The country, as the rules read it.
+      - name: coffees
+        description: How many named coffees name it.
+        data_tests: [not_null]
+  - name: int_past_builds
+    description: One row per build a later one is compared with; it passed, and a draft among them has been published.
+    columns:
+      - name: build_id
+        description: The build's id.
+        data_tests: [unique, not_null]
+  - name: int_origin_spellings
+    description: One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows).
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [unique, not_null]
+      - name: spelling_key
+        description: The spelling trimmed and in lower case, as the origin_country_iso seed is looked up by.
+        data_tests: [not_null]
+  - name: int_origin_parts
+    description: >-
+      One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split on
+      commas, ampersands, slashes, brackets and the word "and".
+    data_tests:
+      - unique_key:
+          arguments: {columns: [raw_value, part_no], may_be_empty: []}
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [not_null]
+      - name: part_no
+        description: The part's place in the spelling, from 1; an empty part keeps its number and has no row.
+        data_tests: [not_null]
+      - name: spelling_key
+        description: The part trimmed and in lower case.
+        data_tests: [not_null]
+  - name: int_origin_lists
+    description: >-
+      One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one
+      country named by all of them, several places, or a part nobody knows.
+    columns:
+      - name: raw_value
+        description: The origin as captured, unchanged.
+        data_tests: [unique, not_null]
+      - name: list_kind
+        description: What the parts name together.
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [country, multiple, unmapped]}}
+      - name: alpha2
+        description: ISO 3166-1 alpha-2 code of the one country; null unless list_kind is country.
+      - name: alpha3
+        description: Its alpha-3 code.
+      - name: iso_short_name
+        description: Its ISO 3166-1 English short name.
+      - name: region
+        description: The sub-national places the parts name, in alphabetical order.
+  - name: int_run_manifest_roasters
+    description: >-
+      One row per run and roaster that a manifest of the run lists, over all of the run's manifests.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [run_date, roaster_id], may_be_empty: []}
+    columns:
+      - name: run_date
+        description: "The run."
+        data_tests: [not_null]
+      - name: roaster_id
+        description: "The roaster a manifest lists."
+        data_tests: [not_null]
+      - name: started_at
+        description: "When the first ingest that lists it started."
+      - name: full_run
+        description: "A manifest of mode full lists it."
+      - name: status
+        description: "The roaster's status, as the latest manifest that gives one saw it."
+      - name: adapter
+        description: "Its adapter, likewise."
+  - name: int_stored_runs
+    description: >-
+      One row per run the lake holds a manifest or a fetch of.
+    columns:
+      - name: run_date
+        description: "The run."
+        data_tests: [unique, not_null]
+      - name: started_at
+        description: "When its first ingest or fetch started."
+      - name: first_attempt_at
+        description: "When its first fetch ran; null for a run that fetched nothing."
+      - name: has_manifest
+        description: "An ingest of the run recorded what it set out to fetch."
+      - name: has_full_manifest
+        description: "One of them set out to fetch every roaster (mode full)."
+  - name: int_build_run
+    description: >-
+      One row: the run this build is of (var as_of_run, else the latest).
+    data_tests:
+      - unique_key:
+          arguments: {columns: [run_date], may_be_empty: [run_date]}  # empty: no run and no var
+    columns:
+      - name: run_date
+        description: "The run."
+      - name: counted_run_date
+        description: "The same run, or without the var the latest one that counts for some roaster (int_runs)."
+  - name: int_catalog_reads
+    description: >-
+      One row per roaster and run whose fetch brought products, with the counts of the roaster's previous such run.
+    data_tests:
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
+    columns:
+      - name: roaster_id
+        description: "The roaster."
+        data_tests: [not_null]
+      - name: run_date
+        description: "The run."
+        data_tests: [not_null]
+      - name: products
+        description: "The products the fetch brought."
+      - name: priced
+        description: "How many of them had a priced variant; null when the week has no snapshots."
+      - name: previous_products
+        description: "The products of its previous such run; null when this is the first."
+      - name: previous_priced
+        description: "How many of those had a priced variant."
+  - name: int_build_marks
+    description: >-
+      One row per earlier build this one can be compared with, and whether the anomaly bands' history starts again at it.
+    columns:
+      - name: build_id
+        description: "The build's id."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run it was of."
+      - name: accepted_overrides
+        description: "The accept overrides in the lake when it was built."
+      - name: is_reset
+        description: "It was let through as a real change, or was the first to see a new accept override."
+  - name: int_band_builds
+    description: >-
+      One row per build the anomaly bands take as history: the latest of each run since the last reset, at most
+      band_window runs.
+    columns:
+      - name: build_id
+        description: "The build's id."
+        data_tests: [unique, not_null]
+      - name: run_date
+        description: "The run it was of; one build per run."
+        data_tests: [unique, not_null]
+  - name: int_metric_bands
+    description: >-
+      One row per metric the bands' history recorded, with its middle and its spread there.
+    columns:
+      - name: metric
+        description: "The metric, as mart_build_profile names it."
+        data_tests: [unique, not_null]
+      - name: builds
+        description: "The builds of the history that recorded it."
+      - name: median_value
+        description: "Its median over them."
+      - name: mad
+        description: "The median absolute deviation from that median."

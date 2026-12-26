@@ -74,7 +74,7 @@ The 48 capped stores go from 7,284 pages, with 1,628 products unpriced, to about
 
 The run's deadline (`ingest.run(deadline_s=…)`, the connector's 225-minute window) now also stops a catalog being
 read: no request is sent after it (`http.DeadlineReached`). The products read whole are stored as an ok fetch with
-`fetches.partial = true`, so dbt keeps the unread products listed (`stg_runs.is_current`) and never reads them as
+`fetches.partial = true`, so dbt keeps the unread products listed (`int_runs.is_current`) and never reads them as
 delisted. A partial fetch is not "done" for the week: the resume slot reads the catalog again, and dbt prefers a
 complete batch of the week. Nothing read is an error, never an empty catalog.
 
@@ -102,9 +102,9 @@ so how many sizes change can't be counted offline; the WooCommerce review's live
 **What changed.** Ingestion stores each variant's currency as the store states it (`snapshots.variants.currency`,
 raw contract 1.6.0): WooCommerce `prices.currency_code`; Shopify the `cart_currency` cookie its `/products.json`
 response sets (or the one its request carried); Squarespace `priceMoney.currency`; Square Online the store page's
-`storeInfo.currency`; generic schema.org `priceCurrency`. The price stays as stated. In dbt, `stg_snapshots` keeps
+`storeInfo.currency`; generic schema.org `priceCurrency`. The price stays as stated. In dbt, `int_snapshots` keeps
 a variant's price as `price_usd` only when it is in USD (`is_usd`): the store states USD, or states no currency and
-the roaster is in the US (`stg_registry.country`). `public_roaster` keeps US roasters only, and every public table
+the roaster is in the US (`int_registry.country`). `public_roaster` keeps US roasters only, and every public table
 follows it.
 
 **Old rows.** Every lake row before raw 1.6.0 has no currency. For a US roaster such a row reads as USD, so its

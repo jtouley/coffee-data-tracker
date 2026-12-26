@@ -10,8 +10,8 @@ select
     "scale_step",
     "finer_is_lower",
     "basket_dose_g",
-    "is_default",
-    "retired",
+    coalesce("is_default", false) as "is_default",
+    coalesce("retired", false) as "retired",
     "notes",
     "logged_at" as "updated_at"
 from {{ ref('base_equipment') }}

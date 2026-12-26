@@ -296,14 +296,14 @@ def test_python_and_dbt_agree_on_roaster_status(lake, tmp_path):
     assert dbt_status == py_status
     # the pauses are skipped alike: the last probe is the one before them, in Python and in dbt
     py_probed = {s.roaster.roaster_id: s.last_probed for s in current}
-    sql = "select roaster_id, cast(last_probed as varchar) from int_roaster_state"
+    sql = "select roaster_id, cast(last_probed as varchar) from dec_roaster_state"
     dbt_probed = dict(con.execute(sql).fetchall())
     assert dbt_probed[b] == py_probed[b] and py_probed[b] not in ("2026-11-04", "2026-11-05")
     assert (py_status[a], py_status[b], py_status[c]) == ("active", "no_coffee", "unreachable")
 
 
 def test_python_and_dbt_agree_on_no_catalog_and_platformless_roasters(lake, tmp_path):
-    """The status CASE's last branches (registry.STATE_SQL and int_roaster_state): an ok fetch with no products is
+    """The status CASE's last branches (dec_roaster_crawl, which the crawl runs too): an ok fetch with no products is
     no_catalog; a probe that answered with an HTTP error (platform http_<code>) or a roaster with no platform at all
     is unreachable, however its fetches went."""
     a, b, c = "onyxcoffeelab.com", "intelligentsia.com", "newroaster.example"
@@ -730,8 +730,8 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
     ).fetchone() == (0,)
     # what the process chart's note counts as left out (single origins only)
     left = con.execute(
-        f"select count(*) filter (where is_blend), count(*) filter (where not is_blend and origin_country is null) "
-        f"from dim_coffee where {site.LISTED} and in_stock"
+        "select count(*) filter (where is_blend), count(*) filter (where not is_blend and origin_country is null) "
+        "from dim_coffee where is_retail_current and in_stock"
     ).fetchone()
     con.close()
 
@@ -954,8 +954,7 @@ def test_the_sites_single_origin_definition_selects_public_market_weeklys_coffee
     assert got["D"][0] is False and got["A"][1] == "archived" and got["W"][2] is True
     assert got["B"][3] is True and got["U"][4] is None and got["E"][1] == "sold_out"
     cells = "select origin_country, coalesce(process, 'unknown'), count(*), count(*) filter (where in_stock)"
-    for view in site.SITE_VIEWS:
-        con.execute(view)
+    site.open_views(con)
     by_site = con.execute(f"{cells} from site_coffee where {site.SINGLE_ORIGIN} group by all").fetchall()
     by_table = con.execute(
         "select origin_country, process, coffees, in_stock from public_market_weekly"
@@ -1120,8 +1119,9 @@ def test_every_roaster_status_has_a_coverage_label():
 
     from coffeedata import site
 
-    # dim_roaster's status is decided in int_roaster_state
-    sql = (ROOT / "dbt" / "models" / "intermediate" / "int_roaster_state.sql").read_text()
+    # dim_roaster's status is decided in dec_roaster_crawl, and dec_roaster_state adds alias
+    decisions = ROOT / "dbt" / "models" / "decisions"
+    sql = "".join((decisions / f"{m}.sql").read_text() for m in ("dec_roaster_crawl", "dec_roaster_state"))
     statuses = set(re.findall(r"(?:then|else) '(\w+)'", sql))
     assert statuses and statuses == set(site.STATUS_LABELS)
 
@@ -1180,7 +1180,7 @@ def test_screen_scores_shows_claudes_decision_and_never_applies_it(lake, tmp_pat
 def test_dbt_unit_tests(lake, tmp_path):
     """dbt's unit tests (dbt/models/unit_tests.yml): the suspect-run rule, each kind of price event, tag decoding, the
     partial and challenged runs the fetch-health check reads, the dial-in and verdict tie rules, one canonical roaster
-    per store, product_decisions' latest record, the guard and readiness (int_catalog_decided), and the roaster
+    per store, product_decisions' latest record, the guard and readiness (dec_catalog_decided), and the roaster
     screen's features and latest screen. They read
     hand-written rows, but dbt reads the column types of their inputs from built tables, so a small lake is built
     first."""
@@ -1188,7 +1188,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=48 " in r.stdout
+    assert "PASS=82 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1340,7 +1340,7 @@ def test_claudes_extraction_still_overrides_the_rules(lake, tmp_path):
     )
     # Claude's row doesn't change what the rules said: they left it incomplete (prod-health's abstain:enrichment)
     assert con.execute("select rules_complete from dim_coffee").fetchone() == (False,)
-    assert con.execute("select needs_llm from stg_products where is_coffee").fetchone() == (True,)
+    assert con.execute("select needs_llm from int_products where is_coffee").fetchone() == (True,)
 
 
 def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
@@ -1574,7 +1574,7 @@ def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
     bean = product("K", title="Kenya Kamwangi AA Washed") | {"tags": ["Coffee &gt; Single Origin", "Kenya"]}
     run(lake, "2026-10-19", rid, [mug, bean], coffees=None)
     con = build(lake, tmp_path)
-    tags = dict(con.execute("select product_id, tags from stg_snapshots").fetchall())
+    tags = dict(con.execute("select product_id, tags from int_snapshots").fetchall())
     assert tags == {"M": ["Parts & Equipment"], "K": ["Coffee > Single Origin", "Kenya"]}
     assert con.execute("select product_id from dim_coffee").fetchall() == [("K",)]
     assert con.execute("select tags from int_fetch_product_inputs order by product_id").fetchall() == [
@@ -1584,7 +1584,7 @@ def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
     assert con.execute("select coffees from int_fetch_coffees").fetchall() == [(1,)]
     assert con.execute("select count(*) from int_escaped_tag_inputs").fetchone() == (2,)
     assert con.execute("select count(*) from int_tag_decoding_parity").fetchone() == (0,)
-    keys = dict(con.execute("select product_id, input_hash from stg_snapshots").fetchall())
+    keys = dict(con.execute("select product_id, input_hash from int_snapshots").fetchall())
     con.close()
     raw = duckdb.connect().execute(
         f"select product_id, tags, {products.input_hash_sql('s')} from read_parquet('{lake.root}/snapshots/*/*.parquet') s"
@@ -1631,20 +1631,20 @@ def test_the_build_fails_when_raw_and_decoded_tags_decide_differently(lake, tmp_
 GUARD_BREAKS = {
     "price_per_100g_in_range": "update dim_coffee set price_per_100g = 250 where product_id = 'A'",
     "sane_coffee_listings": "update dim_coffee set title = 'Replacement Burrs' where product_id = 'A'",
-    "unique_runs": "insert into stg_runs select * from stg_runs limit 1",
+    "unique_runs": "insert into int_runs select * from int_runs limit 1",
     "public_tables_are_facts_only": "alter table public_coffee add column tags varchar[]",
     # a latest version with no bag-weight row (#136): dim_coffee would silently keep its stored grams
-    "variant_grams_are_valid": "delete from stg_variant_grams",
+    "variant_grams_are_valid": "delete from int_variant_grams",
     # a published roaster that is a chain: public_roaster would have stopped leaving chains out
     "public_tables_have_no_chain": "update dim_roaster set is_chain = true where roaster_id = 'onyxcoffeelab.com'",
     # a published value only OpenStreetMap gave (#90; the lake below has an osm record of Onyx in Bentonville):
-    # stg_registry would have let it through
+    # int_registry would have let it through
     "public_values_have_open_provenance": "update public_roaster set city = 'Bentonville' "
     "where roaster_id = 'onyxcoffeelab.com'",
-    # a published state that is no USPS code (Overture's ISO 3166-2 form): stg_registry's usps_state would have
+    # a published state that is no USPS code (Overture's ISO 3166-2 form): int_registry's usps_state would have
     # stopped normalizing it
     "public_states_are_usps": "update public_roaster set state = 'US-AR' where roaster_id = 'onyxcoffeelab.com'",
-    # a published city with its state still in it: clean_cities would have stopped stripping it
+    # a published city with its state still in it: int_city_tidied would have stopped stripping it
     "public_cities_are_clean": "update public_roaster set city = 'Rogers, AR' where roaster_id = 'onyxcoffeelab.com'",
     # a country that is no ISO 3166-1 alpha-2 code
     "roaster_countries_are_iso": "update dim_roaster set country = 'USA' where roaster_id = 'onyxcoffeelab.com'",
@@ -1680,9 +1680,9 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
 
 
 def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
-    """stg_registry writes a US roaster's state as its USPS code and tidies its city (macros/clean_city.sql) before
+    """int_registry writes a US roaster's state as its USPS code and tidies its city (int_city_tidied) before
     anything reads them: Overture's US-NC is NC, as the seed writes it; "DURHAM, NC" is Durham; "Saint Louis" in
-    Missouri is the Census Gazetteer's St. Louis. The picks stay in stg_registry as state_raw and city_raw, and the
+    Missouri is the Census Gazetteer's St. Louis. The picks stay in int_registry as state_raw and city_raw, and the
     published values still pass public_values_have_open_provenance (a format of the open value, not another)."""
     at = datetime(2026, 10, 20, tzinfo=UTC)
     lake.write("registry", "registry/source=overture/x.parquet", [
@@ -1697,7 +1697,7 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
     build(lake, tmp_path).close()
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
     got = con.execute("select roaster_id, city, state from public_roaster order by 1").fetchall()
-    raw = con.execute("select roaster_id, city_raw, state_raw, city_match from stg_registry "
+    raw = con.execute("select roaster_id, city_raw, state_raw, city_match from int_registry "
                       "where roaster_id in ('counterculturecoffee.com', 'stl.example') order by 1").fetchall()  # fmt: skip
     coffee = con.execute("select distinct roaster_id, roaster_state from public_coffee order by 1").fetchall()
     con.close()
@@ -1711,18 +1711,18 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
         assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
-# covenant's unique_key on stg_runs (roaster_id, run_date), on mart_dial_in, whose grinder_id and key may be null, and
+# covenant's unique_key on int_runs (roaster_id, run_date), on mart_dial_in, whose grinder_id and key may be null, and
 # on mart_market: what is written into the built table, and whether the test must then fail.
-RUNS_KEY = "unique_key_stg_runs_roaster_id__run_date"
+RUNS_KEY = "unique_key_int_runs_roaster_id__run_date"
 DIAL_IN_KEY = "unique_key_mart_dial_in_user_id__grinder_id__grain__key__grinder_id__key"
 _DIAL_IN = (
     "insert into mart_dial_in (user_id, grinder_id, grain, key) values ({user}, {grinder}, 'coffee', 'k')"
 )
 GRAIN_CASES = [
-    (RUNS_KEY, "insert into stg_runs select * from stg_runs limit 1", True),
+    (RUNS_KEY, "insert into int_runs select * from int_runs limit 1", True),
     # A null key part. `unique` over roaster_id || '|' || run_date, which unique_key replaced, passed this row.
     (RUNS_KEY,
-     "insert into stg_runs select * replace (null as run_date) from stg_runs limit 1", True),
+     "insert into int_runs select * replace (null as run_date) from int_runs limit 1", True),
     # A column listed as nullable may be null, once per key: two rows sharing the null are a duplicate.
     (DIAL_IN_KEY, _DIAL_IN.format(user="'u'", grinder="null"), False),
     (DIAL_IN_KEY, ";".join([_DIAL_IN.format(user="'u'", grinder="null")] * 2), True),
@@ -1793,9 +1793,9 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
     assert plain["run_manifest_mode_values"] == ["model.coffeedata.base_run_manifests"]
     assert plain["run_ok_rate"] == ["model.coffeedata.run_completeness"]
     assert plain["build_metrics_in_band"] == [
-        "model.coffeedata.base_builds",
+        "model.coffeedata.int_build_marks",
+        "model.coffeedata.int_metric_bands",
         "model.coffeedata.mart_build_profile",
-        "model.coffeedata.stg_builds",
     ]
     built = parents("vars", as_of_run="2026-10-19", today="2026-10-20", build_id="20261020T060000-abcdef",
                     require_verdicts=True, baseline_build="20261013T060000-abcdef")  # fmt: skip
@@ -1971,14 +1971,9 @@ def test_suspected_bug_unit_tests(lake, tmp_path, unit_test):
     assert r.returncode == 0 and "PASS=1 " in r.stdout, r.stdout[-2000:]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="suspected bug: stg_enrichments breaks a tie between two extractions stored in the same second by "
-    "md5(to_json(e)), and to_json renders extracted_at in the session's time zone, so the view picks another row "
-    "when it is read in another zone (the build itself is pinned to UTC by profiles.yml)",
-)
-def test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone(lake, tmp_path):
+def test_the_enrichment_tie_break_is_the_same_in_every_time_zone(lake, tmp_path):
+    """Two extractions stored in the same second: stg_enrichments, a view, picks the same one whatever the reader's time
+    zone. It once picked by a hash of the row's text, which holds extracted_at in the session's zone."""
     rid = "onyxcoffeelab.com"
     pids = [f"P{i}" for i in range(8)]
     run(lake, "2026-10-19", rid, [product(p) for p in pids])
@@ -1994,13 +1989,12 @@ def test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone
             picks[tz] = con.execute(
                 "select product_id, origin_country from stg_enrichments order by 1"
             ).fetchall()
-    if len(picks["UTC"]) != len(pids):  # only a different pick is the expected failure
-        raise RuntimeError(picks)
+    assert len(picks["UTC"]) == len(pids)
     assert picks["UTC"] == picks["Asia/Tokyo"]
 
 
 def test_bag_weights_are_read_again_from_the_stored_text(lake, tmp_path):
-    """stg_variant_grams (coffeedata.bag_weight) gives dim_coffee its grams: a weight in the product title, a
+    """int_variant_grams (coffeedata.bag_weight) gives dim_coffee its grams: a weight in the product title, a
     slug-style option or the description fills options the crawler stored none for; a misread option ("1/2 lb" stored
     as 907 g) is corrected; a pack with a count is its total; a bundle's weight is dropped and not refilled from the
     title; a stored weight the listing never states (Shopify's grams) is dropped. The raw snapshots keep what the
@@ -2065,7 +2059,7 @@ def test_bag_weights_are_read_again_from_the_stored_text(lake, tmp_path):
         "F": (None, None),
         "G": (None, None),
     }
-    raw = dict(con.execute("select product_id, [v.grams for v in variants] from stg_snapshots").fetchall())
+    raw = dict(con.execute("select product_id, [v.grams for v in variants] from int_snapshots").fetchall())
     assert raw["A"] == [None, None] and raw["C"] == [907, 454] and raw["E"] == [340]
 
 

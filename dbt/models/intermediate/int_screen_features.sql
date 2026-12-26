@@ -5,7 +5,8 @@
 -- none). is_latest marks each place's latest screen: the newest screened_at, then batch_id, then screen_id, so two
 -- screens in the same second always give the same answer. Nothing here reads the clock.
 with products as (
-    select screen_id,
+    select
+        screen_id,
         count(*) as products,
         count(*) filter (where is_coffee) as coffees,
         count(*) filter (where named) as named,
@@ -21,23 +22,21 @@ with products as (
     from {{ ref('int_screen_products') }}
     group by screen_id
 ),
-origin_counts as (
-    select screen_id, origin_country, count(*) as n
-    from {{ ref('int_screen_products') }}
-    where named and origin_country is not null
-    group by screen_id, origin_country
-),
 origin_repeats as (
-    select screen_id, count(*) as origin_repeat from origin_counts where n >= 2 group by screen_id
+    select screen_id, count(*) as origin_repeat
+    from {{ ref('int_screen_origins') }}
+    where coffees >= 2
+    group by screen_id
 )
-select s.screen_id, s.roaster_id, s.screened_at, s.batch_id, s.status, s.refusal, s.platform, s.page_full,
+select
+    s.screen_id, s.roaster_id, s.screened_at, s.batch_id, s.status, s.refusal, s.platform, s.page_full,
     s.page_timeout,
     coalesce(p.products, 0) as products,
     coalesce(p.coffees, 0) as coffees,
     coalesce(p.named, 0) as named,
     case when coalesce(p.products, 0) > 0 then p.named / p.products else 0.0 end as coffee_share,
     case when coalesce(p.named, 0) > 0 then p.bagged / p.named else 0.0 end as bag_share,
-    coalesce(p.bag_sizes, []::integer[]) as bag_sizes,
+    coalesce(p.bag_sizes, cast([] as integer[])) as bag_sizes,
     case when coalesce(p.named, 0) > 0 then p.roasted / p.named else 0.0 end as roast_share,
     coalesce(p.origins, 0) as origins,
     coalesce(r.origin_repeat, 0) as origin_repeat,
@@ -46,7 +45,7 @@ select s.screen_id, s.roaster_id, s.screened_at, s.batch_id, s.status, s.refusal
     coalesce(p.other_roaster, 0) as other_roaster,
     coalesce(p.vendors, 0) as vendors,
     case when coalesce(p.named, 0) > 0 then p.wholesale / p.named else 0.0 end as wholesale_share,
-    coalesce(p.currencies, []::varchar[]) as currencies,
+    coalesce(p.currencies, cast([] as varchar[])) as currencies,
     h.roast_phrase,
     h.serves_phrase,
     pl.tags as place_tags,
@@ -54,8 +53,8 @@ select s.screen_id, s.roaster_id, s.screened_at, s.batch_id, s.status, s.refusal
     row_number() over (
         partition by s.roaster_id order by s.screened_at desc, s.batch_id desc, s.screen_id desc
     ) = 1 as is_latest
-from {{ ref('stg_screens') }} s
-left join products p using (screen_id)
-left join origin_repeats r using (screen_id)
-left join {{ ref('int_screen_home') }} h using (screen_id)
-left join {{ ref('stg_screen_places') }} pl on pl.roaster_id = s.roaster_id
+from {{ ref('stg_screens') }} as s
+left join products as p on p.screen_id = s.screen_id
+left join origin_repeats as r on r.screen_id = s.screen_id
+left join {{ ref('int_screen_home') }} as h on h.screen_id = s.screen_id
+left join {{ ref('stg_screen_places') }} as pl on pl.roaster_id = s.roaster_id

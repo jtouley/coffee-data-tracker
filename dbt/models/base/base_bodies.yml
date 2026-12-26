@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: bodies
-    contract_version: 1.10.0
+    contract_version: 1.11.0
   columns:
   - name: body_hash
     data_type: varchar

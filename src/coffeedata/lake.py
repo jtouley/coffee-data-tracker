@@ -225,7 +225,7 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("blocks", pa.list_(BLOCK)),
             # Added with raw contract 1.2.0 (older files read back as null): true when the fetch read only part of
             # the catalog (a secondary crawl stopped mid-way). Its products are listed; the products it didn't
-            # read keep their listing (dbt stg_runs.is_current), instead of reading as delisted.
+            # read keep their listing (dbt int_runs.is_current), instead of reading as delisted.
             ("partial", pa.bool_()),
             # Added with raw contract 1.5.0 (older files read back as null): each host whose robots.txt asked a
             # Crawl-delay, the value as written, the spacing used (capped at http.MAX_CRAWL_DELAY), and whether the
@@ -403,7 +403,7 @@ SCHEMAS: dict[str, pa.Schema] = {
             ("body_hash", pa.string()),
         ]
     ),
-    # Claude's verdict on whether a product version (stg_snapshots.input_hash) is a coffee, per model and
+    # Claude's verdict on whether a product version (int_snapshots.input_hash) is a coffee, per model and
     # definition version. Stored like any other fetched fact, so builds stay reproducible.
     "verdicts": pa.schema(
         [

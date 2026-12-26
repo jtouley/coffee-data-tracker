@@ -20,6 +20,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from coffeedata.catalog import with_current
+
 from .evalfloor import eval_dir, floors
 from .lakehelp import needs_dbt
 from .smoke import require_dbt
@@ -58,18 +60,20 @@ def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     db = tmp / "coffee.duckdb"
     r = subprocess.run(
         ["dbt", "compile", "--project-dir", "dbt", "--profiles-dir", "dbt", "--target-path", str(tmp / "target"),
-         "--log-path", str(tmp / "logs"), "--select", "int_current_catalog near_duplicate_roasters price_per_100g_outliers"],
+         "--log-path", str(tmp / "logs"), "--select", "near_duplicate_roasters price_per_100g_outliers"],
         cwd=ROOT, env=os.environ | {"COVENANT_WAREHOUSE": str(db)}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
     compiled = tmp / "target" / "compiled" / "coffeedata"
     con = duckdb.connect(str(db))
     for t in ("dim_coffee", "dim_roaster"):
-        con.execute(f"create table {t} as select * from read_parquet('{src / f'{t}.parquet'}')")
-    sql = (compiled / "models" / "intermediate" / "int_current_catalog.sql").read_text()
-    con.execute(f"create table int_current_catalog as {sql}")
+        con.execute(f"create view {t}_release as select * from read_parquet('{src / f'{t}.parquet'}')")
+    # the labelled release is from before dim_coffee.is_retail_current, which both warnings read
+    columns = {c[0] for c in con.execute("describe dim_coffee_release").fetchall()}
+    con.execute(f"create table dim_coffee as select * from {with_current('dim_coffee_release', columns)}")
+    con.execute("create table dim_roaster as select * from dim_roaster_release")
     # the eval's items code writes label evidence too, which reads the latest snapshot: none is needed here
-    con.execute("create table stg_snapshots (coffee_id varchar, run_date date, variants struct(title varchar, "
+    con.execute("create table int_snapshots (coffee_id varchar, run_date date, variants struct(title varchar, "
                 "price_usd double, grams integer, available boolean)[])")  # fmt: skip
     flags = {
         "dupes": {f"{a}|{b}" for a, b in con.execute(

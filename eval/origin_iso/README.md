@@ -1,7 +1,7 @@
 # Origin spelling to ISO 3166-1: a census
 
 This measures the mapping from each origin spelling the lake has captured to ISO 3166-1
-(`dbt/seeds/origin_country_iso.csv`, resolved by `dbt/macros/origin_iso.sql` through `int_origin_country`), which
+(`dbt/seeds/origin_country_iso.csv`, resolved by `int_origin_country`), which
 dim_coffee and the public tables publish as `origin_country` (the ISO English short name) and `origin_country_code`
 (alpha-2). The owner's decision: "Clean up the spelling, standardize in our model to the ISO names, that's what
 should be public."
@@ -20,14 +20,15 @@ country, must be 0.
 
 The mapping was frozen before any label existed: `origin_country_iso.csv` sha256
 `f39259734a10839748a44dd83b447ea3fda70dae9812f6d010f5c6267eea1840`, `origin_iso.sql` sha256
-`7ce95f188a45ce73bd7bbc2b989531143a130cd7383c226dfd24a4767a102598` (commit of the first draft of the change).
+`7ce95f188a45ce73bd7bbc2b989531143a130cd7383c226dfd24a4767a102598` (commit of the first draft of the change). The rule has since moved, unchanged, from that macro to
+`int_origin_parts`, `int_origin_lists` and `int_origin_country`; the floor test scores it there.
 
 ## Data
 
 - Source: a read-only copy of `hf://datasets/jtouley/coffee-data` (downloaded 2026-11-11; runs to 2026-11-09, the
   2026-11-09 release 20261110T061836-971bfe), built twice with `coffeedata build` and the stored verdicts
   (`COFFEEDATA_VERDICT_MODEL=claude-haiku-5-5`): main at 0879254 and the change. Nothing was written to the remote.
-- The census: every distinct non-null `origin_country` in `stg_products` (the rules) and in Claude's rows of
+- The census: every distinct non-null `origin_country` in `int_products` (the rules) and in Claude's rows of
   `stg_enrichments`, in either build: 148 in main, 149 in the union (the change's rules also produce "Puerto Rico";
   "Guinea" is no longer produced by the rules but stays in the census and the seed).
 - Weights: the coffees in the change's dim_coffee carrying each spelling (21,923 coffees have one at the final
@@ -108,10 +109,10 @@ Guinea).
 python origin_iso_eval.py census <main.duckdb> <branch.duckdb> <out-dir>   # census.json, packet.json
 python origin_iso_eval.py agree  <out-dir>                                   # A vs B; packet_C.json
 python origin_iso_eval.py settle <out-dir>                                   # A, B, C -> labels.json
-python origin_iso_eval.py score  <out-dir>                                   # the seed and macro against labels.json
+python origin_iso_eval.py score  <out-dir>                                   # the seed and the models against labels.json
 ```
 
-`score` renders `dbt/macros/origin_iso.sql` with Jinja over the seed CSV, the same SQL the build runs.
+`score` runs dbt's own `int_origin_country`, and the models it reads, over the seed CSV: the same SQL the build runs.
 
 ## Decisions for the owner
 

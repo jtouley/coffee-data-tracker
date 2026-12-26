@@ -25,7 +25,7 @@ from .queries import safe_url, store_url
 
 CACHE_VERSION = "v3"
 # A registry roaster with more stores than this is a chain unless the owner flags it otherwise: dbt's var
-# chain_store_threshold (int_roaster_state.is_chain), which tests/test_admin_chains.py holds this to.
+# chain_store_threshold (dec_roaster_state.is_chain), which tests/test_admin_chains.py holds this to.
 CHAIN_STORES = 20
 # A registry roaster's chain status on the page (the column `chain`, a facet): the served release's (dim_roaster
 # .is_chain: what customers get now) against the next Publish's (the owner's flag, else the store count). Codes, not

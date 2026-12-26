@@ -35,7 +35,7 @@ def _events(con):
 def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path):
     _weeks(lake, FULL, FULL, FULL[:12], FULL)  # week 3 came back with 12 of 40 products
     con = build(lake, tmp_path)
-    q = con.execute("select run_date, suspect, counted from stg_run_quality order by 1").fetchall()
+    q = con.execute("select run_date, suspect, counted from int_run_quality order by 1").fetchall()
     assert [(str(d), s, c) for d, s, c in q] == [
         ("2026-10-05", False, True), ("2026-10-12", False, True),
         ("2026-10-19", True, False), ("2026-10-26", False, True),
@@ -49,7 +49,7 @@ def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
     for d, cat in zip(dates, [FULL, FULL] + [FULL[:12]] * 5, strict=True):
         run(lake, d, RID, cat)
     con = build(lake, tmp_path)
-    q = con.execute("select suspect, counted from stg_run_quality order by run_date").fetchall()
+    q = con.execute("select suspect, counted from int_run_quality order by run_date").fetchall()
     assert q == [(False, True)] * 2 + [(True, False)] * 5
 
 
@@ -59,7 +59,7 @@ def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_pat
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
     con = build(lake, tmp_path)
-    assert con.execute("select suspect, counted from stg_run_quality where run_date = '2026-10-19'").fetchone() == (
+    assert con.execute("select suspect, counted from int_run_quality where run_date = '2026-10-19'").fetchone() == (
         True, False)  # fmt: skip
 
 
@@ -69,14 +69,14 @@ def test_overrides_accept_reject_and_pin_a_batch(lake, tmp_path):
     assert (date(2026, 10, 19), "removed", 28) in _events(build(lake, tmp_path))
 
     quality.add_override(lake, RID, "2026-10-12", "reject", "bad scrape", None)  # the latest override wins
-    weeks = build(lake, tmp_path).execute("select run_date from stg_runs order by 1").fetchall()
+    weeks = build(lake, tmp_path).execute("select run_date from int_runs order by 1").fetchall()
     assert [str(w[0]) for w in weeks] == ["2026-10-05", "2026-10-19"]
 
     first = run(lake, "2026-10-26", RID, FULL[:30])
     run(lake, "2026-10-26", RID, FULL[:31], hour=18)  # latest batch of the week would win...
     quality.add_override(lake, RID, "2026-10-26", "use_batch", "the morning fetch was complete", first)
     con = build(lake, tmp_path)  # ...but the pinned one counts
-    assert con.execute("select batch_id from stg_runs where run_date = '2026-10-26'").fetchone()[0] == first
+    assert con.execute("select batch_id from int_runs where run_date = '2026-10-26'").fetchone()[0] == first
 
     with pytest.raises(ValueError, match="use_batch needs"):
         quality.add_override(lake, RID, "2026-10-26", "use_batch", "x", None)
@@ -353,7 +353,7 @@ def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
     )
     assert listed == {"p.com": 30, "c.com": 20}
     q = con.execute(
-        "select run_date, partial, suspect, counted from stg_run_quality where roaster_id = 'p.com' order by 1"
+        "select run_date, partial, suspect, counted from int_run_quality where roaster_id = 'p.com' order by 1"
     )
     assert [(str(d), p, s, c) for d, p, s, c in q.fetchall()] == [
         ("2026-10-19", False, False, True), ("2026-10-26", True, False, True),
@@ -364,7 +364,7 @@ def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
 def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week(lake, tmp_path):
     """fct_price_event agrees with dim_coffee across a partial week: complete, partial (3 of 30), complete reads no
     bag as removed and then relisted. And a week with a complete batch and a later partial one (a secondary crawler)
-    counts the complete one (stg_run_walk), so the products only it saw keep their weeks."""
+    counts the complete one (int_run_walk), so the products only it saw keep their weeks."""
     run(lake, "2026-10-19", "p.com", FULL[:30])
     run(lake, "2026-10-26", "p.com", FULL[:3], partial=True)
     run(lake, "2026-11-02", "p.com", FULL[:30])
@@ -377,7 +377,7 @@ def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week
     ).fetchall()
     assert events == [("h.com", "new", 30), ("p.com", "new", 30)]
     assert con.execute(
-        "select batch_id from stg_runs where roaster_id = 'h.com' and run_date = '2026-10-26'"
+        "select batch_id from int_runs where roaster_id = 'h.com' and run_date = '2026-10-26'"
     ).fetchone() == (complete,)
     weeks = con.execute("select roaster_id, min(weeks_listed), count(*) filter (where is_listed) from dim_coffee "
                         "group by 1 order by 1").fetchall()  # fmt: skip
@@ -525,9 +525,9 @@ def test_older_raw_files_without_the_new_columns_build_the_same_tables(lake, tmp
              "roaster_id": RID} for p in FULL[:2]))  # fmt: skip
     run(lake, "2026-10-26", RID, [p | {"payload_hash": f"h{p['product_id']}"} for p in FULL[:2]])
     con = build(lake, tmp_path, as_of_run="2026-10-26", min_attempted_share=0, min_ok_share=0)
-    assert con.execute("select count(*) from stg_runs").fetchone()[0] == 2
+    assert con.execute("select count(*) from int_runs").fetchone()[0] == 2
     assert _events(con) == [(date(2026, 10, 19), "new", 2)]  # the same products both weeks: no change
-    for t in ("stg_snapshots", "dim_coffee", "fct_price_event"):  # lake metadata, never in a mart
+    for t in ("int_snapshots", "dim_coffee", "fct_price_event"):  # lake metadata, never in a mart
         assert "payload_hash" not in [c[0] for c in con.execute(f"describe {t}").fetchall()], t
 
 
@@ -571,7 +571,7 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     b1, b2 = (b for b, _, _ in quality.builds(Lake()))
     # The rules ran for the new products alone: the other rows are the first release's.
     made = json.loads((builds.home(lake) / "builds" / b2 / "manifest.json").read_text())["carried"]
-    for t in ("stg_products", "stg_variant_grams"):
+    for t in ("int_products", "int_variant_grams"):
         assert (made[t]["kept"], made[t]["worked_out"]) == (30, 2), made
     # Every served row says which build and which run it came from.
     lineage = (
@@ -715,7 +715,7 @@ def test_a_first_week_use_batch_that_does_not_pin_is_no_override(lake, tmp_path)
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
     con = build(lake, tmp_path)  # same as in later weeks: the week counts as if there were no override
-    assert con.execute("select counted from stg_run_quality").fetchone() == (True,)
+    assert con.execute("select counted from int_run_quality").fetchone() == (True,)
 
 
 def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
@@ -733,7 +733,7 @@ def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
     ]
     assert len(times) == 2 and times[0] < times[1]
     con = build(lake, tmp_path)
-    assert con.execute("select override_action, counted from stg_run_quality where run_date = '2026-10-26'"
+    assert con.execute("select override_action, counted from int_run_quality where run_date = '2026-10-26'"
                        ).fetchone() == ("accept", True)  # fmt: skip
 
 

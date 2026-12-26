@@ -24,18 +24,33 @@
 # derived column, a join, an aggregate) stays hand-written SQL over the base models: SQL in YAML would have no
 # lint, lineage or tests.
 models:
+  stg_bodies:
+    table: bodies
+    description: >-
+      One row per description text (body_hash), which the lake keeps once per run that first saw it. Everything that
+      reads a product's description joins it here.
+    materialized: table
+    materialized_why: the products', the crawl rule's, the bag weights' and the tags' inputs all read it
+    columns:
+      - body_hash
+      - body_text
+    drop: [first_seen_run]
+    not_null: [body_hash]
+    latest:
+      key: [body_hash]
+      order: [first_seen_run]
   stg_probes:
     table: probes
     description: >-
       One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the
-      platform found there. int_roaster_state reads the history for a roaster's host and status. A row without a
+      platform found there. int_site_probes reads the history for a roaster's host and status. A row without a
       roaster_id (the lake's zero-row schema file reads as none) is left out.
     columns: [run_date, probed_at, roaster_id, status, http_status, final_host, platform]
     drop: [batch_id, robots]
     not_null: [roaster_id]
     data_tests:
       # Warn, not error: this key is the closest the model's columns allow, and it can repeat. Two probes of one
-      # roaster in the same second are a case the build supports (int_roaster_state breaks the tie by value, and
+      # roaster in the same second are a case the build supports (int_site_probes breaks the tie by value, and
       # tests/test_reproducible.py's lake holds one on purpose), so the test warns there. The raw key is
       # (roaster_id, batch_id). The plan: carry batch_id through this model, a change to its output and so a
       # change of its own, then test that key at error.
@@ -63,9 +78,8 @@ models:
     table: run_overrides
     description: >-
       One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the
-      append-only raw run_overrides. stg_run_walk applies it when it decides which weeks count.
-    materialized: table
-    materialized_why: stg_run_walk reads it twice; a table reads the lake once per build
+      append-only raw run_overrides. int_run_picks joins it to the week's batches, and int_run_walk applies it when it
+      decides which weeks count.
     columns: [roaster_id, run_date, action, batch_id, reason, added_at]
     not_null: [roaster_id]
     latest:
@@ -205,8 +219,8 @@ models:
       - scale_step
       - finer_is_lower
       - basket_dose_g
-      - is_default
-      - retired
+      - {name: is_default, default: false}
+      - {name: retired, default: false}
       - notes
       - {name: updated_at, from: logged_at, description: 'When the latest record was written (raw logged_at, UTC).'}
     not_null: [equipment_id]
@@ -242,3 +256,58 @@ models:
       key: [bag_id]
       order: [logged_at desc]
     retracted: deleted
+
+  # Two verdicts stored in the same second: by the label, in which coffee comes first, so a tie with coffee never removes
+  # a product (then not_coffee before unsure).
+  stg_verdicts:
+    table: verdicts
+    description: >-
+      One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model
+      and definition (vars verdict_model, verdict_definition; verdict.py). Empty without a verdict model, when the
+      build uses the rules alone, which verdicts_cover_catalog fails unless that was explicitly allowed. Among
+      verdicts stored in the same second, coffee wins.
+    columns:
+      - {name: input_hash, description: 'The product version the verdict is about (macro product_input_hash, over the raw tags).'}
+      - name: label
+        description: coffee, not_coffee or unsure. An unsure verdict leaves the decision to the rules.
+        data_tests:
+          - accepted_values: {arguments: {values: [coffee, not_coffee, unsure]}}
+      - {name: model, description: 'The Claude model that gave the verdict (the build''s verdict_model).'}
+    drop: [decided_at, definition]
+    match_vars: {model: verdict_model, definition: verdict_definition}
+    latest:
+      key: [input_hash]
+      order: [decided_at desc, label]
+
+  # Claude's extraction beats the rules': of the two methods, llm comes first by name.
+  stg_enrichments:
+    table: enrichments
+    description: >-
+      One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes
+      from the append-only raw enrichments. Claude's extraction (method llm) beats the rules'; among those, the
+      newest wins. dim_coffee joins it to each coffee's latest version.
+    columns:
+      - {name: extracted_at, description: When the extraction ran (UTC).}
+      - {name: roaster_id, description: "The roaster's normalized domain (registry roaster_id)."}
+      - {name: product_id, description: "The store's product id."}
+      - {name: body_hash, description: The hash of the description the attributes were read from (raw bodies).}
+      - name: method
+        description: "rules or llm: what extracted the attributes."
+        data_tests:
+          - accepted_values: {arguments: {values: [rules, llm]}}
+      - needs_llm
+      - origin_country
+      - origin_region
+      - producer
+      - process
+      - varietals
+      - elevation_masl_min
+      - elevation_masl_max
+      - roast_level
+      - tasting_notes
+      - is_blend
+      - is_decaf
+    not_null: [roaster_id, product_id, body_hash]
+    latest:
+      key: [roaster_id, product_id, body_hash]
+      order: [method, extracted_at desc]

@@ -348,7 +348,7 @@ APIS: dict[str, tuple[str, str, type]] = {
 
 # A pause: the site, or its platform, asked us to slow down (Shopify's 430 is IP-wide), or a server asked us to
 # wait (a 5xx with a Retry-After, recorded as `pause_<code>` so it never reads as a plain 5xx). Recorded, never
-# counted as probed (registry.STATE_SQL and dbt's int_roaster_state leave http_429, http_430 and pause_<code> out),
+# counted as probed (dbt's int_site_probes, which the crawl runs too, leaves http_429, http_430 and pause_<code> out),
 # so the next probe run asks again.
 PAUSES = (429, 430)
 

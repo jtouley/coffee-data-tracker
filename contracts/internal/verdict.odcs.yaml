@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-verdict
-version: 1.2.0
+version: 1.2.1
 name: Coffee Data internal verdict contract
 status: active
 domain: coffee
@@ -21,7 +21,7 @@ schema:
 - name: verdicts
   physicalName: verdicts
   physicalType: table
-  description: 'Claude''s verdict on whether a product version (stg_snapshots.input_hash) is a coffee, per model and definition
+  description: 'Claude''s verdict on whether a product version (int_snapshots.input_hash) is a coffee, per model and definition
     version. Append-only: a new model or definition is new rows.'
   properties:
   - name: decided_at

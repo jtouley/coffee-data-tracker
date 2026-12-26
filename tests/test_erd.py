@@ -241,9 +241,9 @@ def test_derived_keys_and_invariant_tests_are_checked(tmp_path: Path, monkeypatc
     (tmp_path / "dbt/tests/run_is_complete.sql").unlink()
     with pytest.raises(SystemExit, match="run_is_complete"):
         erd.render_main(entities, tables, edges, tmp_path)
-    stg = tmp_path / "dbt/models/staging/stg_snapshots.sql"
-    stg.write_text(stg.read_text().replace("v.variant_id || '#' || (i - 1)", "v.variant_id"))
-    with pytest.raises(SystemExit, match="stg_snapshots"):
+    macros = tmp_path / "dbt/macros/products.sql"
+    macros.write_text(macros.read_text().replace("v.variant_id || '#' || (i - 1)", "v.variant_id"))
+    with pytest.raises(SystemExit, match="macros/products.sql"):
         erd.render_main(entities, tables, edges, tmp_path)
 
 

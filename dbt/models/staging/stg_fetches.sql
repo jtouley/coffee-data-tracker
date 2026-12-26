@@ -5,11 +5,13 @@
 -- recorded block names the edge: SiteGround (its sg-captcha header, raw 1.4.0) or Cloudflare (cf-mitigated:
 -- challenge). A bare 202, or "HTTP 202" in the error, names no edge (hosts answering it may share nothing): null, a
 -- plain failure (CLAUDE.md: abstain).
-select run_date, batch_id, fetched_at, roaster_id, adapter, status, error, products, coffees,
+select
+    run_date, batch_id, fetched_at, roaster_id, adapter, status, error, products, coffees,
     coalesce(partial, false) as partial,
-    case when status = 'error' then case
+    case
+        when status is distinct from 'error' then null
         when list_bool_or(list_transform(blocks, lambda b: b.sg_captcha is not null)) then 'siteground'
         when list_bool_or(list_transform(blocks, lambda b: lower(b.cf_mitigated) = 'challenge')) then 'cloudflare'
-    end end as challenge
+    end as challenge
 from {{ ref('base_fetches') }}
 where roaster_id is not null

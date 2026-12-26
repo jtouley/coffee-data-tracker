@@ -12,7 +12,7 @@ models:
       enforced: true
   meta:
     contract: mart_new_arrivals
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: coffee_id
     data_type: varchar

@@ -46,10 +46,12 @@ exclude_tables:
   - verdict_batches
 layers:
   staging: {dir: staging}
-  intermediate: {dir: intermediate}
+  intermediate: {dir: intermediate}  # what is true of the data, worked out by a rule
+  decisions: {dir: decisions}  # what the owner decides about it: a roaster's state, a chain, the flags on a product
   marts: {dir: marts}  # what a release holds beside the public tables
   personal: {dir: personal}  # a person's own rows: never copied, never in a release
   public: {dir: public, constraints: true}
+  reports: {dir: reports}  # the steps of what the owner reads that compare public tables with the served release's
   ops: {dir: ops}  # what the owner reads about a build
 build:
   served_layers: [marts, public]
@@ -77,5 +79,26 @@ remote:
         - {files: "coffeedata.releases:files", with: run}
 views_layer: staging
 contracted_layers: [marts, personal, public, ops]
-layer_exceptions:
-  int_current_catalog: "reads the mart dim_coffee"
+# What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
+sql:
+  exceptions:
+    - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
+    - {kind: by_hand, model: int_origin_parts, what: parsing, reason: takes a spelling of several origins apart}
+    - {kind: by_hand, model: int_city_tidied, what: parsing, reason: "strips a city's state and country, one step after another"}
+    - {kind: by_hand, model: int_escaped_tags, what: parsing, reason: decodes the HTML entities in a tag}
+    - {kind: by_hand, model: stg_roaster_seed, what: files, reason: the hand-kept list of roasters in config/roasters.csv}
+    - {kind: by_hand, model: stg_prefilter, what: files, reason: "the owner's filters, in a file the build is handed"}
+    - {kind: by_hand, model: stg_decisions, what: files, reason: "the owner's decisions, in a file the build is handed"}
+    - {kind: by_hand, model: dec_previous_coffees, what: files, reason: "the served release's own file"}
+    - {kind: by_hand, model: rpt_previous_cells, what: files, reason: "the served release's own file"}
+    - {kind: by_hand, model: rpt_previous_coffees, what: files, reason: "the served release's own file"}
+    - {kind: by_hand, model: rpt_previous_events, what: files, reason: "the served release's own file"}
+    - {kind: by_hand, model: rpt_previous_roasters, what: files, reason: "the served release's own file"}
+    - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
+    - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}
+    - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}
+    - {kind: by_hand, model: int_screen_products, what: package, reason: the coffee rule on what a screen read}
+    - {kind: by_hand, model: int_tag_decisions, what: package, reason: the coffee rule on the tags before and after decoding}
+    - {kind: by_hand, model: int_variant_grams, what: package, reason: "reads a bag's weight out of its title and options"}
+    - {kind: by_hand, model: screen_scores, what: package, reason: "the screen's score, which the evaluation works out too"}
+    - {kind: form, model: macro is_preorder, what: type, reason: "a ship date inside a shop's own tag; one that is no date says nothing"}

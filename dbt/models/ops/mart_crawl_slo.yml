@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: mart_crawl_slo
-  description: 'One row per scored run (int_crawl_slo_roasters) and platform: ''all'' is the crawl success
+  description: 'One row per scored run (dec_crawl_slo_roasters) and platform: ''all'' is the crawl success
     SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. With
     its Wilson 95% interval, whether it met the target (var crawl_slo_target, 0.99), the burn rate, and
     the error budget left over the window that ends at that run (it and the scored runs before it, crawl_slo_window_runs
@@ -12,14 +12,14 @@ models:
       enforced: true
   meta:
     contract: mart_crawl_slo
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: run_date
     data_type: date
     description: A scored run.
   - name: platform
     data_type: varchar
-    description: '''all'' for the SLO itself, else a connector (int_crawl_slo_roasters.platform).'
+    description: '''all'' for the SLO itself, else a connector (dec_crawl_slo_roasters.platform).'
   - name: roasters
     data_type: bigint
     description: The roasters counted (the denominator).

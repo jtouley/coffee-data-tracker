@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: eval_prefilter_summary
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: direction
     data_type: varchar

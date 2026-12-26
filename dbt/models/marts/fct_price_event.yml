@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: fct_price_event
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: run_date
     data_type: date

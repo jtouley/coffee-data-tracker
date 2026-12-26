@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: fetches
-    contract_version: 1.10.0
+    contract_version: 1.11.0
   columns:
   - name: run_date
     data_type: date

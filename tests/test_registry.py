@@ -3,7 +3,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from coffeedata import registry
+from coffeedata import dbt_sql, registry
 
 from .lakehelp import probe, product, run
 
@@ -101,12 +101,12 @@ def test_state_codes_from_the_issue_form():
      ("US-CA", "AU", "US-CA"), ("NSW", "AU", "NSW"), ("Michigan", "US", "Michigan")],
 )  # fmt: skip
 def test_usps_state_is_one_rule_in_python_and_dbt(state, country, want):
-    """discover.usps_state (what discovery writes) and dbt's macro usps_state (what stg_registry and STATE_SQL read
-    the lake's older records with) give the same code. A roaster outside the US keeps its value; a US value that is
+    """discover.usps_state (what discovery writes) and dbt's macro usps_state (what int_registry_picked
+    reads the lake's older records with, in the build and in the crawl) give the same code. A roaster outside the US keeps its value; a US value that is
     no code ("Michigan") is kept for the gate (tests/public_states_are_usps.sql) to catch."""
     from coffeedata.discover import usps_state
 
-    sql = registry.alias_macros().usps_state("s", "c")
+    sql = dbt_sql.macros().usps_state("s", "c")
     con = duckdb.connect()
     got = con.execute(
         f"select {sql} from (select ?::varchar as s, ?::varchar as c)", [state, country]
@@ -188,11 +188,11 @@ def test_host_key_is_one_store_whatever_the_case():
 
 @pytest.mark.parametrize("host", HOSTS)
 def test_the_sql_host_key_is_registry_host_key(host):
-    """One rule (review of #137, L3): dbt's host_key macro, which STATE_SQL renders too, gives registry.host_key's
+    """One rule (review of #137, L3): dbt's host_key macro, which the crawl's tables use too, gives registry.host_key's
     key (normalize_domain) for every spelling of a host."""
     import duckdb
 
-    sql = registry.alias_macros().host_key("?")
+    sql = dbt_sql.macros().host_key("?")
     got = duckdb.connect().execute(f"select {sql}", [host]).fetchall()[0][0]
     assert got == registry.host_key(host)
 
@@ -293,8 +293,8 @@ def test_an_alias_is_never_crawled():
 )
 def test_open_sources_match_whole_names(sources, roaster_open, record_open):
     """macros/roaster_alias.sql: is_open_source (a roaster's sources, joined with +: public_roaster's rule and
-    stg_registry's) and is_open_record_source (one registry record's source) match whole source names only."""
-    m = registry.alias_macros()
+    int_registry's) and is_open_record_source (one registry record's source) match whole source names only."""
+    m = dbt_sql.macros()
     con = duckdb.connect()
     got = con.execute(f"select {m.is_open_source('?')}, {m.is_open_record_source('?')}", [sources, sources])
     assert got.fetchone() == (roaster_open, record_open)

@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: product_decisions
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: coffee_id
     data_type: varchar
@@ -40,10 +40,10 @@ models:
     description: The run of its latest record, which the decision is about.
   - name: is_listed
     data_type: boolean
-    description: Its latest record is from the roaster's current run (stg_runs.is_current).
+    description: Its latest record is from the roaster's current run (int_runs.is_current).
   - name: input_hash
     data_type: varchar
-    description: The product version the decision is about (stg_products).
+    description: The product version the decision is about (int_products).
   - name: is_coffee
     data_type: boolean
     description: The build counts it as coffee (dim_coffee holds it).
@@ -61,16 +61,16 @@ models:
       it decided; null without one. An unsure or an outright exclusion leaves the decision to the rules.
   - name: reason
     data_type: varchar
-    description: Why (stg_products.reason).
+    description: Why (int_products.reason).
     data_tests:
     - not_null
   - name: tags
     data_type: varchar[]
-    description: 'The store''s tags on its latest record, decoded (stg_snapshots.tags): what a keyword
+    description: 'The store''s tags on its latest record, decoded (int_snapshots.tags): what a keyword
       filter on tags is matched against in the admin''s preview.'
   - name: unfiltered_is_coffee
     data_type: boolean
-    description: 'stg_products.unfiltered_is_coffee for the latest version, before any decision: whether
+    description: 'int_products.unfiltered_is_coffee for the latest version, before any decision: whether
       a product a keyword filter excludes would be coffee without it (the admin''s removal preview).'
   data_tests:
   - unique_key:

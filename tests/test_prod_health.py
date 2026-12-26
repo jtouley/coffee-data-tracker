@@ -121,6 +121,34 @@ def test_it_measures_fill_abstain_shift_and_the_build_record(tmp_path):
     assert x["freshness:served_age_days"] == 1.0
 
 
+def test_the_archived_back_catalog_is_not_counted(tmp_path):
+    """The population is the current retail catalog, as on the site and in the build's own counts: a roaster's
+    archived back catalog (listed, catalog_status archived) isn't in it. A release from before dim_coffee said so
+    itself (is_retail_current) is read by the same rule, from the columns it has."""
+    old = COLUMNS + ", catalog_status varchar"
+    rows = [
+        (*_coffee(1), "available"),
+        (*_coffee(2), "sold_out"),
+        (*_coffee(3, origin=None), "archived"),
+        (*_coffee(4, origin=None, wholesale=True), "available"),
+        (*_coffee(5, origin=None, listed=False), "delisted"),
+    ]
+    before = _write(tmp_path / "before.parquet", rows, old)
+    after = _write(
+        tmp_path / "after.parquet",
+        [
+            (*r, r[-1] != "archived" and r[2], r[-1] in ("available", "sold_out") and not r[3], False)
+            for r in rows
+        ],
+        old + ", is_current boolean, is_retail_current boolean, is_single_origin boolean",
+    )
+    for p in (before, after):
+        x = ph.release_metrics(p)
+        assert x["rows:listed"] == 2 and x["fill:origin"] == 1.0
+    x = ph.shift_metrics(after, before)
+    assert x["shift:rows_ratio:listed"] == 1.0 and x["shift:retained"] == 1.0
+
+
 def test_a_release_without_newer_columns_has_no_metric_for_them(tmp_path):
     old_cols = (
         "coffee_id varchar, platform varchar, is_listed boolean, origin_country varchar, process varchar"

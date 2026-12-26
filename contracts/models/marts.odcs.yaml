@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: coffee
 tags:
@@ -64,7 +64,7 @@ schema:
   - name: is_chain
     logicalType: boolean
     physicalType: boolean
-    description: 'A chain (int_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless seeds/chain_overrides.csv
+    description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless seeds/chain_overrides.csv
       says otherwise. Still crawled; never public.'
   - name: opted_out
     logicalType: boolean
@@ -74,6 +74,11 @@ schema:
     logicalType: string
     physicalType: varchar
     description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: is_publishable
+    logicalType: boolean
+    physicalType: BOOLEAN
+    required: true
+    description: Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap alone), and in the US (int_registry_picked). public_roaster lists no other.
   - name: host
     logicalType: string
     physicalType: varchar
@@ -108,7 +113,7 @@ schema:
     physicalType: varchar
     description: 'As on main, from the last ok fetch''s coffee count (int_fetches.coffees: as the crawl recorded it, else
       counted with the crawl''s rule). Moving status to facts is a follow-up (DESIGN.md). alias: another roaster_id serves
-      the same store (canonical_roaster_id); an alias is never crawled (registry.STATE_SQL decides the same), has no coffee
+      the same store (canonical_roaster_id); an alias is never crawled (the crawl runs the same models), has no coffee
       in dim_coffee and is never public. The site''s coverage table counts aliases on a row of their own.'
     enum:
     - value: opted_out
@@ -121,8 +126,8 @@ schema:
   - name: canonical_roaster_id
     logicalType: string
     physicalType: varchar
-    description: 'The one roaster_id its store is crawled and published under (int_roaster_state; the rule and its order
-      are in macros/roaster_alias.sql): roasters whose resolved hosts share a key (macro host_key), whatever their status,
+    description: 'The one roaster_id its store is crawled and published under (dec_roaster_state; the rule and its order
+      are in dec_host_groups): roasters whose resolved hosts share a key (macro host_key), whatever their status,
       unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id
       is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event
       keep only roasters equal to it.'
@@ -193,12 +198,12 @@ schema:
   - name: roaster_country
     logicalType: string
     physicalType: varchar
-    description: The roaster's country (ISO 3166-1 alpha-2, stg_registry; null for a roaster no longer in the registry).
+    description: The roaster's country (ISO 3166-1 alpha-2, int_registry; null for a roaster no longer in the registry).
       The public tables keep US only.
   - name: is_chain
     logicalType: boolean
     physicalType: boolean
-    description: 'The roaster is a chain (int_roaster_state.is_chain): out of mart_market and every public table.'
+    description: 'The roaster is a chain (dec_roaster_state.is_chain): out of mart_market and every public table.'
   - name: product_id
     logicalType: string
     physicalType: varchar
@@ -244,7 +249,7 @@ schema:
   - name: is_listed
     logicalType: boolean
     physicalType: boolean
-    description: 'Listed now: seen in a current run of its roaster (stg_runs.is_current), so a partial run keeps the products
+    description: 'Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products
       it didn''t read listed.'
     required: true
   - name: origin_country
@@ -273,7 +278,7 @@ schema:
       the sub-national place the captured origin names (Hawaii in "Hawaii, Usa"). One spelling per region within an origin
       country: spellings that differ only in case, spacing, hyphens or accents show as one, the one with the most accents
       and then the one most of their coffees carry ("Tarrazu" as "Tarrazú", "Sul De Minas" and "Sul-de-Minas" as "Sul
-      de Minas"); the captured value stays in stg_enrichments and stg_products.'
+      de Minas"); the captured value stays in stg_enrichments and int_products.'
   - name: producer
     logicalType: string
     physicalType: varchar
@@ -340,7 +345,7 @@ schema:
   - name: rules_complete
     logicalType: boolean
     physicalType: boolean
-    description: The rules alone describe the coffee completely (stg_products.needs_llm is false), whether or not Claude
+    description: The rules alone describe the coffee completely (int_products.needs_llm is false), whether or not Claude
       has reached it. False for a coffee the owner included that the rules call not coffee (no rules extraction). The
       enrichment job picks candidates by the rules' coffee answer, not the owner's, so such a coffee is never enriched
       and stays in coverage:enrichment's denominator. prod-health's abstain:enrichment is the share of listed coffees
@@ -395,7 +400,7 @@ schema:
   - name: bag_sizes_g
     logicalType: array
     physicalType: integer[]
-    description: 'The bag sizes offered, in grams (stg_variant_grams: an option''s weight, or the one the product title
+    description: 'The bag sizes offered, in grams (int_variant_grams: an option''s weight, or the one the product title
       or description states).'
     items:
       logicalType: integer
@@ -413,6 +418,33 @@ schema:
     customProperties:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
+  - name: is_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status archived).
+      The one definition of the current catalog (macro is_current).'
+    required: true
+  - name: is_retail_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts and the volume checks
+      count.'
+    required: true
+  - name: is_single_origin
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
+    required: true
+  - name: is_buyable
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current and in stock: what a person can buy now.'
+    required: true
+  - name: is_us_market
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
+    required: true
 - name: fct_price_event
   physicalName: fct_price_event
   physicalType: table
@@ -502,8 +534,8 @@ schema:
 - name: mart_market
   physicalName: mart_market
   physicalType: table
-  description: 'One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend
-    coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
+  description: 'One row per origin_country x process over the current retail single origins (dim_coffee.is_single_origin) of
+    US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
     with coffee and roaster counts, price per 100 g quantiles and the origin''s top tasting notes.'
   customProperties:
   - property: mayChange

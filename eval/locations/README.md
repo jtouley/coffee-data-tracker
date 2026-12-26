@@ -1,8 +1,8 @@
 # Roaster locations: state and city
 
-A roaster's `state` and `city` are cleaned once, in `stg_registry`, before anything serves them (dim_roaster,
+A roaster's `state` and `city` are cleaned once, in `int_registry`, before anything serves them (dim_roaster,
 public_roaster, public_coffee.roaster_state, the site's State filter, city labels and search, the app). The picks
-stay in `stg_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
+stay in `int_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
 
 ## The rule
 
@@ -11,7 +11,7 @@ stay in `stg_registry` as `state_raw` and `city_raw`, with `city_match` saying h
   now writes the code itself (`discover.usps_state`); the lake's older records keep Overture's form and the macro
   reads them. A roaster outside the US keeps its value as written (the seven in the 2026-12-14 lake all carry a US
   place's `US-XX` under a hand-checked seed country); the public tables leave them out.
-- **city** (macro `clean_cities`, dbt/macros/clean_city.sql):
+- **city** (`int_city_tidied`, `int_city_exact`, `int_city_fuzzy`, then `int_registry`; key: macro `city_key`):
   1. tidy, always: trim, collapse inner whitespace, strip a trailing `, USA` and a trailing state (the roaster's own
      state's code or name: `Detroit, MI`, `Detroit MI`, `Detroit, Michigan`), title-case a value written all in
      capitals or all in lower case, read `St ` as `St. `; empty text is null;

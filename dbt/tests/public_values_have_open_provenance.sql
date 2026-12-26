@@ -3,21 +3,21 @@
 -- Overture, the curated seed or a manual add (stg_registry_records.is_open_source), or the seed list when its
 -- sources are open. A value only OpenStreetMap (ODbL) gave, or any other source, fails the build, one row per
 -- table, roaster and field. public_roaster's own filter keeps out roasters known only from OpenStreetMap; this holds
--- the line for each value of the roasters it lets in. Checked against the records themselves, not stg_registry's
+-- the line for each value of the roasters it lets in. Checked against the records themselves, not int_registry's
 -- pick, so a change to the pick can't pass by agreeing with itself.
 with open_records as (
     select roaster_id, name, city, state from {{ ref('stg_registry_records') }} where is_open_source
     union all
-    select roaster_id, name, city, state from {{ ref('stg_roaster_seed') }} where {{ is_open_source('sources') }}
+    select roaster_id, name, city, state from {{ ref('stg_roaster_seed') }} where is_open_source
 ),
 open_values as (
     unpivot open_records on name, city, state into name field value value
 ),
--- stg_registry cleans the city and state it picks before they are served (macros clean_cities and usps_state: "Saint
--- Louis" is published as St. Louis, Overture's US-MI as MI), so a published value that is stg_registry's cleaned
+-- int_registry cleans the city and state it picks before they are served (int_city_tidied, int_city_exact and macro usps_state: "Saint
+-- Louis" is published as St. Louis, Overture's US-MI as MI), so a published value that is int_registry's cleaned
 -- one is checked as the value it was cleaned from (city_raw, state_raw): a format of an open value, from the public
 -- domain Census Gazetteer at most, is still that value. Any other published value is checked as it is.
-cleaned as (select roaster_id, city, city_raw, state, state_raw from {{ ref('stg_registry') }}),
+cleaned as (select roaster_id, city, city_raw, state, state_raw from {{ ref('int_registry') }}),
 published_as_served as (
     select 'public_roaster' as public_table, roaster_id, roaster_name as name, city, state
     from {{ ref('public_roaster') }}

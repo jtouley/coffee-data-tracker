@@ -27,7 +27,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import lineage
+from . import dbt_sql, lineage
 from .lake import Lake, new_batch_id, no_files
 
 log = logging.getLogger(__name__)
@@ -802,27 +802,22 @@ def latest_run(lake: Lake) -> str | None:
     return row[0] if row else None
 
 
+def _recorded_builds(lake: Lake, columns: str) -> list[tuple]:
+    """Those columns of dbt's stg_builds, over the lake's records as they are now, oldest build first (builds in the
+    same second by build_id)."""
+    models = dbt_sql.Models(lake.connect(), lake.scan, {})
+    models.make("stg_builds")
+    return models.con.execute(f"select {columns} from stg_builds order by built_at, build_id").fetchall()
+
+
 def builds(lake: Lake) -> list[tuple[str, str, bool]]:
-    """(build_id, run_date, passed) for every build, oldest first (builds in the same second by build_id). Passed
-    is the rule of dbt's stg_builds, which the volume check reads (tests/test_quality.py checks the two agree)."""
-    rows = (
-        lake.connect()
-        .execute(
-            f"select build_id, any_value(run_date)::varchar, "
-            f"bool_or(kind = 'build' and status = 'pass') and not bool_or(coalesce(status, '') in ('error', 'fail')) "
-            f"from {lake.scan('builds')} where build_id is not null group by build_id order by max(built_at), build_id"
-        )
-        .fetchall()
-    )
-    return [(b, d, bool(ok)) for b, d, ok in rows]
+    """(build_id, run_date, passed) for every build, oldest first. Passed is what dbt's stg_builds says."""
+    return _recorded_builds(lake, "build_id, cast(run_date as varchar), passed")
 
 
 def drafts(lake: Lake) -> dict[str, str]:
     """build_id -> draft_id for every draft build (`build --draft`): recorded, never served by the build itself."""
-    rows = lake.connect().execute(
-        f"select build_id, any_value(unique_id) from {lake.scan('builds')} where kind = 'draft' group by build_id"
-    )
-    return dict(rows.fetchall())
+    return {b: d for b, is_draft, d in _recorded_builds(lake, "build_id, is_draft, draft_id") if is_draft}
 
 
 def ever_served(lake: Lake) -> set[str]:
@@ -837,7 +832,7 @@ def ever_served(lake: Lake) -> set[str]:
 
 
 def unpublished_drafts(lake: Lake) -> set[str]:
-    """Draft builds never served: kept out of rollback's default, build-diff's default `new`, and (stg_builds) the
+    """Draft builds never served: kept out of rollback's default, build-diff's default `new`, and (int_past_builds) the
     anomaly bands and the volume baseline, and rollback refuses them. Only Publish serves one."""
     return set(drafts(lake)) - ever_served(lake)
 

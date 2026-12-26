@@ -4,7 +4,7 @@
     python price_eval.py predict <coffee.duckdb> <data-dir> <rule> <out.json>
     python price_eval.py score   <data-dir> <labels-dir> <set> <pred.json>... [--examples N]
 
-Population: listed, non-wholesale coffees with a price_per_100g (int_current_catalog). A rule computes, over the
+Population: listed, non-wholesale coffees with a price_per_100g (dim_coffee.is_retail_current). A rule computes, over the
 whole population, the median and MAD of ln(price_per_100g) in the coffee's (origin_country, process) group when that
 group has at least `min_group` coffees, else its origin_country group (any process) when that has, else all coffees;
 robust z = (ln p - median) / (1.4826 MAD). Rule string: 'lo=<k>,hi=<k>,min_group=<n>' (see parse).
@@ -29,7 +29,7 @@ def z_scores(con: duckdb.DuckDBPyConnection, min_group: int) -> dict[str, float]
     q = f"""
     with p as (
         select coffee_id, origin_country as o, process as pr, ln(price_per_100g) as lp
-        from int_current_catalog where not is_wholesale and price_per_100g is not null
+        from dim_coffee where is_retail_current and price_per_100g is not null
     ),
     g2 as (select o, pr, count(*) as n, median(lp) as m from p where o is not null and pr is not null group by all),
     g2m as (select g.o, g.pr, g.n, g.m, median(abs(p.lp - g.m)) as mad from g2 g join p using (o, pr) group by all),
@@ -53,7 +53,7 @@ def stratum(z: float) -> int:
 def cmd_items(db: str, data: Path) -> None:
     con = duckdb.connect(db, read_only=True)
     z = z_scores(con, REF_RULE["min_group"])
-    roaster = dict(con.execute("select coffee_id, roaster_id from int_current_catalog").fetchall())
+    roaster = dict(con.execute("select coffee_id, roaster_id from dim_coffee").fetchall())
     pop: dict[tuple[str, int], list[str]] = {}
     for cid, zz in z.items():
         pop.setdefault((split_of(roaster[cid]), stratum(zz)), []).append(cid)
@@ -81,12 +81,12 @@ def evidence(con: duckdb.DuckDBPyConnection, cid: str) -> str:
     c = con.execute(
         """select c.roaster_id, r.roaster_name, r.state, c.title, c.origin_country, c.process, c.roast_level,
                   c.is_blend, c.is_decaf, c.price_per_100g
-           from int_current_catalog c left join dim_roaster r using (roaster_id) where coffee_id = ?""",
+           from dim_coffee c left join dim_roaster r using (roaster_id) where coffee_id = ?""",
         [cid],
     ).fetchone()
     variants = con.execute(
         """select v.title, v.price_usd, v.grams, v.available from (
-               select variants from stg_snapshots where coffee_id = ? order by run_date desc limit 1
+               select variants from int_snapshots where coffee_id = ? order by run_date desc limit 1
            ), unnest(variants) as t(v) limit 15""",
         [cid],
     ).fetchall()
@@ -122,7 +122,7 @@ def cmd_predict(db: str, data: Path, rule: str, out: str) -> None:
     total = {s: 0 for s in SETS}
     # The population count flagged per set, for the stratum weights' sanity check.
     con = duckdb.connect(db, read_only=True)
-    roaster = dict(con.execute("select coffee_id, roaster_id from int_current_catalog").fetchall())
+    roaster = dict(con.execute("select coffee_id, roaster_id from dim_coffee").fetchall())
     for cid, zz in z.items():
         if flagged(zz, r):
             total[split_of(roaster[cid])] += 1

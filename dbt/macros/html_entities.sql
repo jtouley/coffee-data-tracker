@@ -13,9 +13,8 @@
     is ê, &Gt; is ≫), so lowercasing a name would decode some wrongly. The uppercase spellings HTML accepts for the
     same character (&AMP;, &LT;, &GT;, &QUOT;, &COPY;, &REG;, &TRADE;) are in the map as names of their own.
 
-    A tag with no '&' has nothing to decode and is kept as it is. For a whole table (stg_snapshots,
-    int_fetch_product_inputs), html_tag_decodings decodes each distinct tag that has one once, and
-    decode_tags_with looks tags up in the result, so the build pays for the few escaped tags, not for every row:
+    A tag with no '&' has nothing to decode and is kept as it is. int_escaped_tags decodes each distinct tag that has
+    one once, and decode_tags_with looks tags up in the result (int_tag_map), so the build pays for the few escaped tags, not for every row:
     decoding row by row, even skipping tags with no '&', took about 1s more per table on the lake of 2026-11-02
     (274k snapshot rows, 2.5k distinct escaped tags). -#}
 
@@ -54,9 +53,13 @@ array_to_string(list_transform(
         when not (tok ^@ '&' and tok[-1] = ';') then tok
         when not (tok ^@ '&#') then coalesce({{ html_entity_names() }}[tok[2:-2]], tok)
         -- a number: its digits without leading zeros, at most 7 (more is past U+10FFFF), as a code point
-        else list_transform([list_transform([ltrim(if(lower(tok[3]) = 'x', tok[4:-2], tok[3:-2]), '0')], lambda d:
-                if(length(d) > 7, 1114112, if(d = '', 0,
-                   if(lower(tok[3]) = 'x', ('0x' || d)::bigint, d::bigint))))[1]], lambda cp: case
+        else list_transform([list_transform(
+            [ltrim(case when lower(tok[3]) = 'x' then tok[4:-2] else tok[3:-2] end, '0')], lambda d: case
+                when length(d) > 7 then 1114112
+                when d = '' then 0
+                when lower(tok[3]) = 'x' then cast('0x' || d as bigint)
+                else cast(d as bigint)
+            end)[1]], lambda cp: case
             when cp = 0 or cp between 55296 and 57343 or cp > 1114111 then chr(65533)
             when cp between 128 and 159 then chr([8364, 129, 8218, 402, 8222, 8230, 8224, 8225, 710, 8240, 352, 8249,
                 338, 141, 381, 143, 144, 8216, 8217, 8220, 8221, 8226, 8211, 8212, 732, 8482, 353, 8250, 339, 157,
@@ -83,16 +86,7 @@ list_transform({{ items }}, lambda html_item: if(contains(html_item, '&'),
     {{ decode_html_entities('html_item', passes) }}, html_item))
 {%- endmacro %}
 
-
-{#- A one-row relation with tag_map: every distinct tag of `items` (a VARCHAR[] column of `relation`) that holds a
-    '&', mapped to its decoded form (null when no tag has one). Cross join it and decode with decode_tags_with. -#}
-{% macro html_tag_decodings(relation, items='tags') -%}
-(select map_from_entries(list({'k': html_tag, 'v': {{ decode_html_entities('html_tag') }}})) as tag_map
- from (select distinct unnest({{ items }}) as html_tag from {{ relation }})
- where contains(html_tag, '&'))
-{%- endmacro %}
-
-{#- Each element of a VARCHAR[] through a tag_map from html_tag_decodings: the same result as
+{#- Each element of a VARCHAR[] through int_tag_map's tag_map: the same result as
     decode_html_entities_list, for tags the map was built from (null stays null). -#}
 {% macro decode_tags_with(items, tag_map) -%}
 list_transform({{ items }}, lambda html_item: coalesce({{ tag_map }}[html_item], html_item))

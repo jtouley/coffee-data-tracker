@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: base_verdicts
-  description: 'Claude''s verdict on whether a product version (stg_snapshots.input_hash) is a coffee,
+  description: 'Claude''s verdict on whether a product version (int_snapshots.input_hash) is a coffee,
     per model and definition version. Append-only: a new model or definition is new rows.'
   config:
     contract:
@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: verdicts
-    contract_version: 1.2.0
+    contract_version: 1.2.1
   columns:
   - name: decided_at
     data_type: timestamp with time zone

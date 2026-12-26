@@ -1,5 +1,5 @@
--- Every roaster's country (stg_registry.country: the seed's hand-checked ISO 3166-1 alpha-2 code, else US) is an
--- ISO 3166-1 alpha-2 code (seeds/iso_3166_1.csv). public_roaster keeps the US ones only (macro is_publishable), so a
+-- Every roaster's country (int_registry.country: the seed's hand-checked ISO 3166-1 alpha-2 code, else US) is an
+-- ISO 3166-1 alpha-2 code (seeds/iso_3166_1.csv). public_roaster keeps the US ones only (is_publishable, int_registry_picked), so a
 -- country spelled another way (USA, United States, us) would drop a US roaster out of the public tables, or let a
 -- store outside the US in. dim_roaster is checked: the public tables carry no country column. One row per roaster.
 select roaster_id, country

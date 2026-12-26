@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import duckdb
+import pytest
 
 from .lakehelp import ANY_SHARE, builds_with, manifest, needs_dbt, run
 from .lakehelp import product as _product
@@ -16,7 +17,7 @@ from .test_quality import _passing_builds
 
 def product(*args, **kwargs) -> dict:
     """lakehelp.product, priced in stated USD: these stores aren't in the fixture registry, so a price with no
-    currency wouldn't count as dollars (stg_snapshots, is_usd)."""
+    currency wouldn't count as dollars (int_snapshots, is_usd)."""
     p = _product(*args, **kwargs)
     p["variants"] = [v | {"currency": "USD"} for v in p["variants"]]
     return p
@@ -290,28 +291,32 @@ def test_an_ordinary_week_explains_itself_and_a_rewritten_past_price_does_not(la
     assert not any(reason == "history_changed" for _, _, reason in changes), changes
 
 
-def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explained(lake, tmp_path):
-    """A roaster that crosses chain_store_threshold leaves public_roaster as `chain` (its coffees as roaster_left, its
-    events as coffee_left): the release notes say why, nothing is unexplained. When it stops being a chain it comes
-    back with its coffees (first_coffee, roaster_joined, coffee_joined)."""
+def _seed_with(tmp_path, roaster_id: str, column: str, value: str) -> str:
+    """The fixture's config folder with one value of one roaster in the seed changed (dbt's var config_dir)."""
     import csv
 
     from .test_dbt import FIX
 
+    d = tmp_path / f"config-{column}-{value}"
+    d.mkdir(exist_ok=True)
+    with (FIX / "roasters.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        r[column] = value if r["roaster_id"] == roaster_id else r[column]
+    with (d / "roasters.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    return str(d)
+
+
+def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explained(lake, tmp_path):
+    """A roaster that crosses chain_store_threshold leaves public_roaster as `chain` (its coffees as roaster_left, its
+    events as coffee_left): the release notes say why, nothing is unexplained. When it stops being a chain it comes
+    back with its coffees (first_coffee, roaster_joined, coffee_joined)."""
+
     def config(locations: str):
-        d = tmp_path / f"config-{locations}"
-        if d.exists():
-            return str(d)
-        d.mkdir()
-        with (FIX / "roasters.csv").open() as f:
-            rows = list(csv.DictReader(f))
-        for r in rows:
-            r["locations"] = locations if r["roaster_id"] == "intelligentsia.com" else r["locations"]
-        with (d / "roasters.csv").open("w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
-        return str(d)
+        return _seed_with(tmp_path, "intelligentsia.com", "locations", locations)
 
     for rid in ("onyxcoffeelab.com", "intelligentsia.com"):
         run(lake, WEEK1, rid, [product("A")])
@@ -331,6 +336,28 @@ def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explaine
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "added", "first_coffee")] == 1
     assert changes[("public_coffee", "added", "roaster_joined")] == 1
+    assert not any(reason == "unexplained" for _, _, reason in changes), changes
+
+
+@pytest.mark.parametrize("sources", ["osm", "manual-osm-import"])
+def test_a_roaster_no_open_source_knows_any_more_leaves_with_that_reason(lake, tmp_path, sources):
+    """public_roaster lists a roaster an open source knows (macro is_open_source), and the release notes give the
+    same rule as the reason when it stops being one. A source whose name only starts like an open one
+    (manual-osm-import) isn't open: it was reported as unexplained, as release_changes had a looser pattern of its
+    own."""
+    for rid in ("onyxcoffeelab.com", "intelligentsia.com"):
+        run(lake, WEEK1, rid, [product("A")])
+    manifest(lake, WEEK1, ["onyxcoffeelab.com", "intelligentsia.com"])
+    week = {"as_of_run": WEEK1, "previous_release_run_date": WEEK1}
+    build(
+        lake, tmp_path, config_dir=_seed_with(tmp_path, "intelligentsia.com", "sources", "curated"), **week
+    ).close()
+    served = _release(tmp_path, "open", run_date=WEEK1)
+    config = _seed_with(tmp_path, "intelligentsia.com", "sources", sources)
+    r = build(lake, tmp_path, check=False, config_dir=config, **served, **week)
+    assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
+    changes = _changes(tmp_path)
+    assert changes[("public_roaster", "removed", "source")] == 1
     assert not any(reason == "unexplained" for _, _, reason in changes), changes
 
 

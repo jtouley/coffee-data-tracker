@@ -9,7 +9,7 @@ models:
   config: {}
   meta:
     contract: screen_scores
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: roaster_id
     data_type: varchar

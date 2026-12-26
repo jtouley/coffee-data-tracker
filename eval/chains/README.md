@@ -3,8 +3,8 @@
 The owner's decision, verbatim: "Chains should still be scraped, but filtered from the public result. Let's call a
 chain anything with over 20 stores."
 
-The field is `is_chain` (`dbt/models/intermediate/int_roaster_state.sql`): more than `chain_store_threshold` (20)
-stores, where the store count is `stg_registry.locations`, unless `dbt/seeds/chain_overrides.csv` says otherwise,
+The field is `is_chain` (`dbt/models/decisions/dec_roaster_crawl.sql`): more than `chain_store_threshold` (20)
+stores, where the store count is `int_registry.locations`, unless `dbt/seeds/chain_overrides.csv` says otherwise,
 either way, with a reason. Once the admin's chain flags are published (Sources; the snapshot's `chains`, passed
 to dbt as var `chain_flags`), they replace the seed, whose four rows are their initial values. `public_roaster`
 leaves a chain out, so its coffees, price events and market counts leave
@@ -37,7 +37,7 @@ The Coffee Bean & Tea Leaf), as the owner's decision asks; that is the decision,
 `locations` is the number of US Overture places whose website is the roaster's and that are roasteries: tagged
 `coffee_roastery`, or a coffee place with "roast" in its name (`discover.overture`). The seed recorded it when it was
 built from an Overture release. Discovery writes its own count to the lake's `registry` table on each run, but
-`stg_registry` takes the seed's value for a seeded roaster (`coalesce(s.locations, a.locations, 1)`): **a seeded
+`int_registry` takes the seed's value for a seeded roaster (`coalesce(s.locations, a.locations, 1)`): **a seeded
 roaster's count is frozen at seeding**. A roaster the lake alone lists takes **the highest count discovery ever recorded**
 (`max(locations)` over every registry row), so its count can only go up: one inflated discovery count makes it a chain
 until it is overridden (no roaster is affected today: the lake registry has no data rows). So no seeded roaster

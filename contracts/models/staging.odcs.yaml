@@ -1,11 +1,12 @@
-# Coffee Data staging, the tables that keep their rows from one build to the next while a row's input does not
+# The product versions' and the bags' tables, which keep their rows from one build to the next while a row's input does not
 # change (`incremental`, docs/dbt/CONVENTION.md). Their Python is written by hand; their columns, types, words and
-# tests are these: `make contracts` writes dbt/models/staging/<table>.yml from this file.
+# tests are these: `make contracts` writes dbt/models/intermediate/<table>.yml from this file.
+# The contract keeps the id and the file it had when these tables were stg_ models, so that its versions stay one line.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-staging
-name: Coffee Data staging
-version: 1.0.0
+name: Coffee Data products and bag weights
+version: 2.0.0
 status: active
 domain: coffee
 tags:
@@ -16,10 +17,10 @@ description:
   limitations: 'One row per version of the text, not per product or week. Worked out by rules: eval/ says how often they are right.'
 customProperties:
 - property: layer
-  value: staging
+  value: intermediate
 schema:
-- name: stg_products
-  physicalName: stg_products
+- name: int_products
+  physicalName: int_products
   physicalType: table
   description: >-
     The classifier and extraction rules, run once per distinct product version (input_hash), with Claude's stored verdict
@@ -27,7 +28,7 @@ schema:
   customProperties:
   - property: incremental
     value:
-      from: stg_product_rule_inputs
+      from: int_product_rule_inputs
       fingerprint: row_input_hash
   properties:
   - name: input_hash
@@ -182,16 +183,16 @@ schema:
     description: >-
       The hash of the row's input, from covenant: a row whose input has the same one is kept as it is.
     required: true
-- name: stg_variant_grams
-  physicalName: stg_variant_grams
+- name: int_variant_grams
+  physicalName: int_variant_grams
   physicalType: table
   description: >-
-    The bag-weight rules (coffeedata.bag_weight), run once per stg_variant_grams_inputs row: each variant's grams, in
+    The bag-weight rules (coffeedata.bag_weight), run once per int_variant_grams_inputs row: each variant's grams, in
     the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths and the range.
   customProperties:
   - property: incremental
     value:
-      from: stg_variant_grams_inputs
+      from: int_variant_grams_inputs
       fingerprint: row_input_hash
   properties:
   - name: grams_key

@@ -62,8 +62,9 @@ make fmt       # ruff fix and format over src, app and tests
 - `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/` and `eval/sealed/`:
   whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
   with `pyproject.toml`, and [covenant](https://github.com/jtouley/covenant)'s gates: ruff, ruff format, mypy, cognitive
-  complexity, the contracts with the dbt files generated from them, and their versions. The first run downloads the
-  hook repos, so it needs network once.
+  complexity, the contracts with the dbt files generated from them, their versions, and dbt's SQL
+  ([the convention](docs/dbt/CONVENTION.md#11-sql-style)). The first run downloads the hook repos, so it needs network
+  once.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
   the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
   the lint) with `REQUIRE_BROWSER=1`, in two parts at once: the tests that build with dbt, and the rest. Run `make lint` before every push, so CI fails only on real test failures;

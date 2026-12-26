@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: run_completeness
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: run_date
     data_type: date

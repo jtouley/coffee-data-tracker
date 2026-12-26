@@ -31,13 +31,13 @@ repos:
   # covenant's gates, at the versions in uv.lock, so the hooks, `make lint` and CI use the same ones: uv.lock, ruff and
   # its format, mypy, cognitive complexity (no new or worsened function over [tool.complexipy]'s limit, compared with
   # the merge base; COVENANT_BASE names another), what belongs in covenant (covenant.yaml, workarounds), the contracts
-  # with the dbt files generated from them, and the contracts' versions. Not on yet: sprawl, copies, workflows and
-  # openssf, which find old debt here.
+  # with the dbt files generated from them, the contracts' versions, and dbt's SQL (covenant.yaml, sql). Not on yet:
+  # sprawl, copies, workflows and openssf, which find old debt here.
   - repo: local
     hooks:
       - id: covenant-lint
         name: covenant lint
-        entry: uv run --frozen covenant lint --fix lock ruff format types complexity boundary contracts versions
+        entry: uv run --frozen covenant lint --fix lock ruff format types complexity boundary contracts versions sql
         language: system
         always_run: true
         pass_filenames: false

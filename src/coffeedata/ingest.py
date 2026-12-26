@@ -3,7 +3,7 @@
 Writes (never rewrites): a run manifest (the roasters this ingest sets out to fetch, before the first request),
 snapshots (every product, coffee or not), fetches (one row per roaster attempt, ok or error, with its request
 diagnostics) and bodies (description text, once per new body_hash). Extract and load only (ELT): nothing is
-classified or extracted here. The build (stg_products) decides what is a coffee and its rule attributes, and the
+classified or extracted here. The build (int_products) decides what is a coffee and its rule attributes, and the
 post-load enrichment job (enrich.py) picks Claude's candidates from the raw rows. Re-running for the same run
 date only fetches roasters without a successful fetch that day.
 """

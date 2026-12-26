@@ -7,7 +7,7 @@
 Each place's name without its legal/statistical area description (LSAD: "Abbeville city" is Abbeville), one row per
 (state, name): an alternate name in parentheses ("San Buenaventura (Ventura) city") is a row of its own, and so is
 the city of a consolidated government ("Nashville-Davidson metropolitan government (balance)": Nashville). Only the
-state and the name are kept: dbt's macro clean_city matches a roaster's city against them within its state.
+state and the name are kept: dbt's int_city_exact matches a roaster's city against them within its state.
 """
 
 import csv

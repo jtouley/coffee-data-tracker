@@ -1630,7 +1630,7 @@ The admin's chain flags reach the build through the draft's snapshot (`chains`, 
 reads; an older image refuses it ("not a decisions snapshot (version 1)") and the draft build fails, so a flag is
 never recorded as applied when it wasn't. Ship in this order:
 1. The pipeline: rebuild and push the ingest image from a commit with #146 and #149 (the `build` job reads the
-   snapshot and passes `chain_flags`; dbt's `int_roaster_state` reads it), and pin its digest in `ingest_image`
+   snapshot and passes `chain_flags`; dbt's `dec_chain_overrides` reads it), and pin its digest in `ingest_image`
    (section 1). Apply. Builds without a chain-flag snapshot are unchanged: dbt reads its seed.
 2. Then the admin image (docs/admin/README.md, Deploying). Its first start applies migration `0006_chains.sql`.
 3. Check: Release on the admin lists the chain flags that differ from the seed (none, at first). Build a draft with

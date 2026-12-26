@@ -871,7 +871,7 @@ def test_a_challenge_on_the_home_page_is_blocked_on_any_status():
 def test_a_5xx_asking_us_to_wait_on_the_home_page_is_a_pause():
     out = _probe({HOME: httpx.Response(503, headers={"retry-after": "120"}),
                   r"https://www\.a\.com/$": httpx.Response(200, text="x")})  # fmt: skip
-    # its own status, so the bookkeeping never mistakes it for a plain 5xx (registry.STATE_SQL leaves it out)
+    # its own status, so the bookkeeping never mistakes it for a plain 5xx (int_site_probes leaves it out)
     assert out == {"status": "pause_503", "final_host": "a.com", "platform": "", "http_status": 503}
 
 

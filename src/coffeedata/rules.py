@@ -1,7 +1,7 @@
 """Rule settings: code defines the rule types, the admin's settings configure them (docs/design/admin-registry.md
 §2.3-2.4).
 
-A rule raises **flags** about a product in the build (dbt `flag_<id>`, collected in the ops table `mart_flags`). Each
+A rule raises **flags** about a product in the build (dbt `flag_<id>`, together in `dec_flags`). Each
 flag has a **polarity**: `supports` a removal, `doubts` one, or argues to `restore` a product. Polarity is never
 implied: a doubt is never counted as a vote to remove (the review's M1).
 
@@ -11,10 +11,10 @@ implied: a doubt is never counted as a vote to remove (the review's M1).
 Flags change nothing public by themselves: a removal is the owner's decision, published by a draft. (A guard that
 kept doubted classifier removals public was evaluated and cut: eval/guard/RESULTS.md.)
 
-Adding a rule type touches four places: its `RuleType` entry here; its model,
-`dbt/models/intermediate/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
+Adding a rule type touches five places: its `RuleType` entry here; its model,
+`dbt/models/decisions/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
 a rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
-identity, so equal evidence groups)); its `schema.yml` entry; and its default in `dbt_project.yml`'s `rules` var
+identity, so equal evidence groups)); its entry in `_decisions__models.yml`; its line in `dec_flags`; and its default in `dbt_project.yml`'s `rules` var
 (tests/test_flags.py checks it matches DEFAULTS). The settings schema, the defaults, the Queue and the Case come from
 the entry.
 

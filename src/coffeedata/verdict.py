@@ -3,7 +3,7 @@
 The rules (classify.py) measure about 94% on products labeled by hand; the long tail of things roasters sell next to
 their beans (seeds, salt, rubs, canisters, oils, drinks) is more than rules can list. So every product version the
 rules don't exclude outright is shown to Claude with the same written definition the labels were made against
-(coffee_definition.md), and the answer is stored like any fetched fact. stg_products uses it when present, the rules
+(coffee_definition.md), and the answer is stored like any fetched fact. int_products uses it when present, the rules
 otherwise, so a build stays a pure function of the lake.
 
 Model: claude-haiku-5-5, chosen as the cheapest model at or above 98% on the validation set (eval/validation/).
@@ -46,7 +46,7 @@ SYSTEM = (
     "Apply this definition exactly and answer with one label.\n\n" + DEFINITION
 )
 
-# The same key stg_snapshots computes, so verdicts join to snapshots in dbt.
+# The same key int_snapshots computes, so verdicts join to snapshots in dbt.
 INPUT_HASH = (
     "md5(to_json(struct_pack(s.title, s.product_type, s.tags, s.body_hash, "
     "grams := list_transform(s.variants, lambda v: v.grams))))"
