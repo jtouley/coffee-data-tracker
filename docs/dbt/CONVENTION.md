@@ -181,30 +181,43 @@ A file a build is handed from outside (`previous_release`) is read in the ops la
 
 ## 6. Contracts
 
-A published model has `contract: {enforced: true}`, `access: public`, a `data_type` and a description on every
-column, and a `not_null` constraint on every required column.
+Every model of the `marts`, `personal`, `public` and `ops` layers is described by an ODCS contract, and dbt enforces
+it. The public tables' contract is `contracts/public-catalog.odcs.yaml`; each of the other layers has one file in
+`contracts/models/`. A contract says each table's words, columns and types, key, required columns, allowed values
+and references. covenant writes the model's properties file beside its SQL from that (`make contracts`): an enforced
+dbt contract, the descriptions word for word and a dbt test for each promise. So a change to one of these tables
+starts in its contract, and the generated file is never edited. `covenant check` fails on a table of these layers
+that no contract describes, on a promise no test holds, and on a rule whose dbt test doesn't exist.
 
-For the open release the ODCS file (`contracts/public-catalog.odcs.yaml`) is the definition and dbt enforces it:
-a change starts in the contract. `tests/test_contracts.py` fails when dbt's columns, types, required and key
-columns, allowed values or descriptions differ from it. The descriptions in `dbt/models/schema.yml` are the
-contract's, word for word.
+Settings of a contract, each a `customProperties` entry on the table or column it concerns, with its reason beside it:
 
-A breaking change (a column removed, renamed or retyped) bumps the contract's major version and uses a dbt model
-version for the migration window.
+- `keyMayBeEmpty`: the parts of a key that may be null (`mart_dial_in`'s `grinder_id` and `key`).
+- `promises: warn`: a promise that reports and never fails a build (the crawl SLO's tables, `fct_shot`'s references).
+- `expectedToChange`: a column that every build changes (`release_build_id`), so a comparison of two builds
+  leaves it out.
+
+What a contract can't say stays in dbt: a rule across tables is a singular test in `tests/`, named in the contract's
+`quality:` where it is a promise to the reader.
+
+The products (`contracts/*.odps.yaml`) say who gets which contract: `coffee-data` is the open release, and
+`coffee-data-internal` is what a release holds beside it, for the site and the app.
+
+A change to a contract bumps its version; `covenant lint versions` says which part, against `main`. A breaking
+change (a column removed, renamed or retyped) is a new major version, with a dbt model version for the migration
+window.
 
 ## 7. Documentation
 
-- Every model has a description in YAML, grain first (a contract's text excepted,
-  [section 5](#5-keys-grain-and-tests)). The SQL header comment keeps the "why"; dbt docs and catalogs don't read
+- Every model has a description, in its contract ([section 6](#6-contracts)) or in YAML, grain first (the public
+  contract's text excepted, [section 5](#5-keys-grain-and-tests)). The SQL header comment keeps the "why"; dbt docs and catalogs don't read
   it, so the description has to stand alone.
 - Columns: all of them on dimensions, facts and published models; keys and derived columns elsewhere. A column a
   model passes through is described in the upstream model's words.
 - Seeds and sources are documented.
-- **Where the YAML lives.** dbt takes exactly one YAML entry per model, so a model is described in one file.
-  `models/schema.yml` and `models/unit_tests.yml` hold what they hold today, in layer order. A model with no entry
-  yet gets one in `_<layer>__models.yml` beside its SQL (`models/marts/_marts__models.yml`). The public tables'
-  entries stay in `models/schema.yml`: `tests/test_contracts.py`, `tests/test_raw_contracts.py` and
-  `contract_docs.py` read that file by name.
+- **Where the YAML lives.** dbt takes exactly one YAML entry per model, so a model is described in one file. A
+  model of a contracted layer has the file covenant generates beside its SQL. For staging and intermediate,
+  `models/schema.yml` and `models/unit_tests.yml` hold what they hold today, in layer order, and a model with no
+  entry yet gets one in `_<layer>__models.yml` beside its SQL.
 
 ## 8. Python models
 
@@ -243,8 +256,9 @@ and layer folders, `data_tests:` with `arguments:`, the Python model shape, full
 tested seeds, raw never written by dbt.
 
 Met by the public project since the change that added this file, and held by tests: a description and a grain test
-on every model, no `||` keys (`tests/test_dbt.py`), var-gated refs declared (the same file), the public tables'
-descriptions equal to the contract's (`tests/test_contracts.py`).
+on every model, no `||` keys (`tests/test_dbt.py`), var-gated refs declared (the same file). A contract, enforced
+by dbt and with every column described, for every model of the marts, personal, public and ops layers
+(`covenant check`).
 
 Not yet met, each for a change of its own:
 
@@ -253,10 +267,9 @@ Not yet met, each for a change of its own:
 | 1.2 Idempotent | `run_completeness` falls back to `now()` for a run with no fetch; `stg_shots`, `stg_bags` and `stg_equipment` pick the latest record by `logged_at` alone, so two records of one id in the same second tie; `stg_enrichments` breaks a same-second tie by `md5(to_json(e))`, which renders `extracted_at` in the session's time zone, so the view picks differently when read outside UTC (builds are pinned to UTC, so the tables built from it don't move) |
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
-| 3 Layers | The run walk, the suspect-run rule, the classifier and the bag-weight rules sit in staging; `int_current_catalog` reads `dim_coffee`; `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names |
+| 3 Layers | The run walk, the suspect-run rule, the classifier and the bag-weight rules sit in staging; `int_current_catalog` reads `dim_coffee`; `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
 | 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (`base_builds` and `base_run_manifests`); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `grain` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
-| 6 Contracts | The served marts (`dim_coffee`, `dim_roaster`, `fct_price_event`, `mart_market`, `mart_new_arrivals`, `fct_shot`, `mart_bag`) have no enforced contract; no model sets `access: public` |
-| 7 Documentation | Column descriptions are incomplete outside the public tables, in both projects. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `stg_products`, `stg_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
+| 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `stg_products`, `stg_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
 | 10 Unit tests | None on `release_changes`, `mart_build_profile`, `stg_fetches`, `dim_roaster`, `mart_new_arrivals`, `stg_variant_grams_inputs`, `int_importer_inputs` |

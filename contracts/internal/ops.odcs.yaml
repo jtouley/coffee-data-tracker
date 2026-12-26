@@ -106,21 +106,6 @@ schema:
     customProperties:
     - property: enforcedBy
       value: tests/test_raw_contracts.py::test_ops_tables_follow_the_ops_contract
-  - id: one_row_per_roaster
-    description: run_completeness.roaster_id is unique and not null.
-    type: custom
-    engine: dbt
-    implementation:
-      file: models/schema.yml
-      model: run_completeness
-      columns:
-      - roaster_id
-      test: unique
-    dimension: uniqueness
-    severity: error
-    customProperties:
-    - property: enforcedBy
-      value: dbt run_completeness unique, not_null
   customProperties:
   - property: lakeGlob
     value: releases/*/*/ops/run_completeness.parquet
@@ -166,21 +151,6 @@ schema:
     customProperties:
     - property: enforcedBy
       value: tests/test_raw_contracts.py::test_ops_tables_follow_the_ops_contract
-  - id: change_values
-    description: release_changes.change is added, removed, changed, schema or not_reconciled.
-    type: custom
-    engine: dbt
-    implementation:
-      file: models/schema.yml
-      model: release_changes
-      columns:
-      - change
-      test: accepted_values
-    dimension: conformity
-    severity: warning
-    customProperties:
-    - property: enforcedBy
-      value: 'dbt release_changes accepted_values (report only: never gates a release)'
   customProperties:
   - property: lakeGlob
     value: releases/*/*/ops/release_changes.parquet
@@ -297,21 +267,6 @@ schema:
     customProperties:
     - property: enforcedBy
       value: tests/test_raw_contracts.py::test_ops_tables_follow_the_ops_contract
-  - id: one_row_per_product
-    description: product_decisions.coffee_id is unique and not null, and every row has a decision and a reason.
-    type: custom
-    engine: dbt
-    implementation:
-      file: models/schema.yml
-      model: product_decisions
-      columns:
-      - coffee_id
-      test: unique
-    dimension: uniqueness
-    severity: warning
-    customProperties:
-    - property: enforcedBy
-      value: 'dbt product_decisions unique, not_null (report only: never gates a release)'
   customProperties:
   - property: lakeGlob
     value: releases/*/*/ops/product_decisions.parquet
@@ -709,36 +664,6 @@ schema:
     customProperties:
     - property: enforcedBy
       value: tests/test_raw_contracts.py::test_ops_tables_follow_the_ops_contract
-  - id: screen_scores_one_row_per_place
-    description: screen_scores.roaster_id is unique and not null.
-    type: custom
-    engine: dbt
-    implementation:
-      file: models/marts/_marts__models.yml
-      model: screen_scores
-      columns:
-      - roaster_id
-      test: unique
-    dimension: uniqueness
-    severity: error
-    customProperties:
-    - property: enforcedBy
-      value: dbt screen_scores unique, not_null
-  - id: screen_scores_tier_values
-    description: screen_scores.tier is suggested, review, dropped or not_screened.
-    type: custom
-    engine: dbt
-    implementation:
-      file: models/marts/_marts__models.yml
-      model: screen_scores
-      columns:
-      - tier
-      test: accepted_values
-    dimension: conformity
-    severity: error
-    customProperties:
-    - property: enforcedBy
-      value: dbt screen_scores accepted_values
   - id: screen_scores_no_doubt_suggested
     description: a suggested place carries no reseller doubt in its reasons.
     type: custom
@@ -800,4 +725,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 8db561c7c69f517e
 - property: docsFingerprint
-  value: 90a7cafe56b6fd18
+  value: 0d9ce47db18225c5

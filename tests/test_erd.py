@@ -1,8 +1,9 @@
 """scripts/erd.py: dbterd's Mermaid (columns, types, relationships edges from a build's manifest and catalog) read
 back, with the keys, severities, nested structs, trimming and prose this script adds from the dbt YAML and the
-public contract. The committed docs/ERD*.md are checked against the fixture build in tests/test_smoke_dbt.py."""
+contracts. The committed docs/ERD*.md are checked against the fixture build in tests/test_smoke_dbt.py."""
 
 import importlib.util
+import json
 import re
 import shutil
 import sys
@@ -41,18 +42,21 @@ models:
         description: Joins to parent by name only, with no test.
 """
 
-_CONTRACT = """\
-apiVersion: v3.2.0
-kind: DataContract
-schema:
-- name: parent
-  properties:
-  - name: parent_id
-    physicalType: varchar
-    primaryKey: true
-    primaryKeyPosition: 1
-    required: true
-"""
+# What contracts/facts.json says of a contracted model.
+_FACTS = {
+    "contracts": [
+        {
+            "path": "contracts/models/marts.odcs.yaml",
+            "tables": [
+                {
+                    "model": "parent",
+                    "key": ["parent_id"],
+                    "columns": [{"name": "parent_id", "required": True, "unique": True, "references": []}],
+                }
+            ],
+        }
+    ]
+}
 
 # What dbterd 1.35's mermaid target writes for these two models: upper-case names, a type's spaces as `-`, and an
 # edge `"CHILD" }|--|| "PARENT": <parent column>[--<child column>]`.
@@ -82,7 +86,7 @@ def tiny(tmp_path: Path) -> Path:
         (tmp_path / f"dbt/models/marts/{m}.sql").write_text("select 1\n")
     (tmp_path / "dbt/seeds").mkdir(parents=True)
     (tmp_path / "contracts").mkdir()
-    (tmp_path / "contracts/public-catalog.odcs.yaml").write_text(_CONTRACT)
+    (tmp_path / "contracts/facts.json").write_text(json.dumps(_FACTS))
     return tmp_path
 
 
@@ -281,7 +285,7 @@ def test_grain_severity_is_read(tiny: Path) -> None:
         "columns: [child_id, line]}\n          config: {severity: warn}\n",
     )
     rows = erd._declared_tests(erd.load(tiny), ["child"])
-    assert any("`grain` | warn |" in r for r in rows), rows
+    assert any("`unique_key` | warn |" in r for r in rows), rows
 
 
 def test_a_warn_grain_is_no_primary_key(tiny: Path) -> None:
@@ -363,3 +367,27 @@ def test_severity_after_nested_parentheses(tmp_path: Path) -> None:
     (tmp_path / "dbt/tests/u.sql").write_text("select 1\n")
     assert erd._test_severity(tmp_path, "t") == "warn"
     assert erd._test_severity(tmp_path, "u") == "error"
+
+
+def test_a_contracts_keys_and_the_references_it_only_warns_of(tiny: Path) -> None:
+    """A contracted model's keys come from contracts/facts.json. A key or reference with no unique_key or
+    relationships test in its generated YAML only warns: the key is no identity, and the edge, which dbterd can't
+    draw, is added and marked."""
+    column = {"required": True, "unique": False, "references": []}
+    facts = json.loads(json.dumps(_FACTS))
+    facts["contracts"][0]["tables"].append({
+        "model": "child", "key": ["child_id", "line"],
+        "columns": [column | {"name": "child_id"}, column | {"name": "line", "required": False},
+                    column | {"name": "parent_id", "references": ["parent.parent_id"]},
+                    column | {"name": "other_id", "references": ["parent.parent_id"]}],
+    })  # fmt: skip
+    (tiny / "contracts/facts.json").write_text(json.dumps(facts))
+    child = erd.load(tiny)["child"]
+    assert child.pk == ["child_id", "line"] and child.grain_nullable == ["line"]
+    assert child.yaml_path == "contracts/models/marts.odcs.yaml"
+    assert child.columns["parent_id"].fks == [("parent", "parent_id", "error")]
+    assert child.columns["other_id"].fks == [("parent", "parent_id", "warn")]
+    assert child.warned == [erd.Edge("child", "other_id", "parent", "parent_id")]
+    _edit(tiny, "    data_tests:\n      - grain:\n          arguments: {columns: [child_id, line]}\n", "")
+    child = erd.load(tiny)["child"]
+    assert child.grain == ["child_id", "line"] and child.pk == []

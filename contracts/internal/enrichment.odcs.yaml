@@ -144,17 +144,17 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/schema.yml
+      file: models/marts/dim_coffee.yml
       model: dim_coffee
       columns:
       - process
       - roast_level
-      test: accepted_values
+      test: odcs_check
     dimension: conformity
     severity: error
     customProperties:
     - property: enforcedBy
-      value: dbt dim_coffee accepted_values
+      value: dbt dim_coffee odcs_check
   customProperties:
   - property: lakeGlob
     value: enrichments/*/*/*.parquet
@@ -185,4 +185,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 476da22198cd35e9
 - property: docsFingerprint
-  value: ef47505b5f37ed9d
+  value: 88d543fa0eef8f4f
