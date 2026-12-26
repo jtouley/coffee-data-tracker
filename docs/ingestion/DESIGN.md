@@ -360,15 +360,14 @@ Why:
 
 One image (`ingest.Dockerfile`: the CLI, dbt and the registry seed, pushed to the app's Artifact Registry
 repository, built with Cloud Build). Each job's task timeout is 240 min (the strict limit used in every sim).
-maxRetries is 0 for Shopify's crawl jobs (`crawl-shopify`, its default-egress arm, `crawl-retry`) and 1 for every
-other job, the other connectors' crawls included (section 7.1), except WooCommerce's and generic's crawls,
-`fetch-health` and `build` (0; `ingestion.tf` says why for each). The build is never retried because a second
-attempt is a second build: a second release for the same week, the served pointer moved, `marts/` replaced. Any
-failed step of it, the publish included, fails the execution and emails the owner, who re-runs that step by hand
+maxRetries is 1 for the crawls (section 7.1), `discover`, `probe` and `enrich-week`, and 0 for the rest, Shopify's
+default-egress arm included (`ingestion.tf` says why for each). The build is never retried because a second attempt
+is a second build: a second release for the same week, the served pointer moved, `marts/` replaced. Any failed step of it, the publish included, fails the execution and emails the owner, who re-runs that step by hand
 (RUNBOOK §5.1). A crawl that stops at its deadline exits 0 and
-reports `deadline` in `job_manifests`, so only a crawl that died is retried. A second attempt of a failed Shopify
-crawl would re-ask the stores that just refused, on Shopify's NAT IP, so its resume slot (or crawl-retry) picks up the
-rest instead.
+reports `deadline` in `job_manifests`, so only a crawl that died is retried. A second attempt of a failed Shopify,
+WooCommerce or generic crawl would re-ask the stores that just refused, on the same static IP, so it stops unless the
+first attempt never started (section 7.1), and the next slot picks up the rest (Shopify's 21:47 one, parked stores
+only).
 
 | Job | Command | Network | Scheduler (UTC) |
 |---|---|---|---|
@@ -513,9 +512,9 @@ no new job, image or alert. `crawl-retry` now writes `job_manifests` rows too (j
 counts as a landed crawl or towards `egress-check`), uses the guard, and resumes only its own connector's parked
 stores (the `parked/` folder is shared).
 
-**A faster resume: `max_retries = 1` for the non-Shopify crawls** (since section 9.1, not WooCommerce's or generic's:
-on one static IP, like Shopify's, they get 0), rather than a midday pass. A re-run of `crawl`
-is already a resume (it compacts the dead attempt's checkpoints and skips what is done), so Cloud Run's retry
+**A faster resume: `max_retries = 1` for the non-Shopify crawls** (on their static IPs, WooCommerce's
+and generic's, like Shopify's, retry only a pass that never started: below), rather than a midday pass. A re-run of
+`crawl` is already a resume (it compacts the dead attempt's checkpoints and skips what is done), so Cloud Run's retry
 starts it within a minute instead of at 15:17, and the guard makes the retry safe against the roaster that
 killed the first attempt. A midday pass would wait up to 3 hours and add 4 more entries. The retry stays inside the
 first attempt's window: it finds its execution's first start row in `job_manifests` (`detail.execution`, from
@@ -524,7 +523,13 @@ overlaps the 15:17 slot or the merge. Alerts count executions, not attempts
 (`completed_execution_count{result="failed"}`): a dead attempt followed by a good retry is one succeeded execution
 and sends no email. The dead attempt stays visible in `job_manifests` (a `running` row with no end row, and the
 retry's `detail.dead_attempts`). A poison pill that kills both attempts fails the execution and emails once; the
-15:17 resume quarantines it and goes on. Shopify stays at 0 retries (section 7).
+15:17 resume quarantines it and goes on.
+
+**A pass that never started: `max_retries = 1` for the static-IP crawls too** (Shopify's, `crawl-retry`, WooCommerce's
+and generic's; #300). On 2026-12-07 and 2026-12-21 the staging mount failed before the container started, and with 0
+retries the 15:17 pass was lost. A retry must still never re-ask stores that just refused the IP, so it first looks for
+a `running` row from its own execution: written before the first fetch, its absence means no store was asked. No row:
+the retry runs the pass. A row: it stops with `AlreadyStarted`, and the execution fails as it did with 0 retries.
 
 **Rollout.** The confirmation run tests Shopify first (section 10). If it passes, Monday's ship moves all connectors
 at once. The Actions weekly workflow is then turned off: its schedule is disabled and `workflow_dispatch` is kept,
@@ -877,7 +882,7 @@ Before next week's scheduled Tuesday merge → enrich → build (PR #68's DevOps
     always fire. Raised to $20 (RUNBOOK, Cost). Still to do: a billable-instance-time alert for the jobs.
 31. **A dedicated Cloud Build service account** (N7) with only Artifact Registry write and log writing, not the
     default Compute SA.
-32. **Base images pinned by digest** (N8): done, `python:3.12-slim@sha256:…` and
+32. **Base images pinned by digest** (N8): done, `python:3.13-slim@sha256:…` and
     `ghcr.io/astral-sh/uv:0.11.32@sha256:…` in both Dockerfiles, kept current by Dependabot. Still to do: Artifact
     Registry vulnerability scanning.
 33. **An email when a crawl attempt died but its retry recovered** (section 7.1): today that execution succeeds and
