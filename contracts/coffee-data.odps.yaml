@@ -4,7 +4,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.6.0
+version: 3.7.0
 status: active
 domain: coffee
 description:
@@ -73,7 +73,7 @@ outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
     type: tables
-    version: 3.6.0
+    version: 3.7.0
     contractId: coffee-data-public-catalog
 customProperties:
   - property: license
@@ -263,6 +263,13 @@ customProperties:
           public-catalog contract 3.6.0, a minor version: each table says how many of its rows a new release may change
           or drop, with the reason, and which columns move every week. A build over a limit is held until a person has
           looked at it. No table, column, type, enum or value changed, so Snowflake needs no migrate.
+      - topic: half a cent goes up
+        decided: "2026-12-26"
+        outcome: >-
+          public-catalog contract 3.7.0, a minor version: price_per_100g and the market's median, p10 and p90 are
+          rounded as the number is written, where they went by how a DOUBLE stores it. A bag of 200 g for 13.01 costs
+          6.505 per 100 g: that is 6.51 now, and was 6.50. So a figure on half a cent goes up by one cent, once, and
+          no other figure moves. No table, column, type or enum changed, so Snowflake needs no migrate.
 team:
   name: registry.coffee
   members:

@@ -39,25 +39,28 @@ with counts as (
 select
     run_date, platform, cast(roasters as bigint) as roasters, cast(ok as bigint) as ok,
     cast(roasters - ok as bigint) as failed,
-    round(ok / roasters, 6) as sli,
+    {{ covenant_round('ok / roasters', 6) }} as sli,
     {%- for name, sign in [('sli_low', '-'), ('sli_high', '+')] %}
-    round(
+    {%- set bound %}
         (
             ok / roasters + {{ z * z }} / (2 * roasters)
             {{ sign }} {{ z }} * sqrt(
                 ok / roasters * (1 - ok / roasters) / roasters + {{ z * z }} / (4 * roasters * roasters)
             )
-        ) / (1 + {{ z * z }} / roasters), 6
-    ) as {{ name }},
+        ) / (1 + {{ z * z }} / roasters)
+    {%- endset %}
+    {{ covenant_round(bound, 6) }} as {{ name }},
     {%- endfor %}
     cast({{ target }} as double) as target,
     ok / roasters > {{ target }} as met,
-    round((roasters - ok) / ((1 - {{ target }}) * roasters), 6) as burn_rate,
+    {{ covenant_round('(roasters - ok) / ((1 - ' ~ target ~ ') * roasters)', 6) }} as burn_rate,
     cast(least(run_no, {{ var('crawl_slo_window_runs') }}) as bigint) as window_runs,
     cast(window_roasters as bigint) as window_roasters,
     cast(window_roasters - window_ok as bigint) as window_failed,
-    round(window_ok / window_roasters, 6) as window_sli,
-    round((1 - {{ target }}) * window_roasters, 6) as window_budget,
-    round(1 - (window_roasters - window_ok) / ((1 - {{ target }}) * window_roasters), 6) as budget_remaining,
+    {{ covenant_round('window_ok / window_roasters', 6) }} as window_sli,
+    {{ covenant_round('(1 - ' ~ target ~ ') * window_roasters', 6) }} as window_budget,
+    {{ covenant_round(
+        '1 - (window_roasters - window_ok) / ((1 - ' ~ target ~ ') * window_roasters)', 6
+    ) }} as budget_remaining,
     is_build_run
 from counts

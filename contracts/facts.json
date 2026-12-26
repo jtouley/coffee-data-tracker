@@ -8049,7 +8049,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.2.0",
+   "version": "1.3.0",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -8712,7 +8712,7 @@
       {
        "name": "price_per_100g",
        "type": "DOUBLE",
-       "description": "The lowest plausible retail price per 100 g of an available bag, from USD prices only.",
+       "description": "The lowest plausible retail price per 100 g of an available bag, from USD prices only, rounded to a cent; half a cent goes up (macro price_per_100g).",
        "required": false,
        "unique": false,
        "references": [],
@@ -9008,7 +9008,7 @@
       {
        "name": "median_price_per_100g",
        "type": "DOUBLE",
-       "description": "Median price per 100 g, USD.",
+       "description": "Median price per 100 g, USD, rounded to a cent; half a cent goes up (macro market_measures).",
        "required": false,
        "unique": false,
        "references": [],
@@ -17723,7 +17723,7 @@
   },
   {
    "id": "coffee-data-public-catalog",
-   "version": "3.6.0",
+   "version": "3.7.0",
    "path": "contracts/public-catalog.odcs.yaml",
    "name": "Coffee Data public catalog",
    "description": {
@@ -18035,7 +18035,7 @@
       {
        "name": "price_per_100g",
        "type": "DOUBLE",
-       "description": "Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD.",
+       "description": "Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD, rounded to a cent; half a cent goes up.",
        "required": false,
        "unique": false,
        "references": [],
@@ -18473,7 +18473,7 @@
       {
        "name": "median_price_per_100g",
        "type": "DOUBLE",
-       "description": "Median price per 100 g, USD.",
+       "description": "Median price per 100 g, USD, rounded to a cent; half a cent goes up.",
        "required": false,
        "unique": false,
        "references": [],
@@ -18486,7 +18486,7 @@
       {
        "name": "p10_price_per_100g",
        "type": "DOUBLE",
-       "description": "10th percentile price per 100 g, USD.",
+       "description": "10th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.",
        "required": false,
        "unique": false,
        "references": [],
@@ -18499,7 +18499,7 @@
       {
        "name": "p90_price_per_100g",
        "type": "DOUBLE",
-       "description": "90th percentile price per 100 g, USD.",
+       "description": "90th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.",
        "required": false,
        "unique": false,
        "references": [],

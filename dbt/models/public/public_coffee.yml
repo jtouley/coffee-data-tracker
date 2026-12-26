@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: public_coffee
-    contract_version: 3.6.0
+    contract_version: 3.7.0
   columns:
   - name: coffee_id
     data_type: varchar
@@ -137,7 +137,8 @@ models:
     description: Cheapest listed bag of any size, USD; the bag may be sold out.
   - name: price_per_100g
     data_type: double
-    description: Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD.
+    description: Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD, rounded to a cent; half
+      a cent goes up.
   - name: bag_sizes_g
     data_type: integer[]
     description: Bag sizes on offer, grams.

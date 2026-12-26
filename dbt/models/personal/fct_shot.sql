@@ -15,11 +15,13 @@ select
     s.shot_id, s.logged_at, s.brewed_at, v.coffee_id, v.coffee_freetext, v.roast_date, s.grinder_setting, s.dose_g,
     s.yield_g, s.time_s, s.water_temp_c, s.brew_method, s.rating, s.taste, s.is_milk_drink, s.notes, s.user_id,
     s.grinder_id, s.machine_id, s.basket_id, s.bag_id, s.source,
-    round(s.yield_g / s.dose_g, 2) as brew_ratio,
+    {{ covenant_round('s.yield_g / nullif(s.dose_g, 0)', 2) }} as brew_ratio,
     date_diff('day', v.roast_date, cast(s.brewed_at as date)) as days_off_roast,
     case when s.time_s < 25 then 'fast' when s.time_s <= 32 then 'target' else 'slow' end as extraction_time_bucket,
     g.name as grinder_name,
-    round((s.grinder_setting - g.scale_min) / nullif(g.scale_max - g.scale_min, 0), 3) as grind_position,
+    {{ covenant_round(
+        '(s.grinder_setting - g.scale_min) / nullif(g.scale_max - g.scale_min, 0)', 3
+    ) }} as grind_position,
     c.roaster_id, c.roaster_name, c.title as coffee_title, c.origin_country, c.process, c.roast_level
 from {{ ref('stg_shots') }} as s
 inner join shots as v on v.shot_id = s.shot_id

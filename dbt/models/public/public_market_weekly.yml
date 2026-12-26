@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: public_market_weekly
-    contract_version: 3.6.0
+    contract_version: 3.7.0
   columns:
   - name: as_of_run
     data_type: date
@@ -55,13 +55,13 @@ models:
     description: Of which in stock.
   - name: median_price_per_100g
     data_type: double
-    description: Median price per 100 g, USD.
+    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
   - name: p10_price_per_100g
     data_type: double
-    description: 10th percentile price per 100 g, USD.
+    description: 10th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
   - name: p90_price_per_100g
     data_type: double
-    description: 90th percentile price per 100 g, USD.
+    description: 90th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
   - name: release_build_id
     data_type: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).

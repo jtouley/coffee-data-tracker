@@ -23,10 +23,10 @@ select
     -- the newest shot's spelling of it
     arg_max(shot_label, (brewed_at, shot_id, shot_label)) over recipe as label,
     count(*) over recipe as shots,
-    round(avg(rating) over recipe, 2) as avg_rating,
+    {{ covenant_round('avg(rating) over recipe', 2) }} as avg_rating,
     rating as best_rating, grinder_setting as best_grind, dose_g as best_dose_g, yield_g as best_yield_g,
     time_s as best_time_s,
-    round(avg(brew_ratio) over recipe, 2) as avg_ratio,
+    {{ covenant_round('avg(brew_ratio) over recipe', 2) }} as avg_ratio,
     max(brewed_at) over recipe as last_brewed_at
 from keyed
 window recipe as (partition by user_id, grinder_id, grain, key)

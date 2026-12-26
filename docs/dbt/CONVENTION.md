@@ -281,7 +281,10 @@ gives, and `make lint` holds the public project to it (`covenant lint sql`, sett
 - a rule or a query stands in one place: a column or a model that others read;
 - a model is one step. Its CTEs read tables, not each other: what a second step needs is a model of its own;
 - a row is picked with `qualify row_number()` over an order that ends in a key, presence is `exists`, a choice is
-  `case when`, a union is `union all by name`, and a join says what it is `on`.
+  `case when`, a union is `union all by name`, and a join says what it is `on`;
+- a figure is rounded with `covenant_round`, as it is written: half a cent goes up, on every version of DuckDB. A plain
+  `round` of a DOUBLE goes by the value it stores, which is often a little less. The macro stops the build on a value that
+  is not finite, so a divisor that can be 0 stands in `nullif(…, 0)`.
 
 An exception names its model and why it is an algorithm. A model written by hand that a contract could describe is a
 warning for now.

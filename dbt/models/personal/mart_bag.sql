@@ -15,8 +15,8 @@ best_shot as (
         count(*) filter (where extraction_time_bucket = 'target') over bag as shots_in_window,
         min(brewed_at) over bag as first_shot_at,
         max(brewed_at) over bag as last_shot_at,
-        round(avg(rating) over bag, 2) as avg_rating,
-        round(avg(time_s) over bag, 1) as avg_time_s
+        {{ covenant_round('avg(rating) over bag', 2) }} as avg_rating,
+        {{ covenant_round('avg(time_s) over bag', 1) }} as avg_time_s
     from {{ ref('fct_shot') }}
     where bag_id is not null
     window bag as (partition by user_id, bag_id)

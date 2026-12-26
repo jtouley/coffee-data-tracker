@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.6.0
+version: 3.7.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -241,7 +241,8 @@ schema:
   - name: price_per_100g
     logicalType: number
     physicalType: double
-    description: Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD.
+    description: Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD, rounded to a cent; half a cent
+      goes up.
     customProperties:
     - property: currency
       value: USD
@@ -714,7 +715,7 @@ schema:
   - name: median_price_per_100g
     logicalType: number
     physicalType: double
-    description: Median price per 100 g, USD.
+    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
     - property: currency
       value: USD
@@ -725,7 +726,7 @@ schema:
   - name: p10_price_per_100g
     logicalType: number
     physicalType: double
-    description: 10th percentile price per 100 g, USD.
+    description: 10th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
     - property: currency
       value: USD
@@ -736,7 +737,7 @@ schema:
   - name: p90_price_per_100g
     logicalType: number
     physicalType: double
-    description: 90th percentile price per 100 g, USD.
+    description: 90th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
     - property: currency
       value: USD

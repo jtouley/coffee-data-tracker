@@ -214,6 +214,12 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   `src/coffeedata/dbt_codegen.py` and four hooks. It is a development tool: no image has it. The same tables come out,
   row by row. Nine tests have other names (`odcs__*__enum_*`, `unique_key_*`), eight internal contracts a new minor
   version, since they name the files their rules are in, and `make contracts` still regenerates everything.
+- **A figure on half a cent goes up,** as it is written, and no longer by how a DOUBLE stores it: 13.01 for 200 g is
+  6.505 per 100 g, which is 6.51 now and was 6.50. That holds for `price_per_100g`, the market's median, p10 and p90
+  (public-catalog contract 3.7.0, marts 1.3.0), and the ratios and averages of `fct_shot`, `mart_bag`, `mart_dial_in`
+  and `mart_crawl_slo` (macro `covenant_round`). Such a figure moves by one step of its last digit, once.
+  `release_changes` calls the market cells it moves unexplained in the first build, a warning; the build is served.
+  It takes back what DuckDB 2.0.1 did to a half cent, below.
 - **Python 3.13 and DuckDB 2.0.1 everywhere,** with dbt-core 1.12.8, dbt-duckdb 1.12.0, pyarrow 27 and
   huggingface-hub 2.8. DuckDB 2.0.1 rounds a half cent by the number's exact stored value, where 2.0.0 mostly rounded
   it as written: 6.795 is now 6.79 and was 6.80. On the lake of 2026-12-22 that moves one price in `public_coffee`

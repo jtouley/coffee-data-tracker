@@ -1436,6 +1436,37 @@ unit_tests:
         - {coffee_id: "r:P12", price_per_100g: null, min_price_usd: 20.0, bag_sizes_g: "[340]", any_available: false}
 
 
+  - name: half_a_cent_goes_up_in_a_price
+    description: >-
+      int_coffee_prices. 13.01 for 200 g is 6.505 per 100 g, which a DOUBLE stores as a little less: still 6.51 (H). A
+      bag of 0 g has no price per 100 g and stops no build (Z).
+    model: int_coffee_prices
+    given:
+      - input: ref('int_coffee_variants')
+        rows:
+          - {coffee_id: "r:H", position: 1, price_usd: 13.01, grams: 200, available: true, is_wholesale: false}
+          - {coffee_id: "r:Z", position: 1, price_usd: 13.01, grams: 0, available: true, is_wholesale: false}
+    expect:
+      rows:
+        - {coffee_id: "r:H", price_per_100g: 6.51, min_price_usd: 13.01}
+        - {coffee_id: "r:Z", price_per_100g: null, min_price_usd: 13.01}
+
+  - name: half_a_cent_goes_up_in_a_market
+    description: "public_market_weekly: the median of 4.80 and 4.81 is 4.805, so 4.81."
+    model: public_market_weekly
+    given:
+      - input: ref('public_coffee')
+        rows:
+          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.80, last_seen: 2026-10-19}
+          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.81, last_seen: 2026-10-19}
+      - input: ref('dim_coffee')
+        rows:
+          - {coffee_id: "a:1", is_single_origin: true}
+          - {coffee_id: "b:1", is_single_origin: true}
+    expect:
+      rows:
+        - {origin_country: Kenya, process: washed, coffees: 2, median_price_per_100g: 4.81}
+
   - name: stock_and_catalog_status_follow_the_run_the_bags_and_the_tags
     description: >-
       int_coffee_stock. In stock is listed with a bag available: a product whose bags are all sold out, one with no
