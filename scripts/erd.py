@@ -401,9 +401,8 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
 
 
 def _apply_contracts(entities: dict[str, Entity], root: Path) -> None:
-    """The contracts' keys, required columns and references, for the models they describe. covenant writes those
-    models' YAML, with a unique_key or relationships test for a promise that fails a build: one without its test only
-    warns (it is an odcs_check there), and dbterd doesn't draw it."""
+    """The contracts' keys, required columns and references, for the models they describe. One that only warns is an
+    odcs_check in dbt, so dbterd doesn't draw the reference."""
     for contract in json.loads((root / FACTS).read_text())["contracts"]:
         for table in contract["tables"]:
             if e := entities.get(table["model"]):
@@ -412,16 +411,17 @@ def _apply_contracts(entities: dict[str, Entity], root: Path) -> None:
 
 
 def _apply_table(e: Entity, table: dict) -> None:
-    if len(table["key"]) > 1:
-        e.grain, e.grain_severity = table["key"], "error" if e.grain else "warn"
-    tested = {(c.name, parent, pcol) for c in e.columns.values() for parent, pcol, _ in c.fks}
+    if table["key"]:
+        e.grain = table["key"]
+        e.grain_severity = "warn" if "primaryKey" in table["only_warns"] else "error"
     for column in table["columns"]:
         c = e.col(column["name"])
         c.not_null, c.unique = column["required"], column["unique"]
-        for parent, _, pcol in (to.partition(".") for to in column["references"]):
-            if (c.name, parent, pcol) not in tested:
-                c.fks.append((parent, pcol, "warn"))
-                e.warned.append(Edge(e.name, c.name, parent, pcol))
+        severity = "warn" if "relationships" in column["only_warns"] else "error"
+        parents = [to.partition(".") for to in column["references"]]
+        c.fks = [(parent, pcol, severity) for parent, _, pcol in parents]
+        if severity == "warn":
+            e.warned += [Edge(e.name, c.name, parent, pcol) for parent, _, pcol in parents]
     e.grain_nullable = [k for k in e.grain if not e.col(k).not_null]
 
 

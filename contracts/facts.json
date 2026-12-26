@@ -23,6 +23,7 @@
      "description": "One record of an espresso shot, as the app, the MCP server or an issue form logged it. Append-only: a correction logs the same shot_id again, and a retraction is a record with deleted set. Personal data: private.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the shot-logging app (app/), the MCP server and the shot issue forms",
@@ -40,6 +41,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -49,6 +51,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -58,6 +61,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -67,6 +71,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -76,6 +81,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -85,6 +91,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -94,6 +101,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -103,6 +111,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -112,6 +121,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -121,6 +131,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -130,6 +141,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -139,6 +151,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -148,6 +161,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -157,6 +171,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -166,6 +181,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -175,6 +191,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -184,6 +201,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -193,6 +211,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -202,6 +221,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -211,6 +231,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -220,6 +241,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -229,6 +251,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -238,6 +261,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -250,6 +274,7 @@
      "description": "One record of a grinder, machine or basket. Append-only: an edit is a new record of the same equipment_id. Personal data: private.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the shot-logging app (app/), the MCP server and the shot issue forms",
@@ -267,6 +292,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -276,6 +302,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -285,6 +312,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -294,6 +322,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -303,6 +332,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -312,6 +342,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -321,6 +352,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -330,6 +362,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -339,6 +372,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -348,6 +382,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -357,6 +392,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -366,6 +402,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -375,6 +412,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -384,6 +422,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -396,6 +435,7 @@
      "description": "One record of a bag of coffee bought. Append-only: finishing, correcting or deleting a bag is a new record of the same bag_id. Personal data: private.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the shot-logging app (app/), the MCP server and the shot issue forms",
@@ -413,6 +453,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -422,6 +463,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -431,6 +473,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -440,6 +483,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -449,6 +493,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -458,6 +503,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -467,6 +513,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -476,6 +523,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -485,6 +533,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -494,6 +543,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -503,6 +553,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -512,6 +563,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -521,6 +573,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -549,6 +602,7 @@
      "description": "Roasters added to the registry by discovery (overture-<release>, osm) or by hand (manual), one row per record. Append-only: a later record of the same roaster from the same or another source is a new row.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the discovery jobs (coffeedata discover overture, osm) and the probe job (coffeedata probe)",
@@ -567,6 +621,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -576,6 +631,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -585,6 +641,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -594,6 +651,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -603,6 +661,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -612,6 +671,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -621,6 +681,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -630,6 +691,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -639,6 +701,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -648,6 +711,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -657,6 +721,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -669,6 +734,7 @@
      "description": "The discovery source list: every place a discovery run read, roasters and cafes alike, one row per website domain and run. Recorded only: nothing is fetched from these sites until the place is in the registry or the owner flags it a roaster.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the discovery jobs (coffeedata discover overture, osm) and the probe job (coffeedata probe)",
@@ -687,6 +753,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -696,6 +763,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -705,6 +773,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -714,6 +783,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -723,6 +793,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -732,6 +803,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -741,6 +813,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -750,6 +823,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -759,6 +833,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -768,6 +843,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -777,6 +853,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -789,6 +866,7 @@
      "description": "One probe of a roaster's site: whether it answered, the host it resolved to and the platform found there. Append-only: a re-probe is a new row.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the discovery jobs (coffeedata discover overture, osm) and the probe job (coffeedata probe)",
@@ -807,6 +885,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -816,6 +895,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -825,6 +905,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -834,6 +915,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -843,6 +925,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -852,6 +935,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -861,6 +945,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -870,6 +955,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -879,6 +965,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -907,6 +994,7 @@
      "description": "Claude's extracted attributes per product description (llm rows; older lakes also hold rules rows).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "post-load enrichment job (enrich-week)",
@@ -923,6 +1011,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -932,6 +1021,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -941,6 +1031,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -950,6 +1041,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -959,6 +1051,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -968,6 +1061,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -977,6 +1071,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -986,6 +1081,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -995,6 +1091,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1004,6 +1101,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1013,6 +1111,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1022,6 +1121,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1031,6 +1131,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1040,6 +1141,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1049,6 +1151,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1058,6 +1161,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1067,6 +1171,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1095,6 +1200,7 @@
      "description": "What an ingest set out to fetch, written before its first request: one row per roaster.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health, classify, build)",
@@ -1115,6 +1221,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1124,6 +1231,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1133,6 +1241,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1142,6 +1251,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1151,6 +1261,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1160,6 +1271,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1169,6 +1281,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1178,6 +1291,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1187,6 +1301,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1199,6 +1314,7 @@
      "description": "The control plane: one row when a job starts and one when it ends, per connector and week.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "every job (discover, probe, crawl, crawl-retry, merge, enrich, fetch-health, classify, build)",
@@ -1219,6 +1335,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1228,6 +1345,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1237,6 +1355,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1246,6 +1365,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1255,6 +1375,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1264,6 +1385,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1273,6 +1395,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1282,6 +1405,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1291,6 +1415,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1300,6 +1425,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1309,6 +1435,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1318,6 +1445,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1327,6 +1455,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1336,6 +1465,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1345,6 +1475,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1354,6 +1485,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1363,6 +1495,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1372,6 +1505,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1381,6 +1515,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1390,6 +1525,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1418,6 +1554,7 @@
      "description": "Ops: one row per roaster the build's run should have tried, and how its fetch went (dbt run_completeness, as the build saw it).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -1434,6 +1571,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1443,6 +1581,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1452,6 +1591,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1461,6 +1601,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1470,6 +1611,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1479,6 +1621,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1488,6 +1631,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1497,6 +1641,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1506,6 +1651,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1515,6 +1661,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1524,6 +1671,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1533,6 +1681,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1542,6 +1691,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1551,6 +1701,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1563,6 +1714,7 @@
      "description": "Ops: every row the build's public tables add, remove or change against the release served before it, with the reason (dbt release_changes); empty when nothing was served.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -1579,6 +1731,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1588,6 +1741,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1597,6 +1751,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1606,6 +1761,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1615,6 +1771,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1627,6 +1784,7 @@
      "description": "Ops: every product a store lists, coffee or not, as of its latest record, with the build's coffee decision, what decided it and why (dbt product_decisions).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -1643,6 +1801,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1652,6 +1811,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1661,6 +1821,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1670,6 +1831,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1679,6 +1841,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1688,6 +1851,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1697,6 +1861,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1706,6 +1871,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1715,6 +1881,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1724,6 +1891,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1733,6 +1901,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1742,6 +1911,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1751,6 +1921,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1760,6 +1931,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1769,6 +1941,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1778,6 +1951,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1787,6 +1961,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1796,6 +1971,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -1808,6 +1984,7 @@
      "description": "Ops: every flag a rule raised in the build, one row per rule and product, with its polarity, evidence and the product's summary: ready to remove, and its evidence group (dbt mart_flags).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -1824,6 +2001,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1833,6 +2011,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1842,6 +2021,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1851,6 +2031,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1860,6 +2041,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1869,6 +2051,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1878,6 +2061,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1887,6 +2071,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1896,6 +2081,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1905,6 +2091,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1914,6 +2101,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1923,6 +2111,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1932,6 +2121,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1941,6 +2131,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1950,6 +2141,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1959,6 +2151,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1968,6 +2161,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1977,6 +2171,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1986,6 +2181,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -1995,6 +2191,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2004,6 +2201,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2013,6 +2211,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2022,6 +2221,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2031,6 +2231,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2040,6 +2241,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2049,6 +2251,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2058,6 +2261,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2067,6 +2271,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2076,6 +2281,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2085,6 +2291,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2097,6 +2304,7 @@
      "description": "Ops: each listed product the build's keyword filter change moves (newly excluded, or given back by a removed filter), with Claude's call on it (dbt eval_prefilter; eval/prefilter/README.md).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -2113,6 +2321,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2122,6 +2331,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2131,6 +2341,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2140,6 +2351,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2149,6 +2361,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2158,6 +2371,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2167,6 +2381,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2176,6 +2391,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2185,6 +2401,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2194,6 +2411,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2203,6 +2421,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2215,6 +2434,7 @@
      "description": "Ops: eval_prefilter's plain counts, one row per direction (dbt eval_prefilter_summary).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -2231,6 +2451,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2240,6 +2461,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2249,6 +2471,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2258,6 +2481,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2267,6 +2491,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2276,6 +2501,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2285,6 +2511,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2297,6 +2524,7 @@
      "description": "Ops: each screened discovery candidate's tier under the roaster screen's rules, from its latest screen, with the reasons and the day it is due again. Provisional until the rules are scored on a sealed test; never public.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build (quality.write_ops: the build's dbt models, beside its release under ops/)",
@@ -2313,6 +2541,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2322,6 +2551,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2331,6 +2561,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2340,6 +2571,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2349,6 +2581,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2358,6 +2591,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2367,6 +2601,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2376,6 +2611,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2385,6 +2621,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2394,6 +2631,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2403,6 +2641,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2412,6 +2651,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2440,6 +2680,7 @@
      "description": "One row per fetch batch and product: every product a store listed at that fetch, coffee or not.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "connector ingest jobs (crawl, crawl-retry), via the weekly merge",
@@ -2458,6 +2699,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2467,6 +2709,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2476,6 +2719,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2485,6 +2729,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2494,6 +2739,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2503,6 +2749,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2512,6 +2759,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2521,6 +2769,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2530,6 +2779,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2539,6 +2789,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2548,6 +2799,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2557,6 +2809,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2566,6 +2819,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2575,6 +2829,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2584,6 +2839,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2593,6 +2849,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2602,6 +2859,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2611,6 +2869,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2623,6 +2882,7 @@
      "description": "Product descriptions as text, once per distinct description (body_hash).",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "connector ingest jobs (crawl, crawl-retry), via the weekly merge",
@@ -2641,6 +2901,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2650,6 +2911,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2659,6 +2921,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2671,6 +2934,7 @@
      "description": "One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "connector ingest jobs (crawl, crawl-retry), via the weekly merge",
@@ -2689,6 +2953,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2698,6 +2963,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2707,6 +2973,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2716,6 +2983,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2725,6 +2993,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2734,6 +3003,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2743,6 +3013,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2752,6 +3023,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2761,6 +3033,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2770,6 +3043,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2779,6 +3053,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2788,6 +3063,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2797,6 +3073,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2806,6 +3083,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2815,6 +3093,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2824,6 +3103,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2833,6 +3113,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2842,6 +3123,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2851,6 +3133,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2860,6 +3143,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2869,6 +3153,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -2897,6 +3182,7 @@
      "description": "One file per dbt build: a row per dbt node, catalog metric, release table hash, ops table, release change count and artifact (kind says which), with the build's environment on every row.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build, publish-release and rollback (releases.py, quality.record_build), and coffeedata override (quality.add_override)",
@@ -2914,6 +3200,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2923,6 +3210,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2932,6 +3220,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2941,6 +3230,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2950,6 +3240,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2959,6 +3250,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2968,6 +3260,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2977,6 +3270,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2986,6 +3280,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -2995,6 +3290,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3004,6 +3300,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3013,6 +3310,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3022,6 +3320,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3031,6 +3330,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3040,6 +3340,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3049,6 +3350,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3058,6 +3360,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3067,6 +3370,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3076,6 +3380,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3085,6 +3390,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3094,6 +3400,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3103,6 +3410,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3112,6 +3420,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3121,6 +3430,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3130,6 +3440,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3142,6 +3453,7 @@
      "description": "One row per serve, publish, rollback or re-export: which release customers got, when, why, from whom, and what it replaced.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build, publish-release and rollback (releases.py, quality.record_build), and coffeedata override (quality.add_override)",
@@ -3159,6 +3471,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3168,6 +3481,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3177,6 +3491,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3186,6 +3501,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3195,6 +3511,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3204,6 +3521,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3213,6 +3531,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3222,6 +3541,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3231,6 +3551,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3243,6 +3564,7 @@
      "description": "A person's call on one roaster-week's fetch (coffeedata override): accept a run the quality checks flagged, reject one, or pin which batch counts. Append-only: the latest per roaster-week wins.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "coffeedata build, publish-release and rollback (releases.py, quality.record_build), and coffeedata override (quality.add_override)",
@@ -3260,6 +3582,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3269,6 +3592,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3278,6 +3602,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3287,6 +3612,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3296,6 +3622,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3305,6 +3632,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3333,6 +3661,7 @@
      "description": "One screen of one discovery candidate's site: what it answered to robots.txt, the home page and one product page. Raw and append-only: nothing derived is stored, and a re-screen is a new row. Private: these places aren't in the registry, and the table is never exported or released.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the roaster screen job (coffeedata screen), one state per run; Claude's decisions on the undecided places (coffeedata screen-verdicts)",
@@ -3351,6 +3680,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3360,6 +3690,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3369,6 +3700,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3378,6 +3710,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3387,6 +3720,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3396,6 +3730,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3405,6 +3740,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3414,6 +3750,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3423,6 +3760,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3432,6 +3770,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3441,6 +3780,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3450,6 +3790,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3459,6 +3800,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3468,6 +3810,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3477,6 +3820,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3486,6 +3830,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3495,6 +3840,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3504,6 +3850,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3513,6 +3860,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3522,6 +3870,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3531,6 +3880,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3540,6 +3890,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3549,6 +3900,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3561,6 +3913,7 @@
      "description": "The products on the one catalog page a screen read, as the store listed them. Raw, append-only and private, as screens.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the roaster screen job (coffeedata screen), one state per run; Claude's decisions on the undecided places (coffeedata screen-verdicts)",
@@ -3579,6 +3932,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3588,6 +3942,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3597,6 +3952,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3606,6 +3962,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3615,6 +3972,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3624,6 +3982,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3633,6 +3992,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3642,6 +4002,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3651,6 +4012,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3660,6 +4022,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3669,6 +4032,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3681,6 +4045,7 @@
      "description": "Claude's batches of undecided screens (screen_verdict.py): one row per screen sent, then one row when the batch is collected. Raw, append-only and private, as screens.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the roaster screen job (coffeedata screen), one state per run; Claude's decisions on the undecided places (coffeedata screen-verdicts)",
@@ -3699,6 +4064,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3708,6 +4074,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3717,6 +4084,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3726,6 +4094,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3735,6 +4104,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3744,6 +4114,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3753,6 +4124,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3765,6 +4137,7 @@
      "description": "Claude's decision on one screen the rules left undecided, from that screen's stored evidence only: per model and prompt version (definition). Raw, append-only and private; never public.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the roaster screen job (coffeedata screen), one state per run; Claude's decisions on the undecided places (coffeedata screen-verdicts)",
@@ -3783,6 +4156,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3792,6 +4166,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3801,6 +4176,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3810,6 +4186,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3819,6 +4196,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3828,6 +4206,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3837,6 +4216,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3846,6 +4226,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -3874,6 +4255,7 @@
      "description": "One anonymous search, filter, click-out or page-view event from registry.coffee or app.registry.coffee, as the collector accepted it: private, append-only, never published. No identifier of a person, browser, device, session or page load; no full IP, user agent, cookie, or referrer path or query.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the usage collector (app/usage.py, POST /e on its run.app address)",
@@ -3890,6 +4272,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3899,6 +4282,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3908,6 +4292,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3917,6 +4302,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3926,6 +4312,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3935,6 +4322,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3944,6 +4332,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3953,6 +4342,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3962,6 +4352,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3971,6 +4362,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3980,6 +4372,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3989,6 +4382,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -3998,6 +4392,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4007,6 +4402,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4016,6 +4412,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4025,6 +4422,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4034,6 +4432,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4043,6 +4442,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4052,6 +4452,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4061,6 +4462,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4070,6 +4472,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4079,6 +4482,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4088,6 +4492,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4097,6 +4502,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4106,6 +4512,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4115,6 +4522,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -4143,6 +4551,7 @@
      "description": "Claude's verdict on whether a product version (stg_snapshots.input_hash) is a coffee, per model and definition version. Append-only: a new model or definition is new rows.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the classify job (coffeedata classify: Claude's verdicts, submitted and collected as batches)",
@@ -4160,6 +4569,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4169,6 +4579,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4178,6 +4589,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4187,6 +4599,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4196,6 +4609,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -4208,6 +4622,7 @@
      "description": "Claude's batches of product versions to judge (verdict.py): one row per version sent, then one row when the batch is collected.",
      "key": [],
      "references": [],
+     "only_warns": [],
      "custom": {
       "audience": "internal",
       "producer": "the classify job (coffeedata classify: Claude's verdicts, submitted and collected as batches)",
@@ -4225,6 +4640,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4234,6 +4650,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4243,6 +4660,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4252,6 +4670,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4261,6 +4680,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4270,6 +4690,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -4300,6 +4721,7 @@
       "roaster_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -4309,6 +4731,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4318,6 +4741,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4327,6 +4751,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4336,6 +4761,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4345,6 +4771,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4354,6 +4781,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4363,6 +4791,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4372,6 +4801,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4381,6 +4811,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4390,6 +4821,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4399,6 +4831,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4408,6 +4841,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4417,6 +4851,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4426,6 +4861,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4435,6 +4871,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4444,6 +4881,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4453,6 +4891,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4462,6 +4901,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4471,6 +4911,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4480,6 +4921,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4489,6 +4931,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -4503,6 +4946,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -4512,6 +4956,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4521,6 +4966,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4530,6 +4976,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4539,6 +4986,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4548,6 +4996,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4557,6 +5006,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4566,6 +5016,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4575,6 +5026,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4584,6 +5036,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4593,6 +5046,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4602,6 +5056,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4611,6 +5066,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4620,6 +5076,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4629,6 +5086,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4638,6 +5096,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4647,6 +5106,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4656,6 +5116,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4665,6 +5126,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4674,6 +5136,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4683,6 +5146,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4692,6 +5156,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4701,6 +5166,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4710,6 +5176,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4719,6 +5186,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4728,6 +5196,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4737,6 +5206,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4746,6 +5216,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4755,6 +5226,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4764,6 +5236,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4773,6 +5246,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4782,6 +5256,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4791,6 +5266,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4800,6 +5276,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4809,6 +5286,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4818,6 +5296,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4827,6 +5306,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4836,6 +5316,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4845,6 +5326,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4854,6 +5336,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4863,6 +5346,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4872,6 +5356,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4881,6 +5366,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4890,6 +5376,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4899,6 +5386,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -4916,6 +5404,7 @@
       "event"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -4925,6 +5414,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4934,6 +5424,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4945,6 +5436,7 @@
        "references": [
         "dim_coffee.coffee_id"
        ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4954,6 +5446,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4963,6 +5456,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4972,6 +5466,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4981,6 +5476,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4990,6 +5486,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -4999,6 +5496,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5008,6 +5506,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5017,6 +5516,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5026,6 +5526,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5041,6 +5542,7 @@
       "process"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5050,6 +5552,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5059,6 +5562,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5068,6 +5572,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5077,6 +5582,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5086,6 +5592,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5095,6 +5602,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5104,6 +5612,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5113,6 +5622,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5122,6 +5632,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5131,6 +5642,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5140,6 +5652,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5154,6 +5667,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5163,6 +5677,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5172,6 +5687,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5181,6 +5697,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5190,6 +5707,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5199,6 +5717,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5208,6 +5727,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5217,6 +5737,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5226,6 +5747,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5235,6 +5757,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5244,6 +5767,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5253,6 +5777,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5262,6 +5787,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5271,6 +5797,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5301,6 +5828,7 @@
       "roaster_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5310,6 +5838,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5319,6 +5848,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5328,6 +5858,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5337,6 +5868,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5346,6 +5878,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5355,6 +5888,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5364,6 +5898,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5373,6 +5908,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5382,6 +5918,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5391,6 +5928,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5400,6 +5938,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5409,6 +5948,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5418,6 +5958,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5432,6 +5973,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5441,6 +5983,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5450,6 +5993,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5459,6 +6003,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5468,6 +6013,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5477,6 +6023,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5486,6 +6033,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5495,6 +6043,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5504,6 +6053,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5513,6 +6063,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5522,6 +6073,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5531,6 +6083,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5540,6 +6093,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5549,6 +6103,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5558,6 +6113,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5567,6 +6123,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5576,6 +6133,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5585,6 +6143,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5599,6 +6158,7 @@
       "metric"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5608,6 +6168,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5617,6 +6178,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5632,6 +6194,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5641,6 +6204,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5650,6 +6214,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5659,6 +6224,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5668,6 +6234,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5677,6 +6244,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5686,6 +6254,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5695,6 +6264,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5704,6 +6274,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5713,6 +6284,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5722,6 +6294,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5731,6 +6304,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5740,6 +6314,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5749,6 +6324,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5758,6 +6334,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5767,6 +6344,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5776,6 +6354,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5785,6 +6364,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5794,6 +6374,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5803,6 +6384,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5812,6 +6394,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5821,6 +6404,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5830,6 +6414,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5839,6 +6424,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5848,6 +6434,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5857,6 +6444,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5866,6 +6454,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5875,6 +6464,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5884,6 +6474,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5893,6 +6484,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -5907,6 +6499,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -5916,6 +6509,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5925,6 +6519,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5934,6 +6529,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5943,6 +6539,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5952,6 +6549,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5961,6 +6559,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5970,6 +6569,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5979,6 +6579,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5988,6 +6589,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -5997,6 +6599,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6011,6 +6614,7 @@
       "direction"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6020,6 +6624,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6029,6 +6634,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6038,6 +6644,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6047,6 +6654,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6056,6 +6664,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6065,6 +6674,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6081,6 +6691,7 @@
       "change"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6090,6 +6701,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6099,6 +6711,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6108,6 +6721,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6117,6 +6731,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6131,6 +6746,7 @@
       "roaster_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6140,6 +6756,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6149,6 +6766,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6158,6 +6776,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6167,6 +6786,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6176,6 +6796,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6185,6 +6806,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6194,6 +6816,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6203,6 +6826,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6212,6 +6836,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6221,6 +6846,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6230,6 +6856,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6245,6 +6872,9 @@
       "platform"
      ],
      "references": [],
+     "only_warns": [
+      "primaryKey"
+     ],
      "custom": {},
      "columns": [
       {
@@ -6254,6 +6884,9 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [
+        "required"
+       ],
        "custom": {}
       },
       {
@@ -6263,6 +6896,9 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [
+        "required"
+       ],
        "custom": {}
       },
       {
@@ -6272,6 +6908,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6281,6 +6918,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6290,6 +6928,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6299,6 +6938,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6308,6 +6948,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6317,6 +6958,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6326,6 +6968,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6335,6 +6978,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6344,6 +6988,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6353,6 +6998,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6362,6 +7008,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6371,6 +7018,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6380,6 +7028,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6389,6 +7038,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6398,6 +7048,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6407,6 +7058,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6421,6 +7073,9 @@
       "metric"
      ],
      "references": [],
+     "only_warns": [
+      "primaryKey"
+     ],
      "custom": {},
      "columns": [
       {
@@ -6430,6 +7085,10 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [
+        "required",
+        "unique"
+       ],
        "custom": {}
       },
       {
@@ -6439,6 +7098,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6469,6 +7129,7 @@
       "equipment_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6478,6 +7139,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6487,6 +7149,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6496,6 +7159,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6505,6 +7169,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6514,6 +7179,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6523,6 +7189,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6532,6 +7199,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6541,6 +7209,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6550,6 +7219,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6559,6 +7229,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6568,6 +7239,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6577,6 +7249,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6586,6 +7259,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6595,6 +7269,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6609,6 +7284,7 @@
       "shot_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6618,6 +7294,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6627,6 +7304,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6636,6 +7314,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6645,6 +7324,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6654,6 +7334,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6663,6 +7344,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6674,6 +7356,9 @@
        "references": [
         "dim_coffee.coffee_id"
        ],
+       "only_warns": [
+        "relationships"
+       ],
        "custom": {}
       },
       {
@@ -6683,6 +7368,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6692,6 +7378,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6701,6 +7388,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6710,6 +7398,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6719,6 +7408,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6728,6 +7418,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6737,6 +7428,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6746,6 +7438,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6755,6 +7448,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6764,6 +7458,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6773,6 +7468,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6782,6 +7478,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6791,6 +7488,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6802,6 +7500,9 @@
        "references": [
         "dim_equipment.equipment_id"
        ],
+       "only_warns": [
+        "relationships"
+       ],
        "custom": {}
       },
       {
@@ -6811,6 +7512,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6820,6 +7522,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6829,6 +7532,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6838,6 +7542,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6847,6 +7552,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6856,6 +7562,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6865,6 +7572,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6874,6 +7582,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6883,6 +7592,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6892,6 +7602,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6901,6 +7612,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6910,6 +7622,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6919,6 +7632,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6928,6 +7642,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6937,6 +7652,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -6951,6 +7667,7 @@
       "bag_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -6960,6 +7677,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6969,6 +7687,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6978,6 +7697,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6987,6 +7707,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -6996,6 +7717,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7005,6 +7727,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7014,6 +7737,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7023,6 +7747,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7032,6 +7757,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7041,6 +7767,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7050,6 +7777,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7059,6 +7787,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7068,6 +7797,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7077,6 +7807,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7086,6 +7817,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7095,6 +7827,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7104,6 +7837,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7113,6 +7847,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7122,6 +7857,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7131,6 +7867,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -7148,6 +7885,7 @@
       "key"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -7157,6 +7895,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7166,6 +7905,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7175,6 +7915,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7184,6 +7925,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7193,6 +7935,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7202,6 +7945,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7211,6 +7955,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7220,6 +7965,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7229,6 +7975,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7238,6 +7985,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7247,6 +7995,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7256,6 +8005,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7265,6 +8015,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7274,6 +8025,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7283,6 +8035,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -7317,6 +8070,7 @@
       "coffee_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {
       "volume_tolerance": 0.2,
       "min_attempted_share": 1.0,
@@ -7338,6 +8092,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7349,6 +8104,7 @@
        "references": [
         "public_roaster.roaster_id"
        ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7358,6 +8114,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7367,6 +8124,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7376,6 +8134,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7385,6 +8144,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7394,6 +8154,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7403,6 +8164,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7412,6 +8174,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7421,6 +8184,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7430,6 +8194,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7439,6 +8204,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7448,6 +8214,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7457,6 +8224,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7466,6 +8234,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7475,6 +8244,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7484,6 +8254,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7493,6 +8264,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7502,6 +8274,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "unit": "m"
        }
@@ -7513,6 +8286,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "unit": "m"
        }
@@ -7524,6 +8298,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7533,6 +8308,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7542,6 +8318,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7551,6 +8328,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7560,6 +8338,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7569,6 +8348,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD"
        }
@@ -7580,6 +8360,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD",
         "perQuantity": "100.g"
@@ -7592,6 +8373,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "unit": "g"
        }
@@ -7603,6 +8385,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7612,6 +8395,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7621,6 +8405,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7630,6 +8415,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -7644,6 +8430,7 @@
       "roaster_id"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {
       "volume_tolerance": 0.2,
       "min_attempted_share": 1.0,
@@ -7665,6 +8452,7 @@
        "required": true,
        "unique": true,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7674,6 +8462,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7683,6 +8472,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7692,6 +8482,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7701,6 +8492,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7710,6 +8502,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7719,6 +8512,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7728,6 +8522,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7737,6 +8532,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7746,6 +8542,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7755,6 +8552,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -7772,6 +8570,7 @@
       "event"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {
       "volume_tolerance": 0.2,
       "min_attempted_share": 1.0,
@@ -7793,6 +8592,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7804,6 +8604,7 @@
        "references": [
         "public_coffee.coffee_id"
        ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7815,6 +8616,7 @@
        "references": [
         "public_roaster.roaster_id"
        ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7824,6 +8626,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7833,6 +8636,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7842,6 +8646,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD"
        }
@@ -7853,6 +8658,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD"
        }
@@ -7864,6 +8670,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7873,6 +8680,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7882,6 +8690,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -7897,6 +8706,7 @@
       "process"
      ],
      "references": [],
+     "only_warns": [],
      "custom": {
       "volume_tolerance": 0.2,
       "min_attempted_share": 1.0,
@@ -7918,6 +8728,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7927,6 +8738,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7936,6 +8748,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7945,6 +8758,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7954,6 +8768,7 @@
        "required": true,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7963,6 +8778,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7972,6 +8788,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -7981,6 +8798,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD",
         "perQuantity": "100.g"
@@ -7993,6 +8811,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD",
         "perQuantity": "100.g"
@@ -8005,6 +8824,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {
         "currency": "USD",
         "perQuantity": "100.g"
@@ -8017,6 +8837,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -8026,6 +8847,7 @@
        "required": false,
        "unique": false,
        "references": [],
+       "only_warns": [],
        "custom": {}
       }
      ]

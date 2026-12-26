@@ -51,7 +51,7 @@ layers:
   personal: {dir: personal}  # a person's own rows: never copied, never in a release
   public: {dir: public, constraints: true}
   ops: {dir: ops}  # what the owner reads about a build
-build: {served_layers: [marts, public]}
+build: {served_layers: [marts, public], report_only: report_only}
 views_layer: staging
 contracted_layers: [marts, personal, public, ops]
 layer_exceptions:

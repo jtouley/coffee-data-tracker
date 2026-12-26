@@ -51,7 +51,16 @@ _FACTS = {
                 {
                     "model": "parent",
                     "key": ["parent_id"],
-                    "columns": [{"name": "parent_id", "required": True, "unique": True, "references": []}],
+                    "only_warns": [],
+                    "columns": [
+                        {
+                            "name": "parent_id",
+                            "required": True,
+                            "unique": True,
+                            "references": [],
+                            "only_warns": [],
+                        }
+                    ],
                 }
             ],
         }
@@ -370,26 +379,28 @@ def test_severity_after_nested_parentheses(tmp_path: Path) -> None:
 
 
 def test_a_contracts_keys_and_the_references_it_only_warns_of(tiny: Path) -> None:
-    """A contracted model's keys come from contracts/facts.json. A key or reference with no unique_key or
-    relationships test in its generated YAML only warns: the key is no identity, and the edge, which dbterd can't
-    draw, is added and marked."""
-    column = {"required": True, "unique": False, "references": []}
-    facts = json.loads(json.dumps(_FACTS))
-    facts["contracts"][0]["tables"].append({
-        "model": "child", "key": ["child_id", "line"],
+    """A contracted model's keys come from contracts/facts.json. A key that only warns is no identity, and a
+    reference that only warns, which dbterd can't draw, is added and marked."""
+    column = {"required": True, "unique": False, "references": [], "only_warns": []}
+    to_parent = {"references": ["parent.parent_id"]}
+    child = {
+        "model": "child", "key": ["child_id", "line"], "only_warns": [],
         "columns": [column | {"name": "child_id"}, column | {"name": "line", "required": False},
-                    column | {"name": "parent_id", "references": ["parent.parent_id"]},
-                    column | {"name": "other_id", "references": ["parent.parent_id"]}],
-    })  # fmt: skip
-    (tiny / "contracts/facts.json").write_text(json.dumps(facts))
-    child = erd.load(tiny)["child"]
-    assert child.pk == ["child_id", "line"] and child.grain_nullable == ["line"]
-    assert child.yaml_path == "contracts/models/marts.odcs.yaml"
-    assert child.columns["parent_id"].fks == [("parent", "parent_id", "error")]
-    assert child.columns["other_id"].fks == [("parent", "parent_id", "warn")]
-    assert child.warned == [erd.Edge("child", "other_id", "parent", "parent_id")]
-    _edit(
-        tiny, "    data_tests:\n      - unique_key:\n          arguments: {columns: [child_id, line]}\n", ""
-    )
-    child = erd.load(tiny)["child"]
-    assert child.grain == ["child_id", "line"] and child.pk == []
+                    column | {"name": "parent_id"} | to_parent,
+                    column | {"name": "other_id", "only_warns": ["relationships"]} | to_parent],
+    }  # fmt: skip
+
+    def loaded() -> erd.Entity:
+        facts = json.loads(json.dumps(_FACTS))
+        facts["contracts"][0]["tables"].append(child)
+        (tiny / "contracts/facts.json").write_text(json.dumps(facts))
+        return erd.load(tiny)["child"]
+
+    e = loaded()
+    assert e.pk == ["child_id", "line"] and e.grain_nullable == ["line"]
+    assert e.yaml_path == "contracts/models/marts.odcs.yaml"
+    assert e.columns["parent_id"].fks == [("parent", "parent_id", "error")]
+    assert e.columns["other_id"].fks == [("parent", "parent_id", "warn")]
+    assert e.warned == [erd.Edge("child", "other_id", "parent", "parent_id")]
+    child["only_warns"] = ["primaryKey"]
+    assert loaded().pk == [] and loaded().grain == ["child_id", "line"]

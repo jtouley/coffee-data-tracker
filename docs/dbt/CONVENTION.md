@@ -193,6 +193,8 @@ Settings of a contract, each a `customProperties` entry on the table or column i
 
 - `keyMayBeEmpty`: the parts of a key that may be null (`mart_dial_in`'s `grinder_id` and `key`).
 - `promises: warn`: a promise that reports and never fails a build (the crawl SLO's tables, `fct_shot`'s references).
+- `reportOnly`: a table that tells the owner about a build and never holds one back (the ops models that dbt tags
+  `report_only`).
 - `expectedToChange`: a column that every build changes (`release_build_id`), so a comparison of two builds
   leaves it out.
 

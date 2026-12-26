@@ -181,6 +181,9 @@ schema:
     physicalType: boolean
     description: 'stg_products.unfiltered_is_coffee for the latest version, before any decision: whether a product a keyword
       filter excludes would be coffee without it (the admin''s removal preview).'
+  customProperties:
+  - property: reportOnly
+    value: the owner's review reads it, and no served table does
 - name: mart_build_profile
   physicalName: mart_build_profile
   physicalType: table
@@ -341,6 +344,9 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The description's text, first 2,000 characters.
+  customProperties:
+  - property: reportOnly
+    value: a flag asks the owner to look at a product; it changes no served row
 - name: eval_prefilter
   physicalName: eval_prefilter
   physicalType: table
@@ -409,6 +415,9 @@ schema:
     logicalType: boolean
     physicalType: boolean
     description: The build's answer with this change (a restored product with true comes back to the catalog).
+  customProperties:
+  - property: reportOnly
+    value: it measures what a keyword filter change moves, for the owner to read before publishing
 - name: eval_prefilter_summary
   physicalName: eval_prefilter_summary
   physicalType: table
@@ -446,6 +455,9 @@ schema:
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones the build counts as coffee with this change (a restored product coming back).
+  customProperties:
+  - property: reportOnly
+    value: the counts of eval_prefilter, which only reports
 - name: release_changes
   physicalName: release_changes
   physicalType: table
@@ -492,6 +504,9 @@ schema:
     description: Why, from the two releases and this build (see the model's header); 'unexplained' when nothing shows
       why.
     required: true
+  customProperties:
+  - property: reportOnly
+    value: the owner reads it as the release's notes; what a build changes is no fault in it
 - name: screen_scores
   physicalName: screen_scores
   physicalType: table
@@ -673,6 +688,8 @@ schema:
     physicalType: boolean
     description: The row's run is the run being built.
   customProperties:
+  - property: reportOnly
+    value: the crawl success SLO is a benchmark, for good
   - property: promises
     value:
       primaryKey:
@@ -710,6 +727,8 @@ schema:
     physicalType: double
     description: The metric's value.
   customProperties:
+  - property: reportOnly
+    value: the crawl success SLO's numbers for the production health check, a benchmark for good
   - property: promises
     value:
       primaryKey:
