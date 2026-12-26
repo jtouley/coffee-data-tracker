@@ -1,8 +1,11 @@
 """Build small synthetic lakes for tests: a few roasters, a few weekly runs, chosen failures."""
 
+import functools
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
+import yaml
 
 from coffeedata.lake import Lake
 
@@ -10,6 +13,8 @@ from coffeedata.lake import Lake
 # there a missing dbt fails them, "REQUIRE_DBT is set, but dbt isn't installed" (smoke.require, via conftest's
 # dbt_installed fixture), so CI never passes green having built nothing.
 needs_dbt = pytest.mark.usefixtures("dbt_installed")
+
+INTERNAL_CONTRACTS = Path(__file__).parent.parent / "contracts" / "internal"
 
 _n = [0]
 
@@ -218,15 +223,34 @@ def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
     return [common | r for r in rows]
 
 
-def required_columns(table: str) -> frozenset[str]:
-    """The columns a lake table's contract marks required: not nullable in lake.SCHEMAS, or listed in
-    contract_docs.REQUIRED: what the generated contracts mark `required` (raw_contracts._table)."""
-    from coffeedata import contract_docs
-    from coffeedata.lake import SCHEMAS
+def contract(name: str) -> dict:
+    """An internal contract (contracts/internal/<name>.odcs.yaml), parsed."""
+    return yaml.safe_load((INTERNAL_CONTRACTS / f"{name}.odcs.yaml").read_text())
 
-    return frozenset(f.name for f in SCHEMAS[table] if not f.nullable) | frozenset(
-        contract_docs.REQUIRED.get(table, ())
-    )
+
+def contracted(name: str, table: str) -> dict[str, dict]:
+    """The columns of one table of an internal contract, by name and in its order."""
+    (found,) = [t for t in contract(name)["schema"] if t["name"] == table]
+    return {c["name"]: c for c in found["properties"]}
+
+
+def contracted_values(name: str, table: str, column: str) -> list[str]:
+    """The values a contract allows in a column (its enum)."""
+    return [e["value"] for e in contracted(name, table)[column]["enum"]]
+
+
+@functools.cache
+def _required() -> dict[str, frozenset[str]]:
+    return {
+        t["name"]: frozenset(c["name"] for c in t["properties"] if c.get("required"))
+        for f in INTERNAL_CONTRACTS.glob("*.odcs.yaml")
+        for t in contract(f.name.partition(".")[0])["schema"]
+    }
+
+
+def required_columns(table: str) -> frozenset[str]:
+    """The columns a lake table's contract marks required; none for a table without a contract."""
+    return _required().get(table, frozenset())
 
 
 class MissingRequired(AssertionError):
@@ -257,7 +281,6 @@ def importer_offers(lake: Lake, tmp, unit_tests: bool = False) -> list[dict]:
     (importers.ROOT, so into tmp/build/importers.duckdb, its one place), and read its importer_offers, ordered by
     week, importer and row."""
     import contextlib
-    from pathlib import Path
     from unittest import mock
 
     import duckdb

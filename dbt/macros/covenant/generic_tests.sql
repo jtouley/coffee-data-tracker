@@ -7,15 +7,6 @@
   never resolves one by dropping a row.
   value_between: a column's values sit inside the contract's bounds.
 #}
-{% test unique_key(model, columns) %}
-select
-  {% for c in columns %}{{ adapter.quote(c) }}, {% endfor %}
-  count(*) as rows_with_this_key
-from {{ model }}
-group by all
-having count(*) > 1
-{% endtest %}
-
 {% test value_between(model, column_name, minimum=none, maximum=none) %}
 {# dbt has quoted a name that needs it. #}
 {%- set column = column_name if column_name[0] == '"' else adapter.quote(column_name) -%}

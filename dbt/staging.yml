@@ -39,8 +39,8 @@ models:
       # tests/test_reproducible.py's lake holds one on purpose), so the test warns there. The raw key is
       # (roaster_id, batch_id). The plan: carry batch_id through this model, a change to its output and so a
       # change of its own, then test that key at error.
-      - grain:
-          arguments: {columns: [roaster_id, probed_at]}
+      - unique_key:
+          arguments: {columns: [roaster_id, probed_at], may_be_empty: []}
           config: {severity: warn}
 
   stg_run_manifests:
@@ -55,8 +55,8 @@ models:
     data_tests:
       # A warning for good, as every test of the crawl success SLO it feeds: the SLO is a benchmark, never a gate,
       # so it adds nothing that can fail the build (models/crawl_slo.yml).
-      - grain:
-          arguments: {columns: [manifest_id, roaster_id]}
+      - unique_key:
+          arguments: {columns: [manifest_id, roaster_id], may_be_empty: []}
           config: {severity: warn}
 
   stg_run_overrides:

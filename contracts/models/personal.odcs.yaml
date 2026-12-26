@@ -1,0 +1,450 @@
+# Coffee Data personal marts, one table per dbt model in dbt/models/personal/. The models' SQL is written by hand; their columns,
+# types, words and tests are these: `make contracts` writes dbt/models/personal/<table>.yml from this file.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-personal
+name: Coffee Data personal marts
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: A person's own shots, bags and equipment, joined to the catalog.
+  usage: Personal data. The app and the MCP server read them for the person they belong to; never in a release, never
+    public, erased with the account (docs/app/RUNNING.md).
+  limitations: As people logged them. A shot may name a coffee or a grinder that is no longer there.
+customProperties:
+- property: layer
+  value: personal
+schema:
+- name: dim_equipment
+  physicalName: dim_equipment
+  physicalType: table
+  description: 'One row per piece of equipment (equipment_id), every user''s: its latest record (stg_equipment). Grinders,
+    machines and baskets; retired ones are kept so old shots resolve.'
+  properties:
+  - name: equipment_id
+    logicalType: string
+    physicalType: varchar
+    description: Identifies the grinder, machine or basket; every record of it carries the same id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: Whose it is; the owner's for equipment from before accounts existed.
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: grinder, machine or basket.
+    enum:
+    - value: grinder
+    - value: machine
+    - value: basket
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: What the person calls it in the app (up to 80 characters).
+  - name: model
+    logicalType: string
+    physicalType: varchar
+    description: Its make and model.
+  - name: scale_min
+    logicalType: number
+    physicalType: double
+    description: A grinder's lowest setting.
+  - name: scale_max
+    logicalType: number
+    physicalType: double
+    description: A grinder's highest setting.
+  - name: scale_step
+    logicalType: number
+    physicalType: double
+    description: A grinder's step between settings.
+  - name: finer_is_lower
+    logicalType: boolean
+    physicalType: boolean
+    description: A lower setting grinds finer.
+  - name: basket_dose_g
+    logicalType: number
+    physicalType: double
+    description: A basket's rated dose (g).
+  - name: is_default
+    logicalType: boolean
+    physicalType: boolean
+    description: The user's default of its kind; false when never set.
+  - name: retired
+    logicalType: boolean
+    physicalType: boolean
+    description: No longer in use; it stays so old shots still resolve it. False when never set.
+  - name: notes
+    logicalType: string
+    physicalType: varchar
+    description: Free-text notes.
+  - name: updated_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the latest record was written (UTC).
+- name: fct_shot
+  physicalName: fct_shot
+  physicalType: table
+  description: 'One row per current shot (stg_shots), with its bag, grinder and catalog coffee. A shot with no coffee
+    or roast date of its own takes its bag''s; the shot''s own values stay in shot_coffee_id, shot_coffee_freetext and
+    shot_roast_date. Personal data: private marts only, never public.'
+  properties:
+  - name: shot_coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: The shot's own coffee, as logged, before its bag's is taken.
+  - name: shot_coffee_freetext
+    logicalType: string
+    physicalType: varchar
+    description: The shot's own coffee as typed, before its bag's is taken.
+  - name: shot_roast_date
+    logicalType: date
+    physicalType: date
+    description: The shot's own roast date, before its bag's is taken.
+  - name: shot_id
+    logicalType: string
+    physicalType: varchar
+    description: The shot's id, as the app, the MCP server or an issue form assigned it.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: logged_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When this record was written (UTC).
+  - name: brewed_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the shot was pulled (UTC).
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: 'The coffee (dim_coffee.coffee_id): the shot''s own, else its bag''s, under its store''s one roaster_id.'
+    relationships:
+    - to: dim_coffee.coffee_id
+    customProperties:
+    - property: promises
+      value:
+        relationships:
+          severity: warning
+          reason: a shot may name a coffee that has left the catalog
+  - name: coffee_freetext
+    logicalType: string
+    physicalType: varchar
+    description: 'The coffee as typed: the shot''s own, else its bag''s.'
+  - name: roast_date
+    logicalType: date
+    physicalType: date
+    description: 'The roast date: the shot''s own, else its bag''s.'
+  - name: grinder_setting
+    logicalType: number
+    physicalType: double
+    description: The position on the grinder's own dial, as the person entered it.
+  - name: dose_g
+    logicalType: number
+    physicalType: double
+    description: Ground coffee in the basket, grams, as the person entered it.
+  - name: yield_g
+    logicalType: number
+    physicalType: double
+    description: Liquid espresso in the cup, grams, as the person entered it.
+  - name: time_s
+    logicalType: number
+    physicalType: double
+    description: Shot time (s).
+  - name: water_temp_c
+    logicalType: number
+    physicalType: double
+    description: Water temperature (C).
+  - name: brew_method
+    logicalType: string
+    physicalType: varchar
+    description: 'How it was brewed. The app repeats the previous shot''s method: the last shot of the picked open bag
+      (else the newest open bag), else of that coffee; with no open bag, the person''s last shot. With no such shot, or
+      when a shot logged elsewhere gives none, it is espresso. A correction keeps the corrected shot''s own method.'
+  - name: rating
+    logicalType: integer
+    physicalType: integer
+    description: The rating, 1 to 5.
+    enum:
+    - value: 1
+    - value: 2
+    - value: 3
+    - value: 4
+    - value: 5
+  - name: taste
+    logicalType: string
+    physicalType: varchar
+    description: How it tasted (sour, balanced, bitter).
+  - name: is_milk_drink
+    logicalType: boolean
+    physicalType: boolean
+    description: Drunk with milk.
+  - name: notes
+    logicalType: string
+    physicalType: varchar
+    description: Free-text notes.
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: Who logged it; the owner for shots from before accounts existed.
+    required: true
+  - name: grinder_id
+    logicalType: string
+    physicalType: varchar
+    description: The grinder (dim_equipment.equipment_id).
+    relationships:
+    - to: dim_equipment.equipment_id
+    customProperties:
+    - property: promises
+      value:
+        relationships:
+          severity: warning
+          reason: a shot may name a grinder no record is kept of
+  - name: machine_id
+    logicalType: string
+    physicalType: varchar
+    description: The machine (dim_equipment.equipment_id).
+  - name: basket_id
+    logicalType: string
+    physicalType: varchar
+    description: The basket (dim_equipment.equipment_id).
+  - name: bag_id
+    logicalType: string
+    physicalType: varchar
+    description: The bag the coffee came from (bags.bag_id), when the person picked one.
+  - name: source
+    logicalType: string
+    physicalType: varchar
+    description: What logged it (app, mcp, issue).
+  - name: brew_ratio
+    logicalType: number
+    physicalType: double
+    description: yield_g / dose_g.
+  - name: days_off_roast
+    logicalType: integer
+    physicalType: bigint
+    description: Days from the roast date to the day the shot was pulled.
+  - name: extraction_time_bucket
+    logicalType: string
+    physicalType: varchar
+    description: 'The shot time in words: fast (under 25 s), target (25 to 32 s) or slow.'
+  - name: grinder_name
+    logicalType: string
+    physicalType: varchar
+    description: The grinder's name, when it is one of the user's.
+  - name: grind_position
+    logicalType: number
+    physicalType: double
+    description: 'Where the setting sits along the grinder''s dial, 0 to 1: a rough comparison across grinders.'
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's roaster (dim_coffee.roaster_id).
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's roaster, by name (dim_coffee.roaster_name).
+  - name: coffee_title
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's name (dim_coffee.title).
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's origin (dim_coffee.origin_country).
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's process (dim_coffee.process).
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's roast level (dim_coffee.roast_level).
+- name: mart_bag
+  physicalName: mart_bag
+  physicalType: table
+  description: 'One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then
+    the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. Personal
+    data: private marts only, never public.'
+  properties:
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: Whose it is; the owner's for bags from before accounts existed.
+  - name: bag_id
+    logicalType: string
+    physicalType: varchar
+    description: Identifies the bag; every record of it carries the same id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: The coffee, when matched to the catalog (dim_coffee.coffee_id), under its store's one roaster_id.
+  - name: coffee_freetext
+    logicalType: string
+    physicalType: varchar
+    description: The coffee as typed or read from the bag.
+  - name: coffee_title
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's name (dim_coffee.title).
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's roaster, by name (dim_coffee.roaster_name).
+  - name: roast_date
+    logicalType: date
+    physicalType: date
+    description: The roast date printed on the bag, as entered or read from its photo.
+  - name: opened_on
+    logicalType: date
+    physicalType: date
+    description: When the bag was opened.
+  - name: finished_on
+    logicalType: date
+    physicalType: date
+    description: When the bag was finished.
+  - name: has_photo
+    logicalType: boolean
+    physicalType: boolean
+    description: The bag has a photo.
+  - name: shot_count
+    logicalType: integer
+    physicalType: bigint
+    description: Shots logged from the bag.
+  - name: shots_in_window
+    logicalType: integer
+    physicalType: bigint
+    description: Of them, the ones in the target time (fct_shot.extraction_time_bucket); null for a bag with no shots.
+  - name: best_shot_id
+    logicalType: string
+    physicalType: varchar
+    description: 'The best shot: the highest rating, then the latest brewed, then shot_id.'
+  - name: best_rating
+    logicalType: integer
+    physicalType: integer
+    description: The highest rating of its shots.
+  - name: avg_rating
+    logicalType: number
+    physicalType: double
+    description: The mean rating of its shots.
+  - name: avg_time_s
+    logicalType: number
+    physicalType: double
+    description: The mean time of its shots (s).
+  - name: first_shot_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the first shot was pulled (UTC).
+  - name: last_shot_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the last shot was pulled (UTC).
+  - name: days_off_roast_first
+    logicalType: integer
+    physicalType: bigint
+    description: Days from the roast date to the first shot.
+  - name: days_off_roast_last
+    logicalType: integer
+    physicalType: bigint
+    description: Days from the roast date to the last shot.
+- name: mart_dial_in
+  physicalName: mart_dial_in
+  physicalType: table
+  description: 'One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and
+    each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the
+    best shot''s recipe. Every best_* column comes from one shot: the highest rating, then the latest brewed, then shot_id.
+    Personal data: private marts only, never public.'
+  properties:
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: Whose shots (fct_shot.user_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: grinder_id
+    logicalType: string
+    physicalType: varchar
+    description: The grinder the shots were ground on; null for shots from before equipment was recorded.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - property: keyMayBeEmpty
+      value: shots from before equipment was recorded
+  - name: grinder_name
+    logicalType: string
+    physicalType: varchar
+    description: The grinder's name (fct_shot.grinder_name).
+  - name: grain
+    logicalType: string
+    physicalType: varchar
+    description: 'What the row is about: coffee (one coffee) or origin_process (an origin and process).'
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    enum:
+    - value: coffee
+    - value: origin_process
+  - name: key
+    logicalType: string
+    physicalType: varchar
+    description: 'The subject within its grain: the coffee_id, or freetext:<name> for a coffee typed by hand, or null
+      for the user''s shots that name no coffee at all; for origin_process, "<origin> / <process>" with ? for an unknown
+      part.'
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - property: keyMayBeEmpty
+      value: shots logged with neither a coffee nor a bag, which group together, as the app's coffee_key does
+  - name: label
+    logicalType: string
+    physicalType: varchar
+    description: What to show for the key (the coffee's title or typed name, or the origin and process).
+  - name: shots
+    logicalType: integer
+    physicalType: bigint
+    description: Shots in the group.
+  - name: avg_rating
+    logicalType: number
+    physicalType: double
+    description: The mean rating in the group.
+  - name: best_rating
+    logicalType: integer
+    physicalType: integer
+    description: The highest rating in the group; the best_* columns are that shot's.
+  - name: best_grind
+    logicalType: number
+    physicalType: double
+    description: The best shot's grinder setting.
+  - name: best_dose_g
+    logicalType: number
+    physicalType: double
+    description: The best shot's dose (g).
+  - name: best_yield_g
+    logicalType: number
+    physicalType: double
+    description: The best shot's yield (g).
+  - name: best_time_s
+    logicalType: number
+    physicalType: double
+    description: The best shot's time (s).
+  - name: avg_ratio
+    logicalType: number
+    physicalType: double
+    description: The mean brew ratio (yield / dose) in the group.
+  - name: last_brewed_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the group's latest shot was pulled (UTC).

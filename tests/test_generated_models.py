@@ -21,9 +21,11 @@ TABLES = sorted(p.stem.removeprefix("base_") for p in BASE.glob("base_*.sql"))
 @pytest.mark.parametrize("command", [("generate", "--check"), ("check",)], ids=["generated", "contracts"])
 def test_the_generated_files_and_the_layers_hold(command):
     """`generate --check` names a file that was edited by hand, is stale, or that no contract makes. `check` names a
-    contract that doesn't load, and a model that reads the lake outside the base layer."""
+    contract that doesn't load, one that differs from lake.SCHEMAS, and a model that reads the lake outside the base
+    layer. Of a test or macro that does, it only warns; here nothing but a base model may."""
     done = subprocess.run(["covenant", *command], cwd=ROOT, capture_output=True, text=True, check=False)
     assert done.returncode == 0, f"run make contracts\n{done.stdout}{done.stderr}"
+    assert "reads the lake past the contracts" not in done.stdout + done.stderr
 
 
 @pytest.mark.parametrize("table", TABLES)

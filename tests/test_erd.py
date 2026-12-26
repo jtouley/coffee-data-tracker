@@ -1,8 +1,9 @@
 """scripts/erd.py: dbterd's Mermaid (columns, types, relationships edges from a build's manifest and catalog) read
 back, with the keys, severities, nested structs, trimming and prose this script adds from the dbt YAML and the
-public contract. The committed docs/ERD*.md are checked against the fixture build in tests/test_smoke_dbt.py."""
+contracts. The committed docs/ERD*.md are checked against the fixture build in tests/test_smoke_dbt.py."""
 
 import importlib.util
+import json
 import re
 import shutil
 import sys
@@ -28,7 +29,7 @@ models:
   - name: child
     description: Every child, with no grain sentence.
     data_tests:
-      - grain:
+      - unique_key:
           arguments: {columns: [child_id, line]}
     columns:
       - name: child_id
@@ -41,18 +42,30 @@ models:
         description: Joins to parent by name only, with no test.
 """
 
-_CONTRACT = """\
-apiVersion: v3.2.0
-kind: DataContract
-schema:
-- name: parent
-  properties:
-  - name: parent_id
-    physicalType: varchar
-    primaryKey: true
-    primaryKeyPosition: 1
-    required: true
-"""
+# What contracts/facts.json says of a contracted model.
+_FACTS = {
+    "contracts": [
+        {
+            "path": "contracts/models/marts.odcs.yaml",
+            "tables": [
+                {
+                    "model": "parent",
+                    "key": ["parent_id"],
+                    "only_warns": [],
+                    "columns": [
+                        {
+                            "name": "parent_id",
+                            "required": True,
+                            "unique": True,
+                            "references": [],
+                            "only_warns": [],
+                        }
+                    ],
+                }
+            ],
+        }
+    ]
+}
 
 # What dbterd 1.35's mermaid target writes for these two models: upper-case names, a type's spaces as `-`, and an
 # edge `"CHILD" }|--|| "PARENT": <parent column>[--<child column>]`.
@@ -82,7 +95,7 @@ def tiny(tmp_path: Path) -> Path:
         (tmp_path / f"dbt/models/marts/{m}.sql").write_text("select 1\n")
     (tmp_path / "dbt/seeds").mkdir(parents=True)
     (tmp_path / "contracts").mkdir()
-    (tmp_path / "contracts/public-catalog.odcs.yaml").write_text(_CONTRACT)
+    (tmp_path / "contracts/facts.json").write_text(json.dumps(_FACTS))
     return tmp_path
 
 
@@ -125,7 +138,7 @@ def test_keys_built_types_and_nested_struct(tiny: Path) -> None:
     text = "\n".join(_render(tiny))
     assert (
         "varchar child_id PK" in text and "integer line PK" in text
-    )  # the grain test's columns, built types
+    )  # the unique_key test's columns, built types
     assert 'varchar parent_id FK "to parent.parent_id"' in text
     assert "varchar parent_id PK" in text  # the contract's primary key
     assert "timestamp_with_time_zone made_at" in text
@@ -258,7 +271,7 @@ def _edit(root: Path, old: str, new: str) -> None:
 
 
 def test_nullable_grain_columns_are_marked_and_optional(tiny: Path) -> None:
-    _edit(tiny, "columns: [child_id, line]}", "columns: [child_id, line], nullable: [line]}")
+    _edit(tiny, "columns: [child_id, line]}", "columns: [child_id, line], may_be_empty: [line]}")
     _edit(
         tiny,
         "      - name: other_id\n",
@@ -281,7 +294,7 @@ def test_grain_severity_is_read(tiny: Path) -> None:
         "columns: [child_id, line]}\n          config: {severity: warn}\n",
     )
     rows = erd._declared_tests(erd.load(tiny), ["child"])
-    assert any("`grain` | warn |" in r for r in rows), rows
+    assert any("`unique_key` | warn |" in r for r in rows), rows
 
 
 def test_a_warn_grain_is_no_primary_key(tiny: Path) -> None:
@@ -293,7 +306,7 @@ def test_a_warn_grain_is_no_primary_key(tiny: Path) -> None:
     )
     e = erd.load(tiny)["child"]
     assert "line" not in e.pk
-    assert "grain test (warn, not a key): child_id, line" in erd.key_text(e)
+    assert "unique_key (warn, not a key): child_id, line" in erd.key_text(e)
 
 
 def test_a_unique_foreign_key_is_one_to_one(tiny: Path) -> None:
@@ -363,3 +376,31 @@ def test_severity_after_nested_parentheses(tmp_path: Path) -> None:
     (tmp_path / "dbt/tests/u.sql").write_text("select 1\n")
     assert erd._test_severity(tmp_path, "t") == "warn"
     assert erd._test_severity(tmp_path, "u") == "error"
+
+
+def test_a_contracts_keys_and_the_references_it_only_warns_of(tiny: Path) -> None:
+    """A contracted model's keys come from contracts/facts.json. A key that only warns is no identity, and a
+    reference that only warns, which dbterd can't draw, is added and marked."""
+    column = {"required": True, "unique": False, "references": [], "only_warns": []}
+    to_parent = {"references": ["parent.parent_id"]}
+    child = {
+        "model": "child", "key": ["child_id", "line"], "only_warns": [],
+        "columns": [column | {"name": "child_id"}, column | {"name": "line", "required": False},
+                    column | {"name": "parent_id"} | to_parent,
+                    column | {"name": "other_id", "only_warns": ["relationships"]} | to_parent],
+    }  # fmt: skip
+
+    def loaded() -> erd.Entity:
+        facts = json.loads(json.dumps(_FACTS))
+        facts["contracts"][0]["tables"].append(child)
+        (tiny / "contracts/facts.json").write_text(json.dumps(facts))
+        return erd.load(tiny)["child"]
+
+    e = loaded()
+    assert e.pk == ["child_id", "line"] and e.grain_nullable == ["line"]
+    assert e.yaml_path == "contracts/models/marts.odcs.yaml"
+    assert e.columns["parent_id"].fks == [("parent", "parent_id", "error")]
+    assert e.columns["other_id"].fks == [("parent", "parent_id", "warn")]
+    assert e.warned == [erd.Edge("child", "other_id", "parent", "parent_id")]
+    child["only_warns"] = ["primaryKey"]
+    assert loaded().pk == [] and loaded().grain == ["child_id", "line"]

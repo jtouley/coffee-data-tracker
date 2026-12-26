@@ -816,7 +816,7 @@ def test_every_usage_model_has_a_description_and_a_grain_test():
     for name, m in described.items():
         assert m.get("description", "").startswith("One row per"), name
         tests = json.dumps(m)
-        assert '"grain"' in tests or '"unique"' in tests, name
+        assert '"unique_key"' in tests or '"unique"' in tests, name
 
 
 def test_the_public_facts_only_guard_names_the_usage_columns():

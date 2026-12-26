@@ -15,9 +15,11 @@ import pyarrow.parquet as pq
 import pytest
 import respx
 
-from coffeedata import cli, control, quality, raw_contracts, screen, screen_rules
+from coffeedata import cli, control, quality, screen, screen_rules
 from coffeedata.http import USER_AGENT, DeadlineReached
 from coffeedata.lake import SCHEMAS, Lake
+
+from .lakehelp import contracted
 
 ROBOTS_OK = httpx.Response(200, text="User-agent: *\nAllow: /\n")
 SHOPIFY_HOME = (
@@ -598,11 +600,9 @@ def test_a_run_writes_exactly_the_contracts_columns(lake):
     assert (out["screened"], out["products"], out["left"], out["stopped"], out["files"]) == (2, 2, 0, None, 1)
     assert out["by_status"] == {"ok": 1, "blocked": 1}
     screens, products = _rows(lake, "screens"), _rows(lake, "screen_products")
-    assert list(screens[0]) == SCHEMAS["screens"].names == raw_contracts.columns("screen", "screens")
+    assert list(screens[0]) == SCHEMAS["screens"].names == list(contracted("screen", "screens"))
     assert (
-        list(products[0])
-        == SCHEMAS["screen_products"].names
-        == raw_contracts.columns("screen", "screen_products")
+        list(products[0]) == SCHEMAS["screen_products"].names == list(contracted("screen", "screen_products"))
     )
     by = {r["roaster_id"]: r for r in screens}
     assert by["a.com"]["state"] == "MI" and by["a.com"]["run_date"] == date(2026, 12, 2)

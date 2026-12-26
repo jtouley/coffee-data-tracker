@@ -91,7 +91,7 @@ def test_the_dataset_jsonld_meets_googles_requirements(export):
 
 def test_the_dataset_jsonld_measures_every_contract_column():
     contract = public.contract()
-    columns = {p["name"] for t in contract["schema"] for p in t["properties"]}
+    columns = {c["name"] for t in contract["tables"] for c in t["columns"]}
     doc = site.dataset_jsonld(RELEASE, _links())
     assert {v["name"] for v in doc["variableMeasured"]} == columns
     assert all(v.get("description") for v in doc["variableMeasured"])
@@ -105,8 +105,7 @@ def test_a_build_without_a_release_leaves_out_its_dates():
 
 def test_units_in_the_contract_reach_the_jsonld():
     contract = public.contract()
-    prop = contract["schema"][0]["properties"][0]
-    prop["customProperties"] = [{"property": "unit", "value": "USD"}]
+    contract["tables"][0]["columns"][0]["custom"] = {"unit": "USD"}
     doc = site.dataset_jsonld(RELEASE, _links(), contract)
     assert doc["variableMeasured"][0]["unitText"] == "USD"
 
@@ -271,7 +270,7 @@ def test_a_directory_export_writes_a_self_describing_manifest(tmp_path):
     assert manifest["release_run_date"] == manifest["as_of_run"] == "2026-11-02"
     assert manifest["contract"] == {
         "id": "coffee-data-public-catalog",
-        "version": str(public.contract()["version"]),
+        "version": public.contract()["version"],
     }
     assert manifest["license"] == public.DATA_LICENSE
     assert manifest["tables"] == {

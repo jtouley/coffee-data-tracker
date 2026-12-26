@@ -10,37 +10,6 @@ the full column count. Edges are `relationships` tests, as in ERD.md; a layer wi
 
 ```mermaid
 erDiagram
-    eval_prefilter {
-        varchar coffee_id PK
-        varchar roaster_id
-    }
-    eval_prefilter_summary {
-        varchar direction PK
-    }
-    mart_bag {
-        varchar user_id
-        varchar bag_id PK
-        varchar coffee_id
-        varchar best_shot_id
-    }
-    mart_build_profile {
-        varchar metric PK
-    }
-    mart_crawl_slo
-    mart_crawl_slo_profile {
-        varchar metric PK
-    }
-    mart_dial_in {
-        varchar user_id PK
-        varchar grinder_id PK "nullable"
-        varchar grain PK
-        varchar key PK "nullable"
-    }
-    mart_flags {
-        varchar rule PK
-        varchar coffee_id PK
-        varchar roaster_id
-    }
     mart_market {
         varchar origin_country PK
         varchar process PK
@@ -49,6 +18,76 @@ erDiagram
     mart_new_arrivals {
         varchar coffee_id PK
         varchar release_build_id
+    }
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `mart_market` | marts | 11 | One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes. | unique_key: origin_country, process | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `mart_new_arrivals` | marts | 13 | One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster's latest counted run, when the roaster has an earlier run and the store published the coffee since that run (or doesn't say when). | unique_key: coffee_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `mart_market.release_build_id` | no |
+| `mart_new_arrivals.release_build_id` | no |
+
+## personal
+
+```mermaid
+erDiagram
+    mart_bag {
+        varchar user_id
+        varchar bag_id PK
+        varchar coffee_id
+        varchar best_shot_id
+    }
+    mart_dial_in {
+        varchar user_id PK
+        varchar grinder_id PK "nullable"
+        varchar grain PK
+        varchar key PK "nullable"
+    }
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `mart_bag` | personal | 20 | One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. | unique_key: bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `mart_dial_in` | personal | 15 | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | unique_key: user_id, grinder_id, grain, key; nullable: grinder_id, key | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `mart_bag.best_shot_id` | no |
+| `mart_bag.coffee_id` | no |
+| `mart_bag.user_id` | no |
+| `mart_dial_in.grinder_id` | yes |
+| `mart_dial_in.user_id` | yes |
+
+## ops
+
+```mermaid
+erDiagram
+    eval_prefilter {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    eval_prefilter_summary {
+        varchar direction PK
+    }
+    mart_build_profile {
+        varchar metric PK
+    }
+    mart_crawl_slo
+    mart_crawl_slo_profile {
+        varchar metric PK
+    }
+    mart_flags {
+        varchar rule PK
+        varchar coffee_id PK
+        varchar roaster_id
     }
     product_decisions {
         varchar coffee_id PK
@@ -71,35 +110,24 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `eval_prefilter` | marts | 10 | What a keyword filter change does to today's catalog, one row per listed product it moves: a census of the draft build, not a sample (eval/prefilter/README.md). | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `eval_prefilter_summary` | marts | 6 | eval_prefilter's plain counts, one row per direction (excluded, restored), always both. | unique: direction | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_bag` | marts | 20 | One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. | unique: bag_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_build_profile` | marts | 2 | Not stated in the model's description. | unique: metric | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_crawl_slo` | marts | 18 | One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | grain test (warn, not a key): run_date, platform | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
-| `mart_crawl_slo_profile` | marts | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique: metric | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
-| `mart_dial_in` | marts | 15 | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | grain test: user_id, grinder_id, grain, key; nullable: grinder_id, key | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
-| `mart_flags` | marts | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | grain test: rule, coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_market` | marts | 11 | One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes. | grain test: origin_country, process | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_new_arrivals` | marts | 13 | One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster's latest counted run, when the roaster has an earlier run and the store published the coffee since that run (or doesn't say when). | unique: coffee_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
-| `product_decisions` | marts | 17 | Not stated in the model's description. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `release_changes` | marts | 4 | One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. | grain test: table_name, item, change | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `run_completeness` | marts | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `screen_scores` | marts | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique: roaster_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
+| `eval_prefilter` | ops | 10 | What a keyword filter change does to today's catalog, one row per listed product it moves: a census of the draft build, not a sample (eval/prefilter/README.md). | unique_key: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `eval_prefilter_summary` | ops | 6 | eval_prefilter's plain counts, one row per direction (excluded, restored), always both. | unique_key: direction | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `mart_build_profile` | ops | 2 | One row per metric: this build's catalog and run in numbers. | unique_key: metric | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `mart_crawl_slo` | ops | 18 | One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | unique_key (warn, not a key): run_date, platform | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `mart_crawl_slo_profile` | ops | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique_key (warn, not a key): metric | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `mart_flags` | ops | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | unique_key: rule, coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `product_decisions` | ops | 17 | Not stated in the model's description. | unique_key: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `release_changes` | ops | 4 | One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. | unique_key: table_name, item, change | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `run_completeness` | ops | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `screen_scores` | ops | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 
 | Column | Part of the entity's key |
 |---|---|
 | `eval_prefilter.roaster_id` | no |
-| `mart_bag.best_shot_id` | no |
-| `mart_bag.coffee_id` | no |
-| `mart_bag.user_id` | no |
-| `mart_dial_in.grinder_id` | yes |
-| `mart_dial_in.user_id` | yes |
 | `mart_flags.coffee_id` | yes |
 | `mart_flags.roaster_id` | no |
-| `mart_market.release_build_id` | no |
-| `mart_new_arrivals.release_build_id` | no |
 | `product_decisions.product_id` | no |
 | `product_decisions.roaster_id` | no |
 | `screen_scores.screen_id` | no |
@@ -206,19 +234,19 @@ erDiagram
 | `flag_verdict_flip` | intermediate | 5 | One row per product whose classifier answer differs from the served release (rule verdict_flip, family classifier): direction removed or added. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_catalog_candidates` | intermediate | 19 | One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_catalog_decided` | intermediate | 12 | One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready as far as the build can tell (ready_flags). | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_crawl_slo_roasters` | intermediate | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | grain test (warn, not a key): run_date, roaster_id | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
+| `int_crawl_slo_roasters` | intermediate | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `int_current_catalog` | intermediate | 44 | One row per coffee in the current catalog, as on the site: dim_coffee's rows that are listed now, without the roasters' archived back catalogs (macro is_current). | unique: coffee_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
-| `int_escaped_tag_inputs` | intermediate | 10 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | grain test: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | grain test: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_fetch_product_inputs` | intermediate | 10 | One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the crawl's coffee rule reads. | grain test: roaster_id, batch_id, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_fetches` | intermediate | 11 | One row per fetch attempt (stg_fetches), with every ok fetch's coffee count: as its crawl recorded it, else as int_fetch_coffees counts it with the same rule. | grain test: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_escaped_tag_inputs` | intermediate | 10 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | unique_key: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_fetch_product_inputs` | intermediate | 10 | One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the crawl's coffee rule reads. | unique_key: roaster_id, batch_id, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_fetches` | intermediate | 11 | One row per fetch attempt (stg_fetches), with every ok fetch's coffee count: as its crawl recorded it, else as int_fetch_coffees counts it with the same rule. | unique_key: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (stg_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed (macros/origin_iso.sql): kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique: raw_value | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `int_roaster_runs` | intermediate | 12 | One row per roaster and run, over all of the run's attempts (a run counts, not an attempt). | grain test: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_roaster_runs` | intermediate | 12 | One row per roaster and run, over all of the run's attempts (a run counts, not an attempt). | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_roaster_state` | intermediate | 20 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, macros/roaster_alias.sql). | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_screen_features` | intermediate | 29 | One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. | unique: screen_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_screen_home` | intermediate | 3 | One row per screen that read a home page: the first roastery wording and the first wording that the place serves another roaster's coffee (coffeedata.screen_rules.home_signals). | unique: screen_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
-| `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | grain test: screen_id, product_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
-| `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | grain test: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
+| `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 
 `*_id` columns without a relationships test:
 
@@ -404,27 +432,27 @@ erDiagram
 | `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique: bag_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_builds` | staging | 4 | One row per recorded build and whether it passed; the one definition of a passing build. | unique: build_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_decisions` | staging | 5 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. | unique: subject_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | grain test: roaster_id, product_id, body_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
+| `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_equipment` | staging | 14 | One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. | unique: equipment_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_fetches` | staging | 11 | One row per fetch attempt (raw fetches, raw contract 1.2.0), ok or not. | grain test: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_fetches` | staging | 11 | One row per fetch attempt (raw fetches, raw contract 1.2.0), ok or not. | unique_key: roaster_id, batch_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_prefilter` | staging | 5 | The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter). | unique: filter_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | grain test (warn, not a key): roaster_id, probed_at | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | unique_key (warn, not a key): roaster_id, probed_at | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_product_inputs` | staging | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_products` | staging | 24 | Not stated in the model's description. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_registry` | staging | 17 | One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by discovery or by hand (stg_registry_records, the newest record per roaster). | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
-| `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | grain test (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
+| `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | unique_key (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_roaster_seed` | staging | 12 | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters stg_registry starts from, empty text read as null. | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
-| `stg_run_manifests` | staging | 8 | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | grain test (warn, not a key): manifest_id, roaster_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_run_overrides` | staging | 6 | One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the append-only raw run_overrides. | grain test: roaster_id, run_date | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_run_quality` | staging | 12 | One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken. | grain test: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `stg_run_walk` | staging | 11 | One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged against. | grain test: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `stg_runs` | staging | 11 | One row per (roaster, run_date) that counts in history; re-runs of a week collapse here. | grain test: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_run_manifests` | staging | 8 | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | unique_key (warn, not a key): manifest_id, roaster_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_run_overrides` | staging | 6 | One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the append-only raw run_overrides. | unique_key: roaster_id, run_date | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_run_quality` | staging | 12 | One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken. | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_run_walk` | staging | 11 | One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged against. | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_runs` | staging | 11 | One row per (roaster, run_date) that counts in history; re-runs of a week collapse here. | unique_key: roaster_id, run_date | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_screen_places` | staging | 4 | One row per place of the discovery source list (raw candidates), with its newest name: the roaster screen tells a product's vendor from the store's own name with it. | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
-| `stg_screen_products` | staging | 11 | One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. | grain test: screen_id, product_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_screen_products` | staging | 11 | One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. | unique_key: screen_id, product_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_screen_verdicts` | staging | 8 | One row per screen the roaster screen's rules left undecided that Claude has decided (raw screen_verdicts; screen_verdict.py), for the model and prompt version the build is configured with (vars screen_verdict_model, screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here. | unique: screen_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_screens` | staging | 23 | One row per screen of a discovery candidate's site (raw screens; docs/design/roaster-screen.md, section 2.4): what the site answered to robots.txt, the home page and one product page on the day it was screened, as the job recorded it. | unique: screen_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_shots` | staging | 22 | One row per current shot: the latest record of each shot_id (a correction logs the same id again), without retracted shots. | unique: shot_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_snapshots` | staging | 19 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only and tags decoded. | grain test: roaster_id, run_date, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `stg_snapshots` | staging | 19 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only and tags decoded. | unique_key: roaster_id, run_date, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_variant_grams` | staging | 3 | Not stated in the model's description. | unique: grams_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_variant_grams_inputs` | staging | 6 | One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what coffeedata.bag_weight reads. | unique: grams_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_verdicts` | staging | 3 | One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model and definition (vars verdict_model, verdict_definition; verdict.py). | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
@@ -624,23 +652,23 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `base_bags` | base | 13 | Not stated in the model's description. | none tested | [dbt/models/base/base_bags.yml](../dbt/models/base/base_bags.yml) |
-| `base_bodies` | base | 3 | Not stated in the model's description. | none tested | [dbt/models/base/base_bodies.yml](../dbt/models/base/base_bodies.yml) |
-| `base_builds` | base | 25 | Not stated in the model's description. | none tested | [dbt/models/base/base_builds.yml](../dbt/models/base/base_builds.yml) |
-| `base_candidates` | base | 11 | The discovery source list: every place a discovery run read, roasters and cafes alike, one row per website domain and run. | none tested | [dbt/models/base/base_candidates.yml](../dbt/models/base/base_candidates.yml) |
-| `base_enrichments` | base | 17 | Not stated in the model's description. | none tested | [dbt/models/base/base_enrichments.yml](../dbt/models/base/base_enrichments.yml) |
-| `base_equipment` | base | 14 | Not stated in the model's description. | none tested | [dbt/models/base/base_equipment.yml](../dbt/models/base/base_equipment.yml) |
-| `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | none tested | [dbt/models/base/base_fetches.yml](../dbt/models/base/base_fetches.yml) |
-| `base_probes` | base | 9 | Not stated in the model's description. | none tested | [dbt/models/base/base_probes.yml](../dbt/models/base/base_probes.yml) |
-| `base_registry` | base | 11 | Roasters added to the registry by discovery (overture-&lt;release&gt;, osm) or by hand (manual), one row per record. | none tested | [dbt/models/base/base_registry.yml](../dbt/models/base/base_registry.yml) |
-| `base_run_manifests` | base | 9 | What an ingest set out to fetch, written before its first request: one row per roaster. | none tested | [dbt/models/base/base_run_manifests.yml](../dbt/models/base/base_run_manifests.yml) |
-| `base_run_overrides` | base | 6 | Not stated in the model's description. | none tested | [dbt/models/base/base_run_overrides.yml](../dbt/models/base/base_run_overrides.yml) |
-| `base_screen_products` | base | 11 | Not stated in the model's description. | none tested | [dbt/models/base/base_screen_products.yml](../dbt/models/base/base_screen_products.yml) |
-| `base_screen_verdicts` | base | 8 | Not stated in the model's description. | none tested | [dbt/models/base/base_screen_verdicts.yml](../dbt/models/base/base_screen_verdicts.yml) |
-| `base_screens` | base | 23 | Not stated in the model's description. | none tested | [dbt/models/base/base_screens.yml](../dbt/models/base/base_screens.yml) |
-| `base_serving_log` | base | 9 | One row per serve, publish, rollback or re-export: which release customers got, when, why, from whom, and what it replaced. | none tested | [dbt/models/base/base_serving_log.yml](../dbt/models/base/base_serving_log.yml) |
-| `base_shots` | base | 23 | Not stated in the model's description. | none tested | [dbt/models/base/base_shots.yml](../dbt/models/base/base_shots.yml) |
-| `base_verdicts` | base | 5 | Not stated in the model's description. | none tested | [dbt/models/base/base_verdicts.yml](../dbt/models/base/base_verdicts.yml) |
+| `base_bags` | base | 13 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
+| `base_bodies` | base | 3 | Not stated in the model's description. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `base_builds` | base | 25 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
+| `base_candidates` | base | 11 | The discovery source list: every place a discovery run read, roasters and cafes alike, one row per website domain and run. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
+| `base_enrichments` | base | 17 | Not stated in the model's description. | none tested | [contracts/internal/enrichment.odcs.yaml](../contracts/internal/enrichment.odcs.yaml) |
+| `base_equipment` | base | 14 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
+| `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `base_probes` | base | 9 | Not stated in the model's description. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
+| `base_registry` | base | 11 | Roasters added to the registry by discovery (overture-&lt;release&gt;, osm) or by hand (manual), one row per record. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
+| `base_run_manifests` | base | 9 | What an ingest set out to fetch, written before its first request: one row per roaster. | none tested | [contracts/internal/manifest.odcs.yaml](../contracts/internal/manifest.odcs.yaml) |
+| `base_run_overrides` | base | 6 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
+| `base_screen_products` | base | 11 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
+| `base_screen_verdicts` | base | 8 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
+| `base_screens` | base | 23 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
+| `base_serving_log` | base | 9 | One row per serve, publish, rollback or re-export: which release customers got, when, why, from whom, and what it replaced. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
+| `base_shots` | base | 23 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
+| `base_verdicts` | base | 5 | Not stated in the model's description. | none tested | [contracts/internal/verdict.odcs.yaml](../contracts/internal/verdict.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 
@@ -730,7 +758,7 @@ erDiagram
 | `origin_country_iso` | seeds | 6 | Not stated in the model's description. | none tested | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `origin_display_name` | seeds | 2 | Not stated in the model's description. | unique: alpha2, display_name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `shared_hosts` | seeds | 3 | Not stated in the model's description. | unique: host | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `us_places` | seeds | 2 | Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government ("Nashville-Davidson") are rows of their own. | grain test: state, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `us_places` | seeds | 2 | Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government ("Nashville-Davidson") are rows of their own. | unique_key: state, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `usps_states` | seeds | 3 | Not stated in the model's description. | unique: code, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 
 `*_id` columns without a relationships test:

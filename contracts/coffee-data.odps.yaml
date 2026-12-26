@@ -1,10 +1,10 @@
 # ODPS data product: Coffee Data, and the output ports it serves. Each port's contract is an ODCS file in this
-# folder (contractId = that file's id); tests/test_contracts.py checks both against Bitol's schemas.
+# folder (contractId = that file's id). `covenant check` holds both to Bitol's schemas and the port to its contract.
 apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.4.0
+version: 3.5.0
 status: active
 domain: coffee
 description:
@@ -73,7 +73,7 @@ outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
     type: tables
-    version: 3.4.0
+    version: 3.5.0
     contractId: coffee-data-public-catalog
 customProperties:
   - property: license
@@ -250,6 +250,13 @@ customProperties:
           (tests/public_origin_regions_are_distinct.sql, error); no table, column, type or enum changed, so
           Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 109 coffees changed
           (eval/origin/README.md).
+      - topic: the contract writes dbt's tests
+        decided: "2026-12-26"
+        outcome: >-
+          public-catalog contract 3.5.0, a minor version: it now names the layer its tables stand in and their foreign
+          keys, each quality rule has an id, and the columns that name the release say that they change with every
+          build. covenant generates the dbt contracts and tests of the public tables from it, where dbt's YAML
+          repeated them by hand. No table, column, type, enum or value changed, so Snowflake needs no migrate.
 team:
   name: registry.coffee
   members:

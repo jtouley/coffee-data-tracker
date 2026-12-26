@@ -1,0 +1,30 @@
+# ODPS data product: what a release serves beside the public tables. Internal: the site, the app and the MCP server
+# read it. covenant holds that every served table (covenant.yaml, build.served_layers) is the output of one product.
+apiVersion: v1.1.0
+kind: DataProduct
+id: coffee-data-internal
+name: Coffee Data internal marts
+version: 1.0.0
+status: active
+domain: coffee
+description:
+  purpose: The served catalog as the site, the app and the MCP server read it.
+  usage: >-
+    Internal to the project, served with each weekly release (quality.RELEASE_TABLES). Readers outside it use the
+    product coffee-data.
+  limitations: >-
+    Holds rows the public tables leave out: chains, roasters outside the US and places known from OpenStreetMap
+    alone.
+tags: [internal]
+outputPorts:
+  - name: marts
+    description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
+    type: tables
+    version: 1.0.0
+    contractId: coffee-data-marts
+team:
+  name: registry.coffee
+  members:
+    - username: jtouley
+      name: Jason Touleyrou
+      role: owner

@@ -1,10 +1,10 @@
-# ODCS data contract for the public catalog tables. dbt enforces it: tests/test_contracts.py fails when
-# dbt's contracts, tests or thresholds disagree with this file, so change this file first.
+# ODCS data contract for the public catalog tables. covenant writes dbt's contracts and tests from it, and
+# tests/test_contracts.py holds dbt's thresholds to its numbers, so change this file first, then run make contracts.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.4.0
+version: 3.5.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -84,6 +84,9 @@ schema:
     physicalType: varchar
     description: The roaster's normalized domain.
     required: true
+    # Holds by construction (public_coffee joins public_roaster), so a failure is a bug.
+    relationships:
+    - to: public_roaster.roaster_id
   - name: roaster_name
     logicalType: string
     physicalType: varchar
@@ -265,39 +268,50 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
   - name: release_run_date
     logicalType: date
     physicalType: date
     description: The weekly run that build checked; every row of a release has the same value.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
   quality:
-  - type: custom
+  - id: catalog_volume_vs_last_build
+    type: custom
     engine: dbt
     implementation: tests/catalog_volume_vs_last_build.sql
     dimension: consistency
     severity: error
     description: Listed coffees, in-stock coffees and roasters move at most volume_tolerance from the last passing
       release.
-  - type: custom
+  - id: run_is_complete
+    type: custom
     engine: dbt
     implementation: tests/run_is_complete.sql
     dimension: completeness
     severity: error
     description: Every roaster the weekly run should have tried has an attempt (share >= min_attempted_share).
-  - type: custom
+  - id: run_ok_rate
+    type: custom
     engine: dbt
     implementation: tests/run_ok_rate.sql
     dimension: completeness
     severity: error
     description: At least min_ok_share of the expected roasters that have a catalog were fetched with products
       (no_catalog stores are not counted).
-  - type: custom
+  - id: adapter_ok_rate
+    type: custom
     engine: dbt
     implementation: tests/adapter_ok_rate.sql
     dimension: completeness
     severity: error
     description: Each adapter with at least min_adapter_roasters roasters that have a catalog fetched at least
       min_adapter_ok_share of them, so one platform's outage fails the run.
-  - type: custom
+  - id: build_metrics_in_band
+    type: custom
     engine: dbt
     implementation: tests/build_metrics_in_band.sql
     dimension: consistency
@@ -306,13 +320,15 @@ schema:
       band_k x 1.4826 x MAD of the recent passing builds since the last accepted change; active per metric once it
       has band_min_builds builds of history, with the fixed thresholds as hard floors either way. Warns only;
       band_k is recalibrated on 8-12 weeks of real history before a band can block a release.
-  - type: custom
+  - id: latest_run_is_fresh
+    type: custom
     engine: dbt
     implementation: tests/latest_run_is_fresh.sql
     dimension: timeliness
     severity: error
     description: The newest counted run is at most max_run_age_days old.
-  - type: custom
+  - id: verdicts_cover_catalog
+    type: custom
     engine: dbt
     implementation: tests/verdicts_cover_catalog.sql
     dimension: accuracy
@@ -321,26 +337,30 @@ schema:
       min_verdict_share of listed coffees were decided by a verdict (about 95% expected; this week's new product
       versions get theirs a week later). Off only for an explicitly rules-only build, which is never served
       publicly.
-  - type: custom
+  - id: public_tables_are_facts_only
+    type: custom
     engine: dbt
     implementation: tests/public_tables_are_facts_only.sql
     dimension: conformity
     severity: error
     description: No descriptions, images, store handles or personal data in any public table.
-  - type: custom
+  - id: public_coffee_is_fresh
+    type: custom
     engine: dbt
     implementation: tests/public_coffee_is_fresh.sql
     dimension: timeliness
     severity: error
     description: The newest last_seen in public_coffee is the run the build checked (release_run_date); an empty
       catalog is left to the volume check.
-  - type: custom
+  - id: public_tables_are_one_release
+    type: custom
     engine: dbt
     implementation: tests/public_tables_are_one_release.sql
     dimension: consistency
     severity: error
     description: Every row of every public table carries this build's release_build_id and release_run_date.
-  - type: custom
+  - id: public_tables_invariants
+    type: custom
     engine: dbt
     implementation: tests/public_tables_invariants.sql
     dimension: accuracy
@@ -348,7 +368,8 @@ schema:
     description: In public_market_weekly p10 <= median <= p90, in_stock <= coffees and roasters <= coffees;
       first_seen <= last_seen in public_coffee; a price event's prices differ and a new event has no previous
       price in public_price_event.
-  - type: custom
+  - id: fill_and_freshness_in_band
+    type: custom
     engine: dbt
     implementation: tests/fill_and_freshness_in_band.sql
     dimension: completeness
@@ -356,14 +377,16 @@ schema:
     description: The shares of listed coffees with origin_country, process, roast_level and price_per_100g filled
       in, and the share last seen in the run, lie above median - band_k x 1.4826 x MAD of the recent passing builds
       (the bands of build_metrics_in_band, low side only). Warns only, always.
-  - type: custom
+  - id: public_prices_are_usd
+    type: custom
     engine: dbt
     implementation: tests/public_prices_are_usd.sql
     dimension: conformity
     severity: error
     description: Every public price is one the store states in USD (or, with no currency stated, a US roaster's);
       a price in another currency stays in the raw lake only. Every public roaster is in the US.
-  - type: custom
+  - id: origin_countries_are_mapped
+    type: custom
     engine: dbt
     implementation: tests/origin_countries_are_mapped.sql
     dimension: conformity
@@ -371,13 +394,15 @@ schema:
     description: Every origin a coffee was captured with resolves to one ISO 3166-1 country or to a listed
       non-country (a list of several origins, a continent, a place two countries share). A new spelling warns and
       is published with no country or code, never a guess, and opens a triage issue; it doesn't hold back a release.
-  - type: custom
+  - id: origin_country_iso_matches_iso
+    type: custom
     engine: dbt
     implementation: tests/origin_country_iso_matches_iso.sql
     dimension: conformity
     severity: error
     description: Each mapped spelling's alpha-3 code and short name are ISO 3166-1's for its alpha-2 code.
-  - type: custom
+  - id: public_origin_regions_are_distinct
+    type: custom
     engine: dbt
     implementation: tests/public_origin_regions_are_distinct.sql
     dimension: consistency
@@ -460,12 +485,19 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
   - name: release_run_date
     logicalType: date
     physicalType: date
     description: The weekly run that build checked; every row of a release has the same value.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
   quality:
-  - type: custom
+  - id: public_roasters_unique_by_host
+    type: custom
     engine: dbt
     implementation: tests/public_roasters_unique_by_host.sql
     dimension: uniqueness
@@ -473,7 +505,8 @@ schema:
     description: One store is one public roaster. No two public roasters have resolved hosts with the same key
       (lower case, without a leading www, shop or store label); a second domain of a store is an alias, left out
       with its coffees and price events.
-  - type: custom
+  - id: public_tables_have_no_chain
+    type: custom
     engine: dbt
     implementation: tests/public_tables_have_no_chain.sql
     dimension: conformity
@@ -481,7 +514,8 @@ schema:
     description: No public roaster is a chain, and no public coffee or price event is a chain's. A chain has more
       than 20 stores (the registry's store count) unless a hand-checked override says otherwise; it is still
       crawled and stays in the internal data.
-  - type: custom
+  - id: public_values_have_open_provenance
+    type: custom
     engine: dbt
     implementation: tests/public_values_have_open_provenance.sql
     dimension: conformity
@@ -490,14 +524,16 @@ schema:
       roaster_name and roaster_state) is one a source that may be redistributed gave for that roaster (Overture,
       the curated seed or a manual add). No value OpenStreetMap (ODbL) alone gave is published, even for a roaster
       also known from another source.
-  - type: custom
+  - id: public_states_are_usps
+    type: custom
     engine: dbt
     implementation: tests/public_states_are_usps.sql
     dimension: conformity
     severity: error
     description: Every public_roaster.state and public_coffee.roaster_state is null or a two-letter USPS code (the 50
       states, DC, AS, GU, MP, PR, VI).
-  - type: custom
+  - id: public_cities_are_clean
+    type: custom
     engine: dbt
     implementation: tests/public_cities_are_clean.sql
     dimension: conformity
@@ -526,11 +562,18 @@ schema:
     primaryKey: true
     primaryKeyPosition: 1
     required: true
+    relationships:
+    - to: public_coffee.coffee_id
   - name: roaster_id
     logicalType: string
     physicalType: varchar
     description: The roaster (public_roaster.roaster_id).
     required: true
+    # Holds by construction (coffee_id is roaster_id:product_id, and the event's roaster_id comes from the same
+    # snapshot), so a failure is a bug, e.g. a coffee_id remapped to its canonical store without its roaster_id. That
+    # it is the coffee's own roaster is tests/public_price_event_roaster_is_its_coffees.sql (error).
+    relationships:
+    - to: public_roaster.roaster_id
   - name: variant_id
     logicalType: string
     physicalType: varchar
@@ -577,10 +620,16 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
   - name: release_run_date
     logicalType: date
     physicalType: date
     description: The weekly run that build checked; every row of a release has the same value.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
 - name: public_market_weekly
   physicalName: public_market_weekly
   physicalType: table
@@ -662,10 +711,16 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
   - name: release_run_date
     logicalType: date
     physicalType: date
     description: The weekly run that build checked; every row of a release has the same value.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
 slaProperties:
 - property: frequency
   value: 7
@@ -680,6 +735,8 @@ slaProperties:
   unit: w
   description: 'Rollback window: the last 4 weekly releases can be served again (coffeedata rollback).'
 customProperties:
+- property: layer
+  value: public
 - property: volume_tolerance
   value: 0.2
 - property: min_attempted_share

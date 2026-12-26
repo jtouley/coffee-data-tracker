@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: probes
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: run_date
     data_type: date

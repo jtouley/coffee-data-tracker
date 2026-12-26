@@ -2,66 +2,62 @@
 # contracts and runs the code gates. A development tool here: no image has it. Everything it can do is in its README.
 version: 1
 name: coffeedata
-contracts: ["contracts/internal/*.odcs.yaml"]
+contracts: ["contracts/internal/*.odcs.yaml", "contracts/models/*.odcs.yaml", "contracts/public-catalog.odcs.yaml"]
+products: contracts
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+facts: contracts/facts.json  # the contracts for code that runs without covenant: public.py, snowflake_load.py, scripts/erd.py
 dbt: dbt
 raw: {dir: base, schema: null, prefix: base_, read: typed, macro: lake, cast: false}
 views: dbt/staging.yml
 views_dir: staging/generated
 handwritten: allow
 enum_severity: error
-custom_properties: [audience, consumers, docsFingerprint, interfaceFingerprint, lakeGlob, producer]
+required:
+  contract: [description.purpose, description.usage, description.limitations]
+  table: [description]
+  rule: [description, dimension, severity]
+custom_properties:
+  # Of the internal contracts: who writes and reads a table, and where in the lake its files are.
+  - audience
+  - consumers
+  - lakeGlob
+  - producer
+  # Of the public one: the numbers its rules use (tests/test_contracts.py holds dbt's vars to them), its terms, and
+  # each column's unit.
+  - band_k
+  - band_min_builds
+  - currency
+  - license
+  - max_run_age_days
+  - min_adapter_ok_share
+  - min_adapter_roasters
+  - min_attempted_share
+  - min_ok_share
+  - min_verdict_share
+  - perQuantity
+  - servingPolicy
+  - unit
+  - volume_tolerance
 # Written by the project and read by its own code, not by a base model.
 exclude_tables:
   - job_manifests
-  - run_completeness
-  - release_changes
-  - product_decisions
-  - mart_flags
-  - eval_prefilter
-  - eval_prefilter_summary
-  - screen_scores
   - screen_verdict_batches
   - usage_events
   - verdict_batches
 layers:
   staging: {dir: staging}
   intermediate: {dir: intermediate}
-  marts: {dir: marts}
-  public: {dir: public}
-build: {served_layers: [marts, public]}
+  marts: {dir: marts}  # what a release holds beside the public tables
+  personal: {dir: personal}  # a person's own rows: never copied, never in a release
+  public: {dir: public, constraints: true}
+  ops: {dir: ops}  # what the owner reads about a build
+build: {served_layers: [marts, public], report_only: report_only}
 views_layer: staging
-# Its marts are described in dbt's own YAML and in contracts/public-catalog.odcs.yaml so far.
-contracted_layers: []
+contracted_layers: [marts, personal, public, ops]
 layer_exceptions:
   int_current_catalog: "reads the mart dim_coffee"
-  mart_flags: "reads the public models it reports on"
-  release_changes: "compares the public models with the last release's"
 # What covenant should do for every repository and doesn't yet, each with its issue there.
 workarounds:
-  src/coffeedata/raw_contracts.py:
-    issue: 31
-    reason: writes the internal contracts from lake.SCHEMAS, which the jobs that write the lake declare
-    kinds: [contracts]
-  src/coffeedata/public.py:
-    issue: 32
-    reason: reads the public contract in an image without covenant
-    kinds: [contracts]
-  src/coffeedata/snowflake_load.py:
-    issue: 32
-    reason: reads the public contract's descriptions in an image without covenant
-    kinds: [contracts]
-  scripts/erd.py:
-    issue: 32
-    reason: draws the diagrams from the public contract's keys
-    kinds: [contracts]
-  dbt/tests/generic/grain.sql:
-    issue: 30
-    reason: a compound key with a part that may be empty (nullable), and no other part empty
-    kinds: [rules]
-  dbt_usage/tests/generic/grain.sql:
-    issue: 30
-    reason: the same test for the usage project, which shares no macros with this one
-    kinds: [rules]
   src/coffeedata/cli.py:
     issue: 3
     reason: starts dbt for the weekly build, with its own variables, steps and record of the release

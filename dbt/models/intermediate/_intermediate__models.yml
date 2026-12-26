@@ -18,8 +18,8 @@ models:
       (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag
       sizes, and whose name its vendor is. Rules only: no verdict is read. Private, as stg_screens.
     data_tests:
-      - grain:
-          arguments: {columns: [screen_id, product_id]}
+      - unique_key:
+          arguments: {columns: [screen_id, product_id], may_be_empty: []}
     columns:
       - name: screen_id
         description: The screen that read the product.

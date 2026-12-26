@@ -1,0 +1,736 @@
+# Coffee Data ops tables, one table per dbt model in dbt/models/ops/. The models' SQL is written by hand; their columns,
+# types, words and tests are these: `make contracts` writes dbt/models/ops/<table>.yml from this file.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-ops
+name: Coffee Data ops tables
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: 'What the owner reads about a build: whether its run was complete, what it decided and why, what it flags,
+    and what it changes against the served release.'
+  usage: 'Internal: read by the build''s own checks, the production health check and the owner''s command center. Some
+    are also written beside each release (contracts/internal/ops.odcs.yaml). Never served to customers, never public.'
+  limitations: Each table is about one build. The tables tagged report_only are built after the gate and can't hold back
+    a release.
+customProperties:
+- property: layer
+  value: ops
+schema:
+- name: run_completeness
+  physicalName: run_completeness
+  physicalType: table
+  description: One row per roaster the latest (or as_of_run) run should have tried, and whether it did.
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: 'The run being judged: as_of_run, else the latest run with a fetch or a manifest.'
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: A roaster the run should have tried.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: attempted
+    logicalType: boolean
+    physicalType: boolean
+    description: The run has a fetch for it.
+  - name: ok
+    logicalType: boolean
+    physicalType: boolean
+    description: An attempt in the run was ok.
+  - name: expected_from
+    logicalType: string
+    physicalType: varchar
+    description: Where the expected set came from (manifest or reconstructed).
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: The adapter that counts for it in adapter_ok_rate.
+  - name: has_catalog
+    logicalType: boolean
+    physicalType: boolean
+    description: 'It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog, not one found
+      closed in this run (unavailable), and not one quarantined in this run (quarantined).'
+    required: true
+  - name: catalog_ok
+    logicalType: boolean
+    physicalType: boolean
+    description: The run fetched it and got products.
+    required: true
+  - name: unavailable
+    logicalType: boolean
+    physicalType: boolean
+    description: 'Found closed in this run (fetch status unavailable, no ok attempt): attempted, but left out of the ok
+      rates.'
+    required: true
+  - name: quarantined
+    logicalType: boolean
+    physicalType: boolean
+    description: 'Quarantined in this run (fetch status crashed, no ok attempt): it crashed its crawl twice and wasn''t
+      fetched. Attempted, but left out of the ok rates; mart_build_profile counts them (run_quarantined).'
+    required: true
+  - name: partial
+    logicalType: boolean
+    physicalType: boolean
+    description: This run read only part of its catalog (int_roaster_runs.partial). Counted ok in the ok rates when it
+      brought back products; the fetch-health check lists it apart, never as a failure.
+    required: true
+  - name: partial_reason
+    logicalType: string
+    physicalType: varchar
+    description: Why it is partial (int_roaster_runs.partial_reason); null otherwise.
+  - name: challenge
+    logicalType: string
+    physicalType: varchar
+    description: 'Failed this run behind an edge''s challenge (int_roaster_runs.challenge: siteground or cloudflare);
+      null otherwise. A failure for the ok rates; the fetch-health check names it on the roaster''s entry, an ordinary
+      failed fetch.'
+- name: product_decisions
+  physicalName: product_decisions
+  physicalType: table
+  description: Every product a store lists, coffee or not, as of its latest record, with the build's decision and why.
+    Report only (tag report_only), run after the gate; written beside the release as an ops table (releases/.../ops/),
+    never served, exported or published.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: <roaster domain>:<store product id> (dim_coffee's key, for the ones that are coffee).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    description: The store's product id.
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: The title as the store sent it (latest record).
+  - name: product_type
+    logicalType: string
+    physicalType: varchar
+    description: The store's product type (latest record).
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: The product's page on the store, as sent.
+  - name: first_seen
+    logicalType: date
+    physicalType: date
+    description: The first run with a record of it.
+  - name: last_seen
+    logicalType: date
+    physicalType: date
+    description: The run of its latest record, which the decision is about.
+  - name: is_listed
+    logicalType: boolean
+    physicalType: boolean
+    description: Its latest record is from the roaster's current run (stg_runs.is_current).
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: The product version the decision is about (stg_products).
+  - name: is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: The build counts it as coffee (dim_coffee holds it).
+    required: true
+  - name: classified_by
+    logicalType: string
+    physicalType: varchar
+    description: claude (a stored verdict decided) or rules.
+    enum:
+    - value: claude
+    - value: rules
+  - name: verdict_model
+    logicalType: string
+    physicalType: varchar
+    description: The verdict's model when classified_by = claude, else null.
+  - name: verdict_label
+    logicalType: string
+    physicalType: varchar
+    description: Claude's stored label for the version (coffee, not_coffee or unsure), whether or not it decided; null
+      without one. An unsure or an outright exclusion leaves the decision to the rules.
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: Why (stg_products.reason).
+    required: true
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: 'The store''s tags on its latest record, decoded (stg_snapshots.tags): what a keyword filter on tags
+      is matched against in the admin''s preview.'
+    items:
+      logicalType: string
+  - name: unfiltered_is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: 'stg_products.unfiltered_is_coffee for the latest version, before any decision: whether a product a keyword
+      filter excludes would be coffee without it (the admin''s removal preview).'
+  customProperties:
+  - property: reportOnly
+    value: the owner's review reads it, and no served table does
+- name: mart_build_profile
+  physicalName: mart_build_profile
+  physicalType: table
+  description: 'One row per metric: this build''s catalog and run in numbers. Appended to the lake''s builds table, where
+    the next builds'' volume check and anomaly bands read them.'
+  properties:
+  - name: metric
+    logicalType: string
+    physicalType: varchar
+    description: The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify). What
+      each one counts is in the model's header.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: value
+    logicalType: number
+    physicalType: double
+    description: 'The metric''s value: a count, or a share from 0 to 1.'
+- name: mart_flags
+  physicalName: mart_flags
+  physicalType: table
+  description: One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash,
+    public_rows). Report only (tag report_only), run after the gate; written beside the release as an ops table (releases/.../ops/)
+    for the admin's Queue and Case pages; never served or exported.
+  properties:
+  - name: rule
+    logicalType: string
+    physicalType: varchar
+    description: The rule that raised the flag (coffeedata.rules.RULE_TYPES).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: family
+    logicalType: string
+    physicalType: varchar
+    description: 'The rule''s family (classifier, catalog or listing): readiness counts distinct families.'
+  - name: polarity
+    logicalType: string
+    physicalType: varchar
+    description: supports (a removal), doubts (a removal) or restore, from the build's rule settings.
+    enum:
+    - value: supports
+    - value: doubts
+    - value: restore
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: 'The rule''s direction (verdict_flip: added or removed); empty for a rule with one.'
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: The product flagged.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: The product version its latest record is (the owner can decide by it).
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: The title as the store sent it (latest record).
+  - name: product_type
+    logicalType: string
+    physicalType: varchar
+    description: The store's product type (latest record).
+  - name: evidence
+    logicalType: object
+    physicalType: json
+    description: What the rule saw, as JSON (shown on the admin's Case page).
+  - name: evidence_key
+    logicalType: string
+    physicalType: varchar
+    description: The evidence without the product's identity.
+  - name: evidence_hash
+    logicalType: string
+    physicalType: varchar
+    description: 'A hash of the store and every flag''s evidence_key on the product: a store''s products with equal evidence
+      group.'
+  - name: decision
+    logicalType: string
+    physicalType: varchar
+    description: The owner's decision the build applied (include or exclude), else null.
+  - name: classifier_is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: The classifier's answer for the latest version, before any decision.
+  - name: was_public
+    logicalType: boolean
+    physicalType: boolean
+    description: In the served release's public_coffee.
+  - name: ready_flags
+    logicalType: boolean
+    physicalType: boolean
+    description: Its removal is ready as far as the build can tell (supports from enough families, no doubt, no coverage
+      problem); the admin adds the live check.
+  - name: coverage_problem
+    logicalType: boolean
+    physicalType: boolean
+    description: This run failed to fetch the product's store although it has a catalog.
+  - name: supports_families
+    logicalType: integer
+    physicalType: bigint
+    description: Distinct families of its supports flags.
+  - name: doubts
+    logicalType: integer
+    physicalType: bigint
+    description: Its doubts flags.
+  - name: restores
+    logicalType: integer
+    physicalType: bigint
+    description: Its restore flags.
+  - name: public_rows
+    logicalType: integer
+    physicalType: bigint
+    description: 'Public rows a removal touches: its public_coffee row and its public_price_event rows.'
+  - name: verdict_label
+    logicalType: string
+    physicalType: varchar
+    description: Claude's stored label for the latest version, if any.
+  - name: classified_by
+    logicalType: string
+    physicalType: varchar
+    description: claude (a stored verdict decided) or rules.
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: Why the classifier answered as it did (stg_products.reason).
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: The product's page on the store, as sent.
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: The store's tags (latest record).
+    items:
+      logicalType: string
+  - name: bag_sizes_g
+    logicalType: array
+    physicalType: integer[]
+    description: Each variant's weight in grams, as sent.
+    items:
+      logicalType: integer
+  - name: prices_usd
+    logicalType: array
+    physicalType: double[]
+    description: Each variant's price in USD (null when the store states another currency).
+    items:
+      logicalType: number
+  - name: description
+    logicalType: string
+    physicalType: varchar
+    description: The description's text, first 2,000 characters.
+  customProperties:
+  - property: reportOnly
+    value: a flag asks the owner to look at a product; it changes no served row
+- name: eval_prefilter
+  physicalName: eval_prefilter
+  physicalType: table
+  description: 'What a keyword filter change does to today''s catalog, one row per listed product it moves: a census of
+    the draft build, not a sample (eval/prefilter/README.md). excluded rows are products this build''s filters newly exclude;
+    restored rows are products a removed filter gives back. Products an owner''s decision settles and products no store
+    lists are left out. Report only (tag report_only); written beside the release as an ops table, which the admin''s
+    Release page reads.'
+  properties:
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: excluded (a filter newly takes it out) or restored (a removed filter gives it back).
+    required: true
+    enum:
+    - value: excluded
+    - value: restored
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: <roaster domain>:<store product id>.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: The title as the store sent it, latest record.
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: The product's page on the store, as sent.
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: The product version the change moves; the owner's review marks are kept against it.
+    required: true
+  - name: prefilter
+    logicalType: string
+    physicalType: varchar
+    description: 'The filter that moves it: keyword:<field>:<phrase> (for a restored row, the removed filter).'
+  - name: verdict_label
+    logicalType: string
+    physicalType: varchar
+    description: Claude's stored label for the version (coffee, not_coffee or unsure); null without one.
+    enum:
+    - value: coffee
+    - value: not_coffee
+    - value: unsure
+  - name: claude
+    logicalType: string
+    physicalType: varchar
+    description: 'Claude''s call: coffee, not_coffee, or no_verdict (none yet, or unsure). An excluded product with coffee
+      or no_verdict is one the owner reviews before an over-50 Publish.'
+    required: true
+    enum:
+    - value: coffee
+    - value: not_coffee
+    - value: no_verdict
+  - name: is_coffee_after
+    logicalType: boolean
+    physicalType: boolean
+    description: The build's answer with this change (a restored product with true comes back to the catalog).
+  customProperties:
+  - property: reportOnly
+    value: it measures what a keyword filter change moves, for the owner to read before publishing
+- name: eval_prefilter_summary
+  physicalName: eval_prefilter_summary
+  physicalType: table
+  description: 'eval_prefilter''s plain counts, one row per direction (excluded, restored), always both. A census: counts,
+    no interval (eval/prefilter/README.md). The test eval_prefilter_reconciles checks they add up. Report only.'
+  properties:
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: excluded or restored.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+    enum:
+    - value: excluded
+    - value: restored
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: Listed products the change moves in this direction.
+  - name: claude_coffee
+    logicalType: integer
+    physicalType: bigint
+    description: Of them, the ones Claude calls coffee.
+  - name: claude_not_coffee
+    logicalType: integer
+    physicalType: bigint
+    description: Of them, the ones Claude calls not coffee.
+  - name: no_verdict
+    logicalType: integer
+    physicalType: bigint
+    description: Of them, the ones with no verdict yet, or an unsure one.
+  - name: back_in_catalog
+    logicalType: integer
+    physicalType: bigint
+    description: Of them, the ones the build counts as coffee with this change (a restored product coming back).
+  customProperties:
+  - property: reportOnly
+    value: the counts of eval_prefilter, which only reports
+- name: release_changes
+  physicalName: release_changes
+  physicalType: table
+  description: One row per row this build's public tables add, remove or change against the release customers get now
+    (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in
+    full. Empty when nothing is served. Report only (tag report_only), run after the gate. The build prints the counts
+    per reason and records them (builds, kind release_change) as the release's notes; release_changes_explained warns
+    on the unexplained and incomplete ones.
+  properties:
+  - name: table_name
+    logicalType: string
+    physicalType: varchar
+    description: The public table (public_coffee, public_price_event, public_roaster, public_market_weekly), or 'release'
+      when the served release couldn't be read.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: item
+    logicalType: string
+    physicalType: varchar
+    description: 'The row''s key: coffee_id; coffee_id|variant_id|run_date|event; roaster_id; origin|process; for a schema
+      row the missing column or table.'
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: change
+    logicalType: string
+    physicalType: varchar
+    description: The row is in this build and not the served release (added), the other way round (removed), or in both
+      with different values (changed); schema when a compared column or table is missing from the served release, not_reconciled
+      when it couldn't be read.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    enum:
+    - value: added
+    - value: removed
+    - value: changed
+    - value: schema
+    - value: not_reconciled
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: Why, from the two releases and this build (see the model's header); 'unexplained' when nothing shows
+      why.
+    required: true
+  customProperties:
+  - property: reportOnly
+    value: the owner reads it as the release's notes; what a build changes is no fault in it
+- name: screen_scores
+  physicalName: screen_scores
+  physicalType: table
+  description: 'One row per screened discovery candidate: the roaster screen''s tier for its latest screen, the reasons,
+    the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). An ops
+    table, never public. PROVISIONAL: the rules aren''t scored on a sealed test yet (eval/roaster_screen/README.md), and
+    nothing shows the tier to the owner.'
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The place's normalized domain, as in candidates.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: The place's latest screen, which the tier is from.
+    required: true
+  - name: tier
+    logicalType: string
+    physicalType: varchar
+    description: 'suggested (confidently a roaster selling its own coffee online), review (a person decides), dropped
+      (confidently not: a dead site, a whole catalog with no coffee, or not priced in US dollars) or not_screened (the
+      site refused, didn''t answer, or is on a platform the screen doesn''t read).'
+    required: true
+    enum:
+    - value: suggested
+    - value: review
+    - value: dropped
+    - value: not_screened
+  - name: decided_by
+    logicalType: string
+    physicalType: varchar
+    description: rules. Claude's decision on an undecided place is shown in verdict and never changes the tier until the
+      design's sealed evaluation.
+    enum:
+    - value: rules
+    - value: claude
+  - name: reasons
+    logicalType: array
+    physicalType: varchar[]
+    description: Signal codes behind the tier, such as named 8/9, own_vendor 8/8, origins 4 or serves:<phrase>.
+    items:
+      logicalType: string
+  - name: rule_version
+    logicalType: string
+    physicalType: varchar
+    description: The version of the rules that gave the tier.
+    required: true
+  - name: verdict_model
+    logicalType: string
+    physicalType: varchar
+    description: The model whose decision is in verdict, when the latest screen has one; else null.
+  - name: verdict
+    logicalType: string
+    physicalType: varchar
+    description: 'Claude''s decision on the latest screen, when the rules left it undecided and it was asked: roaster_online,
+      not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier is the rules''.'
+    enum:
+    - value: roaster_online
+    - value: not_roaster
+    - value: unsure
+  - name: verdict_reason
+    logicalType: string
+    physicalType: varchar
+    description: Claude's one sentence of reason for verdict.
+  - name: screened_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When the latest screen finished (UTC).
+  - name: next_due
+    logicalType: date
+    physicalType: date
+    description: The first day the place may be screened again, computed from screened_at and never the clock.
+    required: true
+- name: mart_crawl_slo
+  physicalName: mart_crawl_slo
+  physicalType: table
+  description: 'One row per scored run (int_crawl_slo_roasters) and platform: ''all'' is the crawl success SLO, the share
+    of known roasters fetched ok, and each connector shows where a miss comes from. With its Wilson 95% interval, whether
+    it met the target (var crawl_slo_target, 0.99), the burn rate, and the error budget left over the window that ends
+    at that run (it and the scored runs before it, crawl_slo_window_runs in all). A benchmark: nothing fails a build on
+    it.'
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: A scored run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required:
+          severity: warning
+          reason: 'a benchmark, for good: nothing fails a build on it'
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: '''all'' for the SLO itself, else a connector (int_crawl_slo_roasters.platform).'
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required:
+          severity: warning
+          reason: 'a benchmark, for good: nothing fails a build on it'
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: The roasters counted (the denominator).
+  - name: ok
+    logicalType: integer
+    physicalType: bigint
+    description: Those fetched ok.
+  - name: failed
+    logicalType: integer
+    physicalType: bigint
+    description: Those not fetched ok (roasters - ok).
+  - name: sli
+    logicalType: number
+    physicalType: double
+    description: ok / roasters.
+  - name: sli_low
+    logicalType: number
+    physicalType: double
+    description: The lower end of the share's Wilson 95% interval.
+  - name: sli_high
+    logicalType: number
+    physicalType: double
+    description: The upper end of the share's Wilson 95% interval.
+  - name: target
+    logicalType: number
+    physicalType: double
+    description: The SLO's target (var crawl_slo_target).
+  - name: met
+    logicalType: boolean
+    physicalType: boolean
+    description: The share is above the target (more than 99%; exactly 99% is a miss).
+  - name: burn_rate
+    logicalType: number
+    physicalType: double
+    description: 'How fast this run spent error budget: (1 - sli) / (1 - target). 1 is exactly the rate the target allows;
+      about crawl_slo_window_runs is a whole window''s budget in one run.'
+  - name: window_runs
+    logicalType: integer
+    physicalType: bigint
+    description: The scored runs in the window, which ends at this row's run (at most crawl_slo_window_runs; the same
+      runs for every platform). Never anchored on a calendar date or the day of the build.
+  - name: window_roasters
+    logicalType: integer
+    physicalType: bigint
+    description: The roasters counted over the window's runs.
+  - name: window_failed
+    logicalType: integer
+    physicalType: bigint
+    description: Those not fetched ok over the window's runs.
+  - name: window_sli
+    logicalType: number
+    physicalType: double
+    description: The share fetched ok over the window.
+  - name: window_budget
+    logicalType: number
+    physicalType: double
+    description: The failures the target allows over the window, (1 - target) x window_roasters.
+  - name: budget_remaining
+    logicalType: number
+    physicalType: double
+    description: 'The share of the window''s error budget left, 1 - window_failed / window_budget. 1: nothing spent; 0:
+      all of it; below 0: overspent (the window is under the target).'
+  - name: is_build_run
+    logicalType: boolean
+    physicalType: boolean
+    description: The row's run is the run being built.
+  customProperties:
+  - property: reportOnly
+    value: the crawl success SLO is a benchmark, for good
+  - property: promises
+    value:
+      primaryKey:
+        severity: warning
+        reason: 'a benchmark, for good: nothing fails a build on it'
+- name: mart_crawl_slo_profile
+  physicalName: mart_crawl_slo_profile
+  physicalType: table
+  description: One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named
+    as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's,
+    for the production health check. Empty when the run being built isn't a scored run.
+  properties:
+  - name: metric
+    logicalType: string
+    physicalType: varchar
+    description: crawl_slo_roasters, crawl_slo_ok, crawl_slo_share and crawl_slo_met, each also per platform (crawl_slo_met:shopify);
+      crawl_slo_burn_rate, crawl_slo_budget_remaining and crawl_slo_window_runs overall; crawl_slo_not_fetched:<outcome>,
+      the counted roasters the run didn't fetch ok by int_crawl_slo_roasters.outcome (unavailable, quarantined, challenged,
+      failed, not_attempted; 0 included).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required:
+          severity: warning
+          reason: 'a benchmark, for good: nothing fails a build on it'
+        unique:
+          severity: warning
+          reason: 'a benchmark, for good: nothing fails a build on it'
+  - name: value
+    logicalType: number
+    physicalType: double
+    description: The metric's value.
+  customProperties:
+  - property: reportOnly
+    value: the crawl success SLO's numbers for the production health check, a benchmark for good
+  - property: promises
+    value:
+      primaryKey:
+        severity: warning
+        reason: 'a benchmark, for good: nothing fails a build on it'

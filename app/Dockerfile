@@ -34,7 +34,7 @@ COPY --chown=user config ./config
 # The admin (admin.registry.coffee) runs from this same image: `uvicorn --factory admin.main:create_app` (docs/admin/README.md).
 COPY --chown=user admin ./admin
 # What the shared code reads beside src/: the shared hosts seed and the alias macros (coffeedata.registry, read when the
-# admin starts) and the contracts (coffeedata.raw_contracts). Whole folders, as in ingest.Dockerfile: they are small.
+# admin starts) and what the contracts say (coffeedata.public.contract). Whole folders, as in ingest.Dockerfile: they are small.
 COPY --chown=user dbt ./dbt
 COPY --chown=user contracts ./contracts
 

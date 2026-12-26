@@ -1712,24 +1712,24 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
         assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
-# The grain test (dbt/tests/generic/grain.sql), on stg_runs (roaster_id, run_date), on mart_dial_in, whose
-# grinder_id and key may be null, and on mart_market: what is written into the built table, and whether the test
-# must then fail.
-DIAL_IN_GRAIN = "grain_mart_dial_in_user_id__grinder_id__grain__key__grinder_id__key"
+# covenant's unique_key on stg_runs (roaster_id, run_date), on mart_dial_in, whose grinder_id and key may be null, and
+# on mart_market: what is written into the built table, and whether the test must then fail.
+RUNS_KEY = "unique_key_stg_runs_roaster_id__run_date"
+DIAL_IN_KEY = "unique_key_mart_dial_in_user_id__grinder_id__grain__key__grinder_id__key"
 _DIAL_IN = (
     "insert into mart_dial_in (user_id, grinder_id, grain, key) values ({user}, {grinder}, 'coffee', 'k')"
 )
 GRAIN_CASES = [
-    ("grain_stg_runs_roaster_id__run_date", "insert into stg_runs select * from stg_runs limit 1", True),
-    # A null key part. `unique` over roaster_id || '|' || run_date, which grain replaced, passed this row.
-    ("grain_stg_runs_roaster_id__run_date",
+    (RUNS_KEY, "insert into stg_runs select * from stg_runs limit 1", True),
+    # A null key part. `unique` over roaster_id || '|' || run_date, which unique_key replaced, passed this row.
+    (RUNS_KEY,
      "insert into stg_runs select * replace (null as run_date) from stg_runs limit 1", True),
     # A column listed as nullable may be null, once per key: two rows sharing the null are a duplicate.
-    (DIAL_IN_GRAIN, _DIAL_IN.format(user="'u'", grinder="null"), False),
-    (DIAL_IN_GRAIN, ";".join([_DIAL_IN.format(user="'u'", grinder="null")] * 2), True),
-    (DIAL_IN_GRAIN, _DIAL_IN.format(user="null", grinder="'g'"), True),  # user_id isn't nullable
+    (DIAL_IN_KEY, _DIAL_IN.format(user="'u'", grinder="null"), False),
+    (DIAL_IN_KEY, ";".join([_DIAL_IN.format(user="'u'", grinder="null")] * 2), True),
+    (DIAL_IN_KEY, _DIAL_IN.format(user="null", grinder="'g'"), True),  # user_id isn't nullable
     # Each column is compared on its own: ('a|b', 'c') and ('a', 'b|c') are two keys, not one.
-    ("grain_mart_market_origin_country__process",
+    ("unique_key_mart_market_origin_country__process",
      "insert into mart_market (origin_country, process) values ('a|b', 'c'), ('a', 'b|c')", False),
 ]  # fmt: skip
 
@@ -1803,9 +1803,14 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
     assert built == plain
 
 
+def _tests_a_whole_key(test: dict) -> bool:
+    """A key of a contract that only warns is an odcs_check."""
+    return test["test_metadata"]["name"] == "unique_key" or test["config"]["meta"].get("rule") == "unique_key"
+
+
 def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
     """docs/dbt/CONVENTION.md, sections 5 and 7, held for the next model too: every model of the public project has
-    a description and a grain test, either `grain` on the model or `unique` and `not_null` on one of its columns,
+    a description and a grain test, either `unique_key` on the model or `unique` and `not_null` on one of its columns,
     and no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
     which covenant generates) are the exception: they mirror append-only raw, one row per raw record, so they claim
     no key, and staging, which reads them, carries each table's grain test."""
@@ -1821,7 +1826,7 @@ def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
         column = n.get("column_name") or (n["test_metadata"].get("kwargs") or {}).get("column_name") or ""
         if test == "unique" and "||" in column:
             joined.append(n["name"])
-        if test in ("grain", "unique_key"):  # covenant's, on a staging model it generates
+        if _tests_a_whole_key(n):
             grain.add(n["attached_node"])
         elif test in ("unique", "not_null") and re.fullmatch(r"\w+", column):
             single.setdefault((n["attached_node"], column), set()).add(test)
@@ -1831,7 +1836,7 @@ def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
         "no description"
     )
     assert sorted(m for uid, m in models.items() if uid not in grain) == [], "no grain test"
-    assert joined == [], "a key built with ||: use grain (dbt/tests/generic/grain.sql)"
+    assert joined == [], "a key built with ||: use unique_key (docs/dbt/CONVENTION.md, section 5)"
 
 
 def _build_with_a_chain(lake, tmp_path):

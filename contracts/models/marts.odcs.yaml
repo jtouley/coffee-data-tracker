@@ -1,0 +1,608 @@
+# Coffee Data marts, one table per dbt model in dbt/models/marts/. The models' SQL is written by hand; their columns,
+# types, words and tests are these: `make contracts` writes dbt/models/marts/<table>.yml from this file.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-marts
+name: Coffee Data marts
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: 'What a release holds beside the public tables: the coffees and roasters of the catalog, what changed between
+    runs, and the market by origin and process.'
+  usage: 'Internal: read by the site, the app and the MCP server from the served release. The public tables are projections
+    of these; readers outside the project use the public catalog contract (contracts/public-catalog.odcs.yaml).'
+  limitations: 'Weekly, from roasters'' public stores. Holds rows the public tables leave out: chains, roasters outside
+    the US and places known from OpenStreetMap alone.'
+customProperties:
+- property: layer
+  value: marts
+schema:
+- name: dim_roaster
+  physicalName: dim_roaster
+  physicalType: table
+  description: One row per roaster in the registry, with its site, platform, status and coffee counts.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's name.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: City, where known.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: US state, where known.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: 'Country (ISO 3166-1 alpha-2): the seed''s, US unless corrected; public_roaster keeps US only.'
+    required: true
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: 'Its store count: US Overture places listing its website that are roasteries (tagged coffee_roastery,
+      or a coffee place with roast in its name), as discovery counted them; 1 when unknown. Cafes not tagged as roasteries
+      aren''t counted, so a chain of cafes can read low.'
+  - name: is_chain
+    logicalType: boolean
+    physicalType: boolean
+    description: 'A chain (int_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless seeds/chain_overrides.csv
+      says otherwise. Still crawled; never public.'
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: The roaster asked not to be crawled.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: host
+    logicalType: string
+    physicalType: varchar
+    description: The store's host (the last good probe's, else the seed's).
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: The store's platform.
+  - name: last_probed
+    logicalType: date
+    physicalType: date
+    description: The last probe that answered.
+  - name: last_ok_run
+    logicalType: date
+    physicalType: date
+    description: The run of its last ok fetch.
+  - name: last_fetch
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: Its last fetch attempt.
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: 'As on main, from the last ok fetch''s coffee count (int_fetches.coffees: as the crawl recorded it, else
+      counted with the crawl''s rule). Moving status to facts is a follow-up (DESIGN.md). alias: another roaster_id serves
+      the same store (canonical_roaster_id); an alias is never crawled (registry.STATE_SQL decides the same), has no coffee
+      in dim_coffee and is never public. The site''s coverage table counts aliases on a row of their own.'
+    enum:
+    - value: opted_out
+    - value: unreachable
+    - value: pending
+    - value: active
+    - value: no_coffee
+    - value: no_catalog
+    - value: alias
+  - name: canonical_roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: 'The one roaster_id its store is crawled and published under (int_roaster_state; the rule and its order
+      are in macros/roaster_alias.sql): roasters whose resolved hosts share a key (macro host_key), whatever their status,
+      unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id
+      is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event
+      keep only roasters equal to it.'
+    required: true
+  - name: coffees_listed
+    logicalType: integer
+    physicalType: bigint
+    description: Coffees listed now, without archived and wholesale listings.
+  - name: coffees_in_stock
+    logicalType: integer
+    physicalType: bigint
+    description: Listed coffees in stock.
+  - name: coffees_archived
+    logicalType: integer
+    physicalType: bigint
+    description: Coffees the roaster tags as archived.
+  - name: release_build_id
+    logicalType: string
+    physicalType: varchar
+    description: The build that made this release.
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
+  - name: release_run_date
+    logicalType: date
+    physicalType: date
+    description: The run the release is built from.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
+- name: dim_coffee
+  physicalName: dim_coffee
+  physicalType: table
+  description: One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest
+    listing; delisted coffees stay with is_listed = false.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: <roaster domain>:<store product id>.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's name.
+  - name: roaster_state
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's US state, where known.
+  - name: roaster_country
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's country (ISO 3166-1 alpha-2, stg_registry; null for a roaster no longer in the registry).
+      The public tables keep US only.
+  - name: is_chain
+    logicalType: boolean
+    physicalType: boolean
+    description: 'The roaster is a chain (int_roaster_state.is_chain): out of mart_market and every public table.'
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    description: The store's product id.
+  - name: handle
+    logicalType: string
+    physicalType: varchar
+    description: The store's URL handle.
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's name, cleaned of markup.
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's page on the store (http or https only).
+  - name: image
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's first image.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: The store's platform.
+  - name: first_seen
+    logicalType: date
+    physicalType: date
+    description: The first counted run it was listed in.
+  - name: last_seen
+    logicalType: date
+    physicalType: date
+    description: The last counted run it was listed in.
+  - name: weeks_listed
+    logicalType: integer
+    physicalType: bigint
+    description: Counted runs it was listed in.
+  - name: is_listed
+    logicalType: boolean
+    physicalType: boolean
+    description: 'Listed now: seen in a current run of its roaster (stg_runs.is_current), so a partial run keeps the products
+      it didn''t read listed.'
+    required: true
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: 'Origin country as its ISO 3166-1 English short name (int_origin_country), from Claude''s extraction
+      where there is one, else the rules. Null when the listing gives no single country: not stated, a blend''s or a multi-origin
+      offer''s list, a continent, or a place two countries share.'
+  - name: origin_country_code
+    logicalType: string
+    physicalType: varchar
+    description: The origin country's ISO 3166-1 alpha-2 code; null exactly when origin_country is.
+  - name: origin_country_display
+    logicalType: string
+    physicalType: varchar
+    description: 'The name the site shows for the origin (int_origin_country.display_name): a common name under the dbt
+      var origin_names common (the default), else the ISO short name. Null exactly when origin_country is.'
+  - name: origin_country_raw
+    logicalType: string
+    physicalType: varchar
+    description: The origin as captured, before the ISO mapping (any spelling, or a list of several).
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+    description: 'The region within the origin country (Claude''s extraction where there is one, else the rules), or else
+      the sub-national place the captured origin names (Hawaii in "Hawaii, Usa"). One spelling per region within an origin
+      country: spellings that differ only in case, spacing, hyphens or accents show as one, the one with the most accents
+      and then the one most of their coffees carry ("Tarrazu" as "Tarrazú", "Sul De Minas" and "Sul-de-Minas" as "Sul
+      de Minas"); the captured value stays in stg_enrichments and stg_products.'
+  - name: producer
+    logicalType: string
+    physicalType: varchar
+    description: Farm, washing station or producer.
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: washed, natural, honey, anaerobic or other.
+    enum:
+    - value: washed
+    - value: natural
+    - value: honey
+    - value: anaerobic
+    - value: other
+  - name: varietals
+    logicalType: array
+    physicalType: varchar[]
+    description: The coffee plant varieties named in the listing (e.g. Bourbon, Gesha).
+    items:
+      logicalType: string
+  - name: elevation_masl_min
+    logicalType: integer
+    physicalType: integer
+    description: Lowest growing elevation (m).
+  - name: elevation_masl_max
+    logicalType: integer
+    physicalType: integer
+    description: Highest growing elevation (m).
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+    description: light, medium or dark.
+    enum:
+    - value: light
+    - value: medium
+    - value: dark
+  - name: tasting_notes
+    logicalType: array
+    physicalType: varchar[]
+    description: The roaster's tasting notes.
+    items:
+      logicalType: string
+  - name: flavor_categories
+    logicalType: array
+    physicalType: varchar[]
+    description: The tasting notes' flavor-wheel categories (flavor_lexicon).
+    items:
+      logicalType: string
+  - name: is_blend
+    logicalType: boolean
+    physicalType: boolean
+    description: The coffee is a blend of several origins (rules or Claude, per enrichment_method).
+  - name: is_decaf
+    logicalType: boolean
+    physicalType: boolean
+    description: The coffee is decaffeinated (rules or Claude, per enrichment_method).
+  - name: enrichment_method
+    logicalType: string
+    physicalType: varchar
+    description: 'rules or llm: what the attributes come from.'
+    enum:
+    - value: rules
+    - value: llm
+  - name: rules_complete
+    logicalType: boolean
+    physicalType: boolean
+    description: The rules alone describe the coffee completely (stg_products.needs_llm is false), whether or not Claude
+      has reached it. False for a coffee the owner included that the rules call not coffee (no rules extraction). The
+      enrichment job picks candidates by the rules' coffee answer, not the owner's, so such a coffee is never enriched
+      and stays in coverage:enrichment's denominator. prod-health's abstain:enrichment is the share of listed coffees
+      where this is false, and coverage:enrichment the share of those with a Claude row (enrichment_method = llm).
+    required: true
+  - name: is_wholesale
+    logicalType: boolean
+    physicalType: boolean
+    description: A wholesale listing (a bulk twin of a retail coffee).
+  - name: classified_by
+    logicalType: string
+    physicalType: varchar
+    description: 'claude or rules: what decided that the latest version is coffee. claude is a stored verdict for the
+      build''s verdict model and definition (stg_verdicts); rules is the rules alone (no verdict yet, an unsure verdict,
+      or a rules-only build). verdicts_cover_catalog checks the share of listed coffees with claude.'
+    required: true
+    enum:
+    - value: claude
+    - value: rules
+  - name: verdict_model
+    logicalType: string
+    physicalType: varchar
+    description: The Claude model whose verdict decided it (classified_by = claude); null for the rules.
+  - name: in_stock
+    logicalType: boolean
+    physicalType: boolean
+    description: Listed now, with a variant available.
+    required: true
+  - name: catalog_status
+    logicalType: string
+    physicalType: varchar
+    description: available, preorder, sold_out, archived, or delisted (not listed now).
+    required: true
+    enum:
+    - value: available
+    - value: preorder
+    - value: sold_out
+    - value: archived
+    - value: delisted
+  - name: published_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: The store's latest publish time (Shopify only).
+  - name: min_price_usd
+    logicalType: number
+    physicalType: double
+    description: The lowest bag price in USD; a price the store states in another currency is never used.
+  - name: price_per_100g
+    logicalType: number
+    physicalType: double
+    description: The lowest plausible retail price per 100 g of an available bag, from USD prices only.
+  - name: bag_sizes_g
+    logicalType: array
+    physicalType: integer[]
+    description: 'The bag sizes offered, in grams (stg_variant_grams: an option''s weight, or the one the product title
+      or description states).'
+    items:
+      logicalType: integer
+  - name: release_build_id
+    logicalType: string
+    physicalType: varchar
+    description: The build that made this release.
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
+  - name: release_run_date
+    logicalType: date
+    physicalType: date
+    description: The run the release is built from.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
+- name: fct_price_event
+  physicalName: fct_price_event
+  physicalType: table
+  description: 'One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a
+    gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted
+    fetches of its roaster. Derived from the raw snapshots alone, so a failed fetch never reads as a delisting, and USD
+    prices only. Served with the release (quality.RELEASE_TABLES).'
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: The weekly run in which the change was seen.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: fetched_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: When that run's catalog was fetched (UTC).
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: The coffee (dim_coffee.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    # Only coffees in dim_coffee (its rule: the latest version decides), so this holds by construction and a failure is
+    # a bug. A product later reclassified as not coffee leaves both, with its past events; it used to keep them here and
+    # read as `removed` (a warning of 1,313 rows on 2026-11-16).
+    relationships:
+    - to: dim_coffee.coffee_id
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's normalized domain.
+  - name: variant_id
+    logicalType: string
+    physicalType: varchar
+    description: The store's own id for one bag size of the coffee.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: event
+    logicalType: string
+    physicalType: varchar
+    description: 'What changed: new, relisted, price, availability or removed.'
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+    enum:
+    - value: new
+    - value: relisted
+    - value: price
+    - value: availability
+    - value: removed
+  - name: price_usd
+    logicalType: number
+    physicalType: double
+    description: The price after the change, USD; null for a price in another currency and for a removed bag.
+  - name: previous_price_usd
+    logicalType: number
+    physicalType: double
+    description: The price before the change, USD (from previous_price_run).
+  - name: previous_price_run
+    logicalType: date
+    physicalType: date
+    description: 'The run previous_price_usd comes from: the bag''s previous USD observation for a USD price, else its
+      previous observation (public_prices_are_usd checks it was in USD).'
+  - name: available
+    logicalType: boolean
+    physicalType: boolean
+    description: In stock after the change; false for a removed bag.
+  - name: release_build_id
+    logicalType: string
+    physicalType: varchar
+    description: The build that made this release.
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
+  - name: release_run_date
+    logicalType: date
+    physicalType: date
+    description: The run the release is built from.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
+- name: mart_market
+  physicalName: mart_market
+  physicalType: table
+  description: 'One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend
+    coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
+    with coffee and roaster counts, price per 100 g quantiles and the origin''s top tasting notes.'
+  properties:
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: Origin country, its ISO 3166-1 English short name.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: Process, or unknown.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: Coffees in the current catalog.
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: Roasters offering them.
+  - name: in_stock
+    logicalType: integer
+    physicalType: bigint
+    description: Of which in stock.
+  - name: median_price_per_100g
+    logicalType: number
+    physicalType: double
+    description: Median price per 100 g, USD.
+  - name: p10_price_per_100g
+    logicalType: number
+    physicalType: double
+    description: 10th percentile price per 100 g, USD.
+  - name: p90_price_per_100g
+    logicalType: number
+    physicalType: double
+    description: 90th percentile price per 100 g, USD.
+  - name: top_notes_for_origin
+    logicalType: array
+    physicalType: varchar[]
+    description: The origin's five commonest tasting notes, over all its processes, the commonest first.
+    items:
+      logicalType: string
+  - name: release_build_id
+    logicalType: string
+    physicalType: varchar
+    description: The build that made this release.
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
+  - name: release_run_date
+    logicalType: date
+    physicalType: date
+    description: The run the release is built from.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
+- name: mart_new_arrivals
+  physicalName: mart_new_arrivals
+  physicalType: table
+  description: 'One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster''s latest counted
+    run, when the roaster has an earlier run and the store published the coffee since that run (or doesn''t say when).
+    A product seen only now because more of a catalog is read is new to the build, not a new arrival. Served with the
+    release (quality.RELEASE_TABLES): the site and the MCP server read it.'
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: <roaster domain>:<store product id> (dim_coffee.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's name (dim_coffee.roaster_name).
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's name, cleaned of markup (dim_coffee.title).
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: Origin country as its ISO 3166-1 English short name (dim_coffee.origin_country).
+  - name: origin_country_display
+    logicalType: string
+    physicalType: varchar
+    description: The name the site shows for the origin (dim_coffee.origin_country_display).
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: washed, natural, honey, anaerobic or other (dim_coffee.process).
+  - name: tasting_notes
+    logicalType: array
+    physicalType: varchar[]
+    description: The roaster's tasting notes (dim_coffee.tasting_notes).
+    items:
+      logicalType: string
+  - name: price_per_100g
+    logicalType: number
+    physicalType: double
+    description: The lowest plausible retail price per 100 g of an available bag, USD (dim_coffee.price_per_100g).
+  - name: min_price_usd
+    logicalType: number
+    physicalType: double
+    description: The lowest bag price in USD (dim_coffee.min_price_usd).
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: The coffee's page on the store (dim_coffee.url).
+  - name: first_seen
+    logicalType: date
+    physicalType: date
+    description: The first counted run it was listed in, which is its roaster's latest run.
+    required: true
+  - name: release_build_id
+    logicalType: string
+    physicalType: varchar
+    description: The build that made this release.
+    customProperties:
+    - property: expectedToChange
+      value: it names the build, so every build writes its own
+  - name: release_run_date
+    logicalType: date
+    physicalType: date
+    description: The run the release is built from.
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own

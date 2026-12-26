@@ -11,7 +11,7 @@ config-version: 2
 profile: coffeedata_usage
 
 model-paths: ["models"]
-macro-paths: ["macros"]
+macro-paths: ["macros", "../dbt/macros/covenant"]  # the test unique_key, which covenant writes there
 test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target"]

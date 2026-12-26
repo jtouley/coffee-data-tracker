@@ -58,8 +58,7 @@ fmt:
 	uv run ruff check --fix src app admin tests
 	uv run ruff format src app admin tests
 
-contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt files covenant generates from the contracts and dbt/staging.yml (dbt/models/base/, dbt/models/staging/generated/, dbt/macros/covenant/); then `make erd` if a model changed
-	uv run python -m coffeedata.raw_contracts --all
+contracts:  ## after a change to a contract or dbt/staging.yml: rewrite the usage wire schema, dbt's generated models and tests, and contracts/facts.json; then `make erd` if a model changed
 	uv run python -m app.usage_events --write
 	uv run covenant generate
 

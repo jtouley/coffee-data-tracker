@@ -243,16 +243,12 @@ the registry). There is no per-service copy.
 
 ## 5. Contracts (versioned and tested)
 
-`src/coffeedata/raw_contracts.py` generates the three internal contracts from `lake.SCHEMAS`, as ODCS v3.2.0 YAML in
-`contracts/internal/<name>.odcs.yaml` (tagged internal, never published). Each carries a version and two
-fingerprints: an interface fingerprint over what consumers see (object and column names, types, required, enums)
-and a docs fingerprint over the rest. `contracts/internal/interfaces.yaml` records the interface fingerprint of every
-released version. A change to the interface needs a new version (`python -m coffeedata.raw_contracts --write <name>
-<version>`, which also refuses a version that isn't above the last); `make contracts` regenerates all at their
-current versions and refuses when an interface changed, so only description and quality-rule changes ship at the
-same version. `tests/test_raw_contracts.py` fails on an interface change until the contract is written at a new
-version, and when a committed file differs from what the generator writes. It also validates each against the
-vendored ODCS schema and checks that each producer writes exactly its contract's columns.
+The internal contracts are ODCS v3.2.0 YAML in `contracts/internal/<name>.odcs.yaml` (tagged internal, never
+published), written by hand. [covenant](https://github.com/jtouley/covenant) holds them: `covenant check` validates
+each and compares its columns and types with `lake.SCHEMAS`, which the jobs write with; `covenant generate` writes
+dbt's base models and their tests from them; and `covenant lint versions` refuses a change without the new version it
+needs. `tests/test_raw_contracts.py` checks that each producer writes exactly its contract's columns, and that a coded
+column's values are the code's.
 
 | Contract | Version | Tables / files | Producer → consumers |
 |---|---|---|---|
@@ -263,8 +259,8 @@ vendored ODCS schema and checks that each producer writes exactly its contract's
 
 `fetches.blocks` and `fetches.partial` are new and nullable, so older files read back as null; the merge reads a
 checkpoint from an older image the same way. Each internal contract now carries a description of every table and
-column and its quality rules, each naming what enforces it (`contract_docs.py`; a test fails on an undescribed
-column). They were JSON until they moved to ODCS YAML; nothing read the JSON at runtime, so it was replaced.
+column and its quality rules, each naming what enforces it (`covenant check` fails on an undescribed column, and on
+a rule whose test isn't there). They were JSON until they moved to ODCS YAML; nothing read the JSON at runtime, so it was replaced.
 
 **Control plane.** `job_manifests` is the source of truth for what ran, what landed and what's parked. Each job writes
 a row when it starts (`running`) and one when it ends (`done`, `deadline`, `failed`). An attempt with only the first
@@ -835,7 +831,7 @@ Next:
 
     `dim_roaster`'s status logic moves out in that PR, with its own real-lake comparison (it would change
     kaldi.com, steamshovelcoffee.com and sumerce.coffee, section 4).
-14. **Internal contracts as ODCS YAML**, generated from `lake.SCHEMAS` and `contract_docs.py` so they can't drift.
+14. **Internal contracts as ODCS YAML**, compared with `lake.SCHEMAS` so they can't drift (section 5).
 15. **Job and Scheduler failure alerts** (DevOps review N1; done, RUNBOOK §6): a Cloud Monitoring alert on
     `cloud_run_job` failed executions (egress-check, build gate, a crashed crawl) and a log-match alert on Cloud
     Scheduler errors, both to the app's notification channel. No "missing release" policy: §6 says why.

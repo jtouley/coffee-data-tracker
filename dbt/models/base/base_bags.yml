@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: bags
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: bag_id
     data_type: varchar

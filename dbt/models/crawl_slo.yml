@@ -1,11 +1,12 @@
-# The crawl success SLO (#96): its models' properties and unit tests, kept apart from schema.yml and unit_tests.yml.
-# The definition in words: docs/TRIAGE.md, "The crawl success SLO".
+# The crawl success SLO (#96): int_crawl_slo_roasters' properties and the SLO's unit tests, kept apart from schema.yml
+# and unit_tests.yml. Its marts, mart_crawl_slo and mart_crawl_slo_profile, are described in
+# contracts/models/ops.odcs.yaml. The definition in words: docs/TRIAGE.md, "The crawl success SLO".
 #
-# A benchmark, never a gate. int_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile are tagged
-# report_only, so `coffeedata build` builds and tests them after the gate, in the step whose outcome never decides
-# the build (cli.dbt_build), and nothing in the gate reads them. Their data tests are warnings too, for good: there
-# is no plan for the measurement to block. stg_run_manifests's grain test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds
-# nothing that can fail the gate.
+# A benchmark, never a gate. The three models are tagged report_only, so `coffeedata build` builds and tests them after
+# the gate, in the step whose outcome never decides the build (cli.dbt_build), and nothing in the gate reads them.
+# Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's grain
+# test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds nothing that can fail
+# the gate.
 version: 2
 
 models:
@@ -16,8 +17,8 @@ models:
       counts in the crawl success SLO and how the run left it. Read from what the runs stored, so the same raw gives
       the same rows and a run built again later has the rows it had; only an alias is read as it is now.
     data_tests:
-      - grain:
-          arguments: {columns: [run_date, roaster_id]}
+      - unique_key:
+          arguments: {columns: [run_date, roaster_id], may_be_empty: []}
           config: {severity: warn}
     columns:
       - name: run_date
@@ -70,79 +71,6 @@ models:
               config: {severity: warn}
       - name: is_build_run
         description: The row's run is the run being built (as_of_run, else the latest stored run).
-
-  - name: mart_crawl_slo
-    description: >-
-      One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of
-      known roasters fetched ok, and each connector shows where a miss comes from. With its Wilson 95% interval,
-      whether it met the target (var crawl_slo_target, 0.99), the burn rate, and the error budget left over the
-      window that ends at that run (it and the scored runs before it, crawl_slo_window_runs in all). A benchmark:
-      nothing fails a build on it.
-    data_tests:
-      - grain:
-          arguments: {columns: [run_date, platform]}
-          config: {severity: warn}
-    columns:
-      - name: run_date
-        description: A scored run.
-        data_tests: [{not_null: *warn}]
-      - name: platform
-        description: "'all' for the SLO itself, else a connector (int_crawl_slo_roasters.platform)."
-        data_tests: [{not_null: *warn}]
-      - name: roasters
-        description: The roasters counted (the denominator).
-      - name: ok
-        description: Those fetched ok.
-      - name: failed
-        description: Those not fetched ok (roasters - ok).
-      - name: sli
-        description: ok / roasters.
-      - name: sli_low
-        description: The lower end of the share's Wilson 95% interval.
-      - name: sli_high
-        description: The upper end of the share's Wilson 95% interval.
-      - name: target
-        description: The SLO's target (var crawl_slo_target).
-      - name: met
-        description: The share is above the target (more than 99%; exactly 99% is a miss).
-      - name: burn_rate
-        description: >-
-          How fast this run spent error budget: (1 - sli) / (1 - target). 1 is exactly the rate the target allows;
-          about crawl_slo_window_runs is a whole window's budget in one run.
-      - name: window_runs
-        description: >-
-          The scored runs in the window, which ends at this row's run (at most crawl_slo_window_runs; the same runs
-          for every platform). Never anchored on a calendar date or the day of the build.
-      - name: window_roasters
-        description: The roasters counted over the window's runs.
-      - name: window_failed
-        description: Those not fetched ok over the window's runs.
-      - name: window_sli
-        description: The share fetched ok over the window.
-      - name: window_budget
-        description: The failures the target allows over the window, (1 - target) x window_roasters.
-      - name: budget_remaining
-        description: >-
-          The share of the window's error budget left, 1 - window_failed / window_budget. 1: nothing spent; 0: all
-          of it; below 0: overspent (the window is under the target).
-      - name: is_build_run
-        description: The row's run is the run being built.
-
-  - name: mart_crawl_slo_profile
-    description: >-
-      One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as
-      mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside
-      mart_build_profile's, for the production health check. Empty when the run being built isn't a scored run.
-    columns:
-      - name: metric
-        description: >-
-          crawl_slo_roasters, crawl_slo_ok, crawl_slo_share and crawl_slo_met, each also per platform
-          (crawl_slo_met:shopify); crawl_slo_burn_rate, crawl_slo_budget_remaining and crawl_slo_window_runs overall;
-          crawl_slo_not_fetched:<outcome>, the counted roasters the run didn't fetch ok by
-          int_crawl_slo_roasters.outcome (unavailable, quarantined, challenged, failed, not_attempted; 0 included).
-        data_tests: [{unique: *warn}, {not_null: *warn}]
-      - name: value
-        description: The metric's value.
 
 unit_tests:
   - name: crawl_slo_scores_the_weekly_runs_on_what_each_run_recorded

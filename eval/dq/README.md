@@ -8,7 +8,7 @@ The rules are the dbt tests:
 | 11 | per-adapter volume bands | `tests/adapter_volume_in_band.sql` (metrics in `mart_build_profile`, bands from `macros/metrics_out_of_band.sql`) | warn |
 | 12 | near-duplicate roasters | `tests/near_duplicate_roasters.sql` | warn |
 | 7 | price per 100 g outliers within origin and process | `tests/price_per_100g_outliers.sql` | warn |
-| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `models/marts/release_changes.sql` + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (`tests/public_price_event_roaster_is_its_coffees.sql`): error |
+| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `models/ops/release_changes.sql` + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (`tests/public_price_event_roaster_is_its_coffees.sql`): error |
 
 Results are in "Results" below; how each rule was chosen is under its own heading.
 
