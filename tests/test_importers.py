@@ -1008,6 +1008,7 @@ def test_mcp_run_sql_cannot_reach_the_private_database(tmp_path, monkeypatch):
     """MCP's run_sql opens the main build's database read-only with external access off. Each query here reads the
     private data when that protection is taken away (a plain read-only connection), and is refused with it."""
     import duckdb
+    from mcp.server.mcpserver.exceptions import ToolError
 
     from coffeedata import mcp_server
 
@@ -1038,15 +1039,17 @@ def test_mcp_run_sql_cannot_reach_the_private_database(tmp_path, monkeypatch):
     )
     for sql in selects:
         assert unprotected(sql) == [("secret",)], sql  # the query reaches the data without the protection
-        with pytest.raises(duckdb.PermissionException):
+        with pytest.raises(ToolError) as refused:
             run(sql)
+        assert isinstance(refused.value.__cause__, duckdb.PermissionException), sql
     # ATTACH reaches the private database itself without the protection; run_sql takes only one SELECT
     attach = f"attach '{private}' as p (read_only)"
     assert unprotected(attach, "select name from p.importer_offers") == [("secret",)]
-    with pytest.raises(ValueError, match="only a single SELECT"):
+    with pytest.raises(ToolError, match="only a single SELECT"):
         run(attach)
-    with pytest.raises(duckdb.CatalogException):  # and nothing attached it before
+    with pytest.raises(ToolError) as unknown:  # and nothing attached it before
         run("select name from p.importer_offers")
+    assert isinstance(unknown.value.__cause__, duckdb.CatalogException)
     assert Path(importers.DB).resolve() != Path(importers.MAIN_DB).resolve()
 
 
