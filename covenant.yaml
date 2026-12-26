@@ -78,7 +78,10 @@ remote:
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
 views_layer: staging
-contracted_layers: [marts, personal, public, ops]
+# The dbt variables a contract may name, as `$name`. Their values stay in dbt.
+sql_functions: [list_bool_or]
+settings:
+  max_failures: {type: INTEGER}
 # What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
 sql:
   exceptions:

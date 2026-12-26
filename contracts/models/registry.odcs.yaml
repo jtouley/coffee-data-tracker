@@ -1,0 +1,732 @@
+# The registry of roasters, and the features of a screened place.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-registry
+name: Coffee Data roasters and their screens
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    Which roasters are known and where they are, and what a screen of a new place read there.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_registry_added
+  physicalName: int_registry_added
+  physicalType: table
+  description: >-
+    One row per roaster the lake's registry records name (stg_registry_records): the newest name, city and state, from
+    the open records alone and from all, its sources and since when.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: open_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The newest name an open source gave (Overture, curated, manual); null when none did. open_city and open_state
+      likewise.
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The newest name any record gave. city and state likewise.
+  - name: open_city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The newest city an open source gave.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its city, as the source gives it.
+  - name: open_state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The newest state an open source gave.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its US state, as the source gives it.
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The most stores any record counted.
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A record says it asked not to be crawled.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its records' sources, alphabetically, joined with +.
+  - name: has_open_source
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of those is an open source (macro is_open_source).
+    required: true
+  - name: first_added
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its first record's added_at.
+  - name: opted_out_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its first opt-out record's added_at; null when none is.
+- name: int_registry_picked
+  physicalName: int_registry_picked
+  physicalType: table
+  description: >-
+    One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from open
+    sources only for a roaster one knows), before its city is cleaned. int_registry is this with the clean city.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: name_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The name picked.
+  - name: city_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The city picked, before int_city_tidied.
+  - name: state_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The state picked, before macro usps_state.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its USPS code for a US roaster (macro usps_state).
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The most stores any record counted.
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A record says it asked not to be crawled.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Where the seed knows it from (overture, curated), joined with +.
+  - name: is_publishable
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Known from an open source (Overture, the curated seed, a manual add) and in the US.
+    required: true
+  - name: seed_host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The host the seed list recorded (final_host), if any.
+  - name: seed_platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The platform the seed list recorded, if any.
+  - name: seed_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      When the seed list's host was last probed, if recorded.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+  - name: alias_of
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hand-checked: another roaster_id that serves the same store.
+  - name: first_added
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its first record's added_at.
+  - name: opted_out_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its first opt-out record's added_at; null when none is.
+- name: int_city_tidied
+  physicalName: int_city_tidied
+  physicalType: table
+  description: >-
+    One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or
+    state, one-case text, St), and the key it is looked up by among the Gazetteer's places.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster (int_registry_picked).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: city_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The city as picked.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its state's USPS code.
+  - name: city_spaced
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      city_raw with its whitespace tidied; null when it is empty.
+  - name: city_without_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      city_spaced without a trailing ', USA'.
+  - name: city_without_state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      city_without_country without the roaster's own state at its end.
+  - name: city_tidied
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      city_without_state in title case when it was all of one case, with St as 'St.'.
+  - name: city_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What a match compares (macro city_key).
+- name: int_city_exact
+  physicalName: int_city_exact
+  physicalType: table
+  description: >-
+    One row per roaster whose city, tidied, is a Gazetteer place of its state by key.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster (int_city_tidied).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: places
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of the state's places share the key; int_registry takes the spelling of one alone.
+    required: true
+  - name: place
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place as the Gazetteer spells it; the first by name when several share the key.
+    required: true
+- name: int_city_fuzzy
+  physicalName: int_city_fuzzy
+  physicalType: table
+  description: >-
+    One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it isn't
+    set).
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster (int_city_tidied).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: places
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      How many of the state's places are that similar; int_registry takes the spelling of one alone.
+    required: true
+  - name: place
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place as the Gazetteer spells it; the first by name when there are several.
+    required: true
+- name: int_registry
+  physicalName: int_registry
+  physicalType: table
+  description: >-
+    One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by
+    discovery or by hand (int_registry_added). Every roaster stays a row: opted-out ones and aliases are flagged
+    (opted_out, alias_of), not removed. A roaster known from an open source (Overture, curated, manual) takes its name,
+    city and state from open sources only, never from OpenStreetMap (ODbL), so the public tables carry no OpenStreetMap
+    value (#90).
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain; the key of every roaster model.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's (when
+      its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from
+      OpenStreetMap (never public): the lake's newest, else the seed's.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact):
+      whitespace, a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that
+      place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+      Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+  - name: state_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The state as picked, before macro usps_state (Overture's records give US-MI, the seed MI).
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro usps_state
+      strips Overture's "US-"); a roaster outside the US keeps the value as picked.
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1 when
+      unknown. dec_roaster_crawl decides is_chain from it.
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The roaster asked not to be crawled, in the seed or in the lake.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: is_publishable
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap
+      alone), and in the US.
+    required: true
+  - name: seed_host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The host the seed list recorded (final_host), if any.
+  - name: seed_platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The platform the seed list recorded, if any.
+  - name: seed_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      When the seed list's host was last probed, if recorded.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+  - name: alias_of
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect). Null:
+      decided by host alone (dec_host_groups).
+  - name: first_added
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the lake first listed it; null for a roaster from the seed list alone.
+  - name: opted_out_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its first opt-out record's added_at; null when none is.
+  - name: city_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The city as picked, before it is cleaned, kept so a cleaning can be checked against what was given.
+  - name: city_match
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      How city was cleaned: exact (the Gazetteer's spelling of the place in that state), exact_ambiguous (several places
+      share the key; the tidied value kept), none (no such place: the tidied value), fuzzy (only with the var
+      city_fuzzy_min, off by default), empty (no city).
+    enum:
+    - value: exact
+    - value: exact_ambiguous
+    - value: none
+    - value: fuzzy
+    - value: empty
+- name: int_screen_products
+  physicalName: int_screen_products
+  physicalType: table
+  description: >-
+    One row per product a screen read (stg_screen_products), with what the current rules say of it
+    (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag
+    sizes, and whose name its vendor is. Rules only: no verdict is read. Private, as stg_screens.
+  properties:
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The screen that read the product.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place's normalized domain.
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's product id.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The rules call it coffee (products.decide with no verdict).
+  - name: named
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A coffee that is also named as one in its title, type or tags (screen_rules.named_coffee).
+  - name: is_wholesale
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A coffee listed as wholesale (classify.is_wholesale).
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roast level the rules read, for a named coffee.
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The origin country the rules read, for a named coffee.
+  - name: is_blend
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the rules read it as a blend, for a named coffee.
+  - name: bag_grams
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      Its distinct option weights between 150 and 2,500 g, for a named coffee.
+    items: {logicalType: integer}
+  - name: vendor_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its vendor's distinctive words, for a named coffee ('' when it states none).
+  - name: own_vendor
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A named coffee whose vendor is the store's own name or domain, exactly.
+  - name: other_roaster
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A named coffee whose vendor or title names another roaster the registry knows.
+  - name: currencies
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The currencies its options are priced in, as stated.
+    items: {logicalType: string}
+- name: int_screen_home
+  physicalName: int_screen_home
+  physicalType: table
+  description: >-
+    One row per screen that read a home page: the first roastery wording and the first wording that the place serves
+    another roaster's coffee (coffeedata.screen_rules.home_signals). Read from the home page's own text only.
+  properties:
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The screen.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roast_phrase
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The first wording that the store roasts its own coffee; null without one.
+  - name: serves_phrase
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The first wording that it serves or sells another roaster's coffee; null without one.
+# One row per screen and origin country among its named coffees, with how many name it.
+- name: int_screen_origins
+  physicalName: int_screen_origins
+  physicalType: table
+  description: >-
+    One row per screen and origin country among its named coffees.
+  customProperties:
+  - {property: source, value: int_screen_products}
+  - {property: filter, value: named and origin_country is not null}
+  - {property: grain, value: [screen_id, origin_country]}
+  properties:
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The screen.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country, as the rules read it.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many named coffees name it.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: int_screen_features
+  physicalName: int_screen_features
+  physicalType: table
+  description: >-
+    One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's
+    latest screen. screen_scores reads the latest. Shares are over the named coffees, 0 when there are none.
+  properties:
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The screen.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place's normalized domain.
+    required: true
+  - name: screened_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the screen finished (UTC).
+  - name: batch_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The write batch that holds the screen.
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the site answered (stg_screens.status).
+  - name: refusal
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      How the site, or its edge, refused us, if it did.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The platform found (stg_screens.platform).
+  - name: page_full
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The page read was full, so the catalog may hold more.
+  - name: page_timeout
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The product page timed out at every size tried.
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Products on the page read.
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Of those, the ones the rules call coffee.
+  - name: named
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Of those, the ones also named as coffee.
+  - name: coffee_share
+    logicalType: number
+    physicalType: double
+    description: >-
+      named over products.
+  - name: bag_share
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of named coffees sold in a bag-sized option (150 to 2,500 g).
+  - name: bag_sizes
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      The distinct bag sizes among the named coffees, in grams.
+    items: {logicalType: integer}
+  - name: roast_share
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of named coffees whose roast level the rules read.
+  - name: origins
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Distinct origin countries among the named coffees.
+  - name: origin_repeat
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Origin countries on two or more named coffees.
+  - name: own_vendor
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Named coffees under the store's own name.
+  - name: own_vendor_share
+    logicalType: number
+    physicalType: double
+    description: >-
+      own_vendor over named.
+  - name: other_roaster
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Named coffees whose vendor or title names another roaster the registry knows.
+  - name: vendors
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Distinct vendors among the named coffees.
+  - name: wholesale_share
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of named coffees listed as wholesale.
+  - name: currencies
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The currencies the page's products are priced in.
+    items: {logicalType: string}
+  - name: roast_phrase
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Roastery wording on the home page, if any (int_screen_home).
+  - name: serves_phrase
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Wording that it serves another roaster's coffee, if any (int_screen_home).
+  - name: place_tags
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The place's Overture tags. Context only; no rule reads it.
+    items: {logicalType: string}
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The place's store count. Context only; a chain can be a roaster.
+  - name: is_latest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The place's latest screen (newest screened_at, then batch_id, then screen_id).

@@ -1,0 +1,1330 @@
+# What is decided about the data, as against what is true of it.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-decisions
+name: Coffee Data decisions
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    What the owner decides: a roaster's state, a chain, which product versions are coffee, the flags on a product, and
+    what the crawl's measure counts.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: decisions}
+schema:
+- name: dec_host_groups
+  physicalName: dec_host_groups
+  physicalType: table
+  description: >-
+    One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by
+    (the rule and its order stand in the model).
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster (dec_roaster_crawl).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: host_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its host as one store's key (macro host_key).
+    required: true
+  - name: store_roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The one id its host's store is crawled and published under.
+    required: true
+- name: dec_roaster_state
+  physicalName: dec_roaster_state
+  physicalType: table
+  description: >-
+    One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves
+    (canonical_roaster_id, dec_host_groups). The crawl runs this model's own file, and those it reads, before any build
+    (registry.state_models). Upstream of dim_coffee, which leaves aliases out; dim_roaster adds the coffee counts.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain (registry roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's (when
+      its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from
+      OpenStreetMap (never public): the lake's newest, else the seed's.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact):
+      whitespace, a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that
+      place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+      Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro usps_state
+      strips Overture's "US-"); a roaster outside the US keeps the value as picked.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1 when
+      unknown. dec_roaster_crawl decides is_chain from it.
+  - name: is_chain
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A chain (dec_roaster_crawl decides).
+    required: true
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The roaster asked not to be crawled, in the seed or in the lake.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: is_publishable
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap
+      alone), and in the US.
+  - name: alias_of
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect). Null:
+      decided by host alone (dec_host_groups).
+  - name: first_added
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the lake first listed it; null for a roaster from the seed list alone.
+  - name: first_catalog_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The first run that read a catalog (an ok fetch with products); null when none did. History, so it only ever moves
+      earlier, which makes it the canonical id's sticky rank.
+  - name: host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's host (int_roaster_sites).
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+  - name: last_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      The day of its newest probe.
+  - name: last_ok_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      Its newest run with an ok fetch.
+  - name: last_fetch
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When it was last tried.
+  - name: crawl_status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The status from history alone (dec_roaster_crawl).
+    required: true
+  - name: canonical_roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The one roaster_id its store is crawled and published under (dec_host_groups, or alias_of by hand); roaster_id
+      itself when it is its store's.
+    required: true
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      crawl_status, or alias when another roaster_id serves the same store (an opted-out id keeps opted_out).
+    enum:
+    - value: opted_out
+    - value: unreachable
+    - value: pending
+    - value: active
+    - value: no_coffee
+    - value: no_catalog
+    - value: alias
+- name: dec_chain_overrides
+  physicalName: dec_chain_overrides
+  physicalType: table
+  description: >-
+    One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the seed
+    chain_overrides.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: is_chain
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      What was decided.
+    required: true
+- name: dec_roaster_crawl
+  physicalName: dec_roaster_crawl
+  physicalType: table
+  description: >-
+    One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone.
+    dec_roaster_state adds which ids are one store.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster (int_registry).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's (when
+      its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from
+      OpenStreetMap (never public): the lake's newest, else the seed's.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact):
+      whitespace, a trailing state or ", USA" and one-case text tidied, and the Census Gazetteer's spelling of that
+      place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis).
+      Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro usps_state
+      strips Overture's "US-"); a roaster outside the US keeps the value as picked.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1 when
+      unknown. dec_roaster_crawl decides is_chain from it.
+  - name: is_chain
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A chain has more than chain_store_threshold (20) stores (int_registry.locations), unless dec_chain_overrides says
+      otherwise, either way. Still crawled and kept in the internal marts; public_roaster leaves it out of every public
+      output.
+    required: true
+  - name: opted_out
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The roaster asked not to be crawled, in the seed or in the lake.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Where the registry knows it from (overture, curated, manual, osm), joined with +.
+  - name: is_publishable
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap
+      alone), and in the US.
+  - name: alias_of
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect). Null:
+      decided by host alone (dec_host_groups).
+  - name: first_added
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the lake first listed it; null for a roaster from the seed list alone.
+  - name: first_catalog_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The first run that read a catalog (an ok fetch with products); null when none did. History, so it only ever moves
+      earlier, which makes it the canonical id's sticky rank.
+  - name: host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's host, the last ok probe's, else the seed's, else the roaster_id. A failed probe never moves it.
+  - name: host_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its host as one store's key (macro host_key).
+  - name: id_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+  - name: last_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      The day of its newest probe.
+  - name: last_ok_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      Its newest run with an ok fetch.
+  - name: last_fetch
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When it was last tried.
+  - name: crawl_status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The status from history alone, before aliases (dim_roaster.status's values but alias).
+    enum:
+    - value: opted_out
+    - value: unreachable
+    - value: pending
+    - value: active
+    - value: no_coffee
+    - value: no_catalog
+- name: dec_expected_roasters
+  physicalName: dec_expected_roasters
+  physicalType: table
+  description: >-
+    One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and
+    every roaster it tried. run_completeness says how the run left each.
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run (int_build_run).
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: expected_from
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      manifest: a full manifest of the run says what it set out to fetch; reconstructed: none does.
+    required: true
+    enum:
+    - value: manifest
+    - value: reconstructed
+- name: dec_origin_regions
+  physicalName: dec_origin_regions
+  physicalType: table
+  description: >-
+    One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in
+    int_products and stg_enrichments.
+  properties:
+  - name: region_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country; null for regions named without one.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: a region may be captured where the text names no country}
+  - name: region_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the region's spellings share (macro origin_region_key).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region_shown
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The spelling shown.
+    required: true
+- name: dec_origin_region_spellings
+  physicalName: dec_origin_region_spellings
+  physicalType: table
+  description: >-
+    One row per origin country and spelling of one of its regions among the catalog's coffees. dec_origin_regions picks
+    the spelling to show.
+  properties:
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country (int_coffee_origins); null for coffees that name a region and no one country.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: a region may be captured where the text names no country}
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The region as spelled.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What spellings of one region share (macro origin_region_key).
+    required: true
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many coffees spell it so.
+    required: true
+- name: dec_product_versions
+  physicalName: dec_product_versions
+  physicalType: table
+  description: >-
+    One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as
+    coffee, which the decision settles and else the classifier (int_products). The catalog, the price events, the
+    owner's list of products, the flags and the release's changes all read it here.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      <roaster domain>:<store product id> (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product version's key (int_snapshots.input_hash).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: decision
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.
+    enum:
+    - value: include
+    - value: exclude
+  - name: is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the version counts as coffee in this build.
+    required: true
+- name: dec_coffee_history
+  physicalName: dec_coffee_history
+  physicalType: table
+  description: >-
+    One row per product that ever counted as coffee: since when, until when and in how many weekly runs.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: first_seen
+    logicalType: date
+    physicalType: date
+    description: >-
+      The first run that recorded it as coffee.
+    required: true
+  - name: last_seen
+    logicalType: date
+    physicalType: date
+    description: >-
+      The last one.
+    required: true
+  - name: weeks_listed
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many did.
+    required: true
+- name: dec_price_observations
+  physicalName: dec_price_observations
+  physicalType: table
+  description: >-
+    One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after,
+    with the change it shows. fct_price_event reads the changes and the bags gone since.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: variant_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's id of the bag, unique within the product's record.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run that listed the bag.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The bag's place among the product's in that run, which orders a variant listed twice.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the fetch started (UTC).
+  - name: price_usd
+    logicalType: number
+    physicalType: double
+    description: >-
+      Its price when it is in US dollars, else null (macro cleaned_variants).
+  - name: available
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the store has it; true when the store doesn't say.
+  - name: previous_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The bag's previous observation (always a counted run); next_run its next one. Null for none.
+  - name: next_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next counted run.
+  - name: previous_available
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the bag was available at its last observation before this one.
+  - name: previous_same_currency_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      Its previous observation priced alike (in USD, or not), which a price is compared with.
+  - name: previous_price_usd
+    logicalType: number
+    physicalType: double
+    description: >-
+      The price it had then, or at its previous observation when this one isn't in USD.
+  - name: previous_price_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run of its last price before this one.
+  - name: next_complete_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next counted run that wasn't partial; a bag not seen again by then is gone.
+  - name: event
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The change this observation shows against the one before it; null when nothing changed.
+    enum:
+    - value: new
+    - value: relisted
+    - value: price
+    - value: availability
+- name: dec_previous_release
+  physicalName: dec_previous_release
+  physicalType: table
+  description: >-
+    One row: the release customers get now, which this build's catalog is compared with.
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run it is of; null when nothing is served.
+  - name: has_coffees
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Its public_coffee is there to compare with; false when nothing is served.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+- name: dec_previous_coffees
+  physicalName: dec_previous_coffees
+  physicalType: table
+  description: >-
+    One row per coffee in the public_coffee customers get now; none when nothing is served.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+- name: dec_catalog_candidates
+  physicalName: dec_catalog_candidates
+  physicalType: table
+  description: >-
+    One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the
+    classifier's answer before the owner's decision; was_public is membership of the served release's public_coffee
+    (false when nothing is served).
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      <roaster domain>:<store product id> (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's product id.
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The weekly run (the Monday of its ISO week).
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Everything the classifier and the extraction rules read (macro product_input_hash).
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product's title as listed.
+  - name: product_type
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's product type.
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The store's tags.
+    items: {logicalType: string}
+  - name: body_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hash of the description; its text is in bodies.
+  - name: variants
+    logicalType: array
+    physicalType: 'STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]'
+    description: >-
+      Each bag size or option: variant id, title, price as the store states it (price_usd: the name predates currency),
+      grams where known, availability, and currency: the price's currency as the store states it (ISO 4217), null when
+      the store states none and before raw 1.6.0. dbt publishes USD prices only.
+    items: {logicalType: object}
+  - name: url
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product's page on the store.
+  - name: decision
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.
+  - name: is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the version counts as coffee in this build.
+  - name: classified_by
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      claude (a stored verdict decided) or rules.
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why (products.decide_why): verdict:<label> when Claude's verdict decided, else the rule that did
+      (classify.decision): excluded:<rule>, sauce, sweets, drinks, coffee_words, country, demonym, coffee_type, or
+      signals:<n>; excluded:keyword:<field>:<phrase> when an owner's keyword filter excluded it. An explanation only
+      (product_decisions); nothing public reads it, and no test on it gates a release.
+  - name: verdict_label
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Claude's stored verdict on this version, if any.
+  - name: first_record
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run the product was first recorded in, whether or not it counted as coffee then.
+  - name: was_public
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The served release's public tables hold it.
+  - name: relevant
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Worth a flag: public now, or called coffee by the classifier or by the decision that holds.
+- name: dec_candidate_texts
+  physicalName: dec_candidate_texts
+  physicalType: table
+  description: >-
+    One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph,
+    lowercased with its spaces collapsed, of at least params.min_chars characters.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product (dec_catalog_candidates).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its roaster.
+  - name: relevant
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The flags are about it (dec_catalog_candidates.relevant); a text it doesn't share with such a product raises none.
+  - name: text_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The text's md5.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: excerpt
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The text's first 300 characters, for the flag to show.
+- name: dec_shared_texts
+  physicalName: dec_shared_texts
+  physicalType: table
+  description: >-
+    One row per roaster and text that params.min_products or more of its products carry (rule shared_body).
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: text_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The text's md5.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: excerpt
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its first 300 characters.
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of the roaster's products carry it.
+- name: flag_verdict_flip
+  physicalName: flag_verdict_flip
+  physicalType: table
+  description: >-
+    One row per product whose classifier answer differs from the served release (rule verdict_flip, family classifier):
+    direction removed or added. The flag_* contract: coffee_id, roaster_id, direction, evidence (JSON text),
+    evidence_key (the evidence without the product's identity).
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      <roaster domain>:<store product id> (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      removed (public now, no longer called coffee) or added (not public, called coffee, and known before the served
+      release).
+    enum:
+    - value: added
+    - value: removed
+  - name: evidence
+    logicalType: object
+    physicalType: json
+    description: >-
+      The verdict, who classified it and the reason.
+  - name: evidence_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the evidence comes down to, so that a dismissed flag returns only for a new reason.
+- name: flag_shared_body
+  physicalName: flag_shared_body
+  physicalType: table
+  description: >-
+    One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's
+    products (rule shared_body, family catalog). evidence_key is the shared text's hash.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product (dec_catalog_candidates).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its roaster.
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Always empty: this flag has one direction.
+  - name: evidence
+    logicalType: object
+    physicalType: json
+    description: >-
+      How many products share the text, and its start.
+  - name: evidence_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The shared text's hash, so that a dismissed flag returns only for another text.
+- name: flag_non_coffee_type
+  physicalName: flag_non_coffee_type
+  physicalType: table
+  description: >-
+    One row per product whose store product type names a kind in params.types (rule non_coffee_type, family listing).
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      <roaster domain>:<store product id> (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Always empty: this flag has one direction.
+  - name: evidence_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The word matched, so that a dismissed flag returns only for another one.
+  - name: evidence
+    logicalType: object
+    physicalType: json
+    description: >-
+      The product type and the word it matched.
+- name: dec_flags
+  physicalName: dec_flags
+  physicalType: table
+  description: >-
+    One row per flag of this build (rule x product), over every rule of var rules.
+  properties:
+  - name: rule
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The rule's id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: family
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its family (var rules).
+  - name: polarity
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the flag says of a removal: supports, doubts or restore (var rules).
+    required: true
+  - name: direction
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The rule's direction: removed or added for verdict_flip, empty for the others.
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The flagged product.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: evidence
+    logicalType: object
+    physicalType: json
+    description: >-
+      What the rule saw, as JSON.
+  - name: evidence_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the flag rests on, without the product's identity: a store's products with the same evidence group.
+- name: dec_catalog_decided
+  physicalName: dec_catalog_decided
+  physicalType: table
+  description: >-
+    One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready
+    as far as the build can tell (ready_flags). It changes nothing public. Tested by ready_removals_have_no_doubts
+    (error).
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The flagged product.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+  - name: decision
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.
+  - name: classifier_is_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      What the classifier says of the version now.
+  - name: was_public
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The served release's public tables hold it.
+  - name: supports_families
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many families of rules support taking it off.
+  - name: supports
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags support taking it off.
+  - name: doubts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags doubt that.
+  - name: restores
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags ask to put it back.
+  - name: evidence_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Of all its flags' evidence: a dismissal holds until it changes.
+  - name: coverage_problem
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The roaster's newest run failed or read only part of its catalog.
+  - name: ready_flags
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The flags alone call it ready: enough support, no doubt, and no coverage problem where the var says that blocks.
+    required: true
+- name: dec_catalog
+  physicalName: dec_catalog
+  physicalType: table
+  description: >-
+    One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's canonical
+    one. dim_coffee and the price events hold these and no others.
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee (int_latest_records).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its roaster.
+    required: true
+- name: dec_slo_runs
+  physicalName: dec_slo_runs
+  physicalType: table
+  description: >-
+    One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at all,
+    up to the run being built.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The scored run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: started_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When its first ingest or fetch started.
+  - name: has_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      False for a run from before manifests: what it tried is what it set out to fetch.
+  - name: is_build_run
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The run is the one being built (int_build_run).
+  - name: run_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its number among the scored runs, from 1; an error budget's window is a range of these.
+- name: dec_slo_listed
+  physicalName: dec_slo_listed
+  physicalType: table
+  description: >-
+    One row per scored run and roaster it set out to fetch, and how the run left it.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The scored run (dec_slo_runs).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A roaster the run listed, or tried in a run from before manifests.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its status when the run's manifest listed it.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its connector as the run recorded it; null when neither an attempt nor the manifest says.
+  - name: outcome
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      How the run left it: ok, or why not (dec_crawl_slo_roasters.outcome).
+    enum:
+    - value: ok
+    - value: unavailable
+    - value: quarantined
+    - value: challenged
+    - value: failed
+    - value: not_attempted
+- name: dec_crawl_slo_roasters
+  physicalName: dec_crawl_slo_roasters
+  physicalType: table
+  description: >-
+    One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being
+    built) and roaster known in it: listed or tried by the run, or by an earlier stored run. Whether it counts in the
+    crawl success SLO and how the run left it. Read from what the runs stored, so the same raw gives the same rows and a
+    run built again later has the rows it had; only an alias is read as it is now.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The scored run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A roaster the run listed or tried, or one an earlier stored run listed or tried.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its connector as the runs recorded it: the run's latest attempt's adapter, else its manifest's, else its latest
+      earlier listing's.
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its status when the run's manifest listed it (stg_run_manifests.status); null otherwise.
+  - name: excluded_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why it isn't counted, only for a roaster the run didn't list or try. opted_out: it opted out before the run
+      started (int_registry.opted_out_at; an opt-out in the seed list has no date and counts from the start). alias:
+      another roaster_id serves the same store, which is counted (read as it is now: raw has no date for it). Null when
+      counted.
+    enum:
+    - value: opted_out
+    - value: alias
+  - name: counted
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It is in the SLO's denominator (excluded_reason is null).
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: expected_by_run
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The run listed it (its manifests) or tried it. False for a roaster only an earlier run listed: one the crawl has
+      stopped trying (unreachable), which counts as not fetched.
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: attempted
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The run has a fetch for it (int_roaster_runs), as run_completeness.attempted.
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: ok
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The SLO's success: an attempt in the run was ok (int_roaster_runs.ok, as run_completeness.ok). A retry that fixed
+      a failure, a partial read and an ok fetch that found no products all count; nothing else does.
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
+  - name: outcome
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ok, or why not: unavailable (found closed, password-protected or disallowed this run), quarantined (crashed its
+      crawl twice), challenged (an edge's anti-bot page), failed (any other failed fetch, a parked or rate-limited store
+      among them), not_attempted (the run never reached it).
+    enum:
+    - value: ok
+    - value: unavailable
+    - value: quarantined
+    - value: challenged
+    - value: failed
+    - value: not_attempted
+  - name: is_build_run
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The row's run is the run being built (as_of_run, else the latest stored run).

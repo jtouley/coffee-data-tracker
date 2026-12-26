@@ -1,0 +1,135 @@
+# What the anomaly bands (mart_build_profile) and the owner's report read of earlier builds.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-build-history
+name: Coffee Data build history
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    What past builds measured, and the range a new build's figures should fall in.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_past_builds
+  physicalName: int_past_builds
+  physicalType: table
+  description: >-
+    One row per build a later one is compared with; it passed, and a draft among them has been published.
+  properties:
+  - name: build_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The build's id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run the build judged (as_of_run).
+  - name: built_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the build ran (UTC).
+- name: int_band_builds
+  physicalName: int_band_builds
+  physicalType: table
+  description: >-
+    One row per build the anomaly bands take as history: the latest of each run since the last reset, at most
+    band_window runs.
+  properties:
+  - name: build_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The build's id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run it was of; one build per run.
+    unique: true
+    required: true
+- name: int_build_marks
+  physicalName: int_build_marks
+  physicalType: table
+  description: >-
+    One row per earlier build this one can be compared with, and whether the anomaly bands' history starts again at it.
+  properties:
+  - name: build_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The build's id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run it was of.
+  - name: built_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the build ran (UTC).
+  - name: accepted_overrides
+    logicalType: number
+    physicalType: double
+    description: >-
+      The accept overrides in the lake when it was built.
+  - name: is_reset
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It was let through as a real change, or was the first to see a new accept override.
+- name: int_metric_bands
+  physicalName: int_metric_bands
+  physicalType: table
+  description: >-
+    One row per metric the bands' history recorded, with its middle and its spread there.
+  properties:
+  - name: metric
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The metric, as mart_build_profile names it.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: builds
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The builds of the history that recorded it.
+  - name: median_value
+    logicalType: number
+    physicalType: double
+    description: >-
+      Its median over them.
+  - name: mad
+    logicalType: number
+    physicalType: double
+    description: >-
+      The median absolute deviation from that median.
