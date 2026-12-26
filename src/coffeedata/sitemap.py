@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlparse, urlsplit
 
 import httpx
 
@@ -89,7 +89,64 @@ def _refusal(e: BaseException | None, r: httpx.Response | None = None) -> bool:
     return e is not None and bool(block_status(e) or challenged(e))
 
 
-def sitemap_urls(client: PoliteClient, host: str, unread: list[str] | None = None) -> list[str]:
+# A 401 or 403 is the store refusing us. Only the WooCommerce fallback (declared) stops on one anywhere in its sitemaps:
+# it reads the store another way than the one robots.txt turned it from, so any refusal ends it (the bot page: never
+# anything behind a password or a challenge). Every other caller keeps skipping a sub-sitemap that answers one.
+REFUSAL_STATUSES = (401, 403)
+
+
+def declared_sitemaps(client: PoliteClient, host: str) -> list[str]:
+    """The Sitemap URLs the host's robots.txt names on the store's own site (_on_site: the host or its www twin, as
+    every other sitemap URL here), never another site's: a store's own word for where its sitemap is. Its robots.txt is
+    already read: this sends nothing."""
+    out = []
+    for u in client.robots_sitemaps(host):
+        if _on_site(u, host):
+            out.append(urlparse(u)._replace(scheme="https", fragment="").geturl())
+    return out
+
+
+def _first_declared(client: PoliteClient, host: str) -> httpx.Response | None:
+    """The first sitemap the host's robots.txt names (declared_sitemaps) that answers 200, else None when each answered
+    404 or 410 or was disallowed. One that couldn't be read (a 5xx, a timeout, any other status) is skipped for the
+    next, but with none read it is the fetch's error, never "no sitemap": that would look like nothing there. A pause,
+    a challenge, a 401 or a 403 raises at once."""
+    unreadable: FetchError | None = None
+    for url in declared_sitemaps(client, host):
+        if url.rstrip("/") == f"https://{host}/sitemap.xml":
+            continue  # the one that just answered 404
+        try:
+            r = _get(client, url)
+        except DeadlineReached:
+            raise
+        except Blocked:
+            log.info("%s: declared sitemap disallowed by robots.txt, skipped: %s", host, url)
+            continue
+        except FetchError as e:
+            if _refusal(e):
+                raise
+            log.warning("%s: declared sitemap unreadable, skipped: %s", host, e)
+            unreadable = unreadable or e
+            continue
+        if _refusal(None, r) or r.status_code in REFUSAL_STATUSES:
+            raise FetchError(
+                f"sitemap HTTP {r.status_code}: {url}", status=r.status_code, challenge=is_challenge(r)
+            )
+        if r.status_code == 200:
+            return r
+        log.warning("%s: declared sitemap HTTP %d, skipped: %s", host, r.status_code, url)
+        if r.status_code not in (404, 410):
+            unreadable = unreadable or FetchError(
+                f"sitemap HTTP {r.status_code}: {url}", status=r.status_code
+            )
+    if unreadable is not None:
+        raise unreadable
+    return None
+
+
+def sitemap_urls(
+    client: PoliteClient, host: str, unread: list[str] | None = None, declared: bool = False
+) -> list[str]:
     """Every URL in sitemap.xml and, for a sitemap index, in every sitemap it lists. A 404 means the site has none
     ([]); a robots block, network error or any other status of sitemap.xml itself raises FetchError, so a fetch can't
     mistake "couldn't read it" for "nothing there"; so does a sitemap over SITEMAP_MAX_BYTES (ResponseTooLarge).
@@ -98,9 +155,18 @@ def sitemap_urls(client: PoliteClient, host: str, unread: list[str] | None = Non
     (a 404 or 410, a 5xx, a timeout, a file over the cap) is skipped and its URL added to `unread`, so the caller knows
     the list is incomplete (generic stores the catalog as partial). A 404 or 410 too: the index still lists it, and
     nothing says it held no products, so its products are kept listed (partial), never read as delisted. A pause or a
-    challenge (_refusal) still raises: the store is deferred or refused, as for any page."""
+    challenge (_refusal) still raises: the store is deferred or refused, as for any page.
+
+    declared (only the WooCommerce adapter's fallback, for a store whose robots.txt disallows the Store API): when
+    /sitemap.xml is a 404, the sitemaps the store's robots.txt names on its own host (declared_sitemaps: Yoast's
+    /sitemap_index.xml) are tried in order, and the first that answers 200 is read. One that answers anything else,
+    times out or is disallowed is skipped for the next; a pause, a challenge, a 401 or a 403 still raises, there or on
+    any sub-sitemap. With none read because each was a 404, 410 or disallowed, it is as if there were no sitemap ([]);
+    one that couldn't be read is the fetch's error. Every other caller reads /sitemap.xml alone, as before."""
     client = client.with_max_response(max(client.max_response_bytes, SITEMAP_MAX_BYTES))
     r = _get(client, f"https://{host}/sitemap.xml")
+    if r.status_code == 404 and declared:
+        r = _first_declared(client, host) or r
     if r.status_code == 404:
         return []
     if r.status_code != 200:
@@ -153,7 +219,7 @@ def sitemap_urls(client: PoliteClient, host: str, unread: list[str] | None = Non
             kept, dropped = _site_locs(sub.content, host, "sitemap URLs")
             dropped_urls += dropped
             urls.extend(_capped(kept, MAX_SITEMAP_URLS - len(urls), host, unread, f"URLs of {sm}"))
-        elif _refusal(None, sub):
+        elif _refusal(None, sub) or (declared and sub.status_code in REFUSAL_STATUSES):
             raise FetchError(
                 f"sub-sitemap HTTP {sub.status_code}: {sm}",
                 status=sub.status_code,

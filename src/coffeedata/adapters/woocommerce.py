@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import html as htmllib
+import json
 import logging
+import re
 from collections.abc import Iterator
 
 import httpx
@@ -13,11 +16,13 @@ from ..http import (
     FetchError,
     PartialCatalog,
     PoliteClient,
+    SiteDisallowed,
     block_status,
     causes,
     challenged,
 )
 from ..models import CatalogItem, Roaster, Variant, currency_code, parse_grams, payload_hash
+from ..sitemap import REFUSAL_STATUSES
 from ..text import html_to_text
 
 # No cap on pages or on variation prices: the whole catalog is read, or the fetch fails, or it is stored as partial
@@ -394,8 +399,169 @@ def variation_prices(
         currencies[vid] = _currency(one.get("prices"))
 
 
+# The Store API's path. A store whose robots.txt disallows it to us (Yoast's `Disallow: /wp-json/` and
+# `Disallow: /?rest_route=` under `User-agent: *`: martinhenrycoffee.com, 2026-11-16) is read the way robots.txt does
+# allow: its sitemap, then each product page's JSON-LD (adapters.generic), under the same rules and spacing.
+STORE_API_PATH = "/wp-json/wc/store/v1/products"
+
+
+# A WooCommerce product page, as WordPress and WooCommerce's own templates print it. The product's post id is the
+# Store API's product id: WordPress's body class `postid-<id>` (get_body_class), WooCommerce's `<div id="product-<id>">`
+# (content-single-product.php), or the `<link rel="shortlink" href="...?p=<id>">` WordPress prints (wp_shortlink_wp_head).
+_POSTID = re.compile(r"<body\b[^>]*\bclass=[\"'][^\"']*\bpostid-(\d+)\b", re.I)
+_PRODUCT_DIV = re.compile(r"<div\b[^>]*\bid=[\"']product-(\d+)[\"'][^>]*>", re.I)
+_SHORTLINK = re.compile(
+    r"<link\b(?=[^>]*\brel=[\"']shortlink[\"'])[^>]*\bhref=[\"'][^\"']*[?&](?:amp;)?p=(\d+)", re.I
+)
+# A variable product's sizes, inline in its add-to-cart form (single-product/add-to-cart/variable.php): each
+# variation's id, attribute values, display_price and is_in_stock. `false` when the product has more variations than
+# the store's woocommerce_ajax_variation_threshold (30 by default): the form then asks for each one by AJAX.
+_VARIATIONS = re.compile(r"\bdata-product_variations=([\"'])(.*?)\1", re.S)
+# Each attribute's <select name="attribute_pa_size"> in the same form (wc_dropdown_variation_attribute_options): a
+# taxonomy attribute's option value is the term's slug ("12-oz"), its text the term's name ("12 oz"), which is what the
+# Store API route's sizes are titled with (_size_label). A custom attribute's value is its text.
+_SELECT = re.compile(r"<select\b[^>]*\bname=[\"'](attribute_[^\"']+)[\"'][^>]*>(.*?)</select>", re.S | re.I)
+_OPTION = re.compile(r"<option\b[^>]*\bvalue=[\"']([^\"']*)[\"'][^>]*>(.*?)</option>", re.S | re.I)
+_CLASS = re.compile(r"\bclass=[\"']([^\"']*)[\"']", re.I)
+# Its categories and tags (single-product/meta.php): the names the Store API lists as `categories` and `tags`.
+_META = re.compile(r"<span\b[^>]*\bclass=[\"'](?:posted_in|tagged_as)[\"'][^>]*>(.*?)</span>", re.S | re.I)
+_TAG_LINK = re.compile(r"<a\b[^>]*\brel=[\"']tag[\"'][^>]*>(.*?)</a>", re.S | re.I)
+
+
+def post_id(page: str) -> str | None:
+    """The product's post id on its own page (the Store API's product id), or None."""
+    # The body class and the shortlink name the queried post itself; the product div comes before any related
+    # product's in the template, and those are list items without an id (content-product.php).
+    for rx in (_POSTID, _SHORTLINK, _PRODUCT_DIV):
+        if m := rx.search(page):
+            return m.group(1)
+    return None
+
+
+def page_variations(page: str) -> list[dict] | None:
+    """The variations inline in the page's add-to-cart form, or None when it has none (a simple product, or more
+    variations than the store shows inline)."""
+    if not (m := _VARIATIONS.search(page)):
+        return None
+    try:
+        data = json.loads(htmllib.unescape(m.group(2)))
+    except ValueError:
+        return None
+    return (
+        [v for v in data if isinstance(v, dict) and "variation_id" in v] if isinstance(data, list) else None
+    )
+
+
+def _option_names(page: str) -> dict[str, dict[str, str]]:
+    """The variation form's attributes: `attribute_<name>` (lowercased) -> option value -> its text."""
+    out: dict[str, dict[str, str]] = {}
+    for name, body in _SELECT.findall(page):
+        opts = out.setdefault(name.lower(), {})
+        for value, text in _OPTION.findall(body):
+            value, text = htmllib.unescape(value), html_to_text(text)
+            if value and text:
+                opts[value] = text
+    return out
+
+
+def _product_classes(page: str, pid: str) -> list[str]:
+    for m in _PRODUCT_DIV.finditer(page):
+        if m.group(1) == pid and (c := _CLASS.search(m.group(0))):
+            return c.group(1).split()
+    return []
+
+
+def parse_page(page: str, url: str, roaster: Roaster) -> CatalogItem | None:
+    """A WooCommerce product page read in place of the Store API (a store whose robots.txt disallows it), with the
+    Store API's identity, so the product keeps its coffee_id and its sizes their price series:
+    - product_id: its post id (post_id), platform `woocommerce`;
+    - a variable product's sizes: each variation's id, its attribute values joined by a space, a taxonomy term's
+      slug read as its name from the form's options as _size_label reads it from the Store API (`Ground Drip 12 oz`;
+      an `any` attribute is empty), display_price, is_in_stock;
+    - a simple product (its `product-type-simple` class): one size whose id is the product's, titled with its name,
+      as parse_product does; a page that doesn't say its type keeps the JSON-LD's offers;
+    - product_type (`simple`, `variable`...) from its `product-type-` class; tags from its category and tag links.
+    A page without a post id keeps the JSON-LD's ids and platform `generic` (generic.page_item); a variable product
+    whose sizes aren't inline keeps the JSON-LD's offers, under its post id."""
+    from . import generic
+
+    base = generic.page_item(page, url, roaster)
+    if base is None or (pid := post_id(page)) is None:
+        return base
+    classes = _product_classes(page, pid)
+    kind = next((c.removeprefix("product-type-") for c in classes if c.startswith("product-type-")), "")
+    currency = next((v.currency for v in base.variants if v.currency), None)
+    variations = page_variations(page)
+    variants = base.variants
+    if variations:
+        variants = []
+        names = _option_names(page)
+        for v in variations:
+            attrs = a if isinstance(a := v.get("attributes"), dict) else {}
+            label = " ".join(
+                names.get(str(k).lower(), {}).get(str(a), str(a)) if a else "" for k, a in attrs.items()
+            )
+            stock = v.get("is_in_stock")
+            variants.append(
+                Variant(
+                    variant_id=str(v["variation_id"]),
+                    title=label,
+                    price_usd=_to_price(v.get("display_price")),
+                    grams=parse_grams(label),
+                    available=stock if isinstance(stock, bool) else None,
+                    currency=currency,
+                )
+            )
+    elif kind == "simple" and len(base.variants) == 1:
+        one = base.variants[0]
+        variants = [
+            one.model_copy(update={"variant_id": pid, "title": base.title, "grams": parse_grams(base.title)})
+        ]
+    tags = sorted({html_to_text(t) for span in _META.findall(page) for t in _TAG_LINK.findall(span)} - {""})
+    return base.model_copy(
+        update={
+            "product_id": pid,
+            "platform": "woocommerce",
+            "product_type": kind,
+            "tags": tags,
+            "variants": variants,
+            "payload_hash": payload_hash({"jsonld": base.payload_hash, "variations": variations}),
+        }
+    )
+
+
+def _to_price(value: object) -> float | None:
+    try:
+        return float(value) if value not in (None, "") else None  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+class _StoreApiDisallowed(Exception):
+    """robots.txt disallows the Store API's first listing page itself: nothing was read from the API."""
+
+
 def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
-    base = f"https://{roaster.host}/wp-json/wc/store/v1/products"
+    try:
+        return _store_api(client, roaster)
+    except _StoreApiDisallowed:
+        pass
+    # Every page the generic path reads is checked against the same robots.txt (a product page it disallows is
+    # Blocked like any other) and spaced the same; nothing here asks for the Store API again.
+    from . import generic
+
+    client.note_route(
+        f"generic: robots.txt disallows the Store API ({STORE_API_PATH}); sitemap and product pages"
+    )
+    items = generic.read_pages(client, roaster, declared=True, parse=parse_page, refusals=REFUSAL_STATUSES)
+    if not items:
+        # the sitemap listed no product page we may read: not an empty catalog, still the robots block it was
+        raise Blocked(f"https://{roaster.host}{STORE_API_PATH} (and no product page in its sitemap)")
+    return items
+
+
+def _store_api(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
+    base = f"https://{roaster.host}{STORE_API_PATH}"
     raw: list[dict] = []
     prices: dict[str, float | None] = {}
     stock: dict[str, bool | None] = {}
@@ -414,6 +580,15 @@ def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
                     prices |= dict.fromkeys(_variation_ids(p), _price(p.get("prices")))
         needs = [p for p in raw if _needs_variation_prices(p)]
         variation_prices(client, base, roaster.host, needs, prices, stock, gone, currencies)
+    except Blocked as e:
+        # Only a block on the first listing page's own URL, before anything was read, turns into the sitemap path: a
+        # store closed to us (SiteDisallowed) stays closed, and a block later on (a variation lookup) fails this fetch
+        # as before, never throwing away what the API answered for a second read of the whole store.
+        # A robots.txt answered with a 401 or 403 (robots_status) disallows everything because it refused us: a
+        # refusal, never a reason to read the store another way.
+        if raw or isinstance(e, SiteDisallowed) or e.robots_status is not None or str(e) != base:
+            raise
+        raise _StoreApiDisallowed(str(e)) from e
     except (DeadlineReached, PagingTimedOut) as e:
         # Only products read whole: listed, with every size priced or known gone. The rest stay as they were.
         done = [
