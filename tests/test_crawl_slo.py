@@ -97,8 +97,8 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
         "crawl_slo_not_fetched:challenged": 0.0, "crawl_slo_not_fetched:quarantined": 0.0,
         "crawl_slo_not_fetched:not_attempted": 0.0,
     }  # fmt: skip
-    # the outcomes the profile counts are the model's own, and the ones the health check reads
-    for name in ("dec_crawl_slo_roasters", "mart_crawl_slo_profile"):
+    # the outcomes the profile counts are the ones dec_slo_listed gives, and the ones the health check reads
+    for name in ("dec_slo_listed", "mart_crawl_slo_profile"):
         sql = (ph.ROOT / "dbt" / "models" / ("decisions" if name.startswith("dec_") else "ops")
                / f"{name}.sql").read_text()  # fmt: skip
         assert all(f"'{o}'" in sql for o in ph.SLO_OUTCOMES), name
