@@ -14,7 +14,7 @@ models:
     description: The description as plain text.
 - name: stg_probes
   description: 'One row per probe of a roaster''s site (raw probes): whether it answered, the host it
-    resolved to and the platform found there. dec_roaster_state reads the history for a roaster''s host
+    resolved to and the platform found there. int_site_probes reads the history for a roaster''s host
     and status. A row without a roaster_id (the lake''s zero-row schema file reads as none) is left out.'
   data_tests:
   - unique_key:
@@ -79,7 +79,8 @@ models:
     description: full, sample, only or retry_failed; only a full manifest is the run's expected set.
 - name: stg_run_overrides
   description: 'One row per roaster-week a person decided on: the latest override (accept, reject or use_batch)
-    of the append-only raw run_overrides. int_run_walk applies it when it decides which weeks count.'
+    of the append-only raw run_overrides. int_run_picks joins it to the week''s batches, and int_run_walk
+    applies it when it decides which weeks count.'
   data_tests:
   - unique_key:
       arguments:
