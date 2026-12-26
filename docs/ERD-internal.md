@@ -10,37 +10,6 @@ the full column count. Edges are `relationships` tests, as in ERD.md; a layer wi
 
 ```mermaid
 erDiagram
-    eval_prefilter {
-        varchar coffee_id PK
-        varchar roaster_id
-    }
-    eval_prefilter_summary {
-        varchar direction PK
-    }
-    mart_bag {
-        varchar user_id
-        varchar bag_id PK
-        varchar coffee_id
-        varchar best_shot_id
-    }
-    mart_build_profile {
-        varchar metric PK
-    }
-    mart_crawl_slo
-    mart_crawl_slo_profile {
-        varchar metric PK
-    }
-    mart_dial_in {
-        varchar user_id PK
-        varchar grinder_id PK "nullable"
-        varchar grain PK
-        varchar key PK "nullable"
-    }
-    mart_flags {
-        varchar rule PK
-        varchar coffee_id PK
-        varchar roaster_id
-    }
     mart_market {
         varchar origin_country PK
         varchar process PK
@@ -49,6 +18,76 @@ erDiagram
     mart_new_arrivals {
         varchar coffee_id PK
         varchar release_build_id
+    }
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `mart_market` | marts | 11 | One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes. | grain test: origin_country, process | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `mart_new_arrivals` | marts | 13 | One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster's latest counted run, when the roaster has an earlier run and the store published the coffee since that run (or doesn't say when). | unique: coffee_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `mart_market.release_build_id` | no |
+| `mart_new_arrivals.release_build_id` | no |
+
+## personal
+
+```mermaid
+erDiagram
+    mart_bag {
+        varchar user_id
+        varchar bag_id PK
+        varchar coffee_id
+        varchar best_shot_id
+    }
+    mart_dial_in {
+        varchar user_id PK
+        varchar grinder_id PK "nullable"
+        varchar grain PK
+        varchar key PK "nullable"
+    }
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `mart_bag` | personal | 20 | One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. | unique: bag_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `mart_dial_in` | personal | 15 | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | grain test: user_id, grinder_id, grain, key; nullable: grinder_id, key | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `mart_bag.best_shot_id` | no |
+| `mart_bag.coffee_id` | no |
+| `mart_bag.user_id` | no |
+| `mart_dial_in.grinder_id` | yes |
+| `mart_dial_in.user_id` | yes |
+
+## ops
+
+```mermaid
+erDiagram
+    eval_prefilter {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    eval_prefilter_summary {
+        varchar direction PK
+    }
+    mart_build_profile {
+        varchar metric PK
+    }
+    mart_crawl_slo
+    mart_crawl_slo_profile {
+        varchar metric PK
+    }
+    mart_flags {
+        varchar rule PK
+        varchar coffee_id PK
+        varchar roaster_id
     }
     product_decisions {
         varchar coffee_id PK
@@ -71,35 +110,24 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `eval_prefilter` | marts | 10 | What a keyword filter change does to today's catalog, one row per listed product it moves: a census of the draft build, not a sample (eval/prefilter/README.md). | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `eval_prefilter_summary` | marts | 6 | eval_prefilter's plain counts, one row per direction (excluded, restored), always both. | unique: direction | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_bag` | marts | 20 | One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. | unique: bag_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_build_profile` | marts | 2 | Not stated in the model's description. | unique: metric | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_crawl_slo` | marts | 18 | One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | grain test (warn, not a key): run_date, platform | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
-| `mart_crawl_slo_profile` | marts | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique: metric | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
-| `mart_dial_in` | marts | 15 | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | grain test: user_id, grinder_id, grain, key; nullable: grinder_id, key | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
-| `mart_flags` | marts | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | grain test: rule, coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_market` | marts | 11 | One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id), with coffee and roaster counts, price per 100 g quantiles and the origin's top tasting notes. | grain test: origin_country, process | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `mart_new_arrivals` | marts | 13 | One row per new arrival: a coffee in stock, not wholesale, first seen in its roaster's latest counted run, when the roaster has an earlier run and the store published the coffee since that run (or doesn't say when). | unique: coffee_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
-| `product_decisions` | marts | 17 | Not stated in the model's description. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `release_changes` | marts | 4 | One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. | grain test: table_name, item, change | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `run_completeness` | marts | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `screen_scores` | marts | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique: roaster_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
+| `eval_prefilter` | ops | 10 | What a keyword filter change does to today's catalog, one row per listed product it moves: a census of the draft build, not a sample (eval/prefilter/README.md). | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `eval_prefilter_summary` | ops | 6 | eval_prefilter's plain counts, one row per direction (excluded, restored), always both. | unique: direction | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `mart_build_profile` | ops | 2 | Not stated in the model's description. | unique: metric | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `mart_crawl_slo` | ops | 18 | One row per scored run (int_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | grain test (warn, not a key): run_date, platform | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
+| `mart_crawl_slo_profile` | ops | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique: metric | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
+| `mart_flags` | ops | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | grain test: rule, coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `product_decisions` | ops | 17 | Not stated in the model's description. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `release_changes` | ops | 4 | One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. | grain test: table_name, item, change | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `run_completeness` | ops | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `screen_scores` | ops | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique: roaster_id | [dbt/models/marts/_marts__models.yml](../dbt/models/marts/_marts__models.yml) |
 
 `*_id` columns without a relationships test:
 
 | Column | Part of the entity's key |
 |---|---|
 | `eval_prefilter.roaster_id` | no |
-| `mart_bag.best_shot_id` | no |
-| `mart_bag.coffee_id` | no |
-| `mart_bag.user_id` | no |
-| `mart_dial_in.grinder_id` | yes |
-| `mart_dial_in.user_id` | yes |
 | `mart_flags.coffee_id` | yes |
 | `mart_flags.roaster_id` | no |
-| `mart_market.release_build_id` | no |
-| `mart_new_arrivals.release_build_id` | no |
 | `product_decisions.product_id` | no |
 | `product_decisions.roaster_id` | no |
 | `screen_scores.screen_id` | no |

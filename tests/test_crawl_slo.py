@@ -98,7 +98,7 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
     }  # fmt: skip
     # the outcomes the profile counts are the model's own, and the ones the health check reads
     for name in ("int_crawl_slo_roasters", "mart_crawl_slo_profile"):
-        sql = (ph.ROOT / "dbt" / "models" / ("intermediate" if name.startswith("int_") else "marts")
+        sql = (ph.ROOT / "dbt" / "models" / ("intermediate" if name.startswith("int_") else "ops")
                / f"{name}.sql").read_text()  # fmt: skip
         assert all(f"'{o}'" in sql for o in ph.SLO_OUTCOMES), name
     # One meaning of "crawled": every roaster run_completeness expects in the run is in the SLO's population for

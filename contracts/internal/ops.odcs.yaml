@@ -5,7 +5,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-ops
-version: 1.4.0
+version: 1.5.0
 name: Coffee Data internal ops contract
 status: active
 domain: coffee
@@ -765,25 +765,25 @@ authoritativeDefinitions:
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/quality.py
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/run_completeness.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/run_completeness.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/release_changes.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/release_changes.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/product_decisions.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/product_decisions.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/mart_flags.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/mart_flags.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/eval_prefilter.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/eval_prefilter.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/eval_prefilter_summary.sql
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/eval_prefilter_summary.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/marts/screen_scores.py
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/screen_scores.py
   type: implementation
   description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_raw_contracts.py
@@ -800,4 +800,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 8db561c7c69f517e
 - property: docsFingerprint
-  value: 08bf6afcba453f4e
+  value: 90a7cafe56b6fd18

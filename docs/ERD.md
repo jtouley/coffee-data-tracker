@@ -188,8 +188,8 @@ erDiagram
 | `dim_coffee` | marts | 44 | One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest listing; delisted coffees stay with is_listed = false. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `dim_roaster` | marts | 21 | One row per roaster in the registry, with its site, platform, status and coffee counts. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | grain test: coffee_id, variant_id, run_date, event | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_shot` | marts | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique: shot_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `dim_equipment` | marts | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique: equipment_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `fct_shot` | personal | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique: shot_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `dim_equipment` | personal | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique: equipment_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `base_snapshots` | base | 18 | One row per fetch batch and product: every product a store listed at that fetch, coffee or not. | none tested | [dbt/models/base/base_snapshots.yml](../dbt/models/base/base_snapshots.yml) |
 
 ## Derived keys
