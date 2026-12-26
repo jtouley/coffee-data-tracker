@@ -13,7 +13,7 @@ with picked as (
         on f.roaster_id = s.roaster_id and f.batch_id = s.batch_id and f.status = 'ok' and f.coffees is null
     -- a batch holds one row per product; the order only makes a repeat (none in the lake so far) pick the same row
     qualify row_number() over (
-            partition by s.roaster_id, s.batch_id, s.product_id order by s.fetched_at desc, input_hash
+            partition by s.roaster_id, s.batch_id, s.product_id order by s.fetched_at desc, input_hash asc
         ) = 1
 )
 
