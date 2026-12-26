@@ -194,12 +194,15 @@ A file a build is handed from outside (`previous_release`) is read in the ops la
 
 ## 6. Contracts
 
-Every model of the `marts`, `personal`, `public` and `ops` layers is described by an ODCS contract, and dbt enforces
-it. The public tables' contract is `contracts/public-catalog.odcs.yaml`; each of the other layers has one file in
-`contracts/models/`. A contract says each table's words, columns and types, key, required columns, allowed values
+Every model is described by an ODCS contract, and dbt enforces it. The public tables' contract is
+`contracts/public-catalog.odcs.yaml`; the others are in `contracts/models/`, one file for each layer or, for
+intermediate, each subject (`runs`, `registry`, `coffees`, `build-history`). The views of `dbt/staging.yml` are the
+exception: that file describes them. A contract says each table's words, columns and types, key, required columns, allowed values
 and references. covenant writes the model's properties file beside its SQL from that (`make contracts`): an enforced
 dbt contract, the descriptions word for word and a dbt test for each promise. So a change to one of these tables
-starts in its contract, and the generated file is never edited. `covenant check` fails on a table of these layers
+starts in its contract, and the generated file is never edited. A contract also says how a table is made, where that can
+be said without SQL: its `source`, which rows stay, which one wins, and what each column holds. covenant then writes the
+SQL too, and there is no file by hand. `covenant check` fails on a table of these layers
 that no contract describes, on a promise no test holds, and on a rule whose dbt test doesn't exist.
 
 Settings of a contract, each a `customProperties` entry on the table or column it concerns, with its reason beside it:
@@ -226,16 +229,14 @@ window.
 
 ## 7. Documentation
 
-- Every model has a description, in its contract ([section 6](#6-contracts)) or in YAML, grain first (the public
-  contract's text excepted, [section 5](#5-keys-grain-and-tests)). The SQL header comment keeps the "why"; dbt docs and catalogs don't read
-  it, so the description has to stand alone.
+- Every model has a description in its contract ([section 6](#6-contracts)), grain first (the public contract's text
+  excepted, [section 5](#5-keys-grain-and-tests)). The "why" stands in the comment above the table there, or in the
+  SQL's header where a model has SQL by hand; dbt docs and catalogs don't read it, so the description has to stand alone.
 - Columns: all of them on dimensions, facts and published models; keys and derived columns elsewhere. A column a
   model passes through is described in the upstream model's words.
 - Seeds and sources are documented.
-- **Where the YAML lives.** dbt takes exactly one YAML entry per model, so a model is described in one file. A
-  model of a contracted layer has the file covenant generates beside its SQL. For staging and intermediate,
-  `models/schema.yml` and `models/unit_tests.yml` hold what they hold today, in layer order, and a model with no
-  entry yet gets one in `_<layer>__models.yml` beside its SQL.
+- **Where the YAML lives.** dbt takes exactly one YAML entry per model: the file covenant generates beside its SQL.
+  By hand are only the unit tests (`models/unit_tests.yml`, `models/crawl_slo.yml`) and the seeds (`models/schema.yml`).
 
 ## 8. Python models
 

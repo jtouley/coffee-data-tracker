@@ -1,12 +1,12 @@
-# The crawl success SLO (#96): the properties of dec_slo_runs, dec_slo_listed and dec_crawl_slo_roasters, and the SLO's
-# unit tests, kept apart from schema.yml and unit_tests.yml. Its marts, mart_crawl_slo and mart_crawl_slo_profile, are described in
-# contracts/models/ops.odcs.yaml. The definition in words: docs/TRIAGE.md, "The crawl success SLO".
+# The unit tests of the crawl success SLO (#96), kept apart from unit_tests.yml. Its models are described in
+# contracts/models/decisions.odcs.yaml (dec_slo_runs, dec_slo_listed, dec_crawl_slo_roasters) and
+# contracts/models/ops.odcs.yaml (mart_crawl_slo, mart_crawl_slo_profile). The definition in words: docs/TRIAGE.md, "The
+# crawl success SLO".
 #
 # A benchmark, never a gate. The five models are tagged report_only, so `coffeedata build` builds and tests them after
-# the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads them.
-# Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's grain
-# test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds nothing that can fail
-# the gate.
+# the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads
+# them. Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's
+# grain test is a warning as well (dbt/staging.yml), so the SLO adds nothing that can fail the gate.
 version: 2
 
 unit_tests:

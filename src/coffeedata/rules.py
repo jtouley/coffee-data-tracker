@@ -14,9 +14,9 @@ kept doubted classifier removals public was evaluated and cut: eval/guard/RESULT
 Adding a rule type touches five places: its `RuleType` entry here; its model,
 `dbt/models/decisions/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
 a rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
-identity, so equal evidence groups)); its entry in `_decisions__models.yml`; its line in `dec_flags`; and its default in `dbt_project.yml`'s `rules` var
-(tests/test_flags.py checks it matches DEFAULTS). The settings schema, the defaults, the Queue and the Case come from
-the entry.
+identity, so equal evidence groups)); its table in `contracts/models/decisions.odcs.yaml`; its line in
+`dec_flags`; and its default in `dbt_project.yml`'s `rules` var (tests/test_flags.py checks it matches DEFAULTS). The
+settings schema, the defaults, the Queue and the Case come from the entry.
 
 Settings travel in the admin's snapshot (coffeedata.decisions), so a build reads them without the database; a build
 without a snapshot uses DEFAULTS.
