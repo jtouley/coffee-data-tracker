@@ -6,6 +6,8 @@ models:
   config:
     contract:
       enforced: true
+    schema: main
+    materialized: table
   meta:
     contract: bodies
     contract_version: 1.9.0

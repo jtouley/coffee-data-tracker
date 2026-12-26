@@ -130,8 +130,8 @@ INVARIANTS = (
     ),
     (
         "public_tables_are_one_release",
-        "Every row of every public table carries this build's release_build_id and release_run_date (runs when the "
-        "build sets build_id and as_of_run).",
+        "Every row of every public table carries this build's release_build_id and release_run_date (runs in "
+        "`coffeedata build`).",
     ),
     (
         "public_tables_are_facts_only",

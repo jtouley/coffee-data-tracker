@@ -173,24 +173,6 @@ def no_network(monkeypatch):
     block_network(monkeypatch)
 
 
-@pytest.fixture(autouse=True, scope="session")
-def _own_dbt_target(tmp_path_factory):
-    """Under pytest-xdist (`pytest -n`), each worker gets its own dbt target and log folders: a `coffeedata build`
-    in two workers at once would otherwise overwrite each other's run_results.json in the checkout's dbt/target."""
-    if not os.environ.get("PYTEST_XDIST_WORKER"):
-        yield
-        return
-    from coffeedata import cli
-
-    target = tmp_path_factory.getbasetemp() / "dbt-target"
-    mp = pytest.MonkeyPatch()
-    mp.setenv("DBT_TARGET_PATH", str(target))
-    mp.setenv("DBT_LOG_PATH", str(tmp_path_factory.getbasetemp() / "dbt-logs"))
-    mp.setattr(cli, "DBT_TARGET", target)
-    yield
-    mp.undo()
-
-
 @pytest.fixture(scope="session")
 def pg_server(tmp_path_factory):
     """A local Postgres for the admin's control plane (tests/pg.py): one per test session and xdist worker."""

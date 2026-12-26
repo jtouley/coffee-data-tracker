@@ -943,8 +943,8 @@ The verdict, with no threshold of its own:
 
 **How it reads unmerged output.** dbt's `lake()` globs never see `raw/connector=*/run_date=W/`. The check copies each
 connector's compacted file and checkpoints (fetches and run_manifests only: every judged column comes from them and
-earlier weeks) into `build/fetch-health/overlay/`, with every table's schema file, and passes it as one more entry of
-`lake_roots`. Copies, not links: a crawl that starts meanwhile may compact its partition. Checkpoints are copied
+earlier weeks) into `build/fetch-health/overlay/`, with every table's schema file, and lays it over the lake's own
+files (`build.part`). Copies, not links: a crawl that starts meanwhile may compact its partition. Checkpoints are copied
 before the compacted file, so a compaction in between duplicates rows (harmless: the judged columns are aggregates or
 the latest batch) instead of losing them. Slice sub-partitions (confirmation arms) are never copied.
 

@@ -269,6 +269,7 @@ def test_the_snapshot_carries_chains_only_when_given():
 @pytest.mark.parametrize("chains", [None, [{"roaster_id": "peets.com", "chain": False}]])
 def test_the_build_passes_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, tmp_path):
     """dbt reads var chain_flags in place of its seed only when the snapshot carries chain flags."""
+    from coffeedata import build
     from coffeedata.lake import Lake
 
     lake = Lake(str(tmp_path / "lake"))
@@ -282,15 +283,15 @@ def test_the_build_passes_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, 
     class Stop(Exception):
         pass
 
-    def fake_build(_lake, _db, extra=None):
-        seen.update(extra or {})
+    def fake_make(_lake, given, **_kw):
+        seen.update(given.variables)
         raise Stop
 
-    monkeypatch.setattr(cli, "dbt_build", fake_build)
+    monkeypatch.setattr(build, "make", fake_make)
     args = argparse.Namespace(db=str(tmp_path / "coffee.duckdb"), run_date="2026-10-19", accept_volume_change=False,
                               draft="d1", snapshot="s1", snapshot_sha256=decisions.digest(doc))  # fmt: skip
     with pytest.raises(Stop):
-        cli._build(args, lake, tmp_path / "coffee.duckdb", "2026-10-19", "b1", None)
+        cli._build(args, lake, tmp_path / "coffee.duckdb", "2026-10-19", None)
     assert seen.get("chain_flags") == chains
     assert ("chain_flags" in seen) == (chains is not None)
 

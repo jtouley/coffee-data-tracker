@@ -2,11 +2,13 @@
 
 import json
 from datetime import UTC, datetime
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
 
 from coffeedata import verdict
+from coffeedata.build import Inputs
 from coffeedata.lake import new_batch_id
 
 from .lakehelp import build_rows, needs_dbt, probe, product, run
@@ -320,36 +322,28 @@ def test_weekly_fails_before_crawling_without_verdicts(monkeypatch):
     assert calls == []
 
 
-def _dbt_vars(monkeypatch, tmp_path, fn) -> dict:
-    """The vars `coffeedata build` passes to dbt, with dbt itself faked."""
-    import subprocess
+def _given(monkeypatch, *flags, db) -> Inputs:
+    """What `coffeedata build` gives covenant to build from, with the build itself faked."""
+    import argparse
 
-    from coffeedata import cli
+    from coffeedata import build, cli
 
-    monkeypatch.setattr(cli, "DBT_TARGET", tmp_path / "target")
-    argv = []
+    given = []
     monkeypatch.setattr(
-        cli.subprocess, "run", lambda a, **kw: argv.append(a) or subprocess.CompletedProcess(a, 0)
+        build, "make", lambda lk, inputs, **k: given.append(inputs) or build.Made("b1", False, False)
     )
-    fn(cli)
-    dbt = next(a for a in argv if a[0] == "dbt")  # not the build's `git rev-parse` (its code_version)
-    return json.loads(dbt[dbt.index("--vars") + 1])
+    monkeypatch.setattr(build, "push", lambda lk: 0)
+    cli.cmd_build(argparse.Namespace(db=str(db), run_date="2026-10-19", **dict.fromkeys(flags, True)))
+    return given[0]
 
 
 def test_the_build_requires_verdicts_unless_rules_only_is_allowed(lake, monkeypatch, tmp_path):
-    import argparse
-
-    from coffeedata import cli, quality
-
-    monkeypatch.setattr(quality, "record_build", lambda *a, **k: False)  # nothing to record from a faked dbt
-    monkeypatch.setattr(cli, "_write_personal_marts", lambda *a: None)
-    db = str(tmp_path / "coffee.duckdb")
-    build = lambda **kw: lambda cli: cli.cmd_build(argparse.Namespace(db=db, run_date="2026-10-19", **kw))  # noqa: E731
+    db = tmp_path / "coffee.duckdb"
     _no_verdicts(monkeypatch)
-    assert _dbt_vars(monkeypatch, tmp_path, build())["require_verdicts"] is True
-    assert _dbt_vars(monkeypatch, tmp_path, build(allow_rules_only=True))["require_verdicts"] is False
+    assert _given(monkeypatch, db=db).variables["require_verdicts"] is True
+    assert _given(monkeypatch, "allow_rules_only", db=db).variables["require_verdicts"] is False
     monkeypatch.setenv("COFFEEDATA_ALLOW_RULES_ONLY", "1")
-    assert _dbt_vars(monkeypatch, tmp_path, build())["require_verdicts"] is False
+    assert _given(monkeypatch, db=db).variables["require_verdicts"] is False
 
 
 def _two_coffees(lake):
@@ -466,7 +460,7 @@ def test_a_release_without_checked_verdicts_is_never_served(lake, monkeypatch):
     _record(lake, "bnamed", "", False, "pass", rules_only_override="--allow-rules-only")
 
     with pytest.raises(ValueError, match=r"can't be served: no verdict model"):
-        quality.serve(lake, "b0909", "build for 2026-11-09")
+        quality.servable(lake, "b0909")
     for b, why in (("bnogate", "verdicts_cover_catalog did not run"), ("boff", "the verdict gate was off")):
         with pytest.raises(ValueError, match=why):
             quality.servable(lake, b)
@@ -479,7 +473,6 @@ def test_a_release_without_checked_verdicts_is_never_served(lake, monkeypatch):
     )
     monkeypatch.setenv("COFFEEDATA_ALLOW_RULES_ONLY", "1")
     assert quality.servable(lake, "b0909") == "COFFEEDATA_ALLOW_RULES_ONLY=1"
-    assert not (lake.root / "marts" / "release.parquet").exists()  # nothing was served
 
 
 def test_record_build_fails_a_build_whose_verdicts_werent_checked(lake, tmp_path, monkeypatch, caplog):
@@ -494,16 +487,17 @@ def test_record_build_fails_a_build_whose_verdicts_werent_checked(lake, tmp_path
     monkeypatch.delenv("COFFEEDATA_ALLOW_RULES_ONLY", raising=False)
     monkeypatch.setattr(quality, "RELEASE_TABLES", ())
     args = (lake, tmp_path / "missing.duckdb", "2026-11-09", tmp_path / "none.json")
+    record = partial(quality.record_build, *args, built_at=datetime.now(UTC), lake_url=lake.url)
     digest = "r/ingest@sha256:" + "a" * 64
     info = {"verdict_model": "m", "verdict_definition": verdict.DEFINITION_VERSION, "configured_image": digest,
             "verdicts_in_flight": 7}  # fmt: skip
-    assert quality.record_build(*args, results("m", True, "pass"), True, "ok", verdicts=info) is True
+    assert record(results("m", True, "pass"), True, "ok", verdicts=info) is True
     old = {"verdict_model": ""}
-    assert quality.record_build(*args, results("", None, None), True, "old", verdicts=old) is False
+    assert record(results("", None, None), True, "old", verdicts=old) is False
     assert "can't be served: no verdict model" in caplog.text
-    assert quality.record_build(*args, results("m", True, None), True, "nogate", verdicts=info) is False
+    assert record(results("m", True, None), True, "nogate", verdicts=info) is False
     named = info | {"verdict_model": "", "rules_only_override": "--allow-rules-only"}
-    assert quality.record_build(*args, results("", False, "pass"), True, "named", verdicts=named) is True
+    assert record(results("", False, "pass"), True, "named", verdicts=named) is True
     rec = {
         r[0]: r[1:]
         for r in lake.connect()
@@ -520,26 +514,19 @@ def test_record_build_fails_a_build_whose_verdicts_werent_checked(lake, tmp_path
 
 
 def test_the_build_records_its_verdict_inputs_and_override(lake, monkeypatch, tmp_path):
-    import argparse
-
-    from coffeedata import cli, quality
-
-    seen = {}
-    monkeypatch.setattr(quality, "record_build", lambda *a, **k: seen.update(k) or False)
-    monkeypatch.setattr(cli, "_write_personal_marts", lambda *a: None)
     monkeypatch.setattr(verdict, "in_flight", lambda lk: 12)
     _no_verdicts(monkeypatch)
     monkeypatch.setenv("COFFEEDATA_VERDICT_MODEL", "m")
     monkeypatch.setenv("COFFEEDATA_INGEST_IMAGE", "r/ingest@sha256:" + "b" * 64)
-    db = str(tmp_path / "coffee.duckdb")
-    build = lambda **kw: lambda cli: cli.cmd_build(argparse.Namespace(db=db, run_date="2026-10-19", **kw))  # noqa: E731
-    assert _dbt_vars(monkeypatch, tmp_path, build())["require_verdicts"] is True
-    assert seen["verdicts"] == {
+    db = tmp_path / "coffee.duckdb"
+    given = _given(monkeypatch, db=db)
+    assert given.variables["require_verdicts"] is True
+    assert given.notes["verdicts"] == {
         "verdict_model": "m", "verdict_definition": verdict.DEFINITION_VERSION,
         "configured_image": "r/ingest@sha256:" + "b" * 64, "rules_only_override": None, "verdicts_in_flight": 12,
     }  # fmt: skip
-    _dbt_vars(monkeypatch, tmp_path, build(allow_rules_only=True))
-    assert seen["verdicts"]["rules_only_override"] == "--allow-rules-only"
+    given = _given(monkeypatch, "allow_rules_only", db=db)
+    assert given.notes["verdicts"]["rules_only_override"] == "--allow-rules-only"
 
 
 def test_the_site_refuses_a_served_release_without_checked_verdicts(lake, monkeypatch, tmp_path):
@@ -563,20 +550,22 @@ def test_the_site_refuses_a_served_release_without_checked_verdicts(lake, monkey
 def test_rollback_to_a_release_without_verdicts_needs_a_named_reason(lake, monkeypatch):
     import pytest
 
-    from coffeedata import cli, quality
+    from coffeedata import build, cli
 
     _no_verdicts(monkeypatch)
-    got = []
-    dbs = []  # rollback serves into cli.SERVED_DB, never the cwd-relative default
-    monkeypatch.setattr(quality, "rollback", lambda lk, to, reason, db=None, rules_only_override=None: dbs.append(
-        db) or got.append(rules_only_override) or "b0")  # fmt: skip
+    got, dbs = [], []
+    monkeypatch.setattr(build, "ready", lambda lk: "b1")
+    monkeypatch.setattr(
+        build, "rollback", lambda lk, to, reason, *, rules_only=False: got.append(rules_only) or "b0"
+    )
+    monkeypatch.setattr(build, "served_tables", lambda lk, db: dbs.append(db))
     monkeypatch.setattr(cli, "cmd_publish", lambda a: None)
     monkeypatch.setattr(cli, "_export_and_site", lambda *a: None)
     with pytest.raises(SystemExit, match="needs --reason"):
         cli.main(["rollback", "--to", "b0", "--allow-rules-only"])
     cli.main(["rollback", "--to", "b0", "--allow-rules-only", "--reason", "fork without a key"])
     cli.main(["rollback", "--to", "b0"])
-    assert got == ["rollback --allow-rules-only (fork without a key)", None]
+    assert got == [True, False]
     assert dbs == [cli.SERVED_DB, cli.SERVED_DB]
 
 
@@ -638,35 +627,6 @@ def test_a_failed_read_during_the_wait_is_retried_not_fatal(lake, monkeypatch, c
     cli.main(["classify", "--wait", "3"])
     got = json.loads(capsys.readouterr().out)
     assert got["wait_read_failures"] == 3 and got["still_open"] == ["mb1"]
-
-
-def test_rollback_skips_releases_that_cant_be_served(lake, monkeypatch):
-    """After the guard, a plain `rollback` from the 11-16 release would pick 11-09, which can't be served (no verdict
-    model). It picks the newest earlier release that can be, and says plainly when none can."""
-    import pytest
-
-    from coffeedata import quality
-
-    _no_verdicts(monkeypatch)
-    _record(lake, "b1026", "m", True, "pass")
-    _record(lake, "b1102", "", None, None)
-    _record(lake, "b1109", "m", True, None)  # the gate never ran
-    _record(lake, "b1116", "m", True, "pass")
-    history = ["b1026", "b1102", "b1109", "b1116"]
-    monkeypatch.setattr(quality, "builds", lambda lk: [(b, "2026-11-16", True) for b in history])
-    monkeypatch.setattr(quality, "served", lambda lk: {"build_id": "b1116"})
-    served = []
-    monkeypatch.setattr(
-        quality, "serve", lambda lk, b, reason, **kw: served.append((b, kw["rules_only_override"]))
-    )
-    assert quality.rollback(lake) == "b1026"
-    # With a named override, the newest earlier release is servable again (its record still says why).
-    assert quality.rollback(lake, rules_only_override="rollback --allow-rules-only (fork)") == "b1109"
-    assert served == [("b1026", None), ("b1109", "rollback --allow-rules-only (fork)")]
-    history.remove("b1026")
-    with pytest.raises(ValueError, match=r"no earlier passing release can be served: 2 passed their checks"):
-        quality.rollback(lake)
-    assert len(served) == 2
 
 
 def test_in_flight_counts_versions_awaiting_this_models_verdict(lake, monkeypatch):

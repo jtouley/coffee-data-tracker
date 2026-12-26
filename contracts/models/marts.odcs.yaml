@@ -24,6 +24,11 @@ schema:
   physicalName: dim_roaster
   physicalType: table
   description: One row per roaster in the registry, with its site, platform, status and coffee counts.
+  customProperties:
+  - property: mayChange
+    value:
+      limit: 10%
+      reason: a week's new status, platform and probe are in the roaster's own row
   properties:
   - name: roaster_id
     logicalType: string
@@ -81,14 +86,23 @@ schema:
     logicalType: date
     physicalType: date
     description: The last probe that answered.
+    customProperties:
+    - property: expectedToChange
+      value: the seed list's probe is repeated
   - name: last_ok_run
     logicalType: date
     physicalType: date
     description: The run of its last ok fetch.
+    customProperties:
+    - property: expectedToChange
+      value: the last run that reached the roaster
   - name: last_fetch
     logicalType: timestamp
     physicalType: timestamp with time zone
     description: Its last fetch attempt.
+    customProperties:
+    - property: expectedToChange
+      value: every run tries the roaster again
   - name: status
     logicalType: string
     physicalType: varchar
@@ -117,10 +131,16 @@ schema:
     logicalType: integer
     physicalType: bigint
     description: Coffees listed now, without archived and wholesale listings.
+    customProperties:
+    - property: expectedToChange
+      value: a count of this week's catalog
   - name: coffees_in_stock
     logicalType: integer
     physicalType: bigint
     description: Listed coffees in stock.
+    customProperties:
+    - property: expectedToChange
+      value: a count of this week's catalog
   - name: coffees_archived
     logicalType: integer
     physicalType: bigint
@@ -144,6 +164,11 @@ schema:
   physicalType: table
   description: One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest
     listing; delisted coffees stay with is_listed = false.
+  customProperties:
+  - property: mayChange
+    value:
+      limit: 15%
+      reason: a week's new prices, stock, notes and verdicts are in the coffee's own row
   properties:
   - name: coffee_id
     logicalType: string
@@ -206,10 +231,16 @@ schema:
     logicalType: date
     physicalType: date
     description: The last counted run it was listed in.
+    customProperties:
+    - property: expectedToChange
+      value: the last weekly run that saw it, so every run moves it
   - name: weeks_listed
     logicalType: integer
     physicalType: bigint
     description: Counted runs it was listed in.
+    customProperties:
+    - property: expectedToChange
+      value: one more each week it is listed
   - name: is_listed
     logicalType: boolean
     physicalType: boolean
@@ -474,6 +505,15 @@ schema:
   description: 'One row per origin_country x process over the current catalog (int_current_catalog): non-wholesale, non-blend
     coffees with an origin from US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
     with coffee and roaster counts, price per 100 g quantiles and the origin''s top tasting notes.'
+  customProperties:
+  - property: mayChange
+    value:
+      limit: not judged
+      reason: each row is this week's figures of a market
+  - property: mayLose
+    value:
+      limit: 5%
+      reason: a market with no listed coffee left has no row
   properties:
   - name: origin_country
     logicalType: string
@@ -540,6 +580,15 @@ schema:
     run, when the roaster has an earlier run and the store published the coffee since that run (or doesn''t say when).
     A product seen only now because more of a catalog is read is new to the build, not a new arrival. Served with the
     release (quality.RELEASE_TABLES): the site and the MCP server read it.'
+  customProperties:
+  - property: mayChange
+    value:
+      limit: not judged
+      reason: it lists what is new this week
+  - property: mayLose
+    value:
+      limit: not judged
+      reason: it lists what is new this week
   properties:
   - name: coffee_id
     logicalType: string

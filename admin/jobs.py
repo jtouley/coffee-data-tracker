@@ -25,7 +25,7 @@ from coffeedata.connectors import CONNECTORS, TEST_ID, week_of
 
 ROASTER = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 ROASTERS = re.compile(rf"{ROASTER.pattern}(,{ROASTER.pattern}){{0,19}}")  # 1 to 20 domains, comma-separated
-BUILD = re.compile(r"[0-9A-Za-z-]{1,64}")
+BUILD = re.compile(r"[0-9A-Za-z-]{1,80}")
 CRAWL_JOB = {c: "crawl-" + c.replace("_", "-") for c in sorted(CONNECTORS)}
 
 

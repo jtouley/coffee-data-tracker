@@ -1,4 +1,5 @@
-{#- Read every file of a lake table: each root in var('lake_roots') is a local dir or an hf:// dataset URL. -#}
+{#- Read every file of a lake table, from the folder a build's files are laid out in (COVENANT_STAGED, one folder per
+    table as in the lake; coffeedata.build.lake_files). A lake folder itself has that layout too. -#}
 {% macro lake(table) -%}
 {%- set globs = {
     'snapshots': 'snapshots/*/*.parquet', 'bodies': 'bodies/*/*.parquet', 'fetches': 'fetches/*/*.parquet',
@@ -10,14 +11,5 @@
     'bags': 'bags/*.parquet', 'photos': 'photos/*.parquet',
     'run_overrides': 'run_overrides/*.parquet', 'builds': 'builds/*/*.parquet',
     'run_manifests': 'run_manifests/*/*.parquet', 'serving_log': 'serving_log/*.parquet'} -%}
-{#- A remote root is read only for folders it has (var('remote_folders'); none: all of them), since DuckDB fails on a
-    glob over a Hugging Face folder that doesn't exist yet. The local root always has the table's schema file. -#}
-{%- set folders = var('remote_folders', none) -%}
-{%- set paths = [] -%}
-{%- for root in var('lake_roots') -%}
-  {%- if not root.startswith('hf://') or folders is none or globs[table].split('/')[0] in folders -%}
-    {%- do paths.append("'" ~ root ~ "/" ~ globs[table] ~ "'") -%}
-  {%- endif -%}
-{%- endfor -%}
-read_parquet([{{ paths | join(', ') }}], union_by_name = true, hive_partitioning = false)
+read_parquet('{{ env_var("COVENANT_STAGED", "lake") }}/{{ globs[table] }}', union_by_name = true, hive_partitioning = false)
 {%- endmacro %}

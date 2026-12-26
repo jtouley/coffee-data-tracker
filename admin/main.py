@@ -72,7 +72,7 @@ SLOW_S = 8  # the page says the lake is slow after this long (admin.js)
 RUNBOOK_OFF = ("https://github.com/jtouley/coffee-data-tracker/blob/main/runbook/troubleshooting.md"
                "#the-admin-says-actions-are-off")  # fmt: skip
 WEEK_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-BUILD_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")
+BUILD_RE = re.compile(r"^[0-9A-Za-z-]{1,80}$")
 
 # Reachable signed out. Everything else needs a session (tests/test_admin.py walks every route).
 PUBLIC = {

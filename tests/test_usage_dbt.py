@@ -677,15 +677,16 @@ def test_usage_models_never_reach_a_public_model_export_or_share(tmp_path):
     served mart, release table, app export or share descends from them. Checked on both projects' manifests: the
     main one has no node, source or macro from the usage project, and the usage one has no public, served or
     exported name and nothing with access public; its marts have enforced contracts (private)."""
-    from coffeedata import cli, public, quality
+    from coffeedata import public, quality
 
     main = _manifest(REPO / "dbt", tmp_path / "main")
     usage = _manifest(usage_build.PROJECT, tmp_path / "usage")
     usage_models = {n["name"] for n in usage["nodes"].values() if n["resource_type"] == "model"}
     assert usage_models == usage_build.models() and len(usage_models) >= 15
-    published = (
-        set(public.PUBLIC_TABLES) | set(quality.SERVED_MARTS) | set(quality.RELEASE_TABLES) | set(cli.MARTS)
-    )
+    lakes = yaml.safe_load((REPO / "covenant.yaml").read_text())["remote"]["datasets"].values()
+    exported = {t.partition(".")[2] for d in lakes for e in d["exports"] for t in e.get("tables", [])}
+    assert {"fct_shot", *quality.SERVED_MARTS} <= exported  # what a build writes to marts/
+    published = set(public.PUBLIC_TABLES) | set(quality.RELEASE_TABLES) | exported
     assert not usage_models & published
     assert not any(m.startswith("public_") for m in usage_models)
     for n in usage["nodes"].values():
@@ -740,10 +741,10 @@ def test_nothing_public_names_the_usage_project_its_database_or_dataset():
                 assert name.lower() not in text, (f, name)
     assert usage_build.DB not in (importers.MAIN_DB, importers.SERVED_DB, importers.DB)
     # the main build runs the main project only
-    from coffeedata import cli
+    from coffeedata import build
 
-    build_src = inspect.getsource(cli.dbt_build)
-    assert set(re.findall(r'"--project-dir",\s*"([^"]+)"', build_src)) == {"dbt"} and "usage" not in build_src
+    assert yaml.safe_load((REPO / "covenant.yaml").read_text())["dbt"] == "dbt"
+    assert "usage" not in inspect.getsource(build)
     # only cmd_usage_build and cmd_geo_update in the CLI name the usage build
     tree = ast.parse((REPO / "src/coffeedata/cli.py").read_text())
     users = set()

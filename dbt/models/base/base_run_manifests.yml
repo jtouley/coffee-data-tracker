@@ -6,6 +6,8 @@ models:
   config:
     contract:
       enforced: true
+    schema: main
+    materialized: table
   meta:
     contract: run_manifests
     contract_version: 1.4.0

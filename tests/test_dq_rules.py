@@ -1,11 +1,14 @@
 """The data-quality rules evaluated in eval/dq (README): per-adapter volume bands (#11), near-duplicate roasters
 (#12), price per 100 g outliers (#7) and cross-table reconciliation (#4). Each warns and never fails the build."""
 
+import argparse
 import re
+import shutil
+from pathlib import Path
 
 import duckdb
 
-from .lakehelp import manifest, needs_dbt, run
+from .lakehelp import ANY_SHARE, builds_with, manifest, needs_dbt, run
 from .lakehelp import product as _product
 from .test_dbt import build, run_dbt
 from .test_quality import _passing_builds
@@ -167,10 +170,10 @@ def test_the_public_tables_reconcile_and_a_reclassified_product_is_no_disagreeme
     )
 
 
-def _release(tmp_path, name: str, run_date: str = WEEK2, drop: dict | None = None) -> dict[str, dict]:
+def _release(tmp_path, name: str, run_date: str = WEEK2, drop: dict | None = None) -> dict:
     """Write the built public tables as a release's files, under a releases/run_date=.../build=... path as the lake
     keeps them (the path must not leak into the rows: price events keep their own run_date), and return the
-    previous_release var `coffeedata build` passes for it. drop: {table: [columns]} left out of the files, as in a
+    variables `coffeedata build` passes for it. drop: {table: [columns]} left out of the files, as in a
     release written before those columns were added."""
     out = tmp_path / "releases" / f"run_date={run_date}" / f"build={name}"
     out.mkdir(parents=True)
@@ -182,9 +185,9 @@ def _release(tmp_path, name: str, run_date: str = WEEK2, drop: dict | None = Non
         cols = f"* exclude ({', '.join(gone)})" if gone else "*"
         con.execute(f"copy (select {cols} from {t}) to '{path}' (format parquet)")
         names = [r[0] for r in con.execute(f"describe select * from '{path}'").fetchall()]
-        spec[t] = {"path": str(path), "columns": names}
+        spec[t] = names
     con.close()
-    return spec
+    return {"previous_release": str(out), "previous_release_columns": spec}
 
 
 def _changes(tmp_path) -> dict[tuple[str, str, str], int]:
@@ -198,13 +201,14 @@ def _changes(tmp_path) -> dict[tuple[str, str, str], int]:
 
 def _tamper(tmp_path, spec: dict, where: str) -> dict:
     """The served price events with one event's price rewritten (+1): a past price changed with nothing to show."""
-    path = tmp_path / "tampered.parquet"
+    was, now = Path(spec["previous_release"]), tmp_path / "tampered"
+    shutil.copytree(was, now)
+    src, path = was / "public_price_event.parquet", now / "public_price_event.parquet"
     con = duckdb.connect()
-    src = spec["public_price_event"]["path"]
     con.execute(f"copy (select * replace (case when {where} then price_usd + 1 else price_usd end as price_usd) "
                 f"from '{src}') to '{path}' (format parquet)")  # fmt: skip
     con.close()
-    return spec | {"public_price_event": spec["public_price_event"] | {"path": str(path)}}
+    return spec | {"previous_release": str(now)}
 
 
 def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
@@ -238,7 +242,7 @@ def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
         hour=13)  # fmt: skip
     run(lake, WEEK2, rid, [product("A"), product("P", coffee=False, title="Single Cups Mug"),
                            product("V", 28.5, **venus)], hour=13)  # fmt: skip
-    same_run = {"as_of_run": WEEK2, "previous_release": served, "previous_release_run_date": WEEK2}
+    same_run = {"as_of_run": WEEK2, "previous_release_run_date": WEEK2} | served
     r = build(lake, tmp_path, check=False, **same_run)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
@@ -255,9 +259,7 @@ def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
     notes = quality.release_notes(tmp_path / "coffee.duckdb")
     assert any(n.startswith("public_coffee: ") and "removed 1 (reclassified 1)" in n for n in notes), notes
     # An event that changed on a coffee whose own row didn't is unexplained: it warns, and the build still passes.
-    r = build(
-        lake, tmp_path, check=False, **same_run | {"previous_release": _tamper(tmp_path, served, "true")}
-    )
+    r = build(lake, tmp_path, check=False, **same_run | _tamper(tmp_path, served, "true"))
     assert r.returncode == 0 and re.search(r"WARN \d+ release_changes_explained", r.stdout), r.stdout[-3000:]
 
 
@@ -272,7 +274,7 @@ def test_an_ordinary_week_explains_itself_and_a_rewritten_past_price_does_not(la
     run(lake, WEEK2, rid, [product("A", 20.0), product("B", 18.0)])
     manifest(lake, WEEK2, [rid])
     week = {"as_of_run": WEEK2, "previous_release_run_date": WEEK1}
-    r = build(lake, tmp_path, check=False, **week, previous_release=served)
+    r = build(lake, tmp_path, check=False, **week, **served)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert not any(c == "public_coffee" for c, _, _ in changes), (
@@ -280,7 +282,7 @@ def test_an_ordinary_week_explains_itself_and_a_rewritten_past_price_does_not(la
     )  # no history_changed for the weekly advance
     assert not any(reason == "unexplained" for _, _, reason in changes), changes
     tampered = _tamper(tmp_path, served, f"coffee_id = '{rid}:A'")
-    r = build(lake, tmp_path, check=False, **week, previous_release=tampered)
+    r = build(lake, tmp_path, check=False, **week, **tampered)
     assert r.returncode == 0 and re.search(r"WARN 2 release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_price_event", "removed", "unexplained")] == 1
@@ -317,14 +319,14 @@ def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explaine
     week = {"as_of_run": WEEK1, "previous_release_run_date": WEEK1}
     build(lake, tmp_path, config_dir=config("3"), **week).close()
     served = _release(tmp_path, "independent", run_date=WEEK1)
-    r = build(lake, tmp_path, check=False, config_dir=config("21"), previous_release=served, **week)
+    r = build(lake, tmp_path, check=False, config_dir=config("21"), **served, **week)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "removed", "chain")] == 1
     assert changes[("public_coffee", "removed", "roaster_left")] == 1
     assert not any(reason == "unexplained" for _, _, reason in changes), changes
     chain = _release(tmp_path, "chain", run_date=WEEK1)
-    r = build(lake, tmp_path, check=False, config_dir=config("3"), previous_release=chain, **week)
+    r = build(lake, tmp_path, check=False, config_dir=config("3"), **chain, **week)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "added", "first_coffee")] == 1
@@ -342,14 +344,14 @@ def test_a_served_release_missing_a_column_still_reconciles_and_warns(lake, tmp_
     served = _release(tmp_path, "w1", run_date=WEEK1, drop={"public_coffee": ["is_wholesale"]})
     run(lake, WEEK2, rid, [product("A"), product("B")])
     manifest(lake, WEEK2, [rid])
-    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, previous_release=served,
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, **served,
               previous_release_run_date=WEEK1)  # fmt: skip
     assert r.returncode == 0 and re.search(r"WARN 1 release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_coffee", "schema", "missing_column:is_wholesale")] == 1
     # No served table at all for one of them: reported too, and that table isn't compared.
-    del served["public_roaster"]
-    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, previous_release=served,
+    del served["previous_release_columns"]["public_roaster"]
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, **served,
               previous_release_run_date=WEEK1)  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
     changes = _changes(tmp_path)
@@ -357,41 +359,19 @@ def test_a_served_release_missing_a_column_still_reconciles_and_warns(lake, tmp_
     assert not any(t == "public_roaster" and c != "schema" for t, c, _ in changes), changes
 
 
-def test_a_served_release_that_cannot_be_read_is_reported_not_a_failed_build(
-    lake, tmp_path, monkeypatch, caplog
-):
-    from coffeedata import quality
-
-    def broken(lk, build_id):
-        raise OSError("HTTP 429")
-
-    monkeypatch.setattr(quality, "release_files", broken)
-    monkeypatch.setattr("time.sleep", lambda s: None)
-    spec, status = quality.stage_previous_release(lake, "b0", tmp_path / "previous")
-    assert spec == {} and status == "unreadable: OSError"
-    assert "not reconciled" in caplog.text
-    run(lake, WEEK2, "onyxcoffeelab.com", [product("A")])
-    r = build(lake, tmp_path, check=False, previous_release_status=status, baseline_build="b0")
-    assert r.returncode == 0 and re.search(r"WARN 1 release_changes_explained", r.stdout), r.stdout[-3000:]
-    assert _changes(tmp_path) == {("release", "not_reconciled", "unreadable: OSError"): 1}
-
-
 def test_the_reconciliation_runs_after_the_gate_and_never_decides_it(lake, tmp_path, monkeypatch, caplog):
-    """dbt_build runs the report-only nodes (release_changes and its tests) in a step of their own: even an error
+    """covenant runs the report-only nodes (release_changes and its tests) in a step of their own: even an error
     there (here, a served file that is gone) leaves the build's verdict to the real checks."""
     from coffeedata import cli, quality
 
     run(lake, WEEK2, "onyxcoffeelab.com", [product("A")])
     manifest(lake, WEEK2, ["onyxcoffeelab.com"])
-    gone = {"public_coffee": {"path": str(tmp_path / "gone.parquet"), "columns": ["coffee_id"]}}
-    floors = {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0, "require_verdicts": False,
-              "as_of_run": WEEK2, "lake_roots": [str(lake.root)]}  # fmt: skip
+    builds_with(monkeypatch, **ANY_SHARE, previous_release=str(tmp_path / "gone"),
+                previous_release_columns={"public_coffee": ["coffee_id"]})  # fmt: skip
+    monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
+    monkeypatch.setattr(cli, "_today", lambda: WEEK2)
     db = tmp_path / "coffee.duckdb"
-    passed, results = cli.dbt_build(lake, db, floors | {"previous_release": gone}, target=tmp_path / "target")
-    assert passed, [
-        r.get("status") for step in results for r in step.get("results", []) if r.get("status") != "pass"
-    ]
-    assert "report-only step" in caplog.text
+    assert cli.cmd_build(argparse.Namespace(db=str(db), run_date=WEEK2)) is True
     con = duckdb.connect(str(db), read_only=True)
     assert quality.release_change_counts(con) == [
         (("release", "not_reconciled", "release_changes_missing"), 1)

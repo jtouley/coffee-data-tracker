@@ -10,10 +10,10 @@ import shutil
 import duckdb
 import pytest
 
-from coffeedata import cli, decisions, quality
+from coffeedata import build, cli, decisions, quality
 from coffeedata.lake import Lake
 
-from .lakehelp import needs_dbt, product, run
+from .lakehelp import ANY_SHARE, builds_with, needs_dbt, product, run
 
 RID = "onyxcoffeelab.com"
 FULL = [product(str(i)) for i in range(30)] + [product("mug", coffee=False)]
@@ -82,12 +82,7 @@ def test_corrections_are_train_labels_and_never_held_out_ones(tmp_path):
 
 @needs_dbt
 def test_a_draft_applies_its_snapshot_is_never_served_and_publish_serves_it(lake, monkeypatch, tmp_path):
-    real = cli.dbt_build
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
-    monkeypatch.setattr(
-        cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot"]
-    )
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-19")
     snaps = tmp_path / "snapshots"
@@ -139,8 +134,8 @@ def test_a_draft_applies_its_snapshot_is_never_served_and_publish_serves_it(lake
     assert quality.served(lake)["build_id"] == base
     assert quality.unpublished_drafts(lake) == {draft}
     assert quality.build_diff(lake).get("new") != draft  # only the base is left: nothing to compare
-    with pytest.raises(ValueError, match="never published"):
-        quality.rollback(lake, draft)
+    with pytest.raises(ValueError, match="draft"):
+        build.rollback(lake, draft, "not published")
     changes = (
         duckdb.connect()
         .execute(
@@ -197,12 +192,7 @@ def test_a_version_include_never_breaks_a_build_over_an_aliass_copy(lake, monkey
 
     from .lakehelp import probe
 
-    real = cli.dbt_build
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
-    monkeypatch.setattr(
-        cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot"]
-    )
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     today = {"d": "2026-10-19"}
     monkeypatch.setattr(cli, "_today", lambda: today["d"])

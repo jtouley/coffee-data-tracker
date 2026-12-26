@@ -41,7 +41,7 @@ from pydantic import (
     model_validator,
 )
 
-from coffeedata.lake import USAGE_VALUES
+from coffeedata.lake import BUILD_ID, USAGE_VALUES
 
 EVENTS = USAGE_VALUES["event"]
 SURFACES = USAGE_VALUES["surface"]
@@ -89,8 +89,8 @@ PRODUCT_ID = r"[^\x00-\x1f\x7f@]{1,120}"
 RoasterId = Annotated[str, StringConstraints(min_length=3, max_length=100, pattern=rf"^{ROASTER_ID}$")]
 CoffeeId = Annotated[str, StringConstraints(max_length=221, pattern=rf"^{ROASTER_ID}:{PRODUCT_ID}$")]
 Utm = Annotated[str, StringConstraints(min_length=1, max_length=40, pattern=r"^[a-z0-9._-]+$")]
-# The catalog build the page was showing: lake.new_batch_id()'s shape.
-Release = Annotated[str, StringConstraints(pattern=r"^[0-9]{8}T[0-9]{6}-[0-9a-f]{6}$")]
+# The catalog build the page was showing.
+Release = Annotated[str, StringConstraints(pattern=rf"^{BUILD_ID}$")]
 EventId = Annotated[
     str,
     StringConstraints(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"),

@@ -11,8 +11,6 @@ target-path: "target"
 clean-targets: ["target"]
 
 vars:
-  # Lake roots to read: the local lake/staging dir, plus the remote dataset when publishing (see lake.py).
-  lake_roots: ["lake"]
   config_dir: "config"
   # Failed weekly runs in a row before a roaster is unreachable. The weekly run passes registry.MAX_FAILURES.
   max_failures: 3
@@ -65,11 +63,11 @@ vars:
   # The day of the build, for freshness (empty: no check), and the served release the volume check compares with.
   today: ""
   baseline_build: ""
-  # The served release's public tables ({table: parquet path}), set by `coffeedata build`; release_changes
-  # reconciles this build's public tables against them (empty: nothing served, nothing to reconcile).
-  previous_release: {}
-  # The build this run is (release_build_id on every release table); set by `coffeedata build`.
-  build_id: ""
+  # The served release's public tables, set by `coffeedata build`: a folder with a copy of each and each one's
+  # columns. release_changes reconciles this build's public tables against them (empty: nothing served, nothing to
+  # reconcile).
+  previous_release: ""
+  previous_release_columns: {}
   # Completeness of the as_of_run run (checked only when as_of_run is set): the share of expected roasters it
   # tried (a skipped roaster is a hole, not a failure) and the share it fetched successfully.
   # The ok share counts only roasters that have a catalog (run_completeness has_catalog: no_catalog stores, which
@@ -165,6 +163,9 @@ models:
       # Tables for staging read more than once, so each build reads the lake for them once (every read sees the
       # same lake) and stg_run_quality's walk runs once.
       stg_fetches: {+materialized: table}
+      # Of files a build is given, which are there only while it runs.
+      stg_decisions: {+materialized: table}
+      stg_prefilter: {+materialized: table}
       stg_snapshots: {+materialized: table}
       stg_run_quality: {+materialized: table}
       stg_runs: {+materialized: table}

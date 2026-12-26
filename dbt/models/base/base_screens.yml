@@ -8,6 +8,8 @@ models:
   config:
     contract:
       enforced: true
+    schema: main
+    materialized: table
   meta:
     contract: screens
     contract_version: 1.2.0

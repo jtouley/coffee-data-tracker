@@ -223,6 +223,25 @@ def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
     return [common | r for r in rows]
 
 
+# The real seed list has ~2,700 roasters that a small lake never fetches; completeness has its own tests.
+ANY_SHARE = {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}
+
+
+def builds_with(monkeypatch, **over) -> list[dict]:
+    """Have every `coffeedata build` of this test give dbt `over` over its own variables. Returns the variables of
+    each build so far, as given."""
+    from coffeedata import build
+
+    real, seen = build.variables, []
+
+    def variables(lake, extra=None):
+        seen.append(real(lake, dict(extra or {}) | over))
+        return seen[-1]
+
+    monkeypatch.setattr(build, "variables", variables)
+    return seen
+
+
 def contract(name: str) -> dict:
     """An internal contract (contracts/internal/<name>.odcs.yaml), parsed."""
     return yaml.safe_load((INTERNAL_CONTRACTS / f"{name}.odcs.yaml").read_text())
