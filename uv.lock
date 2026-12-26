@@ -505,7 +505,7 @@ dev = [
     { name = "dbterd", specifier = "==1.35.3" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "jsonschema", specifier = ">=4.20" },
-    { name = "odcs-covenant", extras = ["dev", "huggingface"], git = "https://github.com/jtouley/covenant?tag=v0.1.0" },
+    { name = "odcs-covenant", extras = ["dev", "huggingface"], git = "https://github.com/jtouley/covenant?rev=f855e4e831814972a6e68b8b0cdf6ff447acc4eb" },
     { name = "pg8000", specifier = ">=1.31" },
     { name = "pillow", specifier = ">=11" },
     { name = "respx", specifier = ">=0.21" },
@@ -1486,8 +1486,8 @@ wheels = [
 
 [[package]]
 name = "odcs-covenant"
-version = "0.1.0"
-source = { git = "https://github.com/jtouley/covenant?tag=v0.1.0#5df910d4d86f95324f9168981611e359b5ef10fd" }
+version = "0.5.0"
+source = { git = "https://github.com/jtouley/covenant?rev=f855e4e831814972a6e68b8b0cdf6ff447acc4eb#f855e4e831814972a6e68b8b0cdf6ff447acc4eb" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
