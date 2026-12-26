@@ -171,8 +171,13 @@ erDiagram
     int_crawl_rule_coffees {
         varchar input_hash PK
     }
-    int_crawl_rule_coffees__changes
-    int_crawl_rule_coffees__pending
+    int_crawl_rule_coffees__changes {
+        varchar _change_type PK
+        varchar input_hash PK
+    }
+    int_crawl_rule_coffees__pending {
+        varchar input_hash PK
+    }
     int_crawl_rule_inputs {
         varchar input_hash PK
     }
@@ -233,8 +238,13 @@ erDiagram
     int_tag_decisions {
         varchar input_hash PK
     }
-    int_tag_decisions__changes
-    int_tag_decisions__pending
+    int_tag_decisions__changes {
+        varchar _change_type PK
+        varchar input_hash PK
+    }
+    int_tag_decisions__pending {
+        varchar input_hash PK
+    }
     int_tag_decoding_parity {
         varchar roaster_id PK
         varchar product_id PK
@@ -251,8 +261,8 @@ erDiagram
 | `int_catalog_candidates` | intermediate | 19 | One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_catalog_decided` | intermediate | 12 | One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready as far as the build can tell (ready_flags). | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_crawl_rule_coffees` | intermediate | 3 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
-| `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
-| `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
+| `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
+| `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_inputs` | intermediate | 7 | One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_crawl_slo_roasters` | intermediate | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [dbt/models/crawl_slo.yml](../dbt/models/crawl_slo.yml) |
 | `int_current_catalog` | intermediate | 44 | One row per coffee in the current catalog, as on the site: dim_coffee's rows that are listed now, without the roasters' archived back catalogs (macro is_current). | unique: coffee_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
@@ -268,8 +278,8 @@ erDiagram
 | `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [dbt/models/intermediate/_intermediate__models.yml](../dbt/models/intermediate/_intermediate__models.yml) |
 | `int_tag_decision_inputs` | intermediate | 8 | One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made from. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `int_tag_decisions` | intermediate | 3 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
-| `int_tag_decisions__changes` | intermediate | 4 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
-| `int_tag_decisions__pending` | intermediate | 9 | Not stated in the model's description. | none tested | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
+| `int_tag_decisions__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
+| `int_tag_decisions__pending` | intermediate | 9 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
 | `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | unique_key: roaster_id, product_id, input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 
 `*_id` columns without a relationships test:
@@ -357,8 +367,12 @@ erDiagram
     stg_products {
         varchar input_hash PK
     }
-    stg_products__changes
+    stg_products__changes {
+        varchar _change_type PK
+        varchar input_hash PK
+    }
     stg_products__pending {
+        varchar input_hash PK
         struct_list filters "nested: stg_products__pending__filters"
     }
     stg_products__pending__filters {
@@ -454,8 +468,12 @@ erDiagram
     stg_variant_grams {
         varchar grams_key PK
     }
-    stg_variant_grams__changes
+    stg_variant_grams__changes {
+        varchar _change_type PK
+        varchar grams_key PK
+    }
     stg_variant_grams__pending {
+        varchar grams_key PK
         struct_list variants "nested: stg_variant_grams__pending__variants"
     }
     stg_variant_grams__pending__variants {
@@ -496,8 +514,8 @@ erDiagram
 | `stg_product_inputs` | staging | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_product_rule_inputs` | staging | 10 | One row per product version (input_hash) with everything a row of stg_products is made from: its text, Claude's verdict and the owner's keyword filters. | unique: input_hash | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_products` | staging | 25 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/staging.odcs.yaml](../contracts/models/staging.odcs.yaml) |
-| `stg_products__changes` | staging | 26 | Not stated in the model's description. | none tested | [dbt/models/staging/stg_products.yml](../dbt/models/staging/stg_products.yml) |
-| `stg_products__pending` | staging | 11 | Not stated in the model's description. | none tested | [dbt/models/staging/stg_products.yml](../dbt/models/staging/stg_products.yml) |
+| `stg_products__changes` | staging | 26 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/staging/stg_products.yml](../dbt/models/staging/stg_products.yml) |
+| `stg_products__pending` | staging | 11 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/staging/stg_products.yml](../dbt/models/staging/stg_products.yml) |
 | `stg_registry` | staging | 17 | One row per roaster the registry knows: the seed list (stg_roaster_seed) joined with the roasters the lake adds by discovery or by hand (stg_registry_records, the newest record per roaster). | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | unique_key (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, added_at, name, city, state, locations, opted_out | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 | `stg_roaster_seed` | staging | 12 | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters stg_registry starts from, empty text read as null. | unique: roaster_id | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
@@ -513,8 +531,8 @@ erDiagram
 | `stg_shots` | staging | 22 | One row per current shot: the latest record of each shot_id (a correction logs the same id again), without retracted shots. | unique: shot_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
 | `stg_snapshots` | staging | 19 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only and tags decoded. | unique_key: roaster_id, run_date, product_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_variant_grams` | staging | 4 | Not stated in the model's description. | unique_key: grams_key | [contracts/models/staging.odcs.yaml](../contracts/models/staging.odcs.yaml) |
-| `stg_variant_grams__changes` | staging | 5 | Not stated in the model's description. | none tested | [dbt/models/staging/stg_variant_grams.yml](../dbt/models/staging/stg_variant_grams.yml) |
-| `stg_variant_grams__pending` | staging | 7 | Not stated in the model's description. | none tested | [dbt/models/staging/stg_variant_grams.yml](../dbt/models/staging/stg_variant_grams.yml) |
+| `stg_variant_grams__changes` | staging | 5 | Not stated in the model's description. | unique_key: _change_type, grams_key | [dbt/models/staging/stg_variant_grams.yml](../dbt/models/staging/stg_variant_grams.yml) |
+| `stg_variant_grams__pending` | staging | 7 | Not stated in the model's description. | unique_key: grams_key | [dbt/models/staging/stg_variant_grams.yml](../dbt/models/staging/stg_variant_grams.yml) |
 | `stg_variant_grams_inputs` | staging | 6 | One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what coffeedata.bag_weight reads. | unique: grams_key | [dbt/models/schema.yml](../dbt/models/schema.yml) |
 | `stg_verdicts` | staging | 3 | One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model and definition (vars verdict_model, verdict_definition; verdict.py). | unique: input_hash | [dbt/models/staging/_staging__models.yml](../dbt/models/staging/_staging__models.yml) |
 

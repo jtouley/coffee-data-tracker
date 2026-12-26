@@ -3,7 +3,189 @@
 -- depends_on: {{ ref('stg_products__pending') }}
 {{ config(materialized='view') }}
 {% if covenant_is_carried('stg_products') %}
-SELECT * EXCLUDE (_exact) FROM (SELECT 'delete' AS _change_type, a.* FROM (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM {{ covenant_beside('stg_products__before') }} AS s) a ANTI JOIN (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM (select held.* from {{ ref('stg_products') }} as held where exists (select 1 from {{ ref('stg_products__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" UNION ALL BY NAME SELECT 'update_preimage' AS _change_type, a.* FROM (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM {{ covenant_beside('stg_products__before') }} AS s) a SEMI JOIN (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM (select held.* from {{ ref('stg_products') }} as held where exists (select 1 from {{ ref('stg_products__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'update_postimage' AS _change_type, b.* FROM (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM (select held.* from {{ ref('stg_products') }} as held where exists (select 1 from {{ ref('stg_products__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b SEMI JOIN (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM {{ covenant_beside('stg_products__before') }} AS s) a ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'insert' AS _change_type, b.* FROM (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM (select held.* from {{ ref('stg_products') }} as held where exists (select 1 from {{ ref('stg_products__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ANTI JOIN (SELECT *, hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") AS _exact FROM {{ covenant_beside('stg_products__before') }} AS s) a ON a."input_hash" IS NOT DISTINCT FROM b."input_hash")
+with before as (
+    select
+        *,
+        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") as _exact
+    from {{ covenant_beside('stg_products__before') }} as held
+),
+after as (
+    select
+        *,
+        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") as _exact
+    from {{ ref('stg_products') }} as held
+    where
+        exists (
+            select 1 from {{ ref('stg_products__pending') }} as given
+            where {{ covenant_same('held', 'given', ['input_hash']) }}
+        )
+)
+select
+    'delete' as _change_type,
+    a."input_hash",
+    a."is_coffee",
+    a."classified_by",
+    a."verdict_model",
+    a."reason",
+    a."prefilter",
+    a."prefilter_new",
+    a."prefilter_restored",
+    a."baseline_prefilter",
+    a."unfiltered_is_coffee",
+    a."is_wholesale",
+    a."clean_title",
+    a."origin_country",
+    a."origin_region",
+    a."producer",
+    a."process",
+    a."varietals",
+    a."elevation_masl_min",
+    a."elevation_masl_max",
+    a."roast_level",
+    a."tasting_notes",
+    a."is_blend",
+    a."is_decaf",
+    a."needs_llm",
+    a."row_input_hash"
+from before as a
+where
+    not exists (
+        select 1 from after as b
+        where
+            a."input_hash" is not distinct from b."input_hash"
+    )
+union all by name
+select
+    'update_preimage' as _change_type,
+    a."input_hash",
+    a."is_coffee",
+    a."classified_by",
+    a."verdict_model",
+    a."reason",
+    a."prefilter",
+    a."prefilter_new",
+    a."prefilter_restored",
+    a."baseline_prefilter",
+    a."unfiltered_is_coffee",
+    a."is_wholesale",
+    a."clean_title",
+    a."origin_country",
+    a."origin_region",
+    a."producer",
+    a."process",
+    a."varietals",
+    a."elevation_masl_min",
+    a."elevation_masl_max",
+    a."roast_level",
+    a."tasting_notes",
+    a."is_blend",
+    a."is_decaf",
+    a."needs_llm",
+    a."row_input_hash"
+from before as a
+where
+    exists (
+        select 1 from after as b
+        where
+            a."input_hash" is not distinct from b."input_hash" and a._exact <> b._exact
+    )
+union all by name
+select
+    'update_postimage' as _change_type,
+    b."input_hash",
+    b."is_coffee",
+    b."classified_by",
+    b."verdict_model",
+    b."reason",
+    b."prefilter",
+    b."prefilter_new",
+    b."prefilter_restored",
+    b."baseline_prefilter",
+    b."unfiltered_is_coffee",
+    b."is_wholesale",
+    b."clean_title",
+    b."origin_country",
+    b."origin_region",
+    b."producer",
+    b."process",
+    b."varietals",
+    b."elevation_masl_min",
+    b."elevation_masl_max",
+    b."roast_level",
+    b."tasting_notes",
+    b."is_blend",
+    b."is_decaf",
+    b."needs_llm",
+    b."row_input_hash"
+from after as b
+where
+    exists (
+        select 1 from before as a
+        where
+            a."input_hash" is not distinct from b."input_hash" and a._exact <> b._exact
+    )
+union all by name
+select
+    'insert' as _change_type,
+    b."input_hash",
+    b."is_coffee",
+    b."classified_by",
+    b."verdict_model",
+    b."reason",
+    b."prefilter",
+    b."prefilter_new",
+    b."prefilter_restored",
+    b."baseline_prefilter",
+    b."unfiltered_is_coffee",
+    b."is_wholesale",
+    b."clean_title",
+    b."origin_country",
+    b."origin_region",
+    b."producer",
+    b."process",
+    b."varietals",
+    b."elevation_masl_min",
+    b."elevation_masl_max",
+    b."roast_level",
+    b."tasting_notes",
+    b."is_blend",
+    b."is_decaf",
+    b."needs_llm",
+    b."row_input_hash"
+from after as b
+where
+    not exists (
+        select 1 from before as a
+        where
+            a."input_hash" is not distinct from b."input_hash"
+    )
 {% else %}
-select 'insert' as _change_type, held.* from {{ ref('stg_products') }} as held
+select
+    'insert' as _change_type,
+    held."input_hash",
+    held."is_coffee",
+    held."classified_by",
+    held."verdict_model",
+    held."reason",
+    held."prefilter",
+    held."prefilter_new",
+    held."prefilter_restored",
+    held."baseline_prefilter",
+    held."unfiltered_is_coffee",
+    held."is_wholesale",
+    held."clean_title",
+    held."origin_country",
+    held."origin_region",
+    held."producer",
+    held."process",
+    held."varietals",
+    held."elevation_masl_min",
+    held."elevation_masl_max",
+    held."roast_level",
+    held."tasting_notes",
+    held."is_blend",
+    held."is_decaf",
+    held."needs_llm",
+    held."row_input_hash"
+from {{ ref('stg_products') }} as held
 {% endif %}

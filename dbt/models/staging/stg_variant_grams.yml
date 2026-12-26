@@ -61,6 +61,17 @@ models:
           column: null
 - name: stg_variant_grams__pending
   description: What stg_variant_grams has to work out in this build. For that model alone.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - grams_key
 - name: stg_variant_grams__changes
   description: The rows of stg_variant_grams that this build added, changed or removed, named in _change_type
     as change feeds do. For models that only report.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - _change_type
+        - grams_key
