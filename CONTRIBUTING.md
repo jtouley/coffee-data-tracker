@@ -59,8 +59,8 @@ make fmt       # ruff fix and format over src, app and tests
 - One browser test (`tests/test_app_browser.py`) drives owner setup, sign-in and Log shot → Saved → Undo at phone
   width and runs axe on each screen; it needs Node with Playwright and axe-core (`npm ci` in `tests/browser`) and is
   skipped without them, except in CI.
-- `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/`, `eval/sealed/` and
-  `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
+- `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/` and `eval/sealed/`:
+  whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
   with `pyproject.toml`, and [covenant](https://github.com/jtouley/covenant)'s gates: ruff, ruff format, mypy, cognitive
   complexity, the contracts with the dbt files generated from them, and their versions. The first run downloads the
   hook repos, so it needs network once.

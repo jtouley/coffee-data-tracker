@@ -6,11 +6,12 @@ models:
     resolved to and the platform found there. int_roaster_state reads the history for a roaster''s host
     and status. A row without a roaster_id (the lake''s zero-row schema file reads as none) is left out.'
   data_tests:
-  - grain:
+  - unique_key:
       arguments:
         columns:
         - roaster_id
         - probed_at
+        may_be_empty: []
       config:
         severity: warn
   columns:
@@ -38,11 +39,12 @@ models:
     ingest saw them, the run''s mode (full, sample, only or retry_failed; null in a file from before the
     column) and when the ingest started.'
   data_tests:
-  - grain:
+  - unique_key:
       arguments:
         columns:
         - manifest_id
         - roaster_id
+        may_be_empty: []
       config:
         severity: warn
   columns:

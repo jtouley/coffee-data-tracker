@@ -152,7 +152,7 @@ re-screen is a new row, never an update. Nothing derived is stored: no tier, no 
 | `screen_verdict_batches`, `screen_verdicts` | Claude batch / answer | as `llm_batches` and `verdicts`: `evidence_hash`, `model`, `definition`, `label` (`roaster_online`, `not`, `unsure`), `reason` (one sentence), `usage` |
 
 These are private: they hold third-party listings of places that aren't in the registry. They are never exported,
-and `raw_contracts.py` and `contract_docs.py` mark them internal.
+and their contract (`contracts/internal/screen.odcs.yaml`) marks them internal.
 
 ### 2.5 dbt derivation (idempotent)
 

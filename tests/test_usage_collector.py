@@ -37,8 +37,9 @@ from app.usage_events import (
     render_wire_schema,
     row,
 )
-from coffeedata import raw_contracts
 from coffeedata.lake import SCHEMAS, USAGE_TABLES, USAGE_VALUES, Lake
+
+from .lakehelp import contract, contracted, contracted_values
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://registry.coffee"
@@ -148,9 +149,9 @@ def test_rows_follow_the_usage_contract():
               coffee_id="example-roaster.com:42", entry=True, utm_source="newsletter")
     )  # fmt: skip
     r = row(e, "203.0.113.0/24", False, datetime.fromtimestamp(NOW, UTC))
-    assert list(r) == SCHEMAS["usage_events"].names == raw_contracts.columns("usage", "usage_events")
-    contract = next(o for o in raw_contracts.load("usage")["schema"] if o["name"] == "usage_events")
-    enums = {p["name"]: [v["value"] for v in p["enum"]] for p in contract["properties"] if "enum" in p}
+    assert list(r) == SCHEMAS["usage_events"].names == list(contracted("usage", "usage_events"))
+    columns = contracted("usage", "usage_events")
+    enums = {c: contracted_values("usage", "usage_events", c) for c, p in columns.items() if "enum" in p}
     assert enums == {k: list(v) for k, v in USAGE_VALUES.items()}
     for column, values in enums.items():
         assert r[column] is None or r[column] in values, column
@@ -176,8 +177,8 @@ def test_the_wire_schema_file_is_the_codes():
     assert doc["x-collector"]["maxBodyBytes"] == usage.MAX_BODY
     assert set(doc["$defs"]["UsageEvent"]["properties"]) == set(Event.model_fields)
     assert doc["$defs"]["UsageEvent"]["additionalProperties"] is False
-    links = [d["url"] for d in raw_contracts.load("usage")["authoritativeDefinitions"]]
-    assert raw_contracts.REPO + "contracts/internal/usage-wire.schema.json" in links
+    links = [d["url"] for d in contract("usage")["authoritativeDefinitions"]]
+    assert any(u.endswith("/contracts/internal/usage-wire.schema.json") for u in links)
     assert "python -m app.usage_events --write" in (ROOT / "Makefile").read_text()
 
 

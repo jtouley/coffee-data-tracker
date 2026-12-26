@@ -275,20 +275,18 @@ def dataset_jsonld(release: dict, link: dict[str, str | None], contract: dict | 
     the data (the site's catalog JSON; the Hugging Face dataset when the public export goes there). The release
     gives dateModified (its run date) and version (its build id); both are left out for a build with no release."""
     c = contract or public.contract()
-    desc = c.get("description") or {}
+    desc = c["description"]
     site = str(link["site"])
     variables: dict[str, dict] = {}
-    for table in c["schema"]:
-        for prop in table.get("properties") or []:
-            if prop["name"] in variables:
-                continue
-            v = {"@type": "PropertyValue", "name": prop["name"]}
-            if prop.get("description"):
-                v["description"] = " ".join(str(prop["description"]).split())
-            unit = {p.get("property"): p.get("value") for p in prop.get("customProperties") or []}.get("unit")
-            if unit:
-                v["unitText"] = str(unit)
-            variables[prop["name"]] = v
+    for column in (column for table in c["tables"] for column in table["columns"]):
+        if column["name"] in variables:
+            continue
+        v = {"@type": "PropertyValue", "name": column["name"]}
+        if column["description"]:
+            v["description"] = " ".join(column["description"].split())
+        if unit := column["custom"].get("unit"):
+            v["unitText"] = str(unit)
+        variables[column["name"]] = v
     distribution = [
         {
             "@type": "DataDownload",
@@ -318,14 +316,14 @@ def dataset_jsonld(release: dict, link: dict[str, str | None], contract: dict | 
         "name": c["name"],
         "alternateName": "registry.coffee",
         "description": " ".join(
-            " ".join(str(desc.get(k) or "") for k in ("purpose", "usage", "limitations")).split()
+            " ".join(desc.get(k) or "" for k in ("purpose", "usage", "limitations")).split()
         ),
         "url": f"{site}/",
         "sameAs": same_as,
         "license": public.DATA_LICENSE["url"],
         "isAccessibleForFree": True,
         "creator": CREATOR,
-        "keywords": [str(t) for t in c.get("tags") or []]
+        "keywords": c["tags"]
         or ["coffee", "specialty coffee", "coffee prices", "coffee roasters", "United States", "market data"],
         "temporalCoverage": f"{FIRST_RUN}/..",
         "spatialCoverage": {"@type": "Place", "name": "United States"},

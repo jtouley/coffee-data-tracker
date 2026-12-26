@@ -29,7 +29,7 @@ models:
   - name: child
     description: Every child, with no grain sentence.
     data_tests:
-      - grain:
+      - unique_key:
           arguments: {columns: [child_id, line]}
     columns:
       - name: child_id
@@ -129,7 +129,7 @@ def test_keys_built_types_and_nested_struct(tiny: Path) -> None:
     text = "\n".join(_render(tiny))
     assert (
         "varchar child_id PK" in text and "integer line PK" in text
-    )  # the grain test's columns, built types
+    )  # the unique_key test's columns, built types
     assert 'varchar parent_id FK "to parent.parent_id"' in text
     assert "varchar parent_id PK" in text  # the contract's primary key
     assert "timestamp_with_time_zone made_at" in text
@@ -262,7 +262,7 @@ def _edit(root: Path, old: str, new: str) -> None:
 
 
 def test_nullable_grain_columns_are_marked_and_optional(tiny: Path) -> None:
-    _edit(tiny, "columns: [child_id, line]}", "columns: [child_id, line], nullable: [line]}")
+    _edit(tiny, "columns: [child_id, line]}", "columns: [child_id, line], may_be_empty: [line]}")
     _edit(
         tiny,
         "      - name: other_id\n",
@@ -297,7 +297,7 @@ def test_a_warn_grain_is_no_primary_key(tiny: Path) -> None:
     )
     e = erd.load(tiny)["child"]
     assert "line" not in e.pk
-    assert "grain test (warn, not a key): child_id, line" in erd.key_text(e)
+    assert "unique_key (warn, not a key): child_id, line" in erd.key_text(e)
 
 
 def test_a_unique_foreign_key_is_one_to_one(tiny: Path) -> None:
@@ -388,6 +388,8 @@ def test_a_contracts_keys_and_the_references_it_only_warns_of(tiny: Path) -> Non
     assert child.columns["parent_id"].fks == [("parent", "parent_id", "error")]
     assert child.columns["other_id"].fks == [("parent", "parent_id", "warn")]
     assert child.warned == [erd.Edge("child", "other_id", "parent", "parent_id")]
-    _edit(tiny, "    data_tests:\n      - grain:\n          arguments: {columns: [child_id, line]}\n", "")
+    _edit(
+        tiny, "    data_tests:\n      - unique_key:\n          arguments: {columns: [child_id, line]}\n", ""
+    )
     child = erd.load(tiny)["child"]
     assert child.grain == ["child_id", "line"] and child.pk == []

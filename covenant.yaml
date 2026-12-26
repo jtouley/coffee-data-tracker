@@ -4,19 +4,22 @@ version: 1
 name: coffeedata
 contracts: ["contracts/internal/*.odcs.yaml", "contracts/models/*.odcs.yaml", "contracts/public-catalog.odcs.yaml"]
 products: contracts
-facts: contracts/facts.json  # the contracts for code that runs without covenant: scripts/erd.py
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+facts: contracts/facts.json  # the contracts for code that runs without covenant: public.py, snowflake_load.py, scripts/erd.py
 dbt: dbt
 raw: {dir: base, schema: null, prefix: base_, read: typed, macro: lake, cast: false}
 views: dbt/staging.yml
 views_dir: staging/generated
 handwritten: allow
 enum_severity: error
+required:
+  contract: [description.purpose, description.usage, description.limitations]
+  table: [description]
+  rule: [description, dimension, severity]
 custom_properties:
   # Of the internal contracts: who writes and reads a table, and where in the lake its files are.
   - audience
   - consumers
-  - docsFingerprint
-  - interfaceFingerprint
   - lakeGlob
   - producer
   # Of the public one: the numbers its rules use (tests/test_contracts.py holds dbt's vars to them), its terms, and
@@ -38,13 +41,6 @@ custom_properties:
 # Written by the project and read by its own code, not by a base model.
 exclude_tables:
   - job_manifests
-  - coffee-data-internal-ops.run_completeness
-  - coffee-data-internal-ops.release_changes
-  - coffee-data-internal-ops.product_decisions
-  - coffee-data-internal-ops.mart_flags
-  - coffee-data-internal-ops.eval_prefilter
-  - coffee-data-internal-ops.eval_prefilter_summary
-  - coffee-data-internal-ops.screen_scores
   - screen_verdict_batches
   - usage_events
   - verdict_batches
@@ -62,26 +58,6 @@ layer_exceptions:
   int_current_catalog: "reads the mart dim_coffee"
 # What covenant should do for every repository and doesn't yet, each with its issue there.
 workarounds:
-  src/coffeedata/raw_contracts.py:
-    issue: 31
-    reason: writes the internal contracts from lake.SCHEMAS, which the jobs that write the lake declare
-    kinds: [contracts]
-  src/coffeedata/public.py:
-    issue: 32
-    reason: reads the public contract in an image without covenant
-    kinds: [contracts]
-  src/coffeedata/snowflake_load.py:
-    issue: 32
-    reason: reads the public contract's descriptions in an image without covenant
-    kinds: [contracts]
-  dbt/tests/generic/grain.sql:
-    issue: 30
-    reason: a compound key with a part that may be empty (nullable), and no other part empty
-    kinds: [rules]
-  dbt_usage/tests/generic/grain.sql:
-    issue: 30
-    reason: the same test for the usage project, which shares no macros with this one
-    kinds: [rules]
   src/coffeedata/cli.py:
     issue: 3
     reason: starts dbt for the weekly build, with its own variables, steps and record of the release

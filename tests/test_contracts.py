@@ -4,41 +4,18 @@ contracts and tests of the public tables from it and checks both, with the produ
 its context tells an AI agent.
 """
 
-import json
 from pathlib import Path
 
-import jsonschema
-import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent
 CONTRACTS = ROOT / "contracts"
 ODCS = yaml.safe_load((CONTRACTS / "public-catalog.odcs.yaml").read_text())
-ODPS = yaml.safe_load((CONTRACTS / "coffee-data.odps.yaml").read_text())
 DBT_VARS = yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text())["vars"]
 
 
-def _validator(name: str):
-    schema = json.loads((CONTRACTS / "schemas" / name).read_text())
-    return jsonschema.validators.validator_for(schema)(schema)
-
-
-@pytest.mark.parametrize(
-    "doc, schema",
-    [(ODCS, "odcs-json-schema-v3.2.0.json"), (ODPS, "odps-json-schema-v1.1.0.json")],
-    ids=["odcs", "odps"],
-)
-def test_documents_follow_the_bitol_standards(doc, schema):
-    v = _validator(schema)
-    assert [e.message for e in v.iter_errors(doc)] == []
-    assert list(v.iter_errors(doc | {"apiVersion": "v9.9.9"}))  # the validator does catch a bad document
-
-
-def test_the_product_serves_this_contract():
-    # The ODPS output port is the only link between product and contract: ODCS deprecated dataProduct in v3.1.0.
-    assert [p["contractId"] for p in ODPS["outputPorts"]] == [ODCS["id"]]
-    assert [p["version"] for p in ODPS["outputPorts"]] == [ODCS["version"]]  # a breaking change bumps both
-    assert "dataProduct" not in ODCS
+def test_only_the_product_names_its_contract():
+    assert "dataProduct" not in ODCS  # ODCS v3.1.0 deprecated it: the ODPS output port is the only link
 
 
 def test_no_promise_of_a_public_table_only_warns():

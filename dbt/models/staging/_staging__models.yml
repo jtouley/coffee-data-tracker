@@ -77,10 +77,10 @@ models:
       # makes is unchanged by a repeat, so a duplicate changes no output. The plan: once discovery has written to
       # the lake (its first osm and overture runs), check the history for exact repeats, and make this an error if
       # it has none, so a double write fails the build from then on.
-      - grain:
+      - unique_key:
           arguments:
             columns: [roaster_id, source, added_at, name, city, state, locations, opted_out]
-            nullable: [source, added_at, name, city, state, locations, opted_out]
+            may_be_empty: [source, added_at, name, city, state, locations, opted_out]
           config: {severity: warn}
     columns:
       - name: roaster_id
@@ -125,8 +125,8 @@ models:
       from the append-only raw enrichments. Claude's extraction (method llm) beats the rules'; among those, the
       newest wins. dim_coffee joins it to each coffee's latest version.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, product_id, body_hash]}
+      - unique_key:
+          arguments: {columns: [roaster_id, product_id, body_hash], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).

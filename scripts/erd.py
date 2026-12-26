@@ -13,8 +13,8 @@ output over that target dir. `make erd` runs the same test with ERD_WRITE=1, whi
 What dbterd gives (pinned in pyproject.toml): the entities a selection names, every column of the relation dbt
 built with its type (catalog.json), and an edge for each `relationships` test (manifest.json). What this script
 adds, from the dbt properties files and the contracts (contracts/facts.json):
-  * keys: PK from a contract's key, a `grain` or `unique_key` test, or the one `unique` column; UK for other unique
-    columns; FK on the child column of each of dbterd's edges;
+  * keys: PK from a contract's key, a `unique_key` test, or the one `unique` column; UK for other unique columns; FK
+    on the child column of each of dbterd's edges;
   * each edge's severity and optionality (`|o` when the child column may be null), and the edges to entities
     outside a diagram, which dbterd leaves out;
   * a column whose type is a struct, or a list of structs, as a nested entity of its own, marked nested;
@@ -108,7 +108,7 @@ DERIVED_KEYS = (
 )
 
 # Integrity invariants beside the diagram: (singular test, what it holds). The test file must exist; its severity is
-# read from it. relationships and grain tests are listed from the YAML on top of these.
+# read from it. relationships and unique_key tests are listed from the YAML on top of these.
 INVARIANTS = (
     (
         "roaster_aliases_resolve",
@@ -363,10 +363,10 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                 e.description = e.description or " ".join(str(node.get("description") or "").split())
                 for t in _tests(node):
                     tname, args = _test_name_args(t)
-                    if tname in ("grain", "unique_key") and not e.grain:
+                    if tname == "unique_key" and not e.grain:
                         a = args.get("arguments") or args
                         e.grain = [str(c) for c in a.get("columns") or []]
-                        e.grain_nullable = [str(c) for c in a.get("nullable") or a.get("may_be_empty") or []]
+                        e.grain_nullable = [str(c) for c in a.get("may_be_empty") or []]
                         e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
                 for cnode in node.get("columns") or []:
                     c = e.col(cnode["name"])
@@ -640,7 +640,7 @@ def key_text(e: Entity) -> str:
     parts = []
     if e.grain:
         warn = "" if e.grain_severity == "error" else f" ({e.grain_severity}, not a key)"
-        parts.append(f"grain test{warn}: " + ", ".join(e.grain))
+        parts.append(f"unique_key{warn}: " + ", ".join(e.grain))
         if e.grain_nullable:
             parts.append("nullable: " + ", ".join(e.grain_nullable))
     uniques = sorted(c.name for c in e.columns.values() if c.unique and e.grain != [c.name])

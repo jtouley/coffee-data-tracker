@@ -1,31 +1,33 @@
 import json
 import re
+from pathlib import Path
 
 import pytest
 import yaml
 
-from coffeedata import snowflake_load
+from coffeedata import public, snowflake_load
 from coffeedata.public import PUBLIC_TABLES
 
-REAL_CONTRACT = snowflake_load.CONTRACT
+REAL_FACTS = public.FACTS
+ROOT = Path(__file__).parent.parent
 
 
 def write_contract(path, columns=("coffee_id", "variant_id"), describe=lambda t, c: f"{t} {c}."):
     """A contract for the test exports: every table with these columns."""
-    schema = [
+    tables = [
         {"name": t, "description": f"The {t} table.",
-         "properties": [{"name": c, "description": describe(t, c)} for c in columns]}
+         "columns": [{"name": c, "description": describe(t, c)} for c in columns]}
         for t in PUBLIC_TABLES
     ]  # fmt: skip
-    path.write_text(yaml.safe_dump({"schema": schema}))
+    path.write_text(json.dumps({"contracts": [{"id": public.CONTRACT_ID, "tables": tables}]}))
     return path
 
 
 @pytest.fixture(autouse=True)
 def test_contract(tmp_path_factory, monkeypatch):
     """The loader reads the contract at load time; these tests' exports have their own columns."""
-    path = write_contract(tmp_path_factory.mktemp("contract") / "public-catalog.odcs.yaml")
-    monkeypatch.setattr(snowflake_load, "CONTRACT", path)
+    path = write_contract(tmp_path_factory.mktemp("contract") / "facts.json")
+    monkeypatch.setattr(public, "FACTS", path)
     return path
 
 
@@ -397,7 +399,7 @@ def contract_export(tmp_path, counts):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    contract = snowflake_load.contract_descriptions(REAL_CONTRACT)
+    contract = snowflake_load.contract_descriptions()
     for t in PUBLIC_TABLES:
         pq.write_table(pa.table({c: [None] for c in contract[t][1]}), tmp_path / f"{t}.parquet")
     (tmp_path / "manifest.json").write_text(
@@ -411,7 +413,7 @@ def test_every_contract_column_is_described_on_its_table_and_view(tmp_path, monk
     """The real contract, read at load time: each table, view and column gets its description on every load
     (existing views by ALTER VIEW), and a migration writes the view's into its definition, so a recreate can't drop
     them."""
-    monkeypatch.setattr(snowflake_load, "CONTRACT", REAL_CONTRACT)
+    monkeypatch.setattr(public, "FACTS", REAL_FACTS)
     counts = {t: 1 for t in PUBLIC_TABLES}
     export, contract = contract_export(tmp_path, counts)
     names = {t: list(contract[t][1]) for t in PUBLIC_TABLES}  # as infer_schema names them: the file's case
@@ -479,8 +481,9 @@ def test_a_column_missing_from_the_contract_fails_before_anything_is_loaded(tmp_
     )
 
 
-def test_the_loader_reads_the_repository_contract():
-    contract = snowflake_load.contract_descriptions(REAL_CONTRACT)
+def test_the_loader_reads_the_repository_contract(monkeypatch):
+    monkeypatch.setattr(public, "FACTS", REAL_FACTS)
+    contract = snowflake_load.contract_descriptions()
     assert set(PUBLIC_TABLES) <= set(contract) and all(d and cols for d, cols in contract.values())
 
 
@@ -598,7 +601,7 @@ def test_dry_run_shows_the_views_a_load_would_recreate_in_upper_case(tmp_path):
 
 def _real_columns() -> dict[str, list[tuple[str, str]]]:
     """Each public table's (column, physicalType), from the repository's contract (dbt enforces the same)."""
-    schema = yaml.safe_load(REAL_CONTRACT.read_text())["schema"]
+    schema = yaml.safe_load((ROOT / "contracts" / "public-catalog.odcs.yaml").read_text())["schema"]
     return {o["name"]: [(p["name"], p["physicalType"]) for p in o["properties"]] for o in schema}
 
 
@@ -616,7 +619,7 @@ def test_the_listing_sample_queries_use_only_public_columns():
     contract's upper-case columns and types, so a renamed or dropped column breaks this test, not the listing."""
     import duckdb
 
-    listing = (REAL_CONTRACT.parents[1] / "marketplace" / "LISTING.md").read_text()
+    listing = (ROOT / "marketplace" / "LISTING.md").read_text()
     sql = re.search(r"\*\*Sample queries\*\*.*?```sql\n(.*?)```", listing, re.S)[1]
     con = duckdb.connect()
     con.execute("create schema SHARE")

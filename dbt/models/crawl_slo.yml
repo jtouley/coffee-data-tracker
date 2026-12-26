@@ -17,8 +17,8 @@ models:
       counts in the crawl success SLO and how the run left it. Read from what the runs stored, so the same raw gives
       the same rows and a run built again later has the rows it had; only an alias is read as it is now.
     data_tests:
-      - grain:
-          arguments: {columns: [run_date, roaster_id]}
+      - unique_key:
+          arguments: {columns: [run_date, roaster_id], may_be_empty: []}
           config: {severity: warn}
     columns:
       - name: run_date

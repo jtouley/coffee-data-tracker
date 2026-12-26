@@ -86,8 +86,8 @@ models:
   - name: stg_geo_cities
     description: One row per (country, region, lowercased city name) of the pinned GeoNames file (config/geo.lock), places of 50,000 people or more.
     data_tests:
-      - grain:
-          arguments: {columns: [country, region, city]}
+      - unique_key:
+          arguments: {columns: [country, region, city], may_be_empty: []}
     columns:
       - name: population
         description: GeoNames' population for the place (the largest, when two share the name).
@@ -95,8 +95,8 @@ models:
   - name: stg_usage_catalog
     description: One row per (kind, id) of the served release the build was given (kind roaster or coffee), with the text its vocabulary comes from.
     data_tests:
-      - grain:
-          arguments: {columns: [kind, id]}
+      - unique_key:
+          arguments: {columns: [kind, id], may_be_empty: []}
 
   # --- intermediate --------------------------------------------------------------------------------------------------
   - name: int_usage_location
@@ -165,12 +165,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - surface
-          - device
+    - unique_key:
+        arguments: {columns: [week, surface, device], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -197,11 +193,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - query
+    - unique_key:
+        arguments: {columns: [week, query], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -230,15 +223,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - origin
-          - process
-          - state
-          - in_stock
-          - sort
+    - unique_key:
+        arguments: {columns: [week, origin, process, state, in_stock, sort], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -287,12 +273,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - place_type
-          - place
+    - unique_key:
+        arguments: {columns: [week, place_type, place], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -322,14 +304,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - source_kind
-          - source
-          - utm_medium
-          - utm_campaign
+    - unique_key:
+        arguments: {columns: [week, source_kind, source, utm_medium, utm_campaign], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -368,13 +344,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - country
-          - region
-          - city
+    - unique_key:
+        arguments: {columns: [week, country, region, city], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -416,15 +387,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - country
-          - region
-          - city
-          - facet
-          - facet_value
+    - unique_key:
+        arguments: {columns: [week, country, region, city, facet, facet_value], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -482,16 +446,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - roaster_id
-          - surface
-          - device
-          - source
-          - country
-          - region
+    - unique_key:
+        arguments: {columns: [week, roaster_id, surface, device, source, country, region], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -542,11 +498,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - coffee_id
+    - unique_key:
+        arguments: {columns: [week, coffee_id], may_be_empty: []}
     columns:
     - name: week
       data_type: date
@@ -576,13 +529,8 @@ models:
       contract:
         enforced: true
     data_tests:
-    - grain:
-        arguments:
-          columns:
-          - week
-          - roaster_id
-          - context_kind
-          - context_value
+    - unique_key:
+        arguments: {columns: [week, roaster_id, context_kind, context_value], may_be_empty: []}
     columns:
     - name: week
       data_type: date

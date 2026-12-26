@@ -36,8 +36,11 @@ ORDER = {
 }
 CARD = Path("docs/PUBLIC_DATASET_CARD.md")
 HF_DATA_DIR = "data"  # where the tables go in a Hugging Face export
-# The public ODCS contract (the repository's copy; from the working directory when the package is installed elsewhere).
-CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "public-catalog.odcs.yaml"
+CONTRACT_ID = "coffee-data-public-catalog"  # contracts/public-catalog.odcs.yaml
+# What every contract says, as covenant writes it for code that runs without covenant (the repository's copy, which the
+# images carry too; from the working directory when the package is installed elsewhere).
+FACTS_PATH = Path("contracts") / "facts.json"
+FACTS = Path(__file__).resolve().parents[2] / FACTS_PATH
 # The data licence (licenses/CDLA-Permissive-2.0.txt; outside the root so GitHub shows the code's MIT LICENSE).
 # CDLA-Permissive-2.0 asks that the licence text travel with the data, so a directory or Hugging Face export carries
 # the file, as LICENSE at the export root, when it exists.
@@ -50,12 +53,10 @@ DATA_LICENSE = {
 }
 
 
-def contract(path: Path | None = None) -> dict:
-    """The public contract, parsed."""
-    import yaml
-
-    path = path or (CONTRACT if CONTRACT.exists() else Path("contracts/public-catalog.odcs.yaml"))
-    return yaml.safe_load(path.read_text())
+def contract() -> dict:
+    """The public contract: its id, version, name, description and tags, and its tables with their columns."""
+    said = json.loads((FACTS if FACTS.exists() else FACTS_PATH).read_text())
+    return next(c for c in said["contracts"] if c["id"] == CONTRACT_ID)
 
 
 def release(con) -> dict:
@@ -70,7 +71,7 @@ def describe(con) -> dict:
     """What every copy of a release says about itself: the release ids, the contract and the data licence."""
     c = contract()
     return release(con) | {
-        "contract": {"id": c["id"], "version": str(c["version"])},
+        "contract": {"id": c["id"], "version": c["version"]},
         "license": DATA_LICENSE,
     }
 

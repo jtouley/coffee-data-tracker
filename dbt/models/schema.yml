@@ -4,8 +4,8 @@ models:
   - name: stg_fetches
     description: One row per fetch attempt (raw fetches, raw contract 1.2.0), ok or not.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, batch_id]}
+      - unique_key:
+          arguments: {columns: [roaster_id, batch_id], may_be_empty: []}
     columns:
       - name: run_date
         description: The weekly run the attempt belongs to (its Monday).
@@ -59,8 +59,8 @@ models:
       One row per fetch attempt (stg_fetches), with every ok fetch's coffee count: as its crawl recorded it, else as
       int_fetch_coffees counts it with the same rule. dim_roaster's status reads it.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, batch_id]}
+      - unique_key:
+          arguments: {columns: [roaster_id, batch_id], may_be_empty: []}
     columns:
       - name: run_date
         description: The weekly run's date (stg_fetches.run_date).
@@ -93,8 +93,8 @@ models:
       One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the
       crawl's coffee rule reads.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, batch_id, product_id]}
+      - unique_key:
+          arguments: {columns: [roaster_id, batch_id, product_id], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -125,8 +125,8 @@ models:
       One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what
       registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads).
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, product_id, input_hash]}
+      - unique_key:
+          arguments: {columns: [roaster_id, product_id, input_hash], may_be_empty: []}
     columns:
       - name: input_hash
         description: The product-version key, over the raw tags (as stg_snapshots.input_hash).
@@ -141,8 +141,8 @@ models:
       the raw and the decoded tags, so the Python readers of the lake would disagree with the build. The data test python_readers_agree_on_tags
       fails the build on any row, and `coffeedata build` prints them.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, product_id, input_hash]}
+      - unique_key:
+          arguments: {columns: [roaster_id, product_id, input_hash], may_be_empty: []}
     columns:
       - name: differs
         description: >-
@@ -154,8 +154,8 @@ models:
       One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them
       before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter).
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, batch_id]}
+      - unique_key:
+          arguments: {columns: [roaster_id, batch_id], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -221,8 +221,8 @@ models:
   - name: int_roaster_runs
     description: One row per roaster and run, over all of the run's attempts (a run counts, not an attempt).
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -265,8 +265,8 @@ models:
   - name: stg_runs
     description: One row per (roaster, run_date) that counts in history; re-runs of a week collapse here.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -307,8 +307,8 @@ models:
     description: >-
       One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -345,8 +345,8 @@ models:
       One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was
       judged against.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
     columns:
       - name: roaster_id
         description: The roaster's normalized domain (registry roaster_id).
@@ -418,8 +418,8 @@ models:
       One row per roaster, counted run and product: what the store listed at the fetch that counts for the week,
       with prices in USD only and tags decoded.
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date, product_id]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date, product_id], may_be_empty: []}
     columns:
       - name: input_hash
         description: "Everything the classifier and the extraction rules read (macro product_input_hash)."
@@ -649,8 +649,8 @@ seeds:
         licence: "Public domain: a work of the US Government (17 U.S.C. 105)"
       column_types: {state: varchar, name: varchar}
     data_tests:
-      - grain:
-          arguments: {columns: [state, name]}
+      - unique_key:
+          arguments: {columns: [state, name], may_be_empty: []}
     columns:
       - name: state
         data_tests:

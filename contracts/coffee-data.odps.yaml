@@ -1,5 +1,5 @@
 # ODPS data product: Coffee Data, and the output ports it serves. Each port's contract is an ODCS file in this
-# folder (contractId = that file's id); tests/test_contracts.py checks both against Bitol's schemas.
+# folder (contractId = that file's id). `covenant check` holds both to Bitol's schemas and the port to its contract.
 apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
