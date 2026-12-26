@@ -55,6 +55,7 @@ current state is computed:
 | `releases/run_date=…/build=…/ops/<table>.parquet` | build | the build's ops tables, for the owner: `run_completeness` (each roaster the run should have tried), `release_changes` (each row the public tables changed, and why) and `product_decisions` (every product, coffee or not, with the build's decision, what decided and why). Every row carries its `build_id`. Never served, exported or public; contract `contracts/internal/ops.odcs.yaml` |
 | `serving_log/serve_id=….parquet` | build, rollback | one row per serve, rollback or re-export (`action` `serve`, `rollback` or `reexport`: `rollback --to served`, the served release again): build, run, time, reason, actor and the release it replaced (`marts/release.parquet` holds only the current one) |
 | `marts/*.parquet` | build | derived, and replaced each run |
+| `builds/LATEST`, `builds/serving_log.jsonl`, `builds/runs.jsonl`, `builds/build-…/` | build, rollback | [covenant](https://github.com/jtouley/covenant)'s own record: the build in use, every move, every run, and each served build's manifest and tables. A job brings the build in use from here before it builds |
 
 The diagnostics, manifests, payload hashes, build environment and serving log are operational metadata: they
 stay in the lake and the build records and never reach a served mart or a public table. Files written before a
@@ -172,10 +173,18 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
     `coverage_claims_name_metrics` fails the build if a claim names a metric the profile doesn't have;
   - the facts-only guardrail and the enforced dbt contracts on the public tables.
 
+  [covenant](https://github.com/jtouley/covenant) makes the build (`src/coffeedata/build.py`, `covenant.yaml`). It
+  lays out the lake's files as they are at one revision, runs dbt over them, and holds the result to the tests and to
+  the contracts' rules, which it checks itself in the finished tables. A build's id is made from what went into it
+  (`build-` and a hash of the files, the code, the packages and dbt's variables), so the same inputs are the same
+  build and never a second release.
+
   Every build appends its record to `builds/` (each dbt node's checksum and test result, metrics, manifest and
-  run results) and writes its release to `releases/`, passing or not. A passing release replaces `marts/`, the
-  public export and the site. A failing one leaves the served release in place (the automatic rollback) and the
-  weekly job ends red. `coffeedata rollback [--to BUILD]`, or the weekly workflow's `rollback_to` input, serves an
+  run results) and writes its release to `releases/`, passing or not (`src/coffeedata/releases.py`). A passing release
+  replaces `marts/`, the public export and the site. A failing one leaves the served release in place (the automatic
+  rollback) and the weekly job ends red. So does one that passed and is **held**: more rows of a served table went or
+  changed than its contract allows (`mayLose`, `mayChange`). The log names the rows and the command that serves it
+  after all (RUNBOOK §5.1 b.3). `coffeedata rollback [--to BUILD]`, or the weekly workflow's `rollback_to` input, serves an
   earlier passing release. `coffeedata build-diff [--old ID --new ID]` compares two builds: changed models, test
   results, row counts, metrics and the coffees added, delisted or out of stock; by default the latest build
   against the last passing one before it. `coffeedata build-hashes [ID] [--against ID] [--verify]` prints a

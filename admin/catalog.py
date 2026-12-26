@@ -36,7 +36,7 @@ PAGE = 100
 # filters' normalized text and unfiltered_is_coffee).
 CACHE_VERSION = "v4"
 FACET_VALUES = 40
-BUILD_ID = re.compile(r"^[0-9A-Za-z-]{1,64}$")
+BUILD_ID = re.compile(r"^[0-9A-Za-z-]{1,80}$")
 
 
 @dataclass

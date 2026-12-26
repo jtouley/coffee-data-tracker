@@ -46,9 +46,6 @@ class QuietFiles(SimpleHTTPRequestHandler):
 def test_site_and_app_in_a_browser(lake, tmp_path, monkeypatch, no_network):
     require_dbt()
     require("Node with Playwright", _playwright(axe=False), "REQUIRE_BROWSER")  # this pass runs no axe
-    monkeypatch.setenv("DBT_TARGET_PATH", str(tmp_path / "dbt-target"))
-    monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path / "dbt-logs"))
-    monkeypatch.setattr(cli, "DBT_TARGET", tmp_path / "dbt-target")
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     week = connectors.week_of(cli._today())
     fixture_lake(lake, week)

@@ -79,7 +79,6 @@ LISTING = ROOT / "marketplace" / "LISTING.md"
 _CLAIMS = re.compile(r"<!-- coverage-claims:(.*?)-->", re.S)
 _CLAIM = re.compile(r"^([a-z][a-z0-9_]*(?::[a-z0-9_]+)?): (.+)$")
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
-_UNREAD = object()  # serve()'s `previous` when the caller hasn't read the served release
 
 
 def _read_json(path: Path) -> dict:
@@ -152,6 +151,9 @@ def record_build(
     duration_s: float | None = None,
     extra_rows: tuple[dict, ...] = (),
     verdicts: dict | None = None,
+    *,
+    built_at: datetime,
+    lake_url: str,
 ) -> bool:
     """Append this build's release and record to the lake: passing or not, nothing is lost. `results` holds one
     run_results.json per dbt step (models, then tests); `duration_s` is how long they took; `extra_rows` (kind, unique_id
@@ -160,7 +162,8 @@ def record_build(
     (`verdicts`: verdict_model, verdict_definition, configured_image, rules_only_override, verdicts_in_flight). Returns
     the recorded verdict: `passed`, and only if every release table was written, since a release missing a table
     can't be served, and only if Claude's verdicts were checked (verdict.gate_problem) or rules only was explicitly
-    allowed by a named override."""
+    allowed by a named override. `built_at` is when it ran, and `lake_url` the lake it is of, where these rows are
+    written elsewhere first (releases.py)."""
     import duckdb
 
     from .verdict import gate_problem, rules_only_override
@@ -168,7 +171,7 @@ def record_build(
     build_id = build_id or new_batch_id()  # the one the tables carry as release_build_id, when given
     verdicts = verdicts or {}
     # cmd_build passes its override; any other caller gets COFFEEDATA_ALLOW_RULES_ONLY=1's, as serve does.
-    override = verdicts.get("rules_only_override") or rules_only_override(lake_url=lake.url)
+    override = verdicts.get("rules_only_override") or rules_only_override(lake_url=lake_url)
     problem = gate_problem(
         verdicts.get("verdict_model"), _dbt_vars(results).get("require_verdicts"), _gate_status(results)
     )
@@ -179,7 +182,7 @@ def record_build(
         passed = False
     manifest = _read_json(manifest_path)
     nodes = manifest.get("nodes") or {}
-    now = datetime.now(UTC).replace(microsecond=0)
+    now = built_at.replace(microsecond=0)
     verdicts = verdicts | {"rules_only_override": override}
     base = build_base(build_id, run_date, now, build_env(results), results, duration_s, verdicts)
     con = duckdb.connect(str(db), read_only=True) if db.exists() else None
@@ -354,47 +357,6 @@ def _read_payload(payload: str | None) -> dict:
         return json.loads(payload) if payload else {}
     except ValueError:
         return {}
-
-
-def stage_previous_release(lake: Lake, build_id: str, dest: Path, attempts: int = 3) -> tuple[dict, str]:
-    """Copy the served release's public tables to `dest` for release_changes, and list each file's columns: the
-    dbt vars previous_release ({table: {"path", "columns"}}) and previous_release_status. A failed read (a 429 or a
-    timeout on a remote lake) is retried, then logged and reported as status "unreadable: ...", so the
-    reconciliation never reaches dbt half-read and can never fail the build; release_changes reports it."""
-    import time
-
-    import duckdb
-
-    last: Exception | None = None
-    for attempt in range(attempts):
-        try:
-            files = release_files(lake, build_id)
-            dest.mkdir(parents=True, exist_ok=True)
-            out = {}
-            con = lake.connect() if lake.remote else duckdb.connect()
-            try:
-                for t in RECONCILED_TABLES:
-                    if t not in files:
-                        continue
-                    local = dest / f"{t}.parquet"
-                    src = files[t].replace("'", "''")
-                    con.execute(
-                        f"copy (select * from read_parquet('{src}', hive_partitioning = false)) "
-                        f"to '{local}' (format parquet)"
-                    )
-                    cols = con.execute(
-                        f"select column_name from (describe select * from read_parquet('{local}'))"
-                    ).fetchall()
-                    out[t] = {"path": str(local), "columns": [c for (c,) in cols]}
-            finally:
-                con.close()
-            return out, "ok"
-        except Exception as e:  # noqa: BLE001 - duckdb.IOException / HTTPException, a listing error
-            last = e
-            if attempt + 1 < attempts:
-                time.sleep(2 ** (attempt + 1))
-    log.warning("release %s not reconciled: its files couldn't be read (%s)", build_id, last)
-    return {}, f"unreadable: {type(last).__name__}"
 
 
 def release_change_counts(con) -> list[tuple[tuple[str, str, str], int]]:
@@ -938,54 +900,6 @@ def _materialize(lake: Lake, build_id: str, db: Path):
     return con
 
 
-def serve(
-    lake: Lake,
-    build_id: str,
-    reason: str,
-    db: Path = Path("build/served.duckdb"),
-    action: str = "serve",
-    previous: str | None | object = _UNREAD,
-    rules_only_override: str | None = None,
-) -> Path:
-    """Make a release the one customers get: its catalog marts replace marts/, marts/release.parquet records it,
-    serving_log gets a row for it (`action`: SERVING_ACTIONS; `previous`: the release it replaces, read from
-    marts/release.parquet when not given; None: nothing was served), and `db` gets every release table, for the public export and the site.
-    A release whose verdicts weren't checked (servable) is refused unless rules only is allowed by a named override:
-    its build record's, `rules_only_override` (rollback --allow-rules-only) or COFFEEDATA_ALLOW_RULES_ONLY=1; the
-    override is logged and written into serving_log's reason. Returns `db`."""
-    import duckdb
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    if action not in SERVING_ACTIONS:
-        raise ValueError(f"action must be one of {', '.join(SERVING_ACTIONS)}")
-    passed = {b: (d, ok) for b, d, ok in builds(lake)}
-    if build_id not in passed:
-        raise ValueError(f"no build {build_id}")
-    run_date, ok = passed[build_id]
-    if not ok:
-        raise ValueError(f"build {build_id} failed its checks; only a passing release can be served")
-    if allowed := servable(lake, build_id, rules_only_override):
-        reason = f"{reason} [rules only, allowed by {allowed}]"
-    if previous is _UNREAD:  # None is an answer (nothing served yet), not a reason to read again
-        previous = (served(lake) or {}).get("build_id")
-    con = _materialize(lake, build_id, db)
-    for t in SERVED_MARTS:
-        lake.write_mart(t, con, f"select * from {t}")
-    pointer = lake.root / "marts" / "release.parquet"
-    now = datetime.now(UTC).replace(microsecond=0)
-    row = {"build_id": build_id, "run_date": run_date, "served_at": now, "reason": reason}
-    pq.write_table(pa.Table.from_pylist([row]), pointer)
-    ci_run_id, ci_run_url = lineage.ci_run()
-    lake.write("serving_log", f"serving_log/serve_id={new_batch_id(now)}.parquet", [{
-        "served_at": now, "action": action, "build_id": build_id, "run_date": date.fromisoformat(run_date),
-        "reason": reason, "actor": lineage.actor(), "previous_build_id": previous,
-        "ci_run_id": ci_run_id, "ci_run_url": ci_run_url}])  # fmt: skip
-    con.close()
-    duckdb.connect(str(db), read_only=True).close()  # flushed and readable
-    return db
-
-
 def servable(lake: Lake, build_id: str, rules_only_override: str | None = None) -> str | None:
     """Whether a recorded release may be served for its verdicts. None when Claude's verdicts were checked
     (verdict_check), or when its build record names the rules-only override that allowed it (logged here). The name
@@ -1014,59 +928,6 @@ def servable(lake: Lake, build_id: str, rules_only_override: str | None = None) 
         )
     log.warning("release %s: %s; served as rules only, allowed by %s", build_id, problem, allowed)
     return allowed
-
-
-def rollback(
-    lake: Lake,
-    to: str | None = None,
-    reason: str = "",
-    db: Path = Path("build/served.duckdb"),
-    rules_only_override: str | None = None,
-) -> str:
-    """Serve an earlier passing release: `to` ('served': the one served now), or the newest passing release before
-    the one served now that can be served (servable: its verdicts were checked, or `rules_only_override` allows it);
-    earlier releases that can't be are skipped and logged. `rules_only_override` names why a release without checked
-    verdicts may be served (serve). Serving the release served now again (to 'served', or its build id) is a
-    re-export, logged as action reexport, not rollback: the served release doesn't change. `db` gets the release's tables, as in `serve`."""
-    now = (served(lake) or {}).get("build_id")
-    hidden = unpublished_drafts(lake)
-    if to in hidden:
-        raise ValueError(
-            f"build {to} is a draft that was never published: Publish serves a draft, not rollback"
-        )
-    passing = [b for b, _, ok in builds(lake) if ok and b not in hidden]
-    if to == "served":  # the same release again: re-export it and rebuild the site, with no crawl
-        if not now:
-            raise ValueError("no release is served yet")
-        to = now
-    if to is None:
-        earlier = passing[: passing.index(now)] if now in passing else passing[:-1]
-        if not earlier:
-            raise ValueError("no earlier passing release to roll back to")
-        refused = []
-        for b in reversed(earlier):
-            try:
-                servable(lake, b, rules_only_override)
-            except ValueError as e:
-                refused.append(f"{b} ({e})")
-                continue
-            to = b
-            break
-        else:
-            raise ValueError(
-                f"no earlier passing release can be served: {len(refused)} passed their checks, none had Claude's "
-                f"verdicts checked: {'; '.join(refused)}"
-            )
-        if refused:
-            log.warning(
-                "rollback skipped %d newer release(s) that can't be served: %s", len(refused), refused
-            )
-    action = "reexport" if to == now else "rollback"
-    serve(
-        lake, to, reason or f"{action} from {now}", db=db, action=action, previous=now,
-        rules_only_override=rules_only_override,
-    )  # fmt: skip
-    return to
 
 
 def build_diff(lake: Lake, old: str | None = None, new: str | None = None) -> dict:

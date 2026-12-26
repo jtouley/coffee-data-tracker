@@ -20,7 +20,7 @@ import pytest
 from coffeedata import ingest, products, quality
 from coffeedata.lake import Lake
 
-from .lakehelp import at, manifest, needs_dbt, probe, product, run
+from .lakehelp import ANY_SHARE, at, builds_with, manifest, needs_dbt, probe, product, run
 
 pytestmark = needs_dbt
 WEEKS = ("2026-10-19", "2026-10-26")
@@ -42,6 +42,9 @@ def snapshot_views(db: Path, time_zone: str) -> list[str]:
     """Copy every view of db into a table of schema snap, read in a session in time_zone: a view is evaluated when
     it is read, in the reader's session, so comparing views in one session could never show a time-zone dependence.
     Returns the views."""
+    copy = db.with_suffix(".copy")  # a finished build is read-only, and db is another name of its file
+    shutil.copyfile(db, copy)
+    copy.replace(db)
     with duckdb.connect(str(db)) as con:
         con.execute(f"set TimeZone = '{time_zone}'")
         views = [r[0] for r in con.execute(
@@ -204,13 +207,8 @@ def differences(a: duckdb.DuckDBPyConnection, table: str) -> tuple[int, int, lis
 def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypatch, tmp_path, capsys):
     from coffeedata import cli
 
-    real = cli.dbt_build
-    # The real seed list has ~3,200 roasters this lake never fetches (completeness has its own tests), so the build
-    # passes and is served, like a real weekly one.
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "_today", lambda: WEEKS[1])
-    monkeypatch.setattr(cli, "MARTS", list(quality.SERVED_MARTS))
     monkeypatch.setenv("COFFEEDATA_VERDICT_MODEL", VERDICT_MODEL)
     first, second = tmp_path / "lake-a", tmp_path / "lake-b"
     fixture_lake(first, fixture_items, roasters)

@@ -24,6 +24,10 @@ dependencies = [
 coffeedata = "coffeedata.cli:main"
 
 [project.optional-dependencies]
+# covenant builds, serves and remembers the catalog (src/coffeedata/build.py). Only the jobs' image has it
+# (ingest.Dockerfile); the app, the admin and the site read the files a build leaves and import none of it.
+build = ["odcs-covenant[huggingface]"]
+
 snowflake = [
     "cryptography>=42",
     "snowflake-connector-python>=3.12",
@@ -44,7 +48,6 @@ app = [
 [dependency-groups]
 dev = [
     # covenant (covenant.yaml) and, through it, ruff, mypy, pytest and pre-commit at the versions every repository runs.
-    # Nothing in production imports it: the images hold the files it writes, and uv.lock keeps one DuckDB and one dbt.
     "odcs-covenant[dev,huggingface]",
     "fastapi>=0.115",
     "respx>=0.21",
@@ -82,7 +85,7 @@ build-constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-odcs-covenant = { url = "https://github.com/jtouley/covenant/archive/91ef55c42c95fe56cec723745b57cc33d7859070.tar.gz" }  # coffee-move; the v0.5.0 release once it is out
+odcs-covenant = { url = "https://github.com/jtouley/covenant/archive/7936ea2578e3f3e1896bd68b3a87167f9e1d2ce5.tar.gz" }  # coffee-move; the v0.5.0 release once it is out
 
 [build-system]
 requires = ["hatchling"]

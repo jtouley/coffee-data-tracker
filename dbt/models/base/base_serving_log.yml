@@ -7,9 +7,10 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: serving_log
-    contract_version: 1.2.0
+    contract_version: 1.2.1
   columns:
   - name: served_at
     data_type: timestamp with time zone

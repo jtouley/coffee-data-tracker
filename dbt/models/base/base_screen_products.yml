@@ -7,6 +7,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: screen_products
     contract_version: 1.3.0

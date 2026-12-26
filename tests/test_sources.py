@@ -12,7 +12,7 @@ import pytest
 from coffeedata import cli, decisions, discover, ingest, quality, registry
 from coffeedata.lake import Lake
 
-from .lakehelp import needs_dbt, product, run
+from .lakehelp import ANY_SHARE, builds_with, needs_dbt, product, run
 from .test_flags import _serve_snapshot
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
@@ -184,12 +184,7 @@ def test_the_snapshot_carries_the_flagged_places():
 def test_the_build_registers_a_flagged_place_like_the_crawl(lake, monkeypatch, tmp_path):
     """A draft whose snapshot flags a place: stg_registry (and so dim_roaster) has it, the same rule as
     registry.current; one that isn't flagged stays out, and a roaster flagged not a roaster leaves the build."""
-    real = cli.dbt_build
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
-    monkeypatch.setattr(
-        cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot"]
-    )
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-19")
     snaps = tmp_path / "snapshots"

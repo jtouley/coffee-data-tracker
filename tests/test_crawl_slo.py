@@ -3,6 +3,7 @@ synthetic lakes (the definition's edge cases are dbt unit tests in dbt/models/cr
 the gate, and the production health check's warnings on them (coffeedata.prod_health, config/prod_health.toml). A
 benchmark: it warns, and never fails a build."""
 
+import argparse
 import json
 import tomllib
 from datetime import date
@@ -15,7 +16,7 @@ import yaml
 from coffeedata import cli, triage
 from coffeedata import prod_health as ph
 
-from .lakehelp import manifest, needs_dbt, product, run
+from .lakehelp import builds_with, manifest, needs_dbt, product, run
 from .test_dbt import FIX, build
 from .test_triage import FakeGitHub
 
@@ -208,25 +209,24 @@ def test_a_run_under_the_target_still_builds(lake, tmp_path):
 @needs_dbt
 def test_a_broken_measurement_never_fails_the_gate(lake, tmp_path, monkeypatch):
     """The SLO's models and tests are tagged report_only: `coffeedata build`'s gate steps leave them out, and the step
-    after the gate that builds them never decides the verdict (cli.dbt_build). Proved by breaking the measurement
+    after the gate that builds them never decides the verdict. Proved by breaking the measurement
     (a target that isn't a number fails mart_crawl_slo at run time): the gate passes, mart_build_profile is built,
     the SLO isn't, and record_build records the build without it. Every data test on the SLO's models is a warning."""
     from coffeedata import quality
+    from coffeedata.build import home
 
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26")
-    monkeypatch.chdir(ROOT)
-    monkeypatch.setenv("COFFEEDATA_ALLOW_RULES_ONLY", "1")
-    db, target = tmp_path / "coffee.duckdb", tmp_path / "target"
-    extra = {"config_dir": str(FIX), "as_of_run": "2026-10-26", "crawl_slo_target": "not_a_number"}
-    passed, results = cli.dbt_build(
-        lake, db, extra, target=target, flags=("--log-path", str(tmp_path / "logs"))
-    )
-    assert passed, [
-        r.get("status") for step in results for r in step.get("results") or [] if r.get("status") != "success"
-    ]
-    gate = {r["unique_id"] for step in results for r in step.get("results") or []}
-    assert not [u for u in gate if "crawl_slo" in u], "an SLO node ran in a gate step"
+    builds_with(monkeypatch, config_dir=str(FIX), crawl_slo_target="not_a_number")
+    monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
+    monkeypatch.setattr(cli, "_today", lambda: "2026-10-27")
+    db = tmp_path / "coffee.duckdb"
+    assert cli.cmd_build(argparse.Namespace(db=str(db), run_date="2026-10-26")) is True
+    [(build_id, _, _)] = quality.builds(lake)
+    kept = home(lake) / "builds" / build_id
+    gate = {r["unique_id"] for step in ("dbt_models", "dbt")
+            for r in json.loads((kept / step / "run_results.json").read_text())["results"]}  # fmt: skip
+    assert gate and not [u for u in gate if "crawl_slo" in u], "an SLO node ran in a gate step"
     con = duckdb.connect(str(db), read_only=True)
     tables = {t for (t,) in con.execute("select table_name from information_schema.tables").fetchall()}
     con.close()
@@ -235,8 +235,7 @@ def test_a_broken_measurement_never_fails_the_gate(lake, tmp_path, monkeypatch):
         and "mart_crawl_slo" not in tables
         and "mart_crawl_slo_profile" not in tables
     )
-    assert quality.record_build(lake, db, "2026-10-26", target / "manifest.json", results, passed, "b1")
-    nodes = json.loads((target / "manifest.json").read_text())["nodes"].values()
+    nodes = json.loads((kept / "dbt_models" / "manifest.json").read_text())["nodes"].values()
     slo_tests = [
         n for n in nodes
         if n["resource_type"] == "test" and any("crawl_slo" in d for d in n["depends_on"]["nodes"])

@@ -7,9 +7,10 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: builds
-    contract_version: 1.2.0
+    contract_version: 1.2.1
   columns:
   - name: build_id
     data_type: varchar

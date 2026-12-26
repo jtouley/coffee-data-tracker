@@ -4,11 +4,13 @@ judges whether each fetch returned a catalog of about the right size, never whet
 import json
 import shutil
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import duckdb
 import pytest
+from covenant.build.part import Part
 
-from coffeedata import cli, connectors, control, fetchhealth, ingest, registry
+from coffeedata import build, cli, connectors, control, fetchhealth, ingest, registry
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
 
@@ -107,7 +109,7 @@ def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_
     control.finish(lk, control.start(lk, "crawl", WEEK, "shopify"), "done")
     out = fetchhealth.run(lk, WEEK)
     assert out["status"] == "checked" and "s00.com" not in [e["roaster_id"] for e in out["repull"]]
-    con = duckdb.connect(str(tmp_path / "fh" / "dq.duckdb"), read_only=True)
+    con = duckdb.connect(str(tmp_path / "fh" / "dbt" / "warehouse.duckdb"), read_only=True)
     assert con.execute(
         "select batch_id, suspect, counted from stg_run_quality where roaster_id = 's00.com' and run_date = ?",
         [date(2026, 11, 2)],
@@ -170,12 +172,17 @@ def _db(tmp_path, completeness: list[tuple], failing: dict[str, list[tuple]]):
     return db
 
 
-def _results(**statuses) -> list[dict]:
+def _results(**statuses) -> dict[str, str]:
     tests = {t: "pass" for t in fetchhealth.GATE_TESTS} | statuses
-    return [
-        {"results": [{"unique_id": "model.coffeedata.run_completeness", "status": "success"}]},
-        {"results": [{"unique_id": f"test.coffeedata.{t}", "status": s} for t, s in tests.items()]},
-    ]
+    return {"model.coffeedata.run_completeness": "success"} | {
+        f"test.coffeedata.{t}": s for t, s in tests.items()
+    }
+
+
+def _part(monkeypatch, passed: bool = True) -> None:
+    """dbt itself faked: it ran and ended well, or it crashed before any node did."""
+    found = Part(passed, _results() if passed else {}, Path("none.duckdb"))
+    monkeypatch.setattr(build, "part", lambda *a, **k: found)
 
 
 def test_two_platforms_down_at_once_point_at_the_image_and_hold_every_repull(tmp_path):
@@ -207,11 +214,9 @@ def test_the_run_below_its_floor_with_no_platform_to_blame_is_systemic(tmp_path)
 def test_a_dbt_error_is_no_verdict_not_a_failed_fetch(tmp_path):
     db = _db(tmp_path, [], {})
     with pytest.raises(fetchhealth.CheckError, match="run_completeness"):
-        fetchhealth.judge(
-            db, [{"results": [{"unique_id": "model.coffeedata.run_completeness", "status": "error"}]}, {}]
-        )
+        fetchhealth.judge(db, {"model.coffeedata.run_completeness": "error"})
     with pytest.raises(fetchhealth.CheckError):  # a renamed test that no longer runs
-        fetchhealth.judge(db, _results()[:1] + [{"results": []}])
+        fetchhealth.judge(db, {"model.coffeedata.run_completeness": "success"})
     with pytest.raises(
         fetchhealth.CheckError, match="adapter_ok_rate says fail but stored 0"
     ):  # never evaluated
@@ -222,7 +227,7 @@ def test_a_poll_judges_only_when_a_crawl_attempt_has_ended_since_the_last_check(
     lk = Lake(str(tmp_path / "lake"))
     monkeypatch.setattr(fetchhealth, "DIR", tmp_path / "fh")
     judged = []
-    monkeypatch.setattr(cli, "dbt_build", lambda *a, **k: (True, []))
+    _part(monkeypatch)
     monkeypatch.setattr(fetchhealth, "judge", lambda db, results, running=frozenset(): judged.append(running) or {
         "systemic": [], "repull": [], "held_back": 0, "by_connector": [], "running": sorted(running)})  # fmt: skip
     assert fetchhealth.run(lk, WEEK)["status"].startswith("waiting")  # no crawl yet
@@ -241,7 +246,7 @@ def test_a_poll_judges_only_when_a_crawl_attempt_has_ended_since_the_last_check(
 def test_a_check_that_could_not_run_alerts_once_not_on_every_poll(tmp_path, monkeypatch):
     lk = Lake(str(tmp_path / "lake"))
     monkeypatch.setattr(fetchhealth, "DIR", tmp_path / "fh")
-    monkeypatch.setattr(cli, "dbt_build", lambda *a, **k: (False, [{}, {}]))  # dbt crashed
+    _part(monkeypatch, passed=False)  # dbt crashed
     control.finish(lk, control.start(lk, "crawl", WEEK, "woocommerce"), "done")
     with pytest.raises(fetchhealth.CheckError):
         fetchhealth.run(lk, WEEK)
@@ -254,7 +259,7 @@ def test_a_check_that_could_not_run_alerts_once_not_on_every_poll(tmp_path, monk
 def test_a_crawl_that_died_counts_as_ended(tmp_path, monkeypatch):
     lk = Lake(str(tmp_path / "lake"))
     monkeypatch.setattr(fetchhealth, "DIR", tmp_path / "fh")
-    monkeypatch.setattr(cli, "dbt_build", lambda *a, **k: (True, []))
+    _part(monkeypatch)
     monkeypatch.setattr(fetchhealth, "judge", lambda db, results, running=frozenset(): {
         "systemic": [], "repull": [], "held_back": 0, "by_connector": [], "running": sorted(running)})  # fmt: skip
     # Only its running row, started longer ago than the jobs' time limit: killed or timed out.
@@ -269,7 +274,7 @@ def _utc_now() -> datetime:
 
 
 def _stub_judge(monkeypatch, seen: list | None = None) -> None:
-    monkeypatch.setattr(cli, "dbt_build", lambda *a, **k: (True, []))
+    _part(monkeypatch)
     monkeypatch.setattr(fetchhealth, "judge", lambda db, results, running=frozenset(): (
         seen.append(running) if seen is not None else None) or {"systemic": [], "repull": [], "held_back": 0,
                                                                  "by_connector": [], "running": sorted(running)})  # fmt: skip
@@ -433,7 +438,7 @@ def test_the_verdict_is_published_and_read_from_another_staging_root(tmp_path, m
     monkeypatch.setattr(Lake, "publish", publish)
     monkeypatch.setattr(fetchhealth, "DIR", tmp_path / "fh")
     monkeypatch.setattr(registry, "current", lambda lake, *x, **k: [_state("a.com")])
-    monkeypatch.setattr(cli, "dbt_build", lambda *x, **k: (True, []))
+    _part(monkeypatch)
     listed = [{"roaster_id": "a.com", "adapter": "shopify", "reasons": ["empty"], "rules": ["run_ok_rate"]}]
     monkeypatch.setattr(fetchhealth, "judge", lambda db, results, running=frozenset(): {
         "systemic": [], "repull": listed, "held_back": 0, "by_connector": [], "running": []})  # fmt: skip
@@ -634,7 +639,7 @@ def test_one_systemic_finding_alerts_once_a_week_and_a_different_one_alerts_agai
     lk = Lake(str(tmp_path / "lake"))
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
     monkeypatch.setattr(fetchhealth, "DIR", tmp_path / "fh")
-    monkeypatch.setattr(cli, "dbt_build", lambda *a, **k: (True, []))
+    _part(monkeypatch)
     shop = {
         "scope": "connector",
         "connector": "shopify",
@@ -772,7 +777,7 @@ def test_mains_fetch_states_are_each_mapped_on_purpose(tmp_path, monkeypatch):
     # The quarantined store is not in the ok rates' population; the partial one with products counts as ok.
     assert (shop["attempted"], shop["judged"], shop["ok"]) == (35, 34, 29)
     # The list's failed and empty rows are exactly run_ok_rate's not-ok rows, less the partial fetches.
-    con = duckdb.connect(str(tmp_path / "fh" / "dq.duckdb"), read_only=True)
+    con = duckdb.connect(str(tmp_path / "fh" / "dbt" / "warehouse.duckdb"), read_only=True)
     not_ok = {r[0] for r in con.execute(
         "select roaster_id from run_completeness where has_catalog and attempted and not catalog_ok").fetchall()}  # fmt: skip
     listed = {e["roaster_id"] for e in out["repull"] if {"failed", "empty"} & set(e["reasons"])}

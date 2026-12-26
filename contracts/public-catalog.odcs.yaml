@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.5.0
+version: 3.6.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -70,6 +70,11 @@ schema:
       question: Show me fruity light roasts under $20 a bag.
     - id: single-origin-decaf
       question: Which roasters sell a single-origin decaf?
+  customProperties:
+  - property: mayChange
+    value:
+      limit: 15%
+      reason: a week's new prices, stock, notes and verdicts are in the coffee's own row
   properties:
   - name: coffee_id
     logicalType: string
@@ -142,10 +147,16 @@ schema:
     physicalType: date
     description: Latest weekly run that listed it.
     required: true
+    customProperties:
+    - property: expectedToChange
+      value: the last weekly run that saw it, so every run moves it
   - name: weeks_listed
     logicalType: integer
     physicalType: bigint
     description: Weekly runs that listed it.
+    customProperties:
+    - property: expectedToChange
+      value: one more each week it is listed
   - name: origin_country
     logicalType: string
     physicalType: varchar
@@ -431,6 +442,11 @@ schema:
       question: Which roasters in Colorado have coffee in stock?
     - id: roaster-current-catalog
       question: What does a given roaster currently sell?
+  customProperties:
+  - property: mayChange
+    value:
+      limit: 10%
+      reason: a week's new status and platform are in the roaster's own row
   properties:
   - name: roaster_id
     logicalType: string
@@ -473,14 +489,23 @@ schema:
     logicalType: integer
     physicalType: bigint
     description: Coffees in its current catalog (listed, not archived).
+    customProperties:
+    - property: expectedToChange
+      value: a count of this week's catalog
   - name: coffees_in_stock
     logicalType: integer
     physicalType: bigint
     description: Coffees in stock.
+    customProperties:
+    - property: expectedToChange
+      value: a count of this week's catalog
   - name: last_ok_run
     logicalType: date
     physicalType: date
     description: Latest weekly run with a successful catalog fetch.
+    customProperties:
+    - property: expectedToChange
+      value: the last run that reached the roaster
   - name: release_build_id
     logicalType: string
     physicalType: varchar
@@ -636,12 +661,24 @@ schema:
   description: 'One row per origin country and process (no process counts as unknown) over public_coffee''s
     single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current
     catalog by origin and process: breadth and price spread.'
+  customProperties:
+  - property: mayChange
+    value:
+      limit: not judged
+      reason: each row is this week's figures of a market
+  - property: mayLose
+    value:
+      limit: 5%
+      reason: a market with no listed coffee left has no row
   properties:
   - name: as_of_run
     logicalType: date
     physicalType: date
     description: Weekly run the summary describes.
     required: true
+    customProperties:
+    - property: expectedToChange
+      value: it names the weekly run, so every run writes its own
   - name: origin_country
     logicalType: string
     physicalType: varchar

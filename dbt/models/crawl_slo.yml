@@ -3,7 +3,7 @@
 # contracts/models/ops.odcs.yaml. The definition in words: docs/TRIAGE.md, "The crawl success SLO".
 #
 # A benchmark, never a gate. The three models are tagged report_only, so `coffeedata build` builds and tests them after
-# the gate, in the step whose outcome never decides the build (cli.dbt_build), and nothing in the gate reads them.
+# the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads them.
 # Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's grain
 # test is a warning as well (configured in dbt/staging.yml, which generates it), so the SLO adds nothing that can fail
 # the gate.

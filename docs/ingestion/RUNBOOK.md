@@ -802,7 +802,6 @@ something:
 |---|---|---|
 | `release notes: ... unexplained N` | a row changed against the served release and the build can't show why | read `main_dbt_test__audit.release_changes_explained` in the build's database; a past price rewritten is a code or data bug |
 | `release notes: not compared in full: <table> schema missing_column:<col>` | the served release predates a compared column; the rest was reconciled | nothing: the next release is compared in full |
-| `release <id> not reconciled: its files couldn't be read` and `release not_reconciled unreadable: ...` | the served release's files couldn't be copied (after 3 tries) | nothing for this release; if it repeats, check the lake's `releases/` folder |
 | `the report-only step (release_changes) failed` / `release_changes is missing or failed` | the reconciliation itself errored; its record says `not_reconciled release_changes_missing` | open an issue with the dbt log; the release was gated without it |
 
 **b. The data is right, the gate is wrong.** Minutes, no re-crawl. The build job is never retried (`retries = 0` in
@@ -810,12 +809,14 @@ something:
 `max_retries = 1`, and any failed step ran the whole chain again: a failed gate left two failed records, and a
 failed classify or egress-check after a build that passed stamped a second passing release for the same week (the
 served pointer moved to it, `marts/` was replaced, and `rollback` to the previous release landed on the same week).
+Since covenant makes the builds, a build whose inputs are the same as an earlier one's has that one's id, so a second
+run on the same day with no new verdicts is that build again and no second release.
 
 In the rebuild chains below every step runs, and any step's failure fails the execution: `--wait` returns a
 failure and the `ingest job build failed` email arrives. A failed classify (an Anthropic outage, a missing key) is
 one of them, which the old form of these commands let through: the build after it still ran on the verdicts already
 stored, so **read the log before running anything again**. If the build passed, the release is served and
-published, and only the classify needs another run (§5.5, step 2's command); a second rebuild would stamp a second
+published, and only the classify needs another run (§5.5, step 2's command); a rebuild with new verdicts is a second
 release. If the publish is what failed, go to **f**.
 
 1. One roaster-week at a time: `accept` (a suspect catalog change is real), `reject` (drop that fetch: the week
@@ -829,11 +830,26 @@ release. If the publish is what failed, go to **f**.
    ```
 
 2. A real catalog-wide change (a `catalog_volume_vs_last_build` failure): rebuild with `--accept-volume-change`. The
-   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone.
+   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone. Where
+   coffees were lost, the build passes and is held: look at the rows and serve it as step 3 says.
 
    ```sh
    gcloud run jobs execute build --region $REGION --wait \
      --args="rc=0; coffeedata classify --wait 45 || rc=1; coffeedata build --run-date $WEEK --accept-volume-change || rc=1; coffeedata publish --message rebuild || rc=1; exit \$rc"
+   ```
+
+3. A build that **passed and is held**: the log says `<build> passed its tests, but LATEST stays on <served>`, with the
+   table and how many of its rows went or changed. Each served table's limit is in its contract (`mayLose`,
+   `mayChange`, with the reason). See which rows:
+
+   ```sh
+   uv run coffeedata build-diff
+   ```
+
+   If it is right, serve that very build, with nothing built again:
+
+   ```sh
+   gh workflow run weekly -f rollback_to=<build_id>
    ```
 
 **c. The crawl was bad** (an outage, blocks, roasters not attempted). Up to 4 h per crawl, plus merge and build.
@@ -1155,8 +1171,9 @@ Now three things stop that from happening silently:
 - **A release whose verdicts weren't checked is never served.** The 2026-11-09 build ran an outdated image without
   the model: its dbt vars had `verdict_model = ''`, `verdicts_cover_catalog` never ran, every test it had passed,
   and it was served for a week. Now `record_build` fails a build with no verdict model, with the gate off, or without
-  a passing `verdicts_cover_catalog`, and `serve`, `rollback` and `coffeedata site --served` refuse such a release
-  (`quality.servable`, which also reads records written before this from their dbt vars). The only way through is a
+  a passing `verdicts_cover_catalog`, covenant doesn't serve or go back to a build in which that test didn't pass
+  (`servable_if` in `covenant.yaml`), and `coffeedata site --served` refuses such a release (`quality.servable`, which
+  also reads records written before this from their dbt vars). The only way through is a
   named override, which the build record (`builds.rules_only_override`) or the serving log's reason carries:
   `--allow-rules-only` or `COFFEEDATA_ALLOW_RULES_ONLY=1` on the build, or `coffeedata rollback --to <build>
   --allow-rules-only --reason "<why>"`, and only on a local lake: on a remote one every form is refused. Every build record also carries
@@ -1220,7 +1237,7 @@ and last week's release stays served. That is the gate working: don't opt out ar
 
 **Rules only on purpose** (a local lake, tests): `--allow-rules-only` on `classify`, `build` and `weekly`, or
 `COFFEEDATA_ALLOW_RULES_ONLY=1`. `make` sets it for a local lake. On a remote lake (any `://` URL: `hf://`, `s3://`)
-it is refused: `classify`, `build`, `weekly`, `serve`, `rollback` and `site --served` exit naming the override, and a
+it is refused: `classify`, `build`, `weekly`, `rollback` and `site --served` exit naming the override, and a
 build record that carries one is never served from there (`verdict.refuse_on_remote`). No job, workflow or Terraform
 sets it; `weekly.yml` no longer passes an `ALLOW_RULES_ONLY` variable. A rules-only release keeps about four times
 the non-coffee.

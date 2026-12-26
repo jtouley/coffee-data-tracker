@@ -1154,6 +1154,18 @@ def _stale_schema(api, repo_id: str, rel: str, info, path: Path) -> bool:
     return _field_paths(remote) < _field_paths(pq.read_schema(path))
 
 
+def builds_home(lake: Lake) -> Path:
+    """covenant's folder of builds (build.py), on this machine only: COFFEEDATA_BUILDS, else inside a local lake, or
+    under build/ beside a remote one."""
+    if given := os.environ.get("COFFEEDATA_BUILDS"):
+        return Path(given).resolve()
+    return (Path("build/covenant") if lake.remote else lake.root / ".covenant").resolve()
+
+
+# A build's id: covenant's, made from what went into it, or for a build from before covenant its time (new_batch_id).
+BUILD_ID = r"(?:build-[0-9a-f]{64}|[0-9]{8}T[0-9]{6}-[0-9a-f]{6})"
+
+
 def new_batch_id(now: datetime | None = None) -> str:
     """Sortable and unique: re-running a step adds a new batch instead of rewriting an old one."""
     now = now or datetime.now(UTC)

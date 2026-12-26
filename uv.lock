@@ -446,6 +446,9 @@ app = [
     { name = "uvicorn" },
     { name = "webauthn" },
 ]
+build = [
+    { name = "odcs-covenant", extra = ["huggingface"] },
+]
 snowflake = [
     { name = "cryptography" },
     { name = "snowflake-connector-python" },
@@ -482,6 +485,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = ">=0.26" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "odcs-covenant", extras = ["huggingface"], marker = "extra == 'build'", url = "https://github.com/jtouley/covenant/archive/7936ea2578e3f3e1896bd68b3a87167f9e1d2ce5.tar.gz" },
     { name = "pg8000", marker = "extra == 'app'", specifier = ">=1.31" },
     { name = "pillow", marker = "extra == 'app'", specifier = ">=11" },
     { name = "pyarrow", specifier = ">=17" },
@@ -493,7 +497,7 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'app'", specifier = ">=0.30" },
     { name = "webauthn", marker = "extra == 'app'", specifier = ">=3.0.1" },
 ]
-provides-extras = ["snowflake", "app"]
+provides-extras = ["build", "snowflake", "app"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -503,7 +507,7 @@ dev = [
     { name = "cryptography", specifier = ">=42" },
     { name = "dbterd", specifier = "==1.35.3" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "odcs-covenant", extras = ["dev", "huggingface"], url = "https://github.com/jtouley/covenant/archive/91ef55c42c95fe56cec723745b57cc33d7859070.tar.gz" },
+    { name = "odcs-covenant", extras = ["dev", "huggingface"], url = "https://github.com/jtouley/covenant/archive/7936ea2578e3f3e1896bd68b3a87167f9e1d2ce5.tar.gz" },
     { name = "pg8000", specifier = ">=1.31" },
     { name = "pillow", specifier = ">=11" },
     { name = "respx", specifier = ">=0.21" },
@@ -1485,7 +1489,7 @@ wheels = [
 [[package]]
 name = "odcs-covenant"
 version = "0.5.0"
-source = { url = "https://github.com/jtouley/covenant/archive/91ef55c42c95fe56cec723745b57cc33d7859070.tar.gz" }
+source = { url = "https://github.com/jtouley/covenant/archive/7936ea2578e3f3e1896bd68b3a87167f9e1d2ce5.tar.gz" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
@@ -1496,7 +1500,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { hash = "sha256:30e99ba7bd278ed0f7fb76d6194f3507226be1f7bbd288680c78e0173d1b1071" }
+sdist = { hash = "sha256:09bcbae58193caacc00d0699befe8d8f48950a0aac6d551745f98b7387328211" }
 
 [package.optional-dependencies]
 dev = [

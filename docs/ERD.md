@@ -213,7 +213,7 @@ and never fails the build.
 | One store is one public roaster: no two public roasters share a host key. | [`public_roasters_unique_by_host`](../dbt/tests/public_roasters_unique_by_host.sql) | error |
 | No public table holds a chain's rows (dim_roaster.is_chain). | [`public_tables_have_no_chain`](../dbt/tests/public_tables_have_no_chain.sql) | error |
 | Every public price was stated in USD by the store (checked against stg_snapshots.variants), and no public roaster is outside the US. | [`public_prices_are_usd`](../dbt/tests/public_prices_are_usd.sql) | error |
-| Every row of every public table carries this build's release_build_id and release_run_date (runs when the build sets build_id and as_of_run). | [`public_tables_are_one_release`](../dbt/tests/public_tables_are_one_release.sql) | error |
+| Every row of every public table carries this build's release_build_id and release_run_date (runs in `coffeedata build`). | [`public_tables_are_one_release`](../dbt/tests/public_tables_are_one_release.sql) | error |
 | No public table has a denylisted column: descriptions, images, store handles and product ids, shot, user, bag and equipment ids. | [`public_tables_are_facts_only`](../dbt/tests/public_tables_are_facts_only.sql) | error |
 | Rules the public tables hold by construction: `first_seen <= last_seen`, a price event's prices differ, a new event has no previous price, market quantiles in order. | [`public_tables_invariants`](../dbt/tests/public_tables_invariants.sql) | error |
 | Totals stated twice agree, and a public price event's roaster_id is its public_coffee row's. | [`public_tables_reconcile`](../dbt/tests/public_tables_reconcile.sql) | warn |

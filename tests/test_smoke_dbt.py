@@ -5,6 +5,7 @@ public_* table has rows, and the public export records each file's sha256."""
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from coffeedata import build as builds
 from coffeedata import cli, connectors, public, quality
 
 from .smoke import fixture_lake, require_dbt
@@ -22,10 +24,6 @@ pytestmark = pytest.mark.smoke  # no module-wide dbt skip: the last test here is
 
 def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, monkeypatch, no_network):
     require_dbt()
-    target = tmp_path / "dbt-target"  # this test's own dbt artifacts, not the checkout's dbt/target
-    monkeypatch.setenv("DBT_TARGET_PATH", str(target))
-    monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path / "dbt-logs"))
-    monkeypatch.setattr(cli, "DBT_TARGET", target)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     week = connectors.week_of(cli._today())  # this week's run: fresh for latest_run_is_fresh
     counts = fixture_lake(lake, week)
@@ -33,6 +31,10 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
 
     db = tmp_path / "coffee.duckdb"
     cli.main(["build", "--db", str(db), "--run-date", week])  # exits 1 if any gate test fails
+    target = tmp_path / "dbt-target"
+    target.mkdir()
+    made = builds.home(lake) / "builds" / quality.served(lake)["build_id"]
+    shutil.copyfile(made / "dbt" / "manifest.json", target / "manifest.json")
     _erd_is_this_build(target, db)
 
     # The build's record: it passed, and every gate test ran (none skipped by a crash between the two dbt steps).
@@ -111,10 +113,13 @@ def _erd_is_this_build(target: Path, db: Path) -> None:
     """docs/ERD*.md are dbterd's drawing of this build (scripts/erd.py): `dbt docs generate` writes the catalog of the
     relations just built beside the build's manifest, and the committed files must be what the generator makes from
     the two, twice over (deterministic). ERD_WRITE=1 (`make erd`) rewrites them instead."""
+    # dbt opens the file to write, and a build that is done can't be written.
+    own = target.parent / "catalog.duckdb"
+    shutil.copyfile(db, own)
     r = subprocess.run(
         ["dbt", "docs", "generate", "--no-compile", "--project-dir", "dbt", "--profiles-dir", "dbt",
          "--target-path", str(target)],
-        cwd=ROOT, env=os.environ | {"COFFEEDATA_DB": str(db)}, capture_output=True, text=True,
+        cwd=ROOT, env=os.environ | {"COVENANT_WAREHOUSE": str(own)}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
     spec = importlib.util.spec_from_file_location("erd", ROOT / "scripts" / "erd.py")

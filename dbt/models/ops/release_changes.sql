@@ -24,8 +24,8 @@
 --     chain, whose coffees all join with it). Changed in place: values_changed (last_ok_run, which moves every week, isn't compared).
 --   public_market_weekly (origin_country, process): a cell lost (no_coffees_left) or new (new_cell) follows from
 --     its qualifying coffees; a changed cell must have its qualifying coffees changed (coffees_changed).
---   schema / not_reconciled (table 'release'): a compared column the served file lacks (missing_column:<col>, read
---     as null), a served table missing (missing_table), or the served release couldn't be read at all.
+--   schema: a compared column the served file lacks (missing_column:<col>, read as null), or a served table missing
+--     (missing_table).
 {%- set coffee_cols = ['coffee_id', 'roaster_id', 'is_listed', 'catalog_status', 'is_wholesale', 'is_blend',
                        'origin_country', 'process', 'in_stock', 'price_per_100g', 'first_seen', 'coffee_name',
                        'roast_level', 'min_price_usd', 'weeks_listed', 'last_seen'] %}
@@ -39,8 +39,7 @@
                      'p10_price_per_100g', 'p90_price_per_100g'] %}
 {%- set tables = {'public_coffee': coffee_cols, 'public_price_event': event_cols, 'public_roaster': roaster_cols,
                   'public_market_weekly': cell_cols} %}
-{%- set served = var('previous_release', {}) or {} %}
-{%- set status = var('previous_release_status', '') %}
+{%- set served = var('previous_release_columns', {}) or {} %}
 with prev_coffee as ({{ previous_release('public_coffee', coffee_cols) }}),
 prev_event as ({{ previous_release('public_price_event', event_cols) }}),
 prev_roaster as ({{ previous_release('public_roaster', roaster_cols) }}),
@@ -176,9 +175,6 @@ cell_changes as (
 coverage as (
     select null::varchar as table_name, null::varchar as item, null::varchar as change, null::varchar as reason
     where false
-    {%- if status.startswith('unreadable') %}
-    union all select 'release', '{{ var("baseline_build", "") }}', 'not_reconciled', '{{ status | replace("'", "''") }}'
-    {%- endif %}
     {%- if served %}
     {%- for t, cols in tables.items() %}
     {%- if t not in served %}

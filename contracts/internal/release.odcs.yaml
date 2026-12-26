@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-release
-version: 1.2.0
+version: 1.2.1
 name: Coffee Data internal release contract
 status: active
 domain: coffee
@@ -246,6 +246,9 @@ authoritativeDefinitions:
   type: implementation
   description: 'lake.SCHEMAS: the Arrow schemas the columns and types come from'
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/quality.py
+  type: implementation
+  description: Producer
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/releases.py
   type: implementation
   description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/cli.py

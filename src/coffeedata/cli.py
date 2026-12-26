@@ -6,19 +6,20 @@ import argparse
 import json
 import logging
 import os
-import subprocess
 import sys
 import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from .lake import Lake, new_batch_id, remote_folders
+from .lake import Lake, builds_home, new_batch_id
 from .ratelimit import SHOPIFY_RPS
 
+if TYPE_CHECKING:
+    from .build import Made
+
 # fct_shot and mart_bag are personal: they go to the private lake's marts/ only, never to the public export.
-DBT_TARGET = Path("dbt/target")
 SERVED_DB = Path("build/served.duckdb")  # the served release's tables, for the public export and the site
 # The weekly fallback's crawl (both ingest passes) stops starting roasters this many minutes after the run starts, so
 # enrichment, classify (which waits up to 45 minutes for Claude's batches), the build and the export still fit in the
@@ -27,7 +28,6 @@ WEEKLY_CRAWL_MIN = 150.0
 # crawl-retry without a connector stops starting stores here, under the same 240-minute limit as the crawls.
 CRAWL_RETRY_MIN = 225.0
 DISCOVER_SOURCES = ("osm", "overture")  # the order the discover job runs them: the smaller one first
-MARTS = ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot", "mart_bag"]
 
 
 def _today() -> str:
@@ -830,93 +830,6 @@ def cmd_eval_classifier(args: argparse.Namespace) -> None:
         )
 
 
-def dbt_build(
-    lake: Lake,
-    db: Path,
-    extra_vars: dict | None = None,
-    select: list[str] | None = None,
-    target: Path | None = None,
-    extra_roots: tuple[str, ...] = (),
-    flags: tuple[str, ...] = (),
-) -> tuple[bool, list[dict]]:
-    """Build every model and seed, then run every test, so a failed check never stops a model from being built.
-    Returns whether every step passed, and each step's run_results.json (dbt overwrites the file per command).
-    dbt's unit tests check SQL logic over hand-written rows, not this lake's data, so they run in `make test`.
-    select, target, extra_roots and flags are for `fetch-health`: only the nodes it names, its own target folder (the
-    weekly build's artifacts are left alone), more lake roots to read (its copy of the unmerged crawl output) and
-    more dbt flags."""
-    from . import quality, registry, rules, screen_verdict, shots, verdict
-
-    roots = [str(lake.root), *extra_roots] + ([lake.url] if lake.remote else [])
-    folders = remote_folders(lake.url) if lake.remote else None
-    db.parent.mkdir(parents=True, exist_ok=True)
-    env = os.environ | {"COFFEEDATA_DB": str(db)}
-    dbt_vars = json.dumps(
-        {
-            "lake_roots": roots,
-            # Remote folders that exist: a table with none yet is read from staging alone (a 404 otherwise).
-            "remote_folders": sorted(folders) if folders is not None else None,
-            "max_failures": registry.MAX_FAILURES,
-            "owner_user_id": shots.owner_user_id(),
-            "verdict_model": verdict.model() or "",
-            "verdict_definition": verdict.DEFINITION_VERSION,
-            "screen_verdict_model": screen_verdict.model(),
-            "screen_verdict_definition": screen_verdict.DEFINITION_VERSION,
-            # verdicts_cover_catalog: fails a build with no verdict model, or too few listed coffees decided by
-            # one, unless rules only is explicitly allowed (cmd_build's --allow-rules-only overrides this).
-            "require_verdicts": not verdict.rules_only_allowed(lake.url),
-            "coverage_claims": quality.coverage_claims(strict=False),  # never stops a build
-            "rules": rules.dbt_var(None),  # cmd_build passes the snapshot's settings
-        }
-        | (extra_vars or {})
-    )
-    passed, results = True, []
-    where = ["--target-path", str(target.resolve())] if target else []
-    target = target or DBT_TARGET  # read here, not as a default: tests point DBT_TARGET elsewhere
-    (target / "manifest.json").unlink(missing_ok=True)
-    picked = ["--select", *select] if select else []
-    # Report-only nodes (tag report_only: release_changes and its tests) run after the gate, in a step of their own
-    # whose outcome is logged and never decides `passed`, so a report can't hold back a release.
-    report_only = [] if select else ["tag:report_only+"]
-    for step in (
-        ["build", *picked, "--exclude", "resource_type:test", "resource_type:unit_test", *report_only],
-        ["test", *picked, "--exclude", "resource_type:unit_test", *report_only],
-    ):
-        # A step that crashes before writing its results must not be recorded with the previous step's.
-        (target / "run_results.json").unlink(missing_ok=True)
-        r = subprocess.run(
-            [
-                "dbt",
-                *step,
-                "--project-dir",
-                "dbt",
-                "--profiles-dir",
-                "dbt",
-                *where,
-                *flags,
-                "--vars",
-                dbt_vars,
-            ],
-            env=env,
-        )
-        passed = passed and r.returncode == 0
-        try:
-            results.append(json.loads((target / "run_results.json").read_text()))
-        except (OSError, ValueError):
-            results.append({})
-    if report_only:
-        r = subprocess.run(
-            ["dbt", "build", "--select", *report_only, "--exclude", "resource_type:unit_test",
-             "--project-dir", "dbt", "--profiles-dir", "dbt", *where, *flags, "--vars", dbt_vars],
-            env=env,
-        )  # fmt: skip
-        if r.returncode != 0:
-            logging.warning(
-                "the report-only step (release_changes) failed; the build's verdict doesn't depend on it"
-            )
-    return passed, results
-
-
 def cmd_build(args: argparse.Namespace) -> bool:
     """Build, check, and record the build either way. Only a build whose checks all pass replaces the current
     marts (what the site, the app, the public export and the MCP tools other than run_sql read); a failing one is still kept, with its results and a
@@ -931,25 +844,25 @@ def cmd_build(args: argparse.Namespace) -> bool:
     # and none after a classify whose own check didn't pass. Before the merge the lake's latest run is still last
     # week's, which could pass and be served again.
     _precondition(lake)
-    db = Path(args.db)
-    if db.exists():
-        db.unlink()  # derived: always rebuilt from the lake
     # The run the checks judge: the one named, or the latest in the lake, so a rebuild between weekly runs (the
     # site, the app) checks the last real run instead of an empty "today". Freshness is measured against today.
     run_date = getattr(args, "run_date", None) or quality.latest_run(lake) or _today()
-    build_id = new_batch_id()  # every release table carries it as release_build_id
     draft = getattr(args, "draft", None)
-    job = control.start(lake, "build", run_date, detail={"build_id": build_id, **control.execution()}
-                        | ({"draft": draft} if draft else {}))  # fmt: skip
+    job = control.start(
+        lake, "build", run_date, detail=control.execution() | ({"draft": draft} if draft else {})
+    )
     try:
-        passed = _build(args, lake, db, run_date, build_id, override)
+        made = _build(args, lake, Path(args.db), run_date, override)
     except BaseException as e:  # a crash, or a SystemExit or interrupt: the end row says the attempt failed
         control.finish(lake, job, "failed", detail=control.detail_of(job) | {"error": _error(e)})
         raise
-    control.finish(
-        lake, job, "done" if passed else "failed", detail=control.detail_of(job) | {"passed": passed}
+    # A build that passed and waits for the owner (covenant's guard on served rows) fails the job, so it alerts.
+    well = made.served or (made.passed and draft is not None)
+    detail = {"build_id": made.build_id, "passed": made.passed} | (
+        {"held": True} if made.passed > well else {}
     )
-    return passed
+    control.finish(lake, job, "done" if well else "failed", detail=control.detail_of(job) | detail)
+    return well
 
 
 def _snapshot(args: argparse.Namespace, lake: Lake, served: str | None) -> dict | None:
@@ -966,12 +879,30 @@ def _snapshot(args: argparse.Namespace, lake: Lake, served: str | None) -> dict 
     return decisions.verified(pinned["doc"], pinned["snapshot_id"], pinned["sha256"] or "")
 
 
-def _build(
-    args: argparse.Namespace, lake: Lake, db: Path, run_date: str, build_id: str, override: str | None
-) -> bool:
-    from . import decisions, quality, rules, verdict
+def _print_reports(db: Path) -> None:
+    """What the owner reads after a build: the published coverage against it, which products python_readers_agree_on_tags
+    fails on, and what it changes against the served release, per reason. Only reports, so none stops the build's
+    record, whatever a crashed dbt step left of coffee.duckdb."""
+    from . import quality
 
-    extra: dict = {"as_of_run": run_date, "today": _today(), "build_id": build_id}
+    for what, lines in (
+        ("coverage claim", quality.coverage_claim_messages),
+        ("tag parity", quality.tag_parity_messages),
+        ("release notes", quality.release_notes),
+    ):
+        try:
+            for line in lines(db):
+                print(f"{what}: {line}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - duckdb errors; duckdb is imported lazily
+            logging.warning("%s not reported: %s", what, e)
+
+
+def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, override: str | None) -> Made:
+    from . import build, decisions, quality, rules, verdict
+
+    extra: dict = {"as_of_run": run_date, "today": _today()}
+    paths: dict[str, Path] = {}
+    build.ready(lake)
     served_release = quality.served(lake)
     served = (served_release or {}).get("build_id")
     draft = getattr(args, "draft", None)
@@ -979,15 +910,10 @@ def _build(
         snap = _snapshot(args, lake, served)
     except decisions.SnapshotError as e:
         raise SystemExit(f"build: {e}") from e
-    recorded: list[dict] = []
-    if draft:
-        recorded.append({"kind": "draft", "unique_id": draft})
-    extra["rules"] = rules.dbt_var(
-        decisions.settings_of(snap)
-    )  # the snapshot's rule settings, else the defaults
-    extra["source_roasters"] = decisions.source_roasters(
-        snap
-    )  # places flagged roasters: stg_registry adds them
+    # The snapshot's rule settings, else the defaults.
+    extra["rules"] = rules.dbt_var(decisions.settings_of(snap))
+    # Places flagged roasters: stg_registry adds them.
+    extra["source_roasters"] = decisions.source_roasters(snap)
     extra["not_roasters"] = decisions.not_roasters(snap)  # flagged not a roaster: stg_registry drops them
     # The owner's chain flags (Sources), over the store count either way: int_roaster_state reads them in place of
     # its seed. A snapshot from before chain flags carries none, and dbt keeps reading the seed.
@@ -1004,25 +930,17 @@ def _build(
         except Exception as e:  # noqa: BLE001 - the lake's IO errors vary (duckdb, fsspec, OSError); none is fatal
             logging.warning("the served snapshot wasn't read for eval_prefilter's baseline: %s", _error(e))
             baseline_doc = None
-    extra["prefilter_path"] = str(
-        decisions.write_prefilter(snap, baseline_doc, db.parent / "prefilter.parquet")
-    )
+    paths["prefilter_path"] = decisions.write_prefilter(snap, baseline_doc, db.parent / "prefilter.parquet")
     if snap is not None:
-        extra["decisions_path"] = str(decisions.write_parquet(snap, db.parent / "decisions.parquet"))
-        recorded.append({"kind": "snapshot", "unique_id": snap["snapshot_id"], "checksum": decisions.digest(snap),
-                         "rows": len(snap["decisions"]), "payload": json.dumps(snap, sort_keys=True)})  # fmt: skip
-    if (
-        served
-    ):  # the volume check compares with what customers get now, which after a rollback isn't the newest
+        paths["decisions_path"] = decisions.write_parquet(snap, db.parent / "decisions.parquet")
+    if served:
+        # The volume check compares with what customers get now, which after a rollback isn't the newest.
         extra["baseline_build"] = served
-        # release_changes reconciles this build's public tables against the served release's, from local copies:
-        # a read that fails is retried, then reported (previous_release_status), never a failed build.
-        previous, status = quality.stage_previous_release(lake, served, db.parent / "previous_release")
-        extra |= {
-            "previous_release": previous,
-            "previous_release_status": status,
-            "previous_release_run_date": str((served_release or {}).get("run_date") or ""),
-        }
+        # release_changes reconciles this build's public tables against the served release's, from copies of them.
+        previous = db.parent / "previous_release"
+        extra["previous_release_columns"] = build.previous_release(lake, served, previous)
+        extra["previous_release_run_date"] = str((served_release or {}).get("run_date") or "")
+        paths["previous_release"] = previous
     # The named switch that lets this build pass without checked verdicts (None in production), recorded with it.
     if override:
         extra["require_verdicts"] = False
@@ -1044,59 +962,42 @@ def _build(
         extra["volume_tolerance"] = 1e9  # this build passes and becomes the next one's baseline
         # It skips the anomaly bands too, and records accepted_volume_change, so their history restarts at it.
         extra["accept_volume_change"] = True
-    started = time.monotonic()
-    passed, results = dbt_build(lake, db, extra)
-    took = time.monotonic() - started
-    try:  # the published coverage, against this build: only a report, so it never stops the build's record
-        claim_lines = quality.coverage_claim_messages(db)
-    except Exception as e:  # e.g. a partial coffee.duckdb after a crashed dbt step
-        logging.warning("coverage claims not reported: %s", e)
-        claim_lines = []
-    for line in claim_lines:
-        print(f"coverage claim: {line}", file=sys.stderr)
-    try:  # the python_readers_agree_on_tags test fails the build on these; this shows which products
-        parity_lines = quality.tag_parity_messages(db)
-    except Exception as e:
-        logging.warning("tag parity not reported: %s", e)
-        parity_lines = []
-    for line in parity_lines:
-        print(f"tag parity: {line}", file=sys.stderr)
-    try:  # the release notes: what this build changes against the served release, per reason; only a report
-        for line in quality.release_notes(db):
-            print(f"release notes: {line}", file=sys.stderr)
-    except Exception as e:
-        logging.warning("release notes not reported: %s", e)
+    notes = {
+        "run_date": run_date, "lake": lake.url, "draft": draft,
+        "decisions_sha256": decisions.digest(snap) if snap is not None else None,
+        "verdicts": {
+            "verdict_model": verdict.model(), "verdict_definition": verdict.DEFINITION_VERSION,
+            "configured_image": verdict.image(), "rules_only_override": override, "verdicts_in_flight": in_flight,
+        },
+    }  # fmt: skip
+    attached = {"decisions": snap} if snap is not None else {}
+    made = build.make(
+        lake, build.Inputs(build.variables(lake, extra), paths, attached, notes), rules_only=bool(override)
+    )
+    build.link(lake, made.build_id, db)
+    _print_reports(db)
     try:  # the share verdicts_cover_catalog judges, so a failing (or narrowly passing) build shows it
         if verdict_line := quality.verdict_coverage_message(db):
             print(f"verdicts: {verdict_line}", file=sys.stderr)
     except Exception as e:
         logging.warning("verdict coverage not reported: %s", e)
-    # A release that couldn't be written in full is recorded as failed, so it is never served or a baseline.
-    passed = quality.record_build(
-        lake, db, run_date, DBT_TARGET / "manifest.json", results, passed, build_id, took, tuple(recorded),
-        verdicts={
-            "verdict_model": verdict.model(), "verdict_definition": verdict.DEFINITION_VERSION,
-            "configured_image": verdict.image(), "rules_only_override": override, "verdicts_in_flight": in_flight,
-        },
-    )  # fmt: skip
-    if draft:  # a draft writes no personal marts and is never served here: only Publish serves it
+    if not lake.remote:
+        build.push(lake)  # into the lake's own folders; a remote one gets it from `coffeedata publish`
+    if draft:  # never served here: only Publish serves it
+        said = "passed" if made.passed else "failed"
+        print(f"draft {draft}: build {made.build_id} {said} its checks; recorded, not served")
+    elif made.served:
+        build.served_tables(lake, SERVED_DB)
+        print(f"built {db}; serving release {made.build_id}")
+    else:
+        print(made.said, file=sys.stderr)
+        kind = "passed its checks and is held" if made.passed else "failed its checks"
         print(
-            f"draft {draft}: build {build_id} {'passed' if passed else 'failed'} its checks; recorded, not served"
-        )
-        return passed
-    _write_personal_marts(lake, db, quality.SERVED_MARTS)
-    if not passed:
-        print(
-            f"build {build_id} failed its checks: its release is recorded, the served release is unchanged "
+            f"build {made.build_id} {kind}: its release is recorded, the served release is unchanged "
             "(`coffeedata build-diff` shows what it would have changed)",
             file=sys.stderr,
         )
-        return False
-    # The release read above is the one this replaces: serve doesn't read it again (a 429 there would leave a
-    # passing release recorded but unserved).
-    quality.serve(lake, build_id, f"build for {run_date}", SERVED_DB, previous=served)
-    print(f"built {db}; serving release {build_id}")
-    return True
+    return made
 
 
 def cmd_publish_release(args: argparse.Namespace) -> None:
@@ -1105,10 +1006,12 @@ def cmd_publish_release(args: argparse.Namespace) -> None:
     earlier release, never an unpublished draft. The site and the public export follow from the served release
     (site.yml), as after the weekly build. Re-serving the same build is idempotent, so a failed upload is retried by
     running this again."""
-    from . import quality
+    from . import build, quality, verdict
 
     lake = Lake()
-    now = (quality.served(lake) or {}).get("build_id")
+    # Refused on a remote lake, where a release needs Claude's verdicts.
+    rules_only = bool(verdict.rules_only_override(lake_url=lake.url))
+    now = build.ready(lake)
     if args.action == "publish":
         if args.build not in quality.drafts(lake):
             raise SystemExit(f"publish-release: build {args.build} is not a draft build")
@@ -1116,9 +1019,10 @@ def cmd_publish_release(args: argparse.Namespace) -> None:
             raise SystemExit(f"publish-release: the served release is {now}, not the draft's baseline {args.baseline}: "
                              "build the draft again on it")  # fmt: skip
         if args.build != now:
-            quality.serve(lake, args.build, args.reason, SERVED_DB, action="publish", previous=now)
+            build.publish(lake, args.build, args.reason, rules_only=rules_only)
     else:
-        quality.rollback(lake, args.build, args.reason, SERVED_DB)
+        build.rollback(lake, args.build, args.reason, rules_only=rules_only)
+    build.served_tables(lake, SERVED_DB)
     cmd_publish(argparse.Namespace(message=f"{args.action} release {args.build}"))
     print(f"serving release {args.build}")
 
@@ -1136,25 +1040,9 @@ def cmd_decide(args: argparse.Namespace) -> None:
     )
 
 
-def _write_personal_marts(lake: Lake, db: Path, catalog: tuple[str, ...]) -> None:
-    """Shots and bags are personal, not part of a catalog release, so catalog checks don't hold them back: each is
-    exported whenever its own model built."""
-    import duckdb
-
-    con = duckdb.connect(str(db), read_only=True)
-    try:
-        for m in (m for m in MARTS if m not in catalog):
-            try:
-                lake.write_mart(m, con, f"select * from {m}")
-            except duckdb.Error as e:
-                logging.warning("mart %s not exported: %s", m, e)
-    finally:
-        con.close()
-
-
 def cmd_rollback(args: argparse.Namespace) -> None:
     """Serve an earlier passing release, then re-export the public tables and rebuild the site from it."""
-    from . import quality, verdict
+    from . import build, verdict
 
     lake = Lake()
     # A release whose verdicts weren't checked is served only with the flag and a reason, both logged, and only from
@@ -1164,7 +1052,10 @@ def cmd_rollback(args: argparse.Namespace) -> None:
         if not args.reason:
             raise SystemExit("rollback --allow-rules-only needs --reason: the serving log records why")
         override = verdict.refuse_on_remote(f"rollback --allow-rules-only ({args.reason})", lake.url)
-    to = quality.rollback(lake, args.to, args.reason, db=SERVED_DB, rules_only_override=override)
+    override = override or verdict.rules_only_override()
+    build.ready(lake)
+    to = build.rollback(lake, args.to, args.reason, rules_only=bool(override))
+    build.served_tables(lake, SERVED_DB)
     cmd_publish(argparse.Namespace(message=f"rollback to release {to}"))
     _export_and_site(SERVED_DB, args.out)
     print(f"serving release {to}")
@@ -1233,11 +1124,17 @@ def cmd_override(args: argparse.Namespace) -> None:
 
 def cmd_publish(args: argparse.Namespace) -> None:
     lake = Lake()
-    print(
-        f"published {lake.publish(args.message)} files to {lake.url}"
-        if lake.remote
-        else "local lake; nothing to publish"
-    )
+    try:  # what was built or served here, in one commit with the record of it
+        if (builds_home(lake) / "builds").is_dir():
+            from . import build
+
+            build.push(lake)
+    finally:  # what else was staged goes whether or not that did
+        print(
+            f"published {lake.publish(args.message)} files to {lake.url}"
+            if lake.remote
+            else "local lake; nothing to publish"
+        )
 
 
 def cmd_export_public(args: argparse.Namespace) -> None:
@@ -1830,7 +1727,8 @@ def main(argv: list[str] | None = None) -> None:
         "--accept-volume-change",
         action="store_true",
         help="let one build through the volume check and the anomaly bands (it becomes the next baseline, and "
-        "the bands' history starts again at it); the fixed floors still apply",
+        "the bands' history starts again at it); the fixed floors still apply, and a release that takes more from "
+        "a served table than its contract allows is held until `coffeedata rollback --to` serves it",
     )
     b.add_argument(
         "--allow-rules-only",

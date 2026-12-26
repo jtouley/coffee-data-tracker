@@ -103,21 +103,17 @@ def _jobs(lake: Lake, week: str, retry_failed: bool) -> None:
 
 
 def build_admin_lake(root: Path, today: date | None = None) -> dict:
-    """Write and build the lake under root/lake (dbt artifacts under root/dbt). Returns the weeks and build ids."""
+    """Write and build the lake under root/lake. Returns the weeks and build ids."""
     root = Path(root).resolve()  # dbt runs from dbt/: its target and log paths must be absolute
     today = today or datetime.now(UTC).date()
     w3 = connectors.week_of(today.isoformat())
     w2 = (date.fromisoformat(w3) - timedelta(days=7)).isoformat()
     w1 = (date.fromisoformat(w3) - timedelta(days=14)).isoformat()
     lake_dir = root / "lake"
-    old = {
-        k: os.environ.get(k)
-        for k in ("COFFEEDATA_LAKE", "COFFEEDATA_ALLOW_RULES_ONLY", "DBT_TARGET_PATH", "DBT_LOG_PATH")
-    }
-    saved = (cli.DBT_TARGET, cli.SERVED_DB, cli._today)
-    os.environ |= {"COFFEEDATA_LAKE": str(lake_dir), "COFFEEDATA_ALLOW_RULES_ONLY": "1",
-                   "DBT_TARGET_PATH": str(root / "dbt-target"), "DBT_LOG_PATH": str(root / "dbt-logs")}  # fmt: skip
-    cli.DBT_TARGET, cli.SERVED_DB = root / "dbt-target", root / "served.duckdb"
+    old = {k: os.environ.get(k) for k in ("COFFEEDATA_LAKE", "COFFEEDATA_ALLOW_RULES_ONLY")}
+    saved = (cli.SERVED_DB, cli._today)
+    os.environ |= {"COFFEEDATA_LAKE": str(lake_dir), "COFFEEDATA_ALLOW_RULES_ONLY": "1"}
+    cli.SERVED_DB = root / "served.duckdb"
     try:
         lake = Lake(str(lake_dir))
         built = {}
@@ -138,7 +134,7 @@ def build_admin_lake(root: Path, today: date | None = None) -> dict:
             built[week] = [r for r in control.rows(lake, week) if r["job"] == "build"][-1]
         fixture_lake(lake, w3)  # this week: fetched, not yet built
     finally:
-        cli.DBT_TARGET, cli.SERVED_DB, cli._today = saved
+        cli.SERVED_DB, cli._today = saved
         for k, v in old.items():
             if v is None:
                 os.environ.pop(k, None)

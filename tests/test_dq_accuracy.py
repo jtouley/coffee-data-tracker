@@ -59,7 +59,7 @@ def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     r = subprocess.run(
         ["dbt", "compile", "--project-dir", "dbt", "--profiles-dir", "dbt", "--target-path", str(tmp / "target"),
          "--log-path", str(tmp / "logs"), "--select", "int_current_catalog near_duplicate_roasters price_per_100g_outliers"],
-        cwd=ROOT, env=os.environ | {"COFFEEDATA_DB": str(db)}, capture_output=True, text=True,
+        cwd=ROOT, env=os.environ | {"COVENANT_WAREHOUSE": str(db)}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
     compiled = tmp / "target" / "compiled" / "coffeedata"

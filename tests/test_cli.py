@@ -56,22 +56,11 @@ def test_weekly_runs_to_the_end_and_publishes_only_a_passing_build(monkeypatch):
 
 
 def _claims_passed_to_dbt(monkeypatch, tmp_path) -> list[dict]:
-    """Run dbt_build with dbt itself faked, and return the coverage claims it passed as vars."""
-    import json
-    import subprocess
-
+    """The coverage claims a build gives dbt as a variable."""
+    from coffeedata import build
     from coffeedata.lake import Lake
 
-    monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
-    monkeypatch.setattr(cli, "DBT_TARGET", tmp_path / "target")
-    argv = []
-    monkeypatch.setattr(
-        cli.subprocess, "run", lambda a, **kw: argv.append(a) or subprocess.CompletedProcess(a, 0)
-    )
-    passed, _ = cli.dbt_build(Lake(), tmp_path / "coffee.duckdb")
-    # Both gate steps ran, then the report-only step (release_changes) after them.
-    assert passed and len(argv) == 3 and argv[2][argv[2].index("--select") + 1] == "tag:report_only+"
-    return json.loads(argv[0][argv[0].index("--vars") + 1])["coverage_claims"]
+    return build.variables(Lake(str(tmp_path / "lake")))["coverage_claims"]
 
 
 def test_a_listing_claim_that_does_not_parse_is_skipped_in_the_build_not_raised(
@@ -141,23 +130,24 @@ def test_the_ingest_image_has_the_listing_where_the_package_looks_for_it():
 def test_a_failure_reporting_the_coverage_claims_never_stops_the_build_record(monkeypatch, tmp_path, caplog):
     import duckdb
 
-    from coffeedata import quality
+    from coffeedata import build, control, quality
+    from coffeedata.lake import Lake
 
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
-    monkeypatch.setattr(quality, "served", lambda lk: None)
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: (True, [{}, {}]))
+    pushed = []
+    monkeypatch.setattr(build, "make", lambda *a, **k: build.Made("b1", False, False, "a rule failed"))
+    monkeypatch.setattr(build, "push", lambda lk: pushed.append(lk) or 0)
 
     def broken(db):
         raise duckdb.IOException("a partial coffee.duckdb")
 
     monkeypatch.setattr(quality, "coverage_claim_messages", broken)
-    recorded = []
-    monkeypatch.setattr(quality, "record_build", lambda *a, **k: recorded.append(a[2]) or False)
-    monkeypatch.setattr(cli, "_write_personal_marts", lambda *a: None)
     args = argparse.Namespace(db=str(tmp_path / "coffee.duckdb"), run_date="2026-10-26")
-    assert cli.cmd_build(args) is False  # record_build's verdict, so the build was recorded
-    assert recorded == ["2026-10-26"]
-    assert "coverage claims not reported: a partial coffee.duckdb" in caplog.text
+    assert cli.cmd_build(args) is False  # the checks' verdict, not the report's error
+    assert len(pushed) == 1  # so the build was recorded
+    [job] = [r for r in control.rows(Lake(), "2026-10-26") if r["job"] == "build"]
+    assert job["status"] == "failed" and control.detail_of(job)["build_id"] == "b1"
+    assert "coverage claim not reported: a partial coffee.duckdb" in caplog.text
 
 
 def test_help_works_for_the_cli_and_every_subcommand(capsys):

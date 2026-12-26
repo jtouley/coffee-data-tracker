@@ -777,11 +777,10 @@ def test_importer_models_are_built_only_in_their_own_project_and_database():
     # the main build runs the main project only
     import inspect
 
-    from coffeedata import cli
+    from coffeedata import build
 
-    build_src = inspect.getsource(cli.dbt_build)
-    assert set(re.findall(r'"--project-dir",\s*"([^"]+)"', build_src)) == {"dbt"}
-    assert "importer" not in build_src
+    assert yaml.safe_load((root / "covenant.yaml").read_text())["dbt"] == "dbt"
+    assert "importer" not in inspect.getsource(build)
     # the private project's database is only COFFEEDATA_IMPORTERS_DB, which has no default (importers.build sets it)
     profile = yaml.safe_load((root / "dbt_importers/profiles.yml").read_text())
     outputs = profile[private["profile"]]["outputs"]

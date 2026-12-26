@@ -9,7 +9,7 @@
   {{ no_builds() }}
 {% else %}
 {% set p = pending %}
-<p class="answer" data-answer>Serving {{ served.build_id if served else "nothing" }}{% if served %} (week {{ served.run_date[:10] }}){% endif %}{% if p %} · {{ p.added + p.removed }} decision change{{ "s" if p.added + p.removed != 1 }}{% if p.settings_changed %}, rule settings{% endif %}{% if p.crawl_changed %}, {{ p.crawl_changed | length }} crawl flag{{ "s" if p.crawl_changed | length != 1 }}{% endif %}{% if p.sources_changed %}, {{ p.sources_changed | length }} source flag{{ "s" if p.sources_changed | length != 1 }}{% endif %}{% if p.prefilter_changed %}, {{ p.prefilter_changed | length }} keyword filter{{ "s" if p.prefilter_changed | length != 1 }}{% endif %}{% if p.chains_changed %}, {{ p.chains_changed | length }} chain flag{{ "s" if p.chains_changed | length != 1 }}{% endif %} not in it{% endif %}{% if drafts %} · {{ drafts[0].draft_id if drafts[0].draft_id.startswith("draft-") else "draft " ~ drafts[0].draft_id }} {{ drafts[0].state }}{% endif %}</p>
+<p class="answer" data-answer>Serving {% if served %}<span title="{{ served.build_id }}">{{ served.build_id | short }}</span> (week {{ served.run_date[:10] }}){% else %}nothing{% endif %}{% if p %} · {{ p.added + p.removed }} decision change{{ "s" if p.added + p.removed != 1 }}{% if p.settings_changed %}, rule settings{% endif %}{% if p.crawl_changed %}, {{ p.crawl_changed | length }} crawl flag{{ "s" if p.crawl_changed | length != 1 }}{% endif %}{% if p.sources_changed %}, {{ p.sources_changed | length }} source flag{{ "s" if p.sources_changed | length != 1 }}{% endif %}{% if p.prefilter_changed %}, {{ p.prefilter_changed | length }} keyword filter{{ "s" if p.prefilter_changed | length != 1 }}{% endif %}{% if p.chains_changed %}, {{ p.chains_changed | length }} chain flag{{ "s" if p.chains_changed | length != 1 }}{% endif %} not in it{% endif %}{% if drafts %} · {{ drafts[0].draft_id if drafts[0].draft_id.startswith("draft-") else "draft " ~ drafts[0].draft_id }} {{ drafts[0].state }}{% endif %}</p>
 
 <h2 class="section">Decisions</h2>
 {% if not p %}
@@ -31,15 +31,16 @@
   <thead><tr><th scope="col">Draft</th><th scope="col">State</th><th scope="col" class="n">Decisions</th><th scope="col">Built against</th><th scope="col">Build</th><th scope="col">By</th><th scope="col">Created (UTC)</th><th scope="col"><span class="vh">Discard</span></th></tr></thead>
   <tbody>{% for d in drafts %}{% set cls = ["bad" if d.state == "failed", "sel" if d.build_id and d.build_id == build] | select | join(" ") %}<tr{% if cls %} class="{{ cls }}"{% endif %}>
     <th scope="row"><code>{{ d.draft_id }}</code></th><td class="lead">{{ status(d.state) }}</td><td class="n" data-label="Decisions">{{ d.decisions }}</td>
-    <td data-label="Built against"><code>{{ d.baseline or "nothing served" }}</code></td>
-    <td data-label="Build">{% if d.build_id %}<a class="ev" href="/release?build={{ d.build_id }}">{{ d.build_id }}</a>{% else %}—{% endif %}</td>
+    <td data-label="Built against"><code>{{ d.baseline | short if d.baseline else "nothing served" }}</code></td>
+    <td data-label="Build">{% if d.build_id %}<a class="ev" href="/release?build={{ d.build_id }}">{{ d.build_id | short }}</a>{% else %}—{% endif %}</td>
     <td data-label="By">{{ d.actor }}</td><td data-label="Created">{{ t(d.created_at) }}</td>
     <td>{% if d.state not in ("published", "discarded", "publishing") %}{{ write_button("/api/drafts/" ~ d.draft_id ~ "/discard", "Discard", "Discard draft " ~ d.draft_id ~ "? Its build stays recorded, as failed builds do; the decisions stay in effect for the next draft.", busy="Discarding…", cls="text") }}{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
 
-<h2 class="section">Build {{ build }}</h2>
+<h2 class="section">Build {{ build | short }}</h2>
+{% if (build | short) != build %}<p class="meta"><code>{{ build }}</code></p>{% endif %}
 {{ build_picker(builds, build, "/release") }}
 {% if info %}
   <p class="body mt12">{% if info.draft_id %}Draft <code>{{ info.draft_id }}</code>’s build. {% endif %}Week {{ info.run_date }}, {{ "passed" if info.passed else "failed" }} its checks. {% if served and served.build_id == build %}<strong>Served now.</strong>{% elif info.ever_served %}Served before.{% else %}Never served.{% endif %} <a class="ev" href="/catalog?build={{ build }}">Its catalog</a>.</p>
@@ -87,14 +88,14 @@
       <div class="actions"><button class="btn secondary inline" type="submit" data-busy="Recording…">Record the evaluation…</button></div>
     </form>
     {% endif %}
-    <form class="actions" data-write="/api/drafts/{{ draft.draft_id }}/publish" data-ask="reason" data-reason="publish {{ draft.draft_id }}" data-confirm="Publish build {{ build }}? The publish job serves it: marts, the release pointer and serving_log, then the lake upload. The site follows from the served release." data-confirm-label="Publish"{% if ready.needs_count %} data-type="{{ ready.removed }}" data-danger{% endif %}>
+    <form class="actions" data-write="/api/drafts/{{ draft.draft_id }}/publish" data-ask="reason" data-reason="publish {{ draft.draft_id }}" data-confirm="Publish build {{ build | short }}? The publish job serves it: marts, the release pointer and serving_log, then the lake upload. The site follows from the served release." data-confirm-label="Publish"{% if ready.needs_count %} data-type="{{ ready.removed }}" data-danger{% endif %}>
       <input type="hidden" name="key" value="{{ new_key() }}">
       <button class="btn primary inline" type="submit" data-busy="Starting the publish job…"{% if not ready.ready %} aria-disabled="true" aria-describedby="why-not"{% endif %}>Publish…</button>
       {% if not ready.ready %}<p class="meta why-not" id="why-not">Can’t publish yet, waiting on: {{ ready.checks | rejectattr("ok") | map(attribute="name") | join("; ") }}.</p>{% endif %}
     </form>
     {% endif %}
   {% elif info.passed and info.ever_served and not (served and served.build_id == build) %}
-    {{ write_button("/api/releases/" ~ build ~ "/rollback", "Roll back", "Roll back to build " ~ build ~ "? The publish job serves it again (serving_log action rollback); the build served now stays recorded.", busy="Starting the publish job…", danger=true, ask="reason") }}
+    {{ write_button("/api/releases/" ~ build ~ "/rollback", "Roll back", "Roll back to build " ~ (build | short) ~ "? The publish job serves it again (serving_log action rollback); the build served now stays recorded.", busy="Starting the publish job…", danger=true, ask="reason") }}
   {% endif %}
 {% endif %}
 

@@ -56,7 +56,8 @@ lake's raw `builds` records directly (`base_builds`). And `release_changes`, a r
 with the served release. No model that feeds a release table reads either.
 
 **The per-build columns.** `release_build_id` names the build a row came from, so it differs between two builds by
-design (`quality.PER_BUILD_COLUMNS`). It comes from a var, not from the clock, and nothing else may differ.
+design (`quality.PER_BUILD_COLUMNS`). It comes from covenant (`COVENANT_BUILD_ID`, a hash of the code,
+the settings and the lake files a build reads), not from the clock, and nothing else may differ.
 
 **The test.** `tests/test_reproducible.py` builds one synthetic lake twice through `coffeedata build`. The second
 build reads a copy with every file's rows, and every folder's files, in reverse order, in another time zone. Every
@@ -72,7 +73,7 @@ purpose. A new pick gets a tie in that fixture.
 | Layer (folder) | Prefix | Holds | Reads | Materialization |
 |---|---|---|---|---|
 | raw (the lake, outside dbt) | none | Append-only files from jobs | n/a | n/a |
-| base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()`: the only layer that does | View |
+| base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()`: the only layer that does | Table: a build reads each lake file once |
 | staging (`staging/`; `staging/generated/` from `dbt/staging.yml`) | `stg_<table>` | One model per raw table or config file: select, rename, cast, decode, null-key handling, dedupe to the table's natural grain (the latest record per id) | Base models, and config files | View; a table when two or more models read it or the read is remote, with the reason as a comment in `dbt_project.yml` (a generated model: `materialized_why` in `dbt/staging.yml`) |
 | intermediate (`intermediate/`) | `int_<entity>_<what>` | Business rules: the classifier, extraction, the run walk, suspect runs, state, joins across entities | Staging, intermediate, seeds | Table |
 | marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | What a release holds beside the public tables: dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Intermediate, staging, other marts | Table |
@@ -195,8 +196,11 @@ Settings of a contract, each a `customProperties` entry on the table or column i
 - `promises: warn`: a promise that reports and never fails a build (the crawl SLO's tables, `fct_shot`'s references).
 - `reportOnly`: a table that tells the owner about a build and never holds one back (the ops models that dbt tags
   `report_only`).
-- `expectedToChange`: a column that every build changes (`release_build_id`), so a comparison of two builds
+- `expectedToChange`: a column that every week moves (`release_build_id`, `last_seen`), so a comparison of two builds
   leaves it out.
+- `mayChange` and `mayLose`: how many of a served table's rows a new build may change or drop, when that is more than
+  covenant's 1%. Over it a build that passed is held, and the release in use stays
+  ([RUNBOOK](../ingestion/RUNBOOK.md)).
 
 What a contract can't say stays in dbt: a rule across tables is a singular test in `tests/`, named in the contract's
 `quality:` where it is a promise to the reader.

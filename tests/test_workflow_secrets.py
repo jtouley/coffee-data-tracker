@@ -131,3 +131,25 @@ def test_pages_artifacts_keep_the_well_known_folder():
     ]
     assert len(uploads) >= 2
     assert all(s["with"].get("include-hidden-files") is True for s in uploads)
+
+
+# The commands that make, serve or take back a release, which covenant does (coffeedata.build).
+RELEASES = re.compile(r"\bcoffeedata (?:build|weekly|rollback|publish|publish-release|delete-user)\b")
+
+
+def test_a_job_that_moves_a_release_installs_covenant():
+    """The workflows with secrets install what the images do (UV_NO_DEV), where covenant is an extra. Without it the
+    command would only fail in the run that needed it."""
+    lacking, found = [], 0
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        wf = yaml.safe_load(path.read_text())
+        for name, job in wf["jobs"].items():
+            runs = [str(step.get("run", "")) for step in job.get("steps", [])]
+            if not any(RELEASES.search(line.split("#")[0]) for run in runs for line in run.splitlines()):
+                continue
+            found += 1
+            synced = [run for run in runs if "uv sync" in run]
+            bare = "UV_NO_DEV" in {**(wf.get("env") or {}), **(job.get("env") or {})}
+            if not synced or (bare and not all("--extra build" in run for run in synced)):
+                lacking.append(f"{path.name}: {name}")
+    assert found and not lacking, lacking

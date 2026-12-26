@@ -13,7 +13,7 @@ import yaml
 from coffeedata import cli, decisions, ingest, quality, rules
 from coffeedata.lake import Lake
 
-from .lakehelp import batch, build_rows, needs_dbt, product, run
+from .lakehelp import ANY_SHARE, batch, build_rows, builds_with, needs_dbt, product, run, serve_held
 
 ROOT = Path(__file__).resolve().parent.parent
 RID = "onyxcoffeelab.com"
@@ -197,12 +197,7 @@ def test_flags_are_raised_in_the_build_and_change_nothing_public(lake, monkeypat
     """Week 1 is served with 30 coffees; three share a pasted paragraph (shared_body doubts them). In week 2 two
     coffees stop reading as coffee: 0 (doubted) and 5 (not). Both leave the catalog, as the classifier says; the
     flags record it: verdict_flip removed (restore) on both, shared_body on the three, nothing ready."""
-    real = cli.dbt_build
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
-    monkeypatch.setattr(
-        cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot"]
-    )
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     week1 = [product(str(i)) | ({"body_hash": "shared"} if i in (0, 1, 2) else {}) for i in range(30)]
     week2 = [p | ({"title": f"Mug {p['product_id']}", "is_coffee": False} if p["product_id"] in ("0", "5") else {})
@@ -224,8 +219,10 @@ def test_flags_are_raised_in_the_build_and_change_nothing_public(lake, monkeypat
     base = quality.served(lake)["build_id"]
     assert {f"{RID}:0", f"{RID}:5"} <= coffees(base)
     run(lake, "2026-10-26", RID, week2)
-    assert cli.cmd_build(args("2026-10-26")) is True
-    week = quality.served(lake)["build_id"]
+    # 2 of 30 coffees gone is more than a release may take by itself: it is held, and the owner serves it.
+    assert cli.cmd_build(args("2026-10-26")) is False
+    assert quality.served(lake)["build_id"] == base
+    week = serve_held(lake, "two mugs")
     assert not ({f"{RID}:0", f"{RID}:5"} & coffees(week))
     f = quality.ops_files(lake, week)["mart_flags"]
     flags = (

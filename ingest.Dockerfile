@@ -23,15 +23,18 @@ ENV HOME=/home/user \
 
 COPY --chown=user pyproject.toml uv.lock README.md ./
 COPY --chown=user src ./src
-RUN uv sync --locked --no-dev
+RUN uv sync --locked --no-dev --extra build
 RUN python -c "import duckdb; duckdb.sql('INSTALL httpfs')"
 COPY --chown=user config ./config
 COPY --chown=user dbt ./dbt
 COPY --chown=user contracts ./contracts
+COPY --chown=user covenant.yaml ./
 # The listing copy whose coverage claims every build checks (quality.LISTING); without it the check is skipped.
 COPY --chown=user marketplace/LISTING.md ./marketplace/LISTING.md
 # Fail the image build, not every weekly build, if the claims file can't be found (e.g. a non-editable install).
 RUN .venv/bin/python -c "from coffeedata import quality; assert quality.LISTING.is_file(), quality.LISTING"
+# The same for covenant and the dbt files it writes from the contracts: a build refuses files that differ.
+RUN covenant generate --check
 
 # The commit this image is built from, recorded in every lake record it writes (lineage.git_sha: code_version, and
 # builds.git_sha): `--build-arg GIT_SHA=$(git rev-parse HEAD)`. Without it the records say "unknown". Last, so a
