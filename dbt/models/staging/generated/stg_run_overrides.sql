@@ -2,14 +2,17 @@
 -- A table: int_run_walk reads it twice; a table reads the lake once per build.
 {{ config(materialized='table') }}
 select
-  "roaster_id",
-  "run_date",
-  "action",
-  "batch_id",
-  "reason",
-  "added_at"
+    "roaster_id",
+    "run_date",
+    "action",
+    "batch_id",
+    "reason",
+    "added_at"
 from {{ ref('base_run_overrides') }}
 where "roaster_id" is not null
-qualify row_number() over (
-  partition by "roaster_id", "run_date" order by "added_at" desc, "action", "batch_id" nulls last, "reason"
-) = 1
+qualify
+    row_number() over (
+        partition by "roaster_id", "run_date"
+        order by
+            "added_at" desc, "action" asc, "batch_id" asc nulls last, "reason" asc
+    ) = 1

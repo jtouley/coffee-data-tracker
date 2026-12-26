@@ -3,7 +3,84 @@
 -- depends_on: {{ ref('int_variant_grams__pending') }}
 {{ config(materialized='view') }}
 {% if covenant_is_carried('int_variant_grams') %}
-SELECT * EXCLUDE (_exact) FROM (SELECT 'delete' AS _change_type, a.* FROM (SELECT *, hash("options", "grams") AS _exact FROM {{ covenant_beside('int_variant_grams__before') }} AS s) a ANTI JOIN (SELECT *, hash("options", "grams") AS _exact FROM (select held.* from {{ ref('int_variant_grams') }} as held where exists (select 1 from {{ ref('int_variant_grams__pending') }} as given where {{ covenant_same('held', 'given', ['grams_key']) }})) AS s) b ON a."grams_key" IS NOT DISTINCT FROM b."grams_key" UNION ALL BY NAME SELECT 'update_preimage' AS _change_type, a.* FROM (SELECT *, hash("options", "grams") AS _exact FROM {{ covenant_beside('int_variant_grams__before') }} AS s) a SEMI JOIN (SELECT *, hash("options", "grams") AS _exact FROM (select held.* from {{ ref('int_variant_grams') }} as held where exists (select 1 from {{ ref('int_variant_grams__pending') }} as given where {{ covenant_same('held', 'given', ['grams_key']) }})) AS s) b ON a."grams_key" IS NOT DISTINCT FROM b."grams_key" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'update_postimage' AS _change_type, b.* FROM (SELECT *, hash("options", "grams") AS _exact FROM (select held.* from {{ ref('int_variant_grams') }} as held where exists (select 1 from {{ ref('int_variant_grams__pending') }} as given where {{ covenant_same('held', 'given', ['grams_key']) }})) AS s) b SEMI JOIN (SELECT *, hash("options", "grams") AS _exact FROM {{ covenant_beside('int_variant_grams__before') }} AS s) a ON a."grams_key" IS NOT DISTINCT FROM b."grams_key" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'insert' AS _change_type, b.* FROM (SELECT *, hash("options", "grams") AS _exact FROM (select held.* from {{ ref('int_variant_grams') }} as held where exists (select 1 from {{ ref('int_variant_grams__pending') }} as given where {{ covenant_same('held', 'given', ['grams_key']) }})) AS s) b ANTI JOIN (SELECT *, hash("options", "grams") AS _exact FROM {{ covenant_beside('int_variant_grams__before') }} AS s) a ON a."grams_key" IS NOT DISTINCT FROM b."grams_key")
+with before as (
+    select
+        *,
+        hash("options", "grams") as _exact
+    from {{ covenant_beside('int_variant_grams__before') }} as held
+),
+after as (
+    select
+        *,
+        hash("options", "grams") as _exact
+    from {{ ref('int_variant_grams') }} as held
+    where
+        exists (
+            select 1 from {{ ref('int_variant_grams__pending') }} as given
+            where {{ covenant_same('held', 'given', ['grams_key']) }}
+        )
+)
+select
+    'delete' as _change_type,
+    a."grams_key",
+    a."options",
+    a."grams",
+    a."row_input_hash"
+from before as a
+where
+    not exists (
+        select 1 from after as b
+        where
+            a."grams_key" is not distinct from b."grams_key"
+    )
+union all by name
+select
+    'update_preimage' as _change_type,
+    a."grams_key",
+    a."options",
+    a."grams",
+    a."row_input_hash"
+from before as a
+where
+    exists (
+        select 1 from after as b
+        where
+            a."grams_key" is not distinct from b."grams_key" and a._exact <> b._exact
+    )
+union all by name
+select
+    'update_postimage' as _change_type,
+    b."grams_key",
+    b."options",
+    b."grams",
+    b."row_input_hash"
+from after as b
+where
+    exists (
+        select 1 from before as a
+        where
+            a."grams_key" is not distinct from b."grams_key" and a._exact <> b._exact
+    )
+union all by name
+select
+    'insert' as _change_type,
+    b."grams_key",
+    b."options",
+    b."grams",
+    b."row_input_hash"
+from after as b
+where
+    not exists (
+        select 1 from before as a
+        where
+            a."grams_key" is not distinct from b."grams_key"
+    )
 {% else %}
-select 'insert' as _change_type, held.* from {{ ref('int_variant_grams') }} as held
+select
+    'insert' as _change_type,
+    held."grams_key",
+    held."options",
+    held."grams",
+    held."row_input_hash"
+from {{ ref('int_variant_grams') }} as held
 {% endif %}

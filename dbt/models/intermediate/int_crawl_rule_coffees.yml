@@ -52,6 +52,17 @@ models:
           column: null
 - name: int_crawl_rule_coffees__pending
   description: What int_crawl_rule_coffees has to work out in this build. For that model alone.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - input_hash
 - name: int_crawl_rule_coffees__changes
   description: The rows of int_crawl_rule_coffees that this build added, changed or removed, named in
     _change_type as change feeds do. For models that only report.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - _change_type
+        - input_hash

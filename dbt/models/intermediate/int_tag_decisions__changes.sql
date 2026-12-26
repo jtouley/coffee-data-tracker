@@ -3,7 +3,79 @@
 -- depends_on: {{ ref('int_tag_decisions__pending') }}
 {{ config(materialized='view') }}
 {% if covenant_is_carried('int_tag_decisions') %}
-SELECT * EXCLUDE (_exact) FROM (SELECT 'delete' AS _change_type, a.* FROM (SELECT *, hash("differs") AS _exact FROM {{ covenant_beside('int_tag_decisions__before') }} AS s) a ANTI JOIN (SELECT *, hash("differs") AS _exact FROM (select held.* from {{ ref('int_tag_decisions') }} as held where exists (select 1 from {{ ref('int_tag_decisions__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" UNION ALL BY NAME SELECT 'update_preimage' AS _change_type, a.* FROM (SELECT *, hash("differs") AS _exact FROM {{ covenant_beside('int_tag_decisions__before') }} AS s) a SEMI JOIN (SELECT *, hash("differs") AS _exact FROM (select held.* from {{ ref('int_tag_decisions') }} as held where exists (select 1 from {{ ref('int_tag_decisions__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'update_postimage' AS _change_type, b.* FROM (SELECT *, hash("differs") AS _exact FROM (select held.* from {{ ref('int_tag_decisions') }} as held where exists (select 1 from {{ ref('int_tag_decisions__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b SEMI JOIN (SELECT *, hash("differs") AS _exact FROM {{ covenant_beside('int_tag_decisions__before') }} AS s) a ON a."input_hash" IS NOT DISTINCT FROM b."input_hash" AND (a._exact <> b._exact) UNION ALL BY NAME SELECT 'insert' AS _change_type, b.* FROM (SELECT *, hash("differs") AS _exact FROM (select held.* from {{ ref('int_tag_decisions') }} as held where exists (select 1 from {{ ref('int_tag_decisions__pending') }} as given where {{ covenant_same('held', 'given', ['input_hash']) }})) AS s) b ANTI JOIN (SELECT *, hash("differs") AS _exact FROM {{ covenant_beside('int_tag_decisions__before') }} AS s) a ON a."input_hash" IS NOT DISTINCT FROM b."input_hash")
+with before as (
+    select
+        *,
+        hash("differs") as _exact
+    from {{ covenant_beside('int_tag_decisions__before') }} as held
+),
+after as (
+    select
+        *,
+        hash("differs") as _exact
+    from {{ ref('int_tag_decisions') }} as held
+    where
+        exists (
+            select 1 from {{ ref('int_tag_decisions__pending') }} as given
+            where {{ covenant_same('held', 'given', ['input_hash']) }}
+        )
+)
+select
+    'delete' as _change_type,
+    a."input_hash",
+    a."differs",
+    a."row_input_hash"
+from before as a
+where
+    not exists (
+        select 1 from after as b
+        where
+            a."input_hash" is not distinct from b."input_hash"
+    )
+union all by name
+select
+    'update_preimage' as _change_type,
+    a."input_hash",
+    a."differs",
+    a."row_input_hash"
+from before as a
+where
+    exists (
+        select 1 from after as b
+        where
+            a."input_hash" is not distinct from b."input_hash" and a._exact <> b._exact
+    )
+union all by name
+select
+    'update_postimage' as _change_type,
+    b."input_hash",
+    b."differs",
+    b."row_input_hash"
+from after as b
+where
+    exists (
+        select 1 from before as a
+        where
+            a."input_hash" is not distinct from b."input_hash" and a._exact <> b._exact
+    )
+union all by name
+select
+    'insert' as _change_type,
+    b."input_hash",
+    b."differs",
+    b."row_input_hash"
+from after as b
+where
+    not exists (
+        select 1 from before as a
+        where
+            a."input_hash" is not distinct from b."input_hash"
+    )
 {% else %}
-select 'insert' as _change_type, held.* from {{ ref('int_tag_decisions') }} as held
+select
+    'insert' as _change_type,
+    held."input_hash",
+    held."differs",
+    held."row_input_hash"
+from {{ ref('int_tag_decisions') }} as held
 {% endif %}

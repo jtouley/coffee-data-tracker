@@ -2,11 +2,15 @@
 -- A table: the products', the crawl rule's, the bag weights' and the tags' inputs all read it.
 {{ config(materialized='table') }}
 select
-  "body_hash",
-  "body_text"
+    "body_hash",
+    "body_text"
 from {{ ref('base_bodies') }}
 where "body_hash" is not null
-qualify row_number() over (
-  partition by "body_hash" order by "first_seen_run"
-  , "body_text" -- where those tie
-) = 1
+qualify
+    row_number() over (
+        partition by "body_hash"
+        order by
+            "first_seen_run" asc,
+            -- where those tie
+            "body_text" asc
+    ) = 1
