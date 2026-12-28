@@ -198,6 +198,17 @@ models:
     decisions:
       # What the owner decides about a roaster or a product; more than one mart reads each.
       +materialized: table
+      # The crawl success SLO, built after the gate: it measures, and never holds back a release.
+      dec_crawl_slo_roasters: {+tags: [report_only]}
+      dec_slo_counted: {+tags: [report_only]}
+      dec_slo_counts: {+tags: [report_only]}
+      dec_slo_expected: {+tags: [report_only]}
+      dec_slo_first_listed: {+tags: [report_only]}
+      dec_slo_known: {+tags: [report_only]}
+      dec_slo_listed: {+tags: [report_only]}
+      dec_slo_platforms: {+tags: [report_only]}
+      dec_slo_runs: {+tags: [report_only]}
+      dec_slo_windows: {+tags: [report_only]}
     marts:
       # What a release holds beside the public tables (quality.RELEASE_TABLES).
       +materialized: table
@@ -216,5 +227,7 @@ models:
       # What the owner reads about a build: its run, its flags, what it changes. Never public.
       +materialized: table
       # After the gate, so they can never hold back a release.
+      mart_crawl_slo: {+tags: [report_only]}
+      mart_crawl_slo_profile: {+tags: [report_only]}
       mart_flags: {+tags: [report_only]}
       release_changes: {+tags: [report_only]}

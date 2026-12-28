@@ -1,11 +1,12 @@
 # The unit tests of the crawl success SLO (#96), kept apart from unit_tests.yml. Its models are described in
-# contracts/models/decisions.odcs.yaml (dec_slo_runs, dec_slo_listed, dec_crawl_slo_roasters) and
+# contracts/models/decisions.odcs.yaml (dec_crawl_slo_roasters, and its steps dec_slo_*) and
 # contracts/models/ops.odcs.yaml (mart_crawl_slo, mart_crawl_slo_profile). The definition in words: docs/TRIAGE.md, "The
 # crawl success SLO".
 #
-# A benchmark, never a gate. The five models are tagged report_only, so `coffeedata build` builds and tests them after
+# A benchmark, never a gate. Its models are tagged report_only, so `coffeedata build` builds and tests them after
 # the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads
-# them. Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's
+# them. Their data tests are warnings too, for good, but for the keys of the steps (dec_slo_*), which a join has to rely on: there
+# is no plan for the measurement to block. stg_run_manifests's
 # grain test is a warning as well (contracts/models/sources.odcs.yaml), so the SLO adds nothing that can fail the gate.
 version: 2
 
@@ -32,13 +33,11 @@ unit_tests:
         - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
         - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
 
-  - name: crawl_slo_lists_what_a_run_set_out_to_fetch
+  - name: crawl_slo_expects_what_a_run_set_out_to_fetch
     description: >-
-      dec_slo_listed: a run from before manifests lists what it tried (10-26); a later one its full manifests'
-      roasters (11-02), so one only a Pull now touched (pullnow.com, a manifest that isn't full) is not listed. In
-      11-02: a fetch that worked, one whose retry worked, a failed one, a closed store, a quarantined one, a
-      challenged one, and one the manifest listed and the run never reached.
-    model: dec_slo_listed
+      dec_slo_expected: a run from before manifests set out to fetch what it tried (10-26); a later one its full
+      manifests' roasters (11-02), so one only a Pull now touched (pullnow.com, a manifest that isn't full) is not in it.
+    model: dec_slo_expected
     given:
       - input: ref('dec_slo_runs')
         rows:
@@ -75,6 +74,64 @@ unit_tests:
           - {run_date: 2026-11-02, roaster_id: pullnow.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 12:00:00+00"}
     expect:
       rows:
+        - {run_date: 2026-10-26, roaster_id: a.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: alias.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: b.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: gone.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: optlater.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: optout.com, status: null, adapter: null}
+        - {run_date: 2026-10-26, roaster_id: seedout.com, status: null, adapter: null}
+        - {run_date: 2026-11-02, roaster_id: a.com, status: active, adapter: shopify}
+        - {run_date: 2026-11-02, roaster_id: b.com, status: active, adapter: woocommerce}
+        - {run_date: 2026-11-02, roaster_id: chal.com, status: no_catalog, adapter: woocommerce}
+        - {run_date: 2026-11-02, roaster_id: closed.com, status: active, adapter: shopify}
+        - {run_date: 2026-11-02, roaster_id: crashed.com, status: active, adapter: generic}
+        - {run_date: 2026-11-02, roaster_id: late.com, status: pending, adapter: generic}
+        - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, adapter: squarespace}
+
+  - name: crawl_slo_lists_how_a_run_left_what_it_set_out_to_fetch
+    description: >-
+      dec_slo_listed. In 11-02: a fetch that worked, one whose retry worked, a failed one, a closed store, a quarantined
+      one, a challenged one, and one the manifest listed and the run never reached, whose connector is the manifest's.
+    model: dec_slo_listed
+    given:
+      - input: ref('dec_slo_expected')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: a.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: alias.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: b.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: gone.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: optlater.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: optout.com, status: null, adapter: null}
+          - {run_date: 2026-10-26, roaster_id: seedout.com, status: null, adapter: null}
+          - {run_date: 2026-11-02, roaster_id: a.com, status: active, adapter: shopify}
+          - {run_date: 2026-11-02, roaster_id: b.com, status: active, adapter: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: chal.com, status: no_catalog, adapter: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: closed.com, status: active, adapter: shopify}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, status: active, adapter: generic}
+          - {run_date: 2026-11-02, roaster_id: late.com, status: pending, adapter: generic}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, adapter: squarespace}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: b.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: gone.com, ok: true, adapter: squarespace, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: optout.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: seedout.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: optlater.com, ok: true, adapter: generic, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-26, roaster_id: alias.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-26 09:00:00+00"}
+          - {run_date: 2026-10-28, roaster_id: late.com, ok: true, adapter: generic, unavailable: false, quarantined: false, challenge: null, first_at: "2026-10-28 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: b.com, ok: true, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: late.com, ok: false, adapter: generic, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: closed.com, ok: false, adapter: shopify, unavailable: true, quarantined: false, challenge: null, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, ok: false, adapter: generic, unavailable: false, quarantined: true, challenge: null, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: chal.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: siteground, first_at: "2026-11-02 09:00:00+00"}
+          - {run_date: 2026-11-09, roaster_id: a.com, ok: true, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-09 09:00:00+00"}
+          - {run_date: 2026-11-16, roaster_id: a.com, ok: false, adapter: shopify, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-16 09:00:00+00"}
+          - {run_date: 2026-11-02, roaster_id: pullnow.com, ok: false, adapter: woocommerce, unavailable: false, quarantined: false, challenge: null, first_at: "2026-11-02 12:00:00+00"}
+    expect:
+      rows:
         - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
         - {run_date: 2026-10-26, roaster_id: alias.com, status: null, platform: shopify, outcome: ok}
         - {run_date: 2026-10-26, roaster_id: b.com, status: null, platform: woocommerce, outcome: failed}
@@ -90,6 +147,26 @@ unit_tests:
         - {run_date: 2026-11-02, roaster_id: late.com, status: pending, platform: generic, outcome: failed}
         - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, platform: squarespace, outcome: not_attempted}
 
+  - name: crawl_slo_knows_a_roaster_from_its_first_listing_on
+    description: >-
+      dec_slo_known: gone.com, first listed in 10-26, is known in every scored run from there on, though 11-02 didn't list
+      it; late.com, first listed in 11-02, isn't known in 10-26.
+    model: dec_slo_known
+    given:
+      - input: ref('dec_slo_runs')
+        rows:
+          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
+          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
+      - input: ref('dec_slo_first_listed')
+        rows:
+          - {roaster_id: gone.com, first_run_date: 2026-10-26}
+          - {roaster_id: late.com, first_run_date: 2026-11-02}
+    expect:
+      rows:
+        - {run_date: 2026-10-26, roaster_id: gone.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+        - {run_date: 2026-11-02, roaster_id: gone.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+        - {run_date: 2026-11-02, roaster_id: late.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+
   - name: crawl_slo_counts_every_roaster_a_scored_run_has_listed
     description: >-
       The SLO's population, case by case (#96): every roaster a run listed counts, whatever became of it later.
@@ -98,10 +175,27 @@ unit_tests:
       alias, not counted. late.com, first listed in 11-02, has no row in 10-26.
     model: dec_crawl_slo_roasters
     given:
-      - input: ref('dec_slo_runs')
+      - input: ref('dec_slo_known')
         rows:
-          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
-          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: false, run_no: 2}
+          - {run_date: 2026-10-26, roaster_id: a.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: alias.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: b.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: gone.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: optlater.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: optout.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: seedout.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: a.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: alias.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: b.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: gone.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: optlater.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: optout.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: seedout.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: chal.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: closed.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: late.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, started_at: "2026-11-02 06:00:00+00", is_build_run: false}
       - input: ref('dec_slo_listed')
         rows:
           - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
@@ -118,6 +212,22 @@ unit_tests:
           - {run_date: 2026-11-02, roaster_id: crashed.com, status: active, platform: generic, outcome: quarantined}
           - {run_date: 2026-11-02, roaster_id: late.com, status: pending, platform: generic, outcome: failed}
           - {run_date: 2026-11-02, roaster_id: skipped.com, status: pending, platform: squarespace, outcome: not_attempted}
+      - input: ref('dec_slo_platforms')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: a.com, platform: shopify}
+          - {run_date: 2026-10-26, roaster_id: alias.com, platform: shopify}
+          - {run_date: 2026-10-26, roaster_id: b.com, platform: woocommerce}
+          - {run_date: 2026-10-26, roaster_id: gone.com, platform: squarespace}
+          - {run_date: 2026-10-26, roaster_id: optlater.com, platform: generic}
+          - {run_date: 2026-10-26, roaster_id: optout.com, platform: shopify}
+          - {run_date: 2026-10-26, roaster_id: seedout.com, platform: shopify}
+          - {run_date: 2026-11-02, roaster_id: a.com, platform: shopify}
+          - {run_date: 2026-11-02, roaster_id: b.com, platform: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: chal.com, platform: woocommerce}
+          - {run_date: 2026-11-02, roaster_id: closed.com, platform: shopify}
+          - {run_date: 2026-11-02, roaster_id: crashed.com, platform: generic}
+          - {run_date: 2026-11-02, roaster_id: late.com, platform: generic}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, platform: squarespace}
       - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
@@ -159,15 +269,22 @@ unit_tests:
       isn't known in 11-02. A roaster no scored run listed (pulled.com, only in the registry) has no row.
     model: dec_crawl_slo_roasters
     given:
-      - input: ref('dec_slo_runs')
+      - input: ref('dec_slo_known')
         rows:
-          - {run_date: 2026-10-26, started_at: "2026-10-26 09:00:00+00", has_manifest: false, is_build_run: false, run_no: 1}
-          - {run_date: 2026-11-02, started_at: "2026-11-02 06:00:00+00", has_manifest: true, is_build_run: true, run_no: 2}
+          - {run_date: 2026-10-26, roaster_id: a.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-10-26, roaster_id: removed.com, started_at: "2026-10-26 09:00:00+00", is_build_run: false}
+          - {run_date: 2026-11-02, roaster_id: a.com, started_at: "2026-11-02 06:00:00+00", is_build_run: true}
+          - {run_date: 2026-11-02, roaster_id: removed.com, started_at: "2026-11-02 06:00:00+00", is_build_run: true}
       - input: ref('dec_slo_listed')
         rows:
           - {run_date: 2026-10-26, roaster_id: a.com, status: null, platform: shopify, outcome: ok}
           - {run_date: 2026-10-26, roaster_id: removed.com, status: null, platform: shopify, outcome: ok}
           - {run_date: 2026-11-02, roaster_id: a.com, status: active, platform: shopify, outcome: ok}
+      - input: ref('dec_slo_platforms')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: a.com, platform: shopify}
+          - {run_date: 2026-10-26, roaster_id: removed.com, platform: shopify}
+          - {run_date: 2026-11-02, roaster_id: a.com, platform: shopify}
       - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: a.com, opted_out: false, status: active}
@@ -182,26 +299,58 @@ unit_tests:
         - {run_date: 2026-10-26, roaster_id: removed.com, counted: true, ok: true, outcome: ok, is_build_run: false}
         - {run_date: 2026-11-02, roaster_id: a.com, counted: true, ok: true, outcome: ok, is_build_run: true}
 
+  - name: crawl_slo_counts_under_the_connector_and_under_all
+    description: >-
+      dec_slo_counted: a counted roaster has a row under its connector and one under all; one that isn't counted has none.
+    model: dec_slo_counted
+    given:
+      - input: ref('dec_crawl_slo_roasters')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: a.com, platform: shopify, counted: true, ok: true, outcome: ok, is_build_run: true}
+          - {run_date: 2026-11-02, roaster_id: optout.com, platform: shopify, counted: false, ok: false, outcome: not_attempted, is_build_run: true}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, platform: shopify, roaster_id: a.com, ok: true, outcome: ok, is_build_run: true}
+        - {run_date: 2026-11-02, platform: all, roaster_id: a.com, ok: true, outcome: ok, is_build_run: true}
+
+  - name: crawl_slo_adds_the_platforms_up
+    description: >-
+      dec_slo_counts, on the week the issue records (#96): the counts of each connector and of all, and how the run left
+      those it didn't fetch.
+    model: dec_slo_counts
+    given:
+      - input: ref('dec_slo_counted')
+        format: sql
+        rows: |
+          with counted as (
+            select 'shopify' as platform, i <= 2424 as ok, 'failed' as why from range(1, 2541) t(i)
+            union all select 'woocommerce', i <= 199, 'challenged' from range(1, 201) t(i)
+            union all select 'generic', i <= 198, 'not_attempted' from range(1, 201) t(i)
+          )
+          select date '2026-11-02' as run_date, platform, ok, if(ok, 'ok', why) as outcome, true as is_build_run
+          from counted
+          union all
+          select date '2026-11-02', 'all', ok, if(ok, 'ok', why), true from counted
+    expect:
+      rows:
+        - {run_date: 2026-11-02, platform: shopify, roasters: 2540, ok: 2424, unavailable: 0, quarantined: 0, challenged: 0, failed: 116, not_attempted: 0, is_build_run: true}
+        - {run_date: 2026-11-02, platform: woocommerce, roasters: 200, ok: 199, unavailable: 0, quarantined: 0, challenged: 1, failed: 0, not_attempted: 0, is_build_run: true}
+        - {run_date: 2026-11-02, platform: generic, roasters: 200, ok: 198, unavailable: 0, quarantined: 0, challenged: 0, failed: 0, not_attempted: 2, is_build_run: true}
+        - {run_date: 2026-11-02, platform: all, roasters: 2940, ok: 2821, unavailable: 0, quarantined: 0, challenged: 1, failed: 116, not_attempted: 2, is_build_run: true}
+
   - name: crawl_slo_share_interval_and_target
     description: >-
       The share, its Wilson 95% interval and the target, on the week the issue records (#96: 2,424 of 2,540, 95.43%,
       94.6-96.2%), and the target's edge: 199 of 200 (99.5%) meets it, 198 of 200 (exactly 99%) doesn't ("more than
-      99%"). The overall row adds the platforms up, and leaves out the rows that aren't counted. With no earlier
-      run the window is this run alone, so the budget left is 1 minus the burn rate.
+      99%"). With no earlier run the window is this run alone, so the budget left is 1 minus the burn rate.
     model: mart_crawl_slo
     given:
-      - input: ref('dec_crawl_slo_roasters')
-        format: sql
-        rows: |
-          select date '2026-11-02' as run_date, 'shopify' as platform, true as counted, i <= 2424 as ok,
-                 true as is_build_run
-          from range(1, 2541) t(i)
-          union all select date '2026-11-02', 'woocommerce', true, i <= 199, true from range(1, 201) t(i)
-          union all select date '2026-11-02', 'generic', true, i <= 198, true from range(1, 201) t(i)
-          union all select date '2026-11-02', 'generic', false, false, true from range(1, 50) t(i)
-      - input: ref('dec_slo_runs')
+      - input: ref('dec_slo_windows')
         rows:
-          - {run_date: 2026-11-02, run_no: 1, is_build_run: true}
+          - {run_date: 2026-11-02, platform: shopify, roasters: 2540, ok: 2424, window_runs: 1, window_roasters: 2540, window_ok: 2424, is_build_run: true}
+          - {run_date: 2026-11-02, platform: woocommerce, roasters: 200, ok: 199, window_runs: 1, window_roasters: 200, window_ok: 199, is_build_run: true}
+          - {run_date: 2026-11-02, platform: generic, roasters: 200, ok: 198, window_runs: 1, window_roasters: 200, window_ok: 198, is_build_run: true}
+          - {run_date: 2026-11-02, platform: all, roasters: 2940, ok: 2821, window_runs: 1, window_roasters: 2940, window_ok: 2821, is_build_run: true}
     expect:
       rows:
         - {platform: shopify, roasters: 2540, ok: 2424, failed: 116, sli: 0.954331, sli_low: 0.945503, sli_high: 0.961786, met: false, burn_rate: 4.566929, window_runs: 1, budget_remaining: -3.566929, is_build_run: true}
@@ -209,27 +358,28 @@ unit_tests:
         - {platform: generic, roasters: 200, ok: 198, failed: 2, sli: 0.99, sli_low: 0.964278, sli_high: 0.997253, met: false, burn_rate: 1.0, window_runs: 1, budget_remaining: 0.0, is_build_run: true}
         - {platform: all, roasters: 2940, ok: 2821, failed: 119, sli: 0.959524, sli_low: 0.95178, sli_high: 0.966068, met: false, burn_rate: 4.047619, window_runs: 1, budget_remaining: -3.047619, is_build_run: true}
 
-  - name: crawl_slo_error_budget_ends_at_each_run
+  - name: crawl_slo_window_ends_at_each_run
     description: >-
-      The error budget's window ends at the row's run: that run and the scored runs before it, crawl_slo_window_runs
-      (4) in all, whatever the day of the build. 1,000 roasters a run allow 10 failures a run. Five scored runs fail
-      500, 0, 5, 25 and 20. The oldest has left the window by the fifth, whose window allows 40 failures and spent
-      50: overspent by a quarter, with this run burning at twice the allowed rate. Each earlier run keeps the
-      numbers of the window that ended at it. The window is the same runs for every platform: generic, counted only
-      in the first and the last run, has only its last run in the last window (the first is five runs back).
-    model: mart_crawl_slo
+      dec_slo_windows: the window ends at the row's run: that run and the scored runs before it, crawl_slo_window_runs
+      (4) in all, whatever the day of the build. Five scored runs of 1,000 roasters fail 500, 0, 5, 25 and 20: the oldest
+      has left the window by the fifth. The window is the same runs for every platform: generic, counted only in the first
+      and the last run, has only its last run in the last window (the first is five runs back).
+    model: dec_slo_windows
     given:
-      - input: ref('dec_crawl_slo_roasters')
-        format: sql
-        rows: |
-          select r.run_date, 'shopify' as platform, true as counted, i > r.failed as ok,
-                 r.run_date = date '2026-11-02' as is_build_run
-          from (values (date '2026-10-05', 500), (date '2026-10-12', 0), (date '2026-10-19', 5),
-                       (date '2026-10-26', 25), (date '2026-11-02', 20)) r(run_date, failed)
-          cross join range(1, 1001) t(i)
-          union all
-          select d, 'generic', true, false, d = date '2026-11-02'
-          from (values (date '2026-10-05'), (date '2026-11-02')) r(d)
+      - input: ref('dec_slo_counts')
+        rows:
+          - {run_date: 2026-10-05, platform: all, roasters: 1001, ok: 500, is_build_run: false}
+          - {run_date: 2026-10-12, platform: all, roasters: 1000, ok: 1000, is_build_run: false}
+          - {run_date: 2026-10-19, platform: all, roasters: 1000, ok: 995, is_build_run: false}
+          - {run_date: 2026-10-26, platform: all, roasters: 1000, ok: 975, is_build_run: false}
+          - {run_date: 2026-11-02, platform: all, roasters: 1001, ok: 980, is_build_run: true}
+          - {run_date: 2026-10-05, platform: shopify, roasters: 1000, ok: 500, is_build_run: false}
+          - {run_date: 2026-10-12, platform: shopify, roasters: 1000, ok: 1000, is_build_run: false}
+          - {run_date: 2026-10-19, platform: shopify, roasters: 1000, ok: 995, is_build_run: false}
+          - {run_date: 2026-10-26, platform: shopify, roasters: 1000, ok: 975, is_build_run: false}
+          - {run_date: 2026-11-02, platform: shopify, roasters: 1000, ok: 980, is_build_run: true}
+          - {run_date: 2026-10-05, platform: generic, roasters: 1, ok: 0, is_build_run: false}
+          - {run_date: 2026-11-02, platform: generic, roasters: 1, ok: 0, is_build_run: true}
       - input: ref('dec_slo_runs')
         rows:
           - {run_date: 2026-10-05, run_no: 1, is_build_run: false}
@@ -237,6 +387,42 @@ unit_tests:
           - {run_date: 2026-10-19, run_no: 3, is_build_run: false}
           - {run_date: 2026-10-26, run_no: 4, is_build_run: false}
           - {run_date: 2026-11-02, run_no: 5, is_build_run: true}
+    expect:
+      rows:
+        - {run_date: 2026-10-05, platform: all, roasters: 1001, ok: 500, window_runs: 1, window_roasters: 1001, window_ok: 500, is_build_run: false}
+        - {run_date: 2026-10-12, platform: all, roasters: 1000, ok: 1000, window_runs: 2, window_roasters: 2001, window_ok: 1500, is_build_run: false}
+        - {run_date: 2026-10-19, platform: all, roasters: 1000, ok: 995, window_runs: 3, window_roasters: 3001, window_ok: 2495, is_build_run: false}
+        - {run_date: 2026-10-26, platform: all, roasters: 1000, ok: 975, window_runs: 4, window_roasters: 4001, window_ok: 3470, is_build_run: false}
+        - {run_date: 2026-11-02, platform: all, roasters: 1001, ok: 980, window_runs: 4, window_roasters: 4001, window_ok: 3950, is_build_run: true}
+        - {run_date: 2026-10-05, platform: shopify, roasters: 1000, ok: 500, window_runs: 1, window_roasters: 1000, window_ok: 500, is_build_run: false}
+        - {run_date: 2026-10-12, platform: shopify, roasters: 1000, ok: 1000, window_runs: 2, window_roasters: 2000, window_ok: 1500, is_build_run: false}
+        - {run_date: 2026-10-19, platform: shopify, roasters: 1000, ok: 995, window_runs: 3, window_roasters: 3000, window_ok: 2495, is_build_run: false}
+        - {run_date: 2026-10-26, platform: shopify, roasters: 1000, ok: 975, window_runs: 4, window_roasters: 4000, window_ok: 3470, is_build_run: false}
+        - {run_date: 2026-11-02, platform: shopify, roasters: 1000, ok: 980, window_runs: 4, window_roasters: 4000, window_ok: 3950, is_build_run: true}
+        - {run_date: 2026-10-05, platform: generic, roasters: 1, ok: 0, window_runs: 1, window_roasters: 1, window_ok: 0, is_build_run: false}
+        - {run_date: 2026-11-02, platform: generic, roasters: 1, ok: 0, window_runs: 4, window_roasters: 1, window_ok: 0, is_build_run: true}
+
+  - name: crawl_slo_error_budget_ends_at_each_run
+    description: >-
+      The error budget over the window that ends at the row's run (crawl_slo_window_ends_at_each_run). 1,000 roasters a
+      run allow 10 failures a run. The last window allows 40 failures and spent 50: overspent by a quarter, with this run
+      burning at twice the allowed rate. Each earlier run keeps the numbers of the window that ended at it.
+    model: mart_crawl_slo
+    given:
+      - input: ref('dec_slo_windows')
+        rows:
+          - {run_date: 2026-10-05, platform: all, roasters: 1001, ok: 500, window_runs: 1, window_roasters: 1001, window_ok: 500, is_build_run: false}
+          - {run_date: 2026-10-12, platform: all, roasters: 1000, ok: 1000, window_runs: 2, window_roasters: 2001, window_ok: 1500, is_build_run: false}
+          - {run_date: 2026-10-19, platform: all, roasters: 1000, ok: 995, window_runs: 3, window_roasters: 3001, window_ok: 2495, is_build_run: false}
+          - {run_date: 2026-10-26, platform: all, roasters: 1000, ok: 975, window_runs: 4, window_roasters: 4001, window_ok: 3470, is_build_run: false}
+          - {run_date: 2026-11-02, platform: all, roasters: 1001, ok: 980, window_runs: 4, window_roasters: 4001, window_ok: 3950, is_build_run: true}
+          - {run_date: 2026-10-05, platform: shopify, roasters: 1000, ok: 500, window_runs: 1, window_roasters: 1000, window_ok: 500, is_build_run: false}
+          - {run_date: 2026-10-12, platform: shopify, roasters: 1000, ok: 1000, window_runs: 2, window_roasters: 2000, window_ok: 1500, is_build_run: false}
+          - {run_date: 2026-10-19, platform: shopify, roasters: 1000, ok: 995, window_runs: 3, window_roasters: 3000, window_ok: 2495, is_build_run: false}
+          - {run_date: 2026-10-26, platform: shopify, roasters: 1000, ok: 975, window_runs: 4, window_roasters: 4000, window_ok: 3470, is_build_run: false}
+          - {run_date: 2026-11-02, platform: shopify, roasters: 1000, ok: 980, window_runs: 4, window_roasters: 4000, window_ok: 3950, is_build_run: true}
+          - {run_date: 2026-10-05, platform: generic, roasters: 1, ok: 0, window_runs: 1, window_roasters: 1, window_ok: 0, is_build_run: false}
+          - {run_date: 2026-11-02, platform: generic, roasters: 1, ok: 0, window_runs: 4, window_roasters: 1, window_ok: 0, is_build_run: true}
     expect:
       rows:
         - {run_date: 2026-10-05, platform: all, roasters: 1001, failed: 501, met: false, burn_rate: 50.04995, window_runs: 1, window_roasters: 1001, window_failed: 501, budget_remaining: -49.04995, is_build_run: false}

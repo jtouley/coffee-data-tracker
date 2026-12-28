@@ -351,9 +351,9 @@ after the run (the alias aside). The same raw gives the same rows, and building 
 gives that run's numbers again, with the window ending at it; `tests/test_crawl_slo.py` checks both, and the
 review's case of a store first crawled in a later run.
 
-**Out of the gate.** The three models and their tests are tagged `report_only`: `coffeedata build` builds them in
+**Out of the gate.** The models (these three and their steps, `dec_slo_*`) and their tests are tagged `report_only`: `coffeedata build` builds them in
 the step after the gate, whose outcome never decides the build, and nothing in the gate reads them. Their data
-tests are warnings for good. `mart_crawl_slo_profile` holds the run's metrics, which `quality.record_build` writes
+tests are warnings for good, but for the keys of the steps, which a join has to rely on. `mart_crawl_slo_profile` holds the run's metrics, which `quality.record_build` writes
 to the builds table beside `mart_build_profile`'s; when the SLO's step fails, the build is recorded without them,
 and prod-health shows them as "not measured". `tests/test_crawl_slo.py` breaks the measurement on purpose and
 checks the gate still passes.

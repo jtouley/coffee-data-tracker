@@ -14,6 +14,8 @@ models:
   - name: run_date
     data_type: date
     description: The scored run.
+    data_tests:
+    - not_null
   - name: started_at
     data_type: timestamp with time zone
     description: When its first ingest or fetch started.
@@ -27,32 +29,7 @@ models:
     data_type: bigint
     description: Its number among the scored runs, from 1; an error budget's window is a range of these.
   data_tests:
-  - odcs_check:
-      name: odcs__dec_slo_runs__unique_key
-      description: One row per "run_date".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "run_date" having count(*)
-          > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: dec_slo_runs
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__dec_slo_runs__not_null_run_date
-      description: Every row has a run_date.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "run_date" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: dec_slo_runs
-          rule: not_null_run_date
-          dimension: conformity
-          column: run_date
+        columns:
+        - run_date

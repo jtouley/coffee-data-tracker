@@ -558,6 +558,15 @@ schema:
     physicalType: date
     description: The first day the place may be screened again, computed from screened_at and never the clock.
     required: true
+# The crawl success SLO (#96): more than crawl_slo_target (99%) of the known roasters fetched ok, as one aggregate over
+# every connector, measured every run. A benchmark, never a gate: nothing here fails a build (the owner's decision,
+# 2026-11-02; the gate's floors are run_ok_rate and adapter_ok_rate). The definition, and which stored runs are scored, are
+# dec_crawl_slo_roasters'. Its rows come from the stored runs alone, never the clock or an earlier build's output, so the
+# same raw gives the same rows and an older run built again gives its numbers again. Shares and ratios have 6 places.
+#   burn_rate: 1 spends the budget exactly as fast as the target allows, and about crawl_slo_window_runs spends a whole
+#     window's budget in one run.
+#   window_*: the window is anchored on the row's run, not on a date. A week with no scored run is not in it (a crawl that
+#     never started spends no budget; the release's age reports that). budget_remaining is below 0 when overspent.
 - name: mart_crawl_slo
   physicalName: mart_crawl_slo
   physicalType: table
@@ -568,8 +577,6 @@ schema:
     it.'
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: A scored run.
     primaryKey: true
     primaryKeyPosition: 1
@@ -581,8 +588,6 @@ schema:
           severity: warning
           reason: 'a benchmark, for good: nothing fails a build on it'
   - name: platform
-    logicalType: string
-    physicalType: varchar
     description: '''all'' for the SLO itself, else a connector (dec_crawl_slo_roasters.platform).'
     primaryKey: true
     primaryKeyPosition: 2
@@ -594,73 +599,106 @@ schema:
           severity: warning
           reason: 'a benchmark, for good: nothing fails a build on it'
   - name: roasters
-    logicalType: integer
-    physicalType: bigint
     description: The roasters counted (the denominator).
   - name: ok
-    logicalType: integer
-    physicalType: bigint
-    description: Those fetched ok.
   - name: failed
     logicalType: integer
     physicalType: bigint
     description: Those not fetched ok (roasters - ok).
+    customProperties:
+    - property: expression
+      value: >-
+        roasters - ok
   - name: sli
     logicalType: number
     physicalType: double
     description: ok / roasters.
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(ok / roasters)
   - name: sli_low
     logicalType: number
     physicalType: double
     description: The lower end of the share's Wilson 95% interval.
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(wilson_low(ok, roasters))
   - name: sli_high
     logicalType: number
     physicalType: double
     description: The upper end of the share's Wilson 95% interval.
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(wilson_high(ok, roasters))
   - name: target
     logicalType: number
     physicalType: double
     description: The SLO's target (var crawl_slo_target).
+    customProperties:
+    - property: expression
+      value: >-
+        $crawl_slo_target
   - name: met
     logicalType: boolean
     physicalType: boolean
     description: The share is above the target (more than 99%; exactly 99% is a miss).
+    customProperties:
+    - property: expression
+      value: >-
+        ok / roasters > $crawl_slo_target
   - name: burn_rate
     logicalType: number
     physicalType: double
     description: 'How fast this run spent error budget: (1 - sli) / (1 - target). 1 is exactly the rate the target allows;
       about crawl_slo_window_runs is a whole window''s budget in one run.'
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths((roasters - ok) / ((1 - $crawl_slo_target) * roasters))
   - name: window_runs
-    logicalType: integer
-    physicalType: bigint
     description: The scored runs in the window, which ends at this row's run (at most crawl_slo_window_runs; the same
       runs for every platform). Never anchored on a calendar date or the day of the build.
   - name: window_roasters
-    logicalType: integer
-    physicalType: bigint
-    description: The roasters counted over the window's runs.
   - name: window_failed
     logicalType: integer
     physicalType: bigint
     description: Those not fetched ok over the window's runs.
+    customProperties:
+    - property: expression
+      value: >-
+        window_roasters - window_ok
   - name: window_sli
     logicalType: number
     physicalType: double
     description: The share fetched ok over the window.
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(window_ok / window_roasters)
   - name: window_budget
     logicalType: number
     physicalType: double
     description: The failures the target allows over the window, (1 - target) x window_roasters.
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(cast((1 - $crawl_slo_target) * window_roasters as double))
   - name: budget_remaining
     logicalType: number
     physicalType: double
     description: 'The share of the window''s error budget left, 1 - window_failed / window_budget. 1: nothing spent; 0:
       all of it; below 0: overspent (the window is under the target).'
+    customProperties:
+    - property: expression
+      value: >-
+        to_millionths(1 - (window_roasters - window_ok) / ((1 - $crawl_slo_target) * window_roasters))
   - name: is_build_run
-    logicalType: boolean
-    physicalType: boolean
     description: The row's run is the run being built.
   customProperties:
+  - {property: source, value: dec_slo_windows}
   - property: reportOnly
     value: the crawl success SLO is a benchmark, for good
   - property: promises
@@ -668,6 +706,9 @@ schema:
       primaryKey:
         severity: warning
         reason: 'a benchmark, for good: nothing fails a build on it'
+# What the build appends to the lake's builds table beside mart_build_profile's (quality.record_build). No build reads them
+# back. Each outcome has a row, 0 included, so a count that falls back to 0 is recorded too: together they add up to
+# roasters - ok, the why behind a missed target, which the share alone doesn't give.
 - name: mart_crawl_slo_profile
   physicalName: mart_crawl_slo_profile
   physicalType: table
@@ -696,10 +737,56 @@ schema:
           severity: warning
           reason: 'a benchmark, for good: nothing fails a build on it'
   - name: value
-    logicalType: number
-    physicalType: double
     description: The metric's value.
   customProperties:
+  - property: source
+    value:
+    - model: mart_crawl_slo
+      filter: is_build_run
+      values:
+        metric: {expression: "'crawl_slo_roasters' || case when platform = 'all' then '' else ':' || platform end"}
+        value: {expression: cast(roasters as double)}
+    - model: mart_crawl_slo
+      filter: is_build_run
+      values:
+        metric: {expression: "'crawl_slo_ok' || case when platform = 'all' then '' else ':' || platform end"}
+        value: {expression: cast(ok as double)}
+    - model: mart_crawl_slo
+      filter: is_build_run
+      columns: {value: sli}
+      values:
+        metric: {expression: "'crawl_slo_share' || case when platform = 'all' then '' else ':' || platform end"}
+    - model: mart_crawl_slo
+      filter: is_build_run
+      values:
+        metric: {expression: "'crawl_slo_met' || case when platform = 'all' then '' else ':' || platform end"}
+        value: {expression: cast(cast(met as integer) as double)}
+    - model: mart_crawl_slo
+      filter: is_build_run and platform = 'all'
+      columns: {value: burn_rate}
+      values: {metric: crawl_slo_burn_rate}
+    - model: mart_crawl_slo
+      filter: is_build_run and platform = 'all'
+      columns: {value: budget_remaining}
+      values: {metric: crawl_slo_budget_remaining}
+    - model: mart_crawl_slo
+      filter: is_build_run and platform = 'all'
+      values: {metric: crawl_slo_window_runs, value: {expression: cast(window_runs as double)}}
+    - model: dec_slo_counts
+      filter: is_build_run and platform = 'all'
+      values: {metric: 'crawl_slo_not_fetched:unavailable', value: {expression: cast(unavailable as double)}}
+    - model: dec_slo_counts
+      filter: is_build_run and platform = 'all'
+      values: {metric: 'crawl_slo_not_fetched:quarantined', value: {expression: cast(quarantined as double)}}
+    - model: dec_slo_counts
+      filter: is_build_run and platform = 'all'
+      values: {metric: 'crawl_slo_not_fetched:challenged', value: {expression: cast(challenged as double)}}
+    - model: dec_slo_counts
+      filter: is_build_run and platform = 'all'
+      values: {metric: 'crawl_slo_not_fetched:failed', value: {expression: cast(failed as double)}}
+    - model: dec_slo_counts
+      filter: is_build_run and platform = 'all'
+      values: {metric: 'crawl_slo_not_fetched:not_attempted', value: {expression: cast(not_attempted as double)}}
   - property: reportOnly
     value: the crawl success SLO's numbers for the production health check, a benchmark for good
   - property: promises

@@ -1147,6 +1147,14 @@ schema:
     description: >-
       Its roaster.
     required: true
+# The runs the crawl success SLO scores: the scheduled weekly runs only. The repo has no one flag for that, so this
+# combines the two definitions it has. The weekly run is dated the Monday of its week: the scheduled crawl jobs run on
+# Mondays and date their run with connectors.week_of. And it set out to fetch every roaster: one of its manifests has
+# mode full, the test dec_expected_roasters uses to take a run's expected set from its manifests; a run from before
+# manifests (none at all) is taken as full. So an ad-hoc ingest dated another day (`--run-date` defaults to today: the
+# stored runs of 2026-10-27, 10-28 and 10-30), and a Monday with only sample, --only or retry_failed manifests, have no
+# rows here and spend no budget. A week whose crawl never started has no stored run, so no row and no budget spent
+# either: freshness:served_age_days is what reports a missed week.
 - name: dec_slo_runs
   physicalName: dec_slo_runs
   physicalType: table
@@ -1154,33 +1162,25 @@ schema:
     One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at all,
     up to the run being built.
   customProperties:
+  - {property: source, value: int_stored_runs}
+  - {property: joins, value: {build: {model: int_build_run, 'on': {}}}}
+  - property: filter
+    value: >-
+      run_date <= build.run_date and isodow(run_date) = 1 and (has_full_manifest or not has_manifest)
   - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
-  - property: promises
-    value:
-      primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The scored run.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
-    customProperties:
-    - property: promises
-      value:
-        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   - name: started_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When its first ingest or fetch started.
   - name: has_manifest
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       False for a run from before manifests: what it tried is what it set out to fetch.
   - name: is_build_run
@@ -1188,56 +1188,83 @@ schema:
     physicalType: boolean
     description: >-
       The run is the one being built (int_build_run).
+    customProperties:
+    - property: expression
+      value: >-
+        run_date = build.run_date
   - name: run_no
     logicalType: integer
     physicalType: bigint
     description: >-
       Its number among the scored runs, from 1; an error budget's window is a range of these.
+    customProperties:
+    - property: expression
+      value: >-
+        row_number() over (order by run_date)
+- name: dec_slo_expected
+  physicalName: dec_slo_expected
+  physicalType: table
+  description: >-
+    One row per scored run and roaster it set out to fetch: its full manifests' roasters, or for a run from before
+    manifests the ones it tried.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - property: source
+    value:
+    - model: int_run_manifest_roasters
+      filter: full_run
+      matching: [{model: dec_slo_runs, 'on': {run_date: run_date}, rows: keep}]
+    - model: int_roaster_runs
+      matching: [{model: dec_slo_runs, 'on': {run_date: run_date}, where: [not has_manifest], rows: keep}]
+      values: {status: null, adapter: null}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    description: >-
+      The scored run (dec_slo_runs).
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    description: >-
+      A roaster the run listed, or tried in a run from before manifests.
+  - name: status
+    description: >-
+      Its status when the run's manifest listed it.
+  - name: adapter
+    description: >-
+      Its connector as the manifest has it; null for a run from before manifests.
+# How each run left the roasters it set out to fetch: outcome is the crawl's word for the fetch, ok the only success.
+# platform is its connector as the run recorded it, by its latest attempt, else its manifest.
 - name: dec_slo_listed
   physicalName: dec_slo_listed
   physicalType: table
   description: >-
     One row per scored run and roaster it set out to fetch, and how the run left it.
   customProperties:
+  - {property: source, value: dec_slo_expected}
+  - {property: joins, value: {fetched: {model: int_roaster_runs, 'on': {run_date: run_date, roaster_id: roaster_id}}}}
   - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
-  - property: promises
-    value:
-      primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The scored run (dec_slo_runs).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
-    customProperties:
-    - property: promises
-      value:
-        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      A roaster the run listed, or tried in a run from before manifests.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
-    customProperties:
-    - property: promises
-      value:
-        required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   - name: status
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Its status when the run's manifest listed it.
   - name: platform
     logicalType: string
     physicalType: varchar
     description: >-
       Its connector as the run recorded it; null when neither an attempt nor the manifest says.
+    customProperties:
+    - {property: from, value: fetched.adapter}
+    - {property: default, value: {column: adapter}}
   - name: outcome
     logicalType: string
     physicalType: varchar
@@ -1257,6 +1284,108 @@ schema:
       mustBe: 0
       dimension: conformity
       severity: warning
+    customProperties:
+    - property: expression
+      value: >-
+        case when fetched.ok then 'ok' when fetched.unavailable then 'unavailable' when fetched.quarantined then
+        'quarantined' when fetched.challenge is not null then 'challenged' when fetched.roaster_id is not null then
+        'failed' else 'not_attempted' end
+- name: dec_slo_first_listed
+  physicalName: dec_slo_first_listed
+  physicalType: table
+  description: >-
+    One row per roaster a scored run has listed, and the first that did.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - {property: source, value: dec_slo_listed}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: first_run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The first scored run that listed it.
+    required: true
+    customProperties:
+    - {property: measure, value: {min: run_date}}
+- name: dec_slo_known
+  physicalName: dec_slo_known
+  physicalType: table
+  description: >-
+    One row per scored run and roaster known in it: one that it or an earlier scored run listed.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - {property: source, value: dec_slo_runs}
+  - {property: pairs, value: {known: {model: dec_slo_first_listed, 'on': {}}}}
+  - {property: filter, value: known.first_run_date <= run_date}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - {property: from, value: known.roaster_id}
+  - name: started_at
+  - name: is_build_run
+- name: dec_slo_platforms
+  physicalName: dec_slo_platforms
+  physicalType: table
+  description: >-
+    One row per scored run and roaster whose connector the run recorded.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - {property: source, value: dec_slo_listed}
+  - {property: filter, value: platform is not null}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: platform
+    required: true
+# The crawl success SLO's population (#96, docs/TRIAGE.md "The crawl success SLO"): whether each roaster counts, and how
+# the run left it. The owner's definition (2026-11-02): the denominator is every roaster the run is expected to fetch,
+# not opted out, with a platform, across every connector; unreachable and no-catalog roasters count against it.
+#
+# Everything is read from what the runs themselves stored (their manifests and their fetches), up to the run being built
+# (as_of_run, else the latest stored): no clock, no earlier build, and no roaster state from after the run. So the same
+# raw builds the same rows, and a run built again later has the rows it had. Two exceptions, on rows the run didn't list
+# (below).
+#
+# Known in a run (dec_slo_known): every roaster the run listed in a full manifest (the crawl's pool when it started: the
+# roasters with a platform, not opted out and not an alias), or, for a run from before manifests, tried; plus every
+# roaster an earlier scored run listed that this one didn't (expected_by_run false). Those are the roasters the crawl
+# has stopped trying (unreachable after max_failures failed runs): they count as not fetched, so giving up on a store
+# never raises the share. A partial pull (an --only, "Pull now", sample or retry_failed manifest, or an ad-hoc run) never
+# makes a roaster known: a roaster only such a pull touched has no row in that run or any later one. Nor does the
+# registry alone: a roaster no scored run has listed has no row, and one removed from the registry (no
+# dec_roaster_state row now) has no row in the runs that didn't list it. That removal, like an alias, is read as it is
+# now (raw has no date for it).
+#
+# counted is false, with excluded_reason, only for a roaster the run didn't list:
+#   opted_out  it had opted out before the run started (int_registry.opted_out_at; an opt-out stated in the seed list has
+#              no date and counts from the start);
+#   alias      another roaster_id serves the same store, which is counted once, as itself. The one attribute read as it
+#              is now, not as it was at the run: raw records no date for it.
+# A roaster the run listed or tried counts, whatever became of it later. Everything else counts too: chains (crawled, only
+# left out of the public tables), no-catalog and no-coffee stores, stores found closed in the run, quarantined, challenged,
+# parked or blocked ones, and those not tried at all.
+#
+# ok is the run's int_roaster_runs.ok, as run_completeness.ok: an attempt in the run was ok, so a retry that fixed a
+# failure counts, a partial read counts, and so does an ok fetch of a store with no products. outcome says why not.
 - name: dec_crawl_slo_roasters
   physicalName: dec_crawl_slo_roasters
   physicalType: table
@@ -1266,16 +1395,20 @@ schema:
     crawl success SLO and how the run left it. Read from what the runs stored, so the same raw gives the same rows and a
     run built again later has the rows it had; only an alias is read as it is now.
   customProperties:
+  - {property: source, value: dec_slo_known}
+  - {property: asofJoin, value: {model: dec_slo_platforms, equal: [roaster_id], before: run_date, key: run_date}}
+  - property: joins
+    value:
+      listed: {model: dec_slo_listed, 'on': {run_date: run_date, roaster_id: roaster_id}}
+      state: {model: dec_roaster_state, 'on': {roaster_id: roaster_id}}
+      record: {model: int_registry, 'on': {roaster_id: roaster_id}}
+  - {property: filter, value: listed.roaster_id is not null or state.roaster_id is not null}
   - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
   - property: promises
     value:
       primaryKey: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The scored run.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
@@ -1284,8 +1417,6 @@ schema:
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       A roaster the run listed or tried, or one an earlier stored run listed or tried.
     primaryKey: true
@@ -1303,14 +1434,16 @@ schema:
       earlier listing's.
     required: true
     customProperties:
+    - {property: from, value: listed.platform}
+    - {property: default, value: [{from: dec_slo_platforms.platform}, unknown]}
     - property: promises
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
   - name: status
-    logicalType: string
-    physicalType: varchar
     description: >-
       Its status when the run's manifest listed it (stg_run_manifests.status); null otherwise.
+    customProperties:
+    - {property: from, value: listed.status}
   - name: excluded_reason
     logicalType: string
     physicalType: varchar
@@ -1329,6 +1462,11 @@ schema:
       mustBe: 0
       dimension: conformity
       severity: warning
+    customProperties:
+    - property: expression
+      value: >-
+        case when listed.roaster_id is not null then null when state.opted_out and (record.opted_out_at is null or
+        record.opted_out_at < started_at) then 'opted_out' when state.status = 'alias' then 'alias' end
   - name: counted
     logicalType: boolean
     physicalType: boolean
@@ -1336,6 +1474,9 @@ schema:
       It is in the SLO's denominator (excluded_reason is null).
     required: true
     customProperties:
+    - property: expression
+      value: >-
+        excluded_reason is null
     - property: promises
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
@@ -1347,6 +1488,9 @@ schema:
       stopped trying (unreachable), which counts as not fetched.
     required: true
     customProperties:
+    - property: expression
+      value: >-
+        listed.roaster_id is not null
     - property: promises
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
@@ -1357,6 +1501,10 @@ schema:
       The run has a fetch for it (int_roaster_runs), as run_completeness.attempted.
     required: true
     customProperties:
+    - property: expression
+      value: >-
+        listed.outcome <> 'not_attempted'
+    - {property: default, value: false}
     - property: promises
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
@@ -1368,6 +1516,10 @@ schema:
       a failure, a partial read and an ok fetch that found no products all count; nothing else does.
     required: true
     customProperties:
+    - property: expression
+      value: >-
+        listed.outcome = 'ok'
+    - {property: default, value: false}
     - property: promises
       value:
         required: {severity: warning, reason: the crawl success SLO measures and never blocks (docs/TRIAGE.md)}
@@ -1392,8 +1544,160 @@ schema:
       mustBe: 0
       dimension: conformity
       severity: warning
+    customProperties:
+    - {property: from, value: listed.outcome}
+    - {property: default, value: not_attempted}
+  - name: is_build_run
+    description: >-
+      The row's run is the run being built (as_of_run, else the latest stored run).
+- name: dec_slo_counted
+  physicalName: dec_slo_counted
+  physicalType: table
+  description: >-
+    One row per scored run, platform and roaster counted in the crawl success SLO: under its connector, and once more
+    under all.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - property: source
+    value:
+    - {model: dec_crawl_slo_roasters, filter: counted}
+    - {model: dec_crawl_slo_roasters, filter: counted, values: {platform: all}}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: platform
+    description: >-
+      Its connector, or all.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: ok
+  - name: outcome
+  - name: is_build_run
+- name: dec_slo_counts
+  physicalName: dec_slo_counts
+  physicalType: table
+  description: >-
+    One row per scored run and platform: how many roasters count and how the run left them.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - {property: source, value: dec_slo_counted}
+  - {property: grain, value: [run_date, platform]}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: platform
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The roasters counted.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: ok
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those fetched ok.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [ok]}}
+  - name: unavailable
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the run left as unavailable.
+    customProperties:
+    - {property: expression, value: "count(*) filter (where outcome = 'unavailable')"}
+  - name: quarantined
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the run left as quarantined.
+    customProperties:
+    - {property: expression, value: "count(*) filter (where outcome = 'quarantined')"}
+  - name: challenged
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the run left as challenged.
+    customProperties:
+    - {property: expression, value: "count(*) filter (where outcome = 'challenged')"}
+  - name: failed
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the run left as failed.
+    customProperties:
+    - {property: expression, value: "count(*) filter (where outcome = 'failed')"}
+  - name: not_attempted
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the run left as not_attempted.
+    customProperties:
+    - {property: expression, value: "count(*) filter (where outcome = 'not_attempted')"}
   - name: is_build_run
     logicalType: boolean
     physicalType: boolean
     description: >-
-      The row's run is the run being built (as_of_run, else the latest stored run).
+      The run is the one being built.
+    customProperties:
+    - {property: measure, value: {any: is_build_run}}
+- name: dec_slo_windows
+  physicalName: dec_slo_windows
+  physicalType: table
+  description: >-
+    One row per scored run and platform: its counts, and those of the window of runs that ends at it.
+  customProperties:
+  - {property: reportOnly, value: 'the crawl success SLO is a measurement for the owner, and no served table reads it'}
+  - {property: source, value: dec_slo_counts}
+  - {property: joins, value: {run: {model: dec_slo_runs, 'on': {run_date: run_date}}}}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: platform
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roasters
+  - name: ok
+  - name: window_runs
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The scored runs in the window, which ends at this row's run: that run and those before it, crawl_slo_window_runs in
+      all, or fewer for the first ones. The same runs for every platform.
+    customProperties:
+    - {property: expression, value: "least(run.run_no, $crawl_slo_window_runs)"}
+  - name: window_roasters
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The roasters counted over the window's runs.
+    customProperties:
+    - property: expression
+      value: >-
+        sum(roasters) over (partition by platform order by run.run_no range between $crawl_slo_window_runs - 1 preceding and current row)
+  - name: window_ok
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those fetched ok over the window's runs.
+    customProperties:
+    - property: expression
+      value: >-
+        sum(ok) over (partition by platform order by run.run_no range between $crawl_slo_window_runs - 1 preceding and current row)
+  - name: is_build_run

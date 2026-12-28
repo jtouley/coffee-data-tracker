@@ -9378,9 +9378,7 @@
       "run_date"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -9392,9 +9390,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -9448,19 +9444,17 @@
      ]
     },
     {
-     "name": "dec_slo_listed",
-     "model": "dec_slo_listed",
+     "name": "dec_slo_expected",
+     "model": "dec_slo_expected",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per scored run and roaster it set out to fetch, and how the run left it.",
+     "description": "One row per scored run and roaster it set out to fetch: its full manifests' roasters, or for a run from before manifests the ones it tried.",
      "key": [
       "run_date",
       "roaster_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -9472,9 +9466,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -9486,9 +9478,71 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "status",
+       "type": "VARCHAR",
+       "description": "Its status when the run's manifest listed it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "Its connector as the manifest has it; null for a run from before manifests.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_listed",
+     "model": "dec_slo_listed",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run and roaster it set out to fetch, and how the run left it.",
+     "key": [
+      "run_date",
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run (dec_slo_runs).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run listed, or tried in a run from before manifests.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -9542,6 +9596,161 @@
          "value": "not_attempted"
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_first_listed",
+     "model": "dec_slo_first_listed",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster a scored run has listed, and the first that did.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run listed, or tried in a run from before manifests.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_run_date",
+       "type": "DATE",
+       "description": "The first scored run that listed it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_known",
+     "model": "dec_slo_known",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run and roaster known in it: one that it or an earlier scored run listed.",
+     "key": [
+      "run_date",
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run listed, or tried in a run from before manifests.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "started_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When its first ingest or fetch started.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_build_run",
+       "type": "BOOLEAN",
+       "description": "The run is the one being built (int_build_run).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_platforms",
+     "model": "dec_slo_platforms",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run and roaster whose connector the run recorded.",
+     "key": [
+      "run_date",
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run (dec_slo_runs).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run listed, or tried in a run from before manifests.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "platform",
+       "type": "VARCHAR",
+       "description": "Its connector as the run recorded it; null when neither an attempt nor the manifest says.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -9728,6 +9937,362 @@
        "name": "is_build_run",
        "type": "BOOLEAN",
        "description": "The row's run is the run being built (as_of_run, else the latest stored run).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_counted",
+     "model": "dec_slo_counted",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run, platform and roaster counted in the crawl success SLO: under its connector, and once more under all.",
+     "key": [
+      "run_date",
+      "platform",
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "platform",
+       "type": "VARCHAR",
+       "description": "Its connector, or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run listed or tried, or one an earlier stored run listed or tried.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "BOOLEAN",
+       "description": "The SLO's success: an attempt in the run was ok (int_roaster_runs.ok, as run_completeness.ok). A retry that fixed a failure, a partial read and an ok fetch that found no products all count; nothing else does.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "outcome",
+       "type": "VARCHAR",
+       "description": "ok, or why not: unavailable (found closed, password-protected or disallowed this run), quarantined (crashed its crawl twice), challenged (an edge's anti-bot page), failed (any other failed fetch, a parked or rate-limited store among them), not_attempted (the run never reached it).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "ok"
+        },
+        {
+         "value": "unavailable"
+        },
+        {
+         "value": "quarantined"
+        },
+        {
+         "value": "challenged"
+        },
+        {
+         "value": "failed"
+        },
+        {
+         "value": "not_attempted"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_build_run",
+       "type": "BOOLEAN",
+       "description": "The row's run is the run being built (as_of_run, else the latest stored run).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_counts",
+     "model": "dec_slo_counts",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run and platform: how many roasters count and how the run left them.",
+     "key": [
+      "run_date",
+      "platform"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "platform",
+       "type": "VARCHAR",
+       "description": "Its connector, or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "The roasters counted.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "BIGINT",
+       "description": "Those fetched ok.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "unavailable",
+       "type": "BIGINT",
+       "description": "Those the run left as unavailable.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "quarantined",
+       "type": "BIGINT",
+       "description": "Those the run left as quarantined.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "challenged",
+       "type": "BIGINT",
+       "description": "Those the run left as challenged.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "failed",
+       "type": "BIGINT",
+       "description": "Those the run left as failed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "not_attempted",
+       "type": "BIGINT",
+       "description": "Those the run left as not_attempted.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_build_run",
+       "type": "BOOLEAN",
+       "description": "The run is the one being built.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_slo_windows",
+     "model": "dec_slo_windows",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per scored run and platform: its counts, and those of the window of runs that ends at it.",
+     "key": [
+      "run_date",
+      "platform"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The scored run.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "platform",
+       "type": "VARCHAR",
+       "description": "Its connector, or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "The roasters counted.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "BIGINT",
+       "description": "Those fetched ok.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_runs",
+       "type": "BIGINT",
+       "description": "The scored runs in the window, which ends at this row's run: that run and those before it, crawl_slo_window_runs in all, or fewer for the first ones. The same runs for every platform.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_roasters",
+       "type": "BIGINT",
+       "description": "The roasters counted over the window's runs.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "window_ok",
+       "type": "BIGINT",
+       "description": "Those fetched ok over the window's runs.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_build_run",
+       "type": "BOOLEAN",
+       "description": "The run is the one being built.",
        "required": false,
        "unique": false,
        "references": [],
@@ -18280,6 +18845,31 @@
     "internal"
    ],
    "tables": [
+    {
+     "name": "int_counted_run",
+     "model": "int_counted_run",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row: the latest run that counts for some roaster (int_runs).",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "That run; null when none counts.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
     {
      "name": "int_build_run",
      "model": "int_build_run",

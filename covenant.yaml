@@ -86,6 +86,8 @@ settings:
   compared_coffee_columns: {type: "VARCHAR[]", var: compared_columns.public_coffee}
   compared_event_columns: {type: "VARCHAR[]", var: compared_columns.public_price_event}
   compared_roaster_columns: {type: "VARCHAR[]", var: compared_columns.public_roaster}
+  crawl_slo_target: {type: "DECIMAL(9, 6)"}
+  crawl_slo_window_runs: {type: INTEGER}
   max_failures: {type: INTEGER}
   owner_user_id: {type: VARCHAR}
   screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
@@ -162,6 +164,21 @@ rules:
     returns: BOOLEAN
     macro: suspect_run
     description: Whether a roaster-week's catalog looks broken beside its last counted weeks
+  to_millionths:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: to_millionths
+    description: A share or a ratio with 6 decimals, a half going up
+  wilson_high:
+    arguments: [BIGINT, BIGINT]
+    returns: DOUBLE
+    macro: wilson_high
+    description: The upper end of the Wilson 95% interval of a share, from how many of how many
+  wilson_low:
+    arguments: [BIGINT, BIGINT]
+    returns: DOUBLE
+    macro: wilson_low
+    description: The lower end of the Wilson 95% interval of a share, from how many of how many
 # What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
 sql:
   exceptions:

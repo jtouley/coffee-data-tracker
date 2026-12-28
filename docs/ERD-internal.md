@@ -415,11 +415,40 @@ erDiagram
         varchar roaster_id PK
         varchar text_hash PK
     }
+    dec_slo_counted {
+        date run_date PK
+        varchar platform PK
+        varchar roaster_id PK
+    }
+    dec_slo_counts {
+        date run_date PK
+        varchar platform PK
+    }
+    dec_slo_expected {
+        date run_date PK
+        varchar roaster_id PK
+    }
+    dec_slo_first_listed {
+        varchar roaster_id PK
+    }
+    dec_slo_known {
+        date run_date PK
+        varchar roaster_id PK
+    }
     dec_slo_listed {
-        varchar roaster_id
+        date run_date PK
+        varchar roaster_id PK
+    }
+    dec_slo_platforms {
+        date run_date PK
+        varchar roaster_id PK
     }
     dec_slo_runs {
         date run_date PK
+    }
+    dec_slo_windows {
+        date run_date PK
+        varchar platform PK
     }
     flag_non_coffee_type {
         varchar coffee_id PK
@@ -459,8 +488,15 @@ erDiagram
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_state` | decisions | 22 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_texts` | decisions | 5 | One row per roaster and text that params.min_products or more of its products carry (rule shared_body). | unique_key: roaster_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_slo_listed` | decisions | 5 | One row per scored run and roaster it set out to fetch, and how the run left it. | unique_key (warn, not a key): run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_slo_runs` | decisions | 5 | One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at all, up to the run being built. | unique_key (warn, not a key): run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_counted` | decisions | 6 | One row per scored run, platform and roaster counted in the crawl success SLO: under its connector, and once more under all. | unique_key: run_date, platform, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_counts` | decisions | 10 | One row per scored run and platform: how many roasters count and how the run left them. | unique_key: run_date, platform | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_expected` | decisions | 4 | One row per scored run and roaster it set out to fetch: its full manifests' roasters, or for a run from before manifests the ones it tried. | unique_key: run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_first_listed` | decisions | 2 | One row per roaster a scored run has listed, and the first that did. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_known` | decisions | 4 | One row per scored run and roaster known in it: one that it or an earlier scored run listed. | unique_key: run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_listed` | decisions | 5 | One row per scored run and roaster it set out to fetch, and how the run left it. | unique_key: run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_platforms` | decisions | 3 | One row per scored run and roaster whose connector the run recorded. | unique_key: run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_runs` | decisions | 5 | One row per run the crawl success SLO scores: a Monday (the weekly run's date) with a full manifest or none at all, up to the run being built. | unique_key: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_slo_windows` | decisions | 8 | One row per scored run and platform: its counts, and those of the window of runs that ends at it. | unique_key: run_date, platform | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `flag_non_coffee_type` | decisions | 5 | One row per product whose store product type names a kind in params.types (rule non_coffee_type, family listing). | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `flag_shared_body` | decisions | 5 | One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's products (rule shared_body, family catalog). | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `flag_verdict_flip` | decisions | 5 | One row per product whose classifier answer differs from the served release (rule verdict_flip, family classifier): direction removed or added. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -485,7 +521,11 @@ erDiagram
 | `dec_product_versions.coffee_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
 | `dec_shared_texts.roaster_id` | yes |
-| `dec_slo_listed.roaster_id` | no |
+| `dec_slo_counted.roaster_id` | yes |
+| `dec_slo_expected.roaster_id` | yes |
+| `dec_slo_known.roaster_id` | yes |
+| `dec_slo_listed.roaster_id` | yes |
+| `dec_slo_platforms.roaster_id` | yes |
 | `flag_non_coffee_type.roaster_id` | no |
 | `flag_shared_body.roaster_id` | no |
 | `flag_verdict_flip.roaster_id` | no |
@@ -537,6 +577,7 @@ erDiagram
         bigint position PK
         varchar variant_id
     }
+    int_counted_run
     int_crawl_rule_coffees {
         varchar input_hash PK
     }
@@ -813,6 +854,7 @@ erDiagram
 | `int_coffee_prices` | intermediate | 5 | One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_stock` | intermediate | 4 | One row per product (coffee_id): whether its store lists it now, and whether it can be bought. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_variants` | intermediate | 7 | One row per bag of each product's latest record, with the weight the bag-weight rules read. | unique_key: coffee_id, position | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
+| `int_counted_run` | intermediate | 1 | Not stated in the model's description. | none tested | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_crawl_rule_coffees` | intermediate | 3 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
 | `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |

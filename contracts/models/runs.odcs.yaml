@@ -19,11 +19,31 @@ description:
 customProperties:
 - {property: layer, value: intermediate}
 schema:
+- name: int_counted_run
+  physicalName: int_counted_run
+  physicalType: table
+  description: >-
+    One row: the latest run that counts for some roaster (int_runs).
+  customProperties:
+  - {property: source, value: int_runs}
+  - {property: grain, value: []}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      That run; null when none counts.
+    customProperties:
+    - {property: measure, value: {max: run_date}}
 - name: int_build_run
   physicalName: int_build_run
   physicalType: table
   description: >-
     One row: the run this build is of (var as_of_run, else the latest).
+  customProperties:
+  - {property: source, value: int_stored_runs}
+  - {property: grain, value: []}
+  - {property: joins, value: {counted: {model: int_counted_run, 'on': {}}}}
   properties:
   - name: run_date
     logicalType: date
@@ -34,12 +54,19 @@ schema:
     primaryKeyPosition: 1
     unique: true
     customProperties:
+    - property: expression
+      value: >-
+        coalesce($as_of_run, max(run_date))
     - {property: keyMayBeEmpty, value: a build with no run in the lake and none named has no date}
   - name: counted_run_date
     logicalType: date
     physicalType: date
     description: >-
       The same run, or without the var the latest one that counts for some roaster (int_runs).
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce($as_of_run, max(counted.run_date))
 - name: int_run_manifest_roasters
   physicalName: int_run_manifest_roasters
   physicalType: table
