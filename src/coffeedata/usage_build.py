@@ -165,23 +165,26 @@ def events_alert(state: dict[str, Any], today: str) -> dict:
 BUILD_KEY = "prod:usage-build"
 
 
+UNFINISHED = "The usage reports weren't built: the build stopped before it finished."
+
+
 def build_alert(failure: str | None) -> dict:
-    """The triage alert for the reports themselves: firing when their tables weren't built, with `failure` as the
-    reason (build_failure's words, or that dbt's models failed; never an exception's own text). A build whose models
-    are done and whose checks fail is not this alert's: the detector's says so, and the run is red."""
+    """The triage alert for the reports themselves: firing, with `failure` as the reason, when their tables weren't
+    built or weren't fully checked (build_outcome, build_failure, UNFINISHED; never an exception's own text)."""
     return {
-        "key": BUILD_KEY, "kind": "prod", "title": "usage: the reports didn't build",
+        "key": BUILD_KEY, "kind": "prod", "title": "usage: the reports didn't build or pass their checks",
         "severity": "warning", "firing": failure is not None, "summary": failure or "",
         "source": "src/coffeedata/usage_build.py",
-        "checks": [{"name": "usage reports built", "status": "warning" if failure else "ok"}],
+        "checks": [{"name": "usage reports built and checked", "status": "warning" if failure else "ok"}],
         "steps": [
             "A pinned geo file is missing or isn't the locked one: run the usage-geo workflow (Actions, usage-geo, "
             "`main`), which uploads the files, then pin the lock it prints in a PR (docs/usage/README.md, \"The geo "
-            "database\").",
-            "dbt's models failed: its output stays on the runner, so reproduce on a private copy of the usage dataset "
-            "(`COFFEEDATA_USAGE=<folder> uv run coffeedata usage-build`) and read build/usage-dbt.log. Never paste it "
-            "anywhere public.",
-            "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes when the reports build.",
+            "database\"). One that couldn't be downloaded: re-run the check first.",
+            "dbt's models or a check failed: its output stays on the runner, so reproduce on a private copy of the "
+            "usage dataset (`COFFEEDATA_USAGE=<folder> uv run coffeedata usage-build`) and read build/usage-dbt.log. "
+            "Never paste it anywhere public.",
+            "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes when the reports build and "
+            "every check passes.",
         ],
     }  # fmt: skip
 
@@ -192,6 +195,21 @@ def build_failure(e: Exception) -> str:
     if isinstance(e, geo.GeoFileError):
         return f"The usage reports weren't built: {e}."
     return f"The usage reports weren't built: the build stopped with {type(e).__name__}."
+
+
+def build_outcome(passed: bool, built: bool, found: list | None, failed: list[str]) -> str | None:
+    """build_alert's reason for a build that ran to its end, or None when nothing but the detector (an alert of its
+    own) found anything: whether dbt passed, whether the database exists, detector_counts (None: it couldn't run),
+    and failed_checks."""
+    if not built:
+        return "The usage reports weren't built: dbt's models failed."
+    if found is None:
+        return "The usage reports were built, but the search-text detector couldn't run, so no search was checked."
+    if failed:
+        return f"The usage reports were built, but these checks failed: {', '.join(failed)}."
+    if not passed and not any(n > 0 for _w, _p, n in found):
+        return "The usage reports were built, but their checks failed or didn't all run."
+    return None
 
 
 def fetcher(root: str) -> Callable[[str, Path], None]:
@@ -209,17 +227,19 @@ def fetcher(root: str) -> Callable[[str, Path], None]:
 
     def download(name: str, dest: Path) -> None:
         from huggingface_hub import hf_hub_download
-        from huggingface_hub.errors import EntryNotFoundError
+        from huggingface_hub.errors import RemoteEntryNotFoundError
 
         repo = root.removeprefix("hf://datasets/").strip("/")
         try:
             got = hf_hub_download(
                 repo_id=repo, filename=name, repo_type="dataset", local_dir=str(dest.parent / ".hub")
             )
-        except EntryNotFoundError:
+        except RemoteEntryNotFoundError:
             raise geo.GeoFileError(
                 f"{name}, pinned in config/geo.lock, is not in the usage dataset"
             ) from None
+        except Exception as e:  # an outage or a refused call says nothing about whether the file is there
+            raise geo.GeoFileError(f"{name} couldn't be downloaded ({type(e).__name__})") from None
         Path(got).replace(dest)
 
     return download
@@ -353,6 +373,17 @@ def run_counts(target: Path) -> dict[str, dict[str, int]]:
     return counts
 
 
+def failed_checks(target: Path) -> list[str]:
+    """The names of the tests that failed or errored, the detector aside (its own alert carries it): names from this
+    repository's files, never a result's message."""
+    try:
+        results = json.loads((target / "run_results.tests.json").read_text())["results"]
+    except (OSError, ValueError, KeyError):
+        return []
+    bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in ("fail", "error")]
+    return sorted({parts[2] for parts in bad if len(parts) > 2} - {DETECTOR})
+
+
 def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
     """(week, pattern, searches) per week and pattern the detector matched, from its compiled SQL run against the
     built database: counts only, never a search's text (the query returns no text column)."""
@@ -370,8 +401,8 @@ def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
 
 def detector_alert(counts: list[tuple[str, str, int]]) -> dict:
     """The triage alert (coffeedata.triage usage) for the detector's counts: firing when any is above 0. Its checks
-    are the three patterns, its summary "N searches in week W matched the <pattern> pattern"; no text, ever. When the
-    models didn't build there are no counts and no alert: build_alert says so, and an open issue stays open."""
+    are the three patterns, its summary "N searches in week W matched the <pattern> pattern"; no text, ever. When it
+    couldn't run there are no counts and no alert: build_alert says so, and an open issue stays open."""
     lines = [f"{n} searches in week {w} matched the {p} pattern" for w, p, n in counts if n > 0]
     hit = {p for _w, p, n in counts if n > 0}
     return {
@@ -390,3 +421,17 @@ def detector_alert(counts: list[tuple[str, str, int]]) -> dict:
             "dataset.",
         ],
     }
+
+
+def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
+    """A finished build's two alerts, build_alert's and the detector's: the second is None when it couldn't run."""
+    import duckdb
+
+    built, found = db.exists(), None
+    if built:
+        try:
+            found = detector_counts(db, target)
+        except (duckdb.Error, ValueError):
+            found = None
+    outcome = build_alert(build_outcome(passed, built, found, failed_checks(target)))
+    return outcome, None if found is None else detector_alert(found)

@@ -14,7 +14,7 @@ private usage dataset and in `build/usage.duckdb`, which no public job opens.
 2. Builds `dbt_usage/`, a dbt project of its own like `dbt_importers/`, into `build/usage.duckdb` (the project
    refuses any other target): models first, then every test, so a failing check never stops a report.
 3. Prints counts only. With `--alerts-out`, writes the triage alerts for `python -m coffeedata.triage usage`: whether
-   the reports' tables were built and, when they were, the search-text detector's ("N searches in week W matched the
+   the reports were built and passed their checks and, when it ran, the search-text detector's ("N searches in week W matched the
    email pattern", never the text).
 
 With `--alerts-out` it first reads the dataset's event file names for the newest stored day and writes the
@@ -128,7 +128,8 @@ the lock. The build copies them from there into `build/geo/` (ignored) and check
 **To pin new files: upload first, then the lock.**
 1. Run the `usage-geo` workflow by hand on `main` (`.github/workflows/usage-geo.yml`). It downloads both sources,
    runs `coffeedata geo-update`, and adds the two files to the usage dataset with `coffeedata geo-publish`. It only
-   adds: a name the dataset already holds with other contents is refused.
+   adds: a name the dataset already holds with other contents is refused. That happens to a second run on a day when
+   GeoNames changed between the two: pin the first run's lock, or run it again the next day.
 2. Open a PR that replaces `config/geo.lock` with the one in the run's summary.
 
 The first lock was merged before its files were uploaded, so every weekly build failed until they were (issue #267).

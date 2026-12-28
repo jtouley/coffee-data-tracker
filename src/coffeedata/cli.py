@@ -1576,15 +1576,13 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
     failed (the search-text detector included). Prints counts only: dbt's output goes to --log-file (default
     build/usage-dbt.log, never the console), since a failing query's error could quote a search. With --alerts-out,
     writes the triage alerts for `python -m coffeedata.triage usage`: whether the dataset holds recent events
-    (usage_build.events_alert, from file names), whether the reports' tables were built (build_alert, with the reason),
-    and, when they were, the detector's (counts and pattern names, never text). A dataset with no event at all is
+    (usage_build.events_alert, from file names), whether the reports were built and passed their checks (build_alert, with
+    the reason), and, when it ran, the detector's (counts and pattern names, never text). A dataset with no event at all is
     reported and not built: there is nothing to build from. One that can't be listed writes no alerts and exits 1,
     saying why."""
     import tempfile
 
-    import duckdb
-
-    from . import usage_build
+    from . import geo, usage_build
 
     try:
         stored = usage_build.events_state()
@@ -1596,10 +1594,12 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
         if args.alerts_out:
             args.alerts_out.write_text(json.dumps([events, *alerts], indent=1))
 
-    write_alerts()  # known already: a build killed part-way leaves it judged
     if stored["newest"] is None:
+        write_alerts()
         _print({"build": "not attempted: no event is stored", "events": events["summary"]})
         return True  # nothing failed here; the alert carries it
+    # what a build killed part-way leaves behind
+    write_alerts(usage_build.build_alert(usage_build.UNFINISHED))
     catalog = None
     if args.catalog:
         catalog = {t: str((args.catalog / f"{t}.parquet").resolve()) for t in ("dim_roaster", "dim_coffee")}
@@ -1607,25 +1607,18 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
         try:
             ok = usage_build.build(catalog=catalog, today=_today(), target=Path(target), log=args.log_file)
         except Exception as e:
-            write_alerts(usage_build.build_alert(usage_build.build_failure(e)))
+            reason = usage_build.build_failure(e)
+            write_alerts(usage_build.build_alert(reason))
+            if isinstance(e, geo.GeoFileError):
+                raise SystemExit(f"usage-build: {reason}") from None
             raise
         counts = usage_build.run_counts(Path(target))
-        db = usage_build.ROOT / usage_build.DB
-        found: list | None = None
-        if db.exists():
-            try:
-                found = usage_build.detector_counts(db, Path(target))
-            except (duckdb.Error, ValueError):
-                found = None
-    if found is None:
-        detector = None
-        write_alerts(usage_build.build_alert("The usage reports weren't built: dbt's models failed."))
-    else:
-        detector = usage_build.detector_alert(found)
-        write_alerts(usage_build.build_alert(None), detector)
+        outcome, detector = usage_build.judge(ok, usage_build.ROOT / usage_build.DB, Path(target))
+    write_alerts(outcome, *([detector] if detector else []))
     _print({
         "build": "passed" if ok else "failed", "dbt": counts,
-        "detector": detector["summary"] if detector else "not run: the models didn't build",
+        "reports": outcome["summary"] or "built",
+        "detector": detector["summary"] if detector else "not run",
         "events": events["summary"] or f"newest stored day {stored['newest']}",
     })  # fmt: skip
     return ok

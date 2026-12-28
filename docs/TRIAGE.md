@@ -39,7 +39,7 @@ Issues API outage can't turn ci red. The release gate stays the dbt tests in `co
 | `pipeline:importers-health` | `importers-alerts.yml` | the check couldn't judge the week: no Hub token, a failed dataset or runs listing, or (once a week is due) a dataset the Hub calls "not found" | warning |
 | `prod:usage-events` | `usage-health.yml` (Tuesdays 12:13 UTC, by hand) | the private usage dataset holds no event file, or its newest stored day is more than 3 days before the check (from file names; the same window as dbt's `usage_events_are_fresh`) | warning |
 | `prod:usage-search-text` | `usage-health.yml`, from `coffeedata usage-build` | a stored search matches the email, phone or card pattern (counts per week and pattern, never the text) | critical |
-| `prod:usage-build` | `usage-health.yml`, from `coffeedata usage-build` | the usage reports' tables weren't built: a pinned geo file is missing or isn't the locked one, dbt's models failed, or the build stopped with an error | warning |
+| `prod:usage-build` | `usage-health.yml`, from `coffeedata usage-build` | the usage reports weren't built (a pinned geo file is missing, isn't the locked one or couldn't be downloaded, dbt's models failed, or the build stopped), a check of theirs failed (named), or the search-text detector couldn't run | warning |
 | `pipeline:usage-health` | `usage-health.yml` | the check couldn't list the usage dataset (no Hub token, the Hub answered "not found", or the call failed), so nothing was judged | warning |
 
 Each workflow judges only the evals it owns: ci never touches a private eval's issue (its private floors skip), and
@@ -259,7 +259,8 @@ had stored nothing since it was switched on showed only as a log line.
     pages' CSP allows it.
   - A quiet few days on a small site is possible, which is why this is a warning. It closes at the next check that
     finds an event stored within 3 days.
-- **`prod:usage-build`** says the reports weren't built and why. A pinned geo file missing from the dataset, or not
+- **`prod:usage-build`** says the reports weren't built, or which of their checks failed. The checks include the privacy
+  ones (thresholds, no city beside a query), so read a named check's file in `dbt_usage/tests/` first. A pinned geo file missing from the dataset, or not
   the locked one: run the `usage-geo` workflow, then pin its lock (docs/usage/README.md, "The geo database"). The
   events are still judged, and the detector's issue is left as it is.
 - **With no event stored, the reports are not built** (there is nothing to build from) and both other issues are

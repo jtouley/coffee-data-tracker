@@ -144,16 +144,27 @@ def test_a_missing_geo_file_is_named_and_the_stale_events_alert_survives_it(tmp_
     assert "pipeline:usage-health" not in out and "HF_READ_TOKEN" not in out
 
 
-def test_the_hubs_missing_file_is_the_same_reason(tmp_path, monkeypatch):
-    from huggingface_hub.errors import EntryNotFoundError
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        ("RemoteEntryNotFoundError", "geo/a.parquet, pinned in config/geo.lock, is not in the usage dataset"),
+        ("LocalEntryNotFoundError", "geo/a.parquet couldn't be downloaded (LocalEntryNotFoundError)"),
+        ("GatedRepoError", "geo/a.parquet couldn't be downloaded (GatedRepoError)"),
+    ],
+)
+def test_only_the_hubs_404_says_a_geo_file_is_missing(tmp_path, monkeypatch, error, said):
+    """An outage raises LocalEntryNotFoundError, a kind of EntryNotFoundError: it isn't a missing file."""
+    from huggingface_hub import errors
 
-    def absent(**kw):
-        raise EntryNotFoundError("404 https://huggingface.co/datasets/someone/private-usage/geo/a.parquet")
+    kind = getattr(errors, error)
 
-    monkeypatch.setattr("huggingface_hub.hf_hub_download", absent)
+    def fails(**kw):
+        raise kind.__new__(kind, "https://huggingface.co/datasets/someone/private-usage")
+
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", fails)
     with pytest.raises(usage_build.geo.GeoFileError) as e:
         usage_build.fetcher("hf://datasets/someone/private-usage")("geo/a.parquet", tmp_path / "a.parquet")
-    assert str(e.value) == "geo/a.parquet, pinned in config/geo.lock, is not in the usage dataset"
+    assert str(e.value) == said
 
 
 def test_a_build_that_raises_reports_the_errors_type_and_never_its_text(tmp_path, monkeypatch):
@@ -164,6 +175,56 @@ def test_a_build_that_raises_reports_the_errors_type_and_never_its_text(tmp_path
     _events, built = _run_build(tmp_path, monkeypatch, "2026-11-24")
     assert built["summary"] == "The usage reports weren't built: the build stopped with RuntimeError."
     assert "canary" not in (tmp_path / "alerts.json").read_text()
+
+
+def test_a_build_killed_part_way_still_opens_its_issue(tmp_path, monkeypatch):
+    def killed(**kw):
+        raise KeyboardInterrupt  # nothing after the build runs, as when the runner stops it
+
+    monkeypatch.setattr(usage_build, "build", killed)
+    monkeypatch.setattr(usage_build, "ROOT", tmp_path.resolve())
+    monkeypatch.setattr(cli, "_today", lambda: "2026-11-24")
+    monkeypatch.setenv("COFFEEDATA_USAGE", str(_dataset(tmp_path / "usage", "2026-11-24")))
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["usage-build", "--alerts-out", str(tmp_path / "alerts.json")])
+    events, built = json.loads((tmp_path / "alerts.json").read_text())
+    assert not events["firing"] and built["firing"] and "stopped before it finished" in built["summary"]
+
+
+@pytest.mark.parametrize(
+    ("status", "detected", "says"),
+    [
+        ({"cities_meet_floors": "fail", usage_build.DETECTOR: "fail"}, [("2026-11-16", "email", 1)],
+         "these checks failed: cities_meet_floors."),
+        ({usage_build.DETECTOR: "fail"}, [("2026-11-16", "email", 1)], None),  # the detector's own alert carries it
+        ({usage_build.DETECTOR: "pass"}, None, "the search-text detector couldn't run"),
+        ({}, [], "checks failed or didn't all run"),
+    ],
+)  # fmt: skip
+def test_a_failed_check_is_named_and_an_unmeasured_detector_never_blames_the_models(
+    tmp_path, monkeypatch, status, detected, says
+):
+    def built(**kw):
+        (tmp_path / usage_build.DB).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / usage_build.DB).write_bytes(b"")
+        results = [
+            {"unique_id": f"test.usage.{n}", "status": s, "message": "canary@example.com"}
+            for n, s in status.items()
+        ]
+        (kw["target"] / "run_results.tests.json").write_text(json.dumps({"results": results}))
+        return False
+
+    def counted(*a):
+        if detected is None:
+            raise ValueError("no compiled SQL")
+        return detected
+
+    monkeypatch.setattr(usage_build, "build", built)
+    monkeypatch.setattr(usage_build, "detector_counts", counted)
+    _events, build, *detector = _run_build(tmp_path, monkeypatch, "2026-11-24")
+    assert build["firing"] == (says is not None) and (says or "") in build["summary"]
+    assert "models failed" not in build["summary"] and "canary" not in json.dumps(build)
+    assert bool(detector) == (detected is not None)
 
 
 def test_models_that_fail_open_the_build_alert_and_leave_the_detectors_issue_alone(tmp_path, monkeypatch):

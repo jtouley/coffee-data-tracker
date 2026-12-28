@@ -501,8 +501,8 @@ def prod_pipeline_alert(measured: bool, run_url: str | None, sha: str | None) ->
 
 def usage_pipeline_alert(judged: bool, run_url: str | None, sha: str | None) -> list[dict]:
     """The usage check itself (usage-health.yml): firing when it produced no alerts file, so neither the stored
-    events nor the reports were judged. usage-build writes the file as soon as the dataset is listed, so a report
-    build that fails is its own alert (usage_build.build_alert), never this one."""
+    events nor the reports were judged. usage-build writes the file once the dataset is listed, before it builds, so
+    a report build that fails is its own alert (usage_build.build_alert), never this one."""
     return [{
         "key": "pipeline:usage-health", "kind": "pipeline", "label": "prod-health",
         "title": "usage-health: the check didn't run",
