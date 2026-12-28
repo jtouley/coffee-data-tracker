@@ -76,7 +76,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_run_date
       description: Every row has a run_date.
       arguments:
-        measure_sql: select count(*) from {object} where "run_date" is null
+        measure_sql: select count(*) FILTER (WHERE "run_date" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -90,7 +90,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_roaster_id
       description: Every row has a roaster_id.
       arguments:
-        measure_sql: select count(*) from {object} where "roaster_id" is null
+        measure_sql: select count(*) FILTER (WHERE "roaster_id" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -104,7 +104,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_platform
       description: Every row has a platform.
       arguments:
-        measure_sql: select count(*) from {object} where "platform" is null
+        measure_sql: select count(*) FILTER (WHERE "platform" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -118,7 +118,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_counted
       description: Every row has a counted.
       arguments:
-        measure_sql: select count(*) from {object} where "counted" is null
+        measure_sql: select count(*) FILTER (WHERE "counted" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -132,7 +132,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_expected_by_run
       description: Every row has a expected_by_run.
       arguments:
-        measure_sql: select count(*) from {object} where "expected_by_run" is null
+        measure_sql: select count(*) FILTER (WHERE "expected_by_run" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -146,7 +146,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_attempted
       description: Every row has a attempted.
       arguments:
-        measure_sql: select count(*) from {object} where "attempted" is null
+        measure_sql: select count(*) FILTER (WHERE "attempted" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -160,7 +160,7 @@ models:
       name: odcs__dec_crawl_slo_roasters__not_null_ok
       description: Every row has a ok.
       arguments:
-        measure_sql: select count(*) from {object} where "ok" is null
+        measure_sql: select count(*) FILTER (WHERE "ok" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

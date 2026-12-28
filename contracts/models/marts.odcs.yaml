@@ -204,53 +204,33 @@ schema:
       reason: a week's new prices, stock, notes and verdicts are in the coffee's own row
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: <roaster domain>:<store product id>.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: The roaster's normalized domain.
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: The roaster's name.
     customProperties:
     - {property: from, value: roaster.roaster_name}
   - name: roaster_state
-    logicalType: string
-    physicalType: varchar
     description: The roaster's US state, where known.
     customProperties:
     - {property: from, value: roaster.state}
   - name: roaster_country
-    logicalType: string
-    physicalType: varchar
     description: The roaster's country (ISO 3166-1 alpha-2, int_registry; null for a roaster no longer in the registry).
       The public tables keep US only.
     customProperties:
     - {property: from, value: roaster.country}
   - name: is_chain
-    logicalType: boolean
-    physicalType: boolean
     description: 'The roaster is a chain (dec_roaster_state.is_chain): out of mart_market and every public table.'
     customProperties:
     - {property: from, value: roaster.is_chain}
   - name: product_id
-    logicalType: string
-    physicalType: varchar
-    description: The store's product id.
   - name: handle
-    logicalType: string
-    physicalType: varchar
     description: The store's URL handle.
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: The coffee's name, cleaned of markup.
     customProperties:
     - {property: from, value: attributes.title}
@@ -261,73 +241,51 @@ schema:
     customProperties:
     - {property: expression, value: 'case when regexp_full_match(src.url, ''https?://[^\s"<>]+'') then src.url end'}
   - name: image
-    logicalType: string
-    physicalType: varchar
     description: The coffee's first image.
   - name: platform
-    logicalType: string
-    physicalType: varchar
     description: The store's platform.
   - name: first_seen
-    logicalType: date
-    physicalType: date
     description: The first counted run it was listed in.
     customProperties:
     - {property: from, value: history.first_seen}
   - name: last_seen
-    logicalType: date
-    physicalType: date
     description: The last counted run it was listed in.
     customProperties:
     - {property: from, value: history.last_seen}
     - property: expectedToChange
       value: the last weekly run that saw it, so every run moves it
   - name: weeks_listed
-    logicalType: integer
-    physicalType: bigint
     description: Counted runs it was listed in.
     customProperties:
     - {property: from, value: history.weeks_listed}
     - property: expectedToChange
       value: one more each week it is listed
   - name: is_listed
-    logicalType: boolean
-    physicalType: boolean
     description: 'Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products
       it didn''t read listed.'
     required: true
     customProperties:
     - {property: from, value: stock.is_listed}
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: 'Origin country as its ISO 3166-1 English short name (int_origin_country), from Claude''s extraction
       where there is one, else the rules. Null when the listing gives no single country: not stated, a blend''s or a multi-origin
       offer''s list, a continent, or a place two countries share.'
     customProperties:
     - {property: from, value: origin.origin_country}
   - name: origin_country_code
-    logicalType: string
-    physicalType: varchar
     description: The origin country's ISO 3166-1 alpha-2 code; null exactly when origin_country is.
     customProperties:
     - {property: from, value: origin.origin_country_code}
   - name: origin_country_display
-    logicalType: string
-    physicalType: varchar
     description: 'The name the site shows for the origin (int_origin_country.display_name): a common name under the dbt
       var origin_names common (the default), else the ISO short name. Null exactly when origin_country is.'
     customProperties:
     - {property: from, value: origin.origin_country_display}
   - name: origin_country_raw
-    logicalType: string
-    physicalType: varchar
     description: The origin as captured, before the ISO mapping (any spelling, or a list of several).
     customProperties:
     - {property: from, value: attributes.origin_country_raw}
   - name: origin_region
-    logicalType: string
-    physicalType: varchar
     description: 'The region within the origin country (Claude''s extraction where there is one, else the rules), or else
       the sub-national place the captured origin names (Hawaii in "Hawaii, Usa"). One spelling per region within an origin
       country: spellings that differ only in case, spacing, hyphens or accents show as one, the one with the most accents
@@ -336,14 +294,10 @@ schema:
     customProperties:
     - {property: from, value: origin.region_shown}
   - name: producer
-    logicalType: string
-    physicalType: varchar
     description: Farm, washing station or producer.
     customProperties:
     - {property: from, value: attributes.producer}
   - name: process
-    logicalType: string
-    physicalType: varchar
     description: washed, natural, honey, anaerobic or other.
     enum:
     - value: washed
@@ -354,28 +308,16 @@ schema:
     customProperties:
     - {property: from, value: attributes.process}
   - name: varietals
-    logicalType: array
-    physicalType: varchar[]
     description: The coffee plant varieties named in the listing (e.g. Bourbon, Gesha).
-    items:
-      logicalType: string
     customProperties:
     - {property: from, value: attributes.varietals}
   - name: elevation_masl_min
-    logicalType: integer
-    physicalType: integer
-    description: Lowest growing elevation (m).
     customProperties:
     - {property: from, value: attributes.elevation_masl_min}
   - name: elevation_masl_max
-    logicalType: integer
-    physicalType: integer
-    description: Highest growing elevation (m).
     customProperties:
     - {property: from, value: attributes.elevation_masl_max}
   - name: roast_level
-    logicalType: string
-    physicalType: varchar
     description: light, medium or dark.
     enum:
     - value: light
@@ -384,11 +326,7 @@ schema:
     customProperties:
     - {property: from, value: attributes.roast_level}
   - name: tasting_notes
-    logicalType: array
-    physicalType: varchar[]
     description: The roaster's tasting notes.
-    items:
-      logicalType: string
     customProperties:
     - {property: from, value: attributes.tasting_notes}
   - name: flavor_categories
@@ -401,20 +339,14 @@ schema:
     - {property: from, value: flavors.flavor_categories}
     - {property: default, value: []}
   - name: is_blend
-    logicalType: boolean
-    physicalType: boolean
     description: The coffee is a blend of several origins (rules or Claude, per enrichment_method).
     customProperties:
     - {property: from, value: attributes.is_blend}
   - name: is_decaf
-    logicalType: boolean
-    physicalType: boolean
     description: The coffee is decaffeinated (rules or Claude, per enrichment_method).
     customProperties:
     - {property: from, value: attributes.is_decaf}
   - name: enrichment_method
-    logicalType: string
-    physicalType: varchar
     description: 'rules or llm: what the attributes come from.'
     enum:
     - value: rules
@@ -422,8 +354,6 @@ schema:
     customProperties:
     - {property: from, value: attributes.enrichment_method}
   - name: rules_complete
-    logicalType: boolean
-    physicalType: boolean
     description: The rules alone describe the coffee completely (int_products.needs_llm is false), whether or not Claude
       has reached it. False for a coffee the owner included that the rules call not coffee (no rules extraction). The
       enrichment job picks candidates by the rules' coffee answer, not the owner's, so such a coffee is never enriched
@@ -433,39 +363,26 @@ schema:
     customProperties:
     - {property: from, value: attributes.rules_complete}
   - name: is_wholesale
-    logicalType: boolean
-    physicalType: boolean
     description: A wholesale listing (a bulk twin of a retail coffee).
     customProperties:
     - {property: from, value: attributes.is_wholesale}
   - name: classified_by
-    logicalType: string
-    physicalType: varchar
     description: 'claude or rules: what decided that the latest version is coffee. claude is a stored verdict for the
       build''s verdict model and definition (stg_verdicts); rules is the rules alone (no verdict yet, an unsure verdict,
       or a rules-only build). verdicts_cover_catalog checks the share of listed coffees with claude.'
     required: true
-    enum:
-    - value: claude
-    - value: rules
     customProperties:
     - {property: from, value: attributes.classified_by}
   - name: verdict_model
-    logicalType: string
-    physicalType: varchar
     description: The Claude model whose verdict decided it (classified_by = claude); null for the rules.
     customProperties:
     - {property: from, value: attributes.verdict_model}
   - name: in_stock
-    logicalType: boolean
-    physicalType: boolean
     description: Listed now, with a variant available.
     required: true
     customProperties:
     - {property: from, value: stock.in_stock}
   - name: catalog_status
-    logicalType: string
-    physicalType: varchar
     description: available, preorder, sold_out, archived, or delisted (not listed now).
     required: true
     enum:
@@ -477,29 +394,18 @@ schema:
     customProperties:
     - {property: from, value: stock.catalog_status}
   - name: published_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
-    description: The store's latest publish time (Shopify only).
   - name: min_price_usd
-    logicalType: number
-    physicalType: double
     description: The lowest bag price in USD; a price the store states in another currency is never used.
     customProperties:
     - {property: from, value: price.min_price_usd}
   - name: price_per_100g
-    logicalType: number
-    physicalType: double
     description: The lowest plausible retail price per 100 g of an available bag, from USD prices only,
       rounded to a cent; half a cent goes up (macro price_per_100g).
     customProperties:
     - {property: from, value: price.price_per_100g}
   - name: bag_sizes_g
-    logicalType: array
-    physicalType: integer[]
     description: 'The bag sizes offered, in grams (int_variant_grams: an option''s weight, or the one the product title
       or description states).'
-    items:
-      logicalType: integer
     customProperties:
     - {property: from, value: price.bag_sizes_g}
   - name: release_build_id
@@ -743,54 +649,30 @@ schema:
       reason: it lists what is new this week
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: <roaster domain>:<store product id> (dim_coffee.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: The roaster's name (dim_coffee.roaster_name).
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: The coffee's name, cleaned of markup (dim_coffee.title).
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: Origin country as its ISO 3166-1 English short name (dim_coffee.origin_country).
   - name: origin_country_display
-    logicalType: string
-    physicalType: varchar
     description: The name the site shows for the origin (dim_coffee.origin_country_display).
   - name: process
-    logicalType: string
-    physicalType: varchar
     description: washed, natural, honey, anaerobic or other (dim_coffee.process).
   - name: tasting_notes
-    logicalType: array
-    physicalType: varchar[]
     description: The roaster's tasting notes (dim_coffee.tasting_notes).
-    items:
-      logicalType: string
   - name: price_per_100g
-    logicalType: number
-    physicalType: double
     description: The lowest plausible retail price per 100 g of an available bag, USD (dim_coffee.price_per_100g).
   - name: min_price_usd
-    logicalType: number
-    physicalType: double
     description: The lowest bag price in USD (dim_coffee.min_price_usd).
   - name: url
-    logicalType: string
-    physicalType: varchar
     description: The coffee's page on the store (dim_coffee.url).
   - name: first_seen
-    logicalType: date
-    physicalType: date
     description: The first counted run it was listed in, which is its roaster's latest run.
     required: true
   - name: release_build_id

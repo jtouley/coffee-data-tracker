@@ -58,7 +58,7 @@ models:
       name: odcs__rpt_event_moves__not_null_coffee_id
       description: Every row has a coffee_id.
       arguments:
-        measure_sql: select count(*) from {object} where "coffee_id" is null
+        measure_sql: select count(*) FILTER (WHERE "coffee_id" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -72,7 +72,7 @@ models:
       name: odcs__rpt_event_moves__not_null_variant_id
       description: Every row has a variant_id.
       arguments:
-        measure_sql: select count(*) from {object} where "variant_id" is null
+        measure_sql: select count(*) FILTER (WHERE "variant_id" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -86,7 +86,7 @@ models:
       name: odcs__rpt_event_moves__not_null_run_date
       description: Every row has a run_date.
       arguments:
-        measure_sql: select count(*) from {object} where "run_date" is null
+        measure_sql: select count(*) FILTER (WHERE "run_date" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -100,7 +100,7 @@ models:
       name: odcs__rpt_event_moves__not_null_event
       description: Every row has a event.
       arguments:
-        measure_sql: select count(*) from {object} where "event" is null
+        measure_sql: select count(*) FILTER (WHERE "event" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -114,7 +114,7 @@ models:
       name: odcs__rpt_event_moves__not_null_change
       description: Every row has a change.
       arguments:
-        measure_sql: select count(*) from {object} where "change" is null
+        measure_sql: select count(*) FILTER (WHERE "change" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

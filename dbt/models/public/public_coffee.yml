@@ -181,6 +181,36 @@ models:
           dimension: conformity
           column: catalog_status
   - odcs_check:
+      name: odcs__public_coffee__enum_process
+      description: Every process is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "process" IS NOT NULL AND "process" NOT IN ('washed',
+          'natural', 'honey', 'anaerobic', 'other')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: public_coffee
+          rule: enum_process
+          dimension: conformity
+          column: process
+  - odcs_check:
+      name: odcs__public_coffee__enum_roast_level
+      description: Every roast_level is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "roast_level" IS NOT NULL AND "roast_level" NOT IN
+          ('light', 'medium', 'dark')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: public_coffee
+          rule: enum_roast_level
+          dimension: conformity
+          column: roast_level
+  - odcs_check:
       name: odcs__public_coffee__enum_attributes_source
       description: Every attributes_source is one the contract lists; another is new, to review.
       arguments:

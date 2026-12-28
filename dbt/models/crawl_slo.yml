@@ -6,7 +6,7 @@
 # A benchmark, never a gate. The five models are tagged report_only, so `coffeedata build` builds and tests them after
 # the gate, in the step whose outcome never decides the build (covenant.yaml, report_only), and nothing in the gate reads
 # them. Their data tests are warnings too, for good: there is no plan for the measurement to block. stg_run_manifests's
-# grain test is a warning as well (dbt/staging.yml), so the SLO adds nothing that can fail the gate.
+# grain test is a warning as well (contracts/models/sources.odcs.yaml), so the SLO adds nothing that can fail the gate.
 version: 2
 
 unit_tests:

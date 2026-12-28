@@ -170,6 +170,8 @@ models:
       +materialized: view
       # Tables for staging read more than once, so each build reads the lake for them once (every read sees the
       # same lake).
+      stg_bags: {+materialized: table}  # mart_bag and fct_shot
+      stg_bodies: {+materialized: table}  # the inputs of the products, the crawl's rule, the bag weights and the tags
       stg_fetches: {+materialized: table}
       # Of files a build is given, which are there only while it runs.
       stg_decisions: {+materialized: table}

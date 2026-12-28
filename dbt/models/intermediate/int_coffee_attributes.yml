@@ -83,3 +83,18 @@ models:
       arguments:
         columns:
         - coffee_id
+  - odcs_check:
+      name: odcs__int_coffee_attributes__enum_classified_by
+      description: Every classified_by is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "classified_by" IS NOT NULL AND "classified_by" NOT
+          IN ('claude', 'rules')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_coffee_attributes
+          rule: enum_classified_by
+          dimension: conformity
+          column: classified_by

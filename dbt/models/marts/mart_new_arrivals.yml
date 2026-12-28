@@ -62,3 +62,18 @@ models:
       arguments:
         columns:
         - coffee_id
+  - odcs_check:
+      name: odcs__mart_new_arrivals__enum_process
+      description: Every process is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "process" IS NOT NULL AND "process" NOT IN ('washed',
+          'natural', 'honey', 'anaerobic', 'other')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_new_arrivals
+          rule: enum_process
+          dimension: conformity
+          column: process

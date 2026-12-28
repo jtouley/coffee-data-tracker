@@ -62,3 +62,33 @@ models:
         columns:
         - roaster_id
         - batch_id
+  - odcs_check:
+      name: odcs__int_fetches__enum_status
+      description: Every status is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "status" IS NOT NULL AND "status" NOT IN ('ok', 'error',
+          'unavailable', 'crashed')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_fetches
+          rule: enum_status
+          dimension: conformity
+          column: status
+  - odcs_check:
+      name: odcs__int_fetches__enum_challenge
+      description: Every challenge is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "challenge" IS NOT NULL AND "challenge" NOT IN ('siteground',
+          'cloudflare')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_fetches
+          rule: enum_challenge
+          dimension: conformity
+          column: challenge

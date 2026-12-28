@@ -42,7 +42,7 @@ models:
       name: odcs__rpt_cell_coffees__not_null_side
       description: Every row has a side.
       arguments:
-        measure_sql: select count(*) from {object} where "side" is null
+        measure_sql: select count(*) FILTER (WHERE "side" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -56,7 +56,7 @@ models:
       name: odcs__rpt_cell_coffees__not_null_origin_country
       description: Every row has a origin_country.
       arguments:
-        measure_sql: select count(*) from {object} where "origin_country" is null
+        measure_sql: select count(*) FILTER (WHERE "origin_country" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -70,7 +70,7 @@ models:
       name: odcs__rpt_cell_coffees__not_null_market_process
       description: Every row has a market_process.
       arguments:
-        measure_sql: select count(*) from {object} where "market_process" is null
+        measure_sql: select count(*) FILTER (WHERE "market_process" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

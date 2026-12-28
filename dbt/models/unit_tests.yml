@@ -1314,19 +1314,21 @@ unit_tests:
       int_coffee_variants weighs a product's bags as int_variant_grams does, matched by position (1-based): the
       crawler stored 907 g for a "1/2 lb" option and none for a 5 lb one; the rules read 227 g and 2268 g. A product
       whose version has no int_variant_grams row keeps its stored grams (variant_grams_are_valid fails that build).
-      Only the latest record's bags are here.
     model: int_coffee_variants
     given:
       - input: ref('int_latest_records')
-        rows:
-          - {coffee_id: "r:A", run_date: 2026-10-19}
-          - {coffee_id: "r:B", run_date: 2026-10-19}
-      - input: ref('int_snapshot_variants')
-        rows:
-          - {coffee_id: "r:A", run_date: 2026-10-19, input_hash: h, grams_key: kA, position: 1, variant_id: a1, price_usd: 10.0, grams: 907}
-          - {coffee_id: "r:A", run_date: 2026-10-19, input_hash: h, grams_key: kA, position: 2, variant_id: a2, price_usd: 70.0, grams: null}
-          - {coffee_id: "r:A", run_date: 2026-10-12, input_hash: h, grams_key: kA, position: 1, variant_id: a1, price_usd: 9.0, grams: 907}
-          - {coffee_id: "r:B", run_date: 2026-10-19, input_hash: h, grams_key: kB, position: 1, variant_id: b1, price_usd: 17.0, grams: 340}
+        format: sql
+        rows: |
+          select
+              'r:A' as coffee_id, date '2026-10-19' as run_date, 'h' as input_hash, 'kA' as grams_key,
+              [
+                  {'variant_id': 'a1', 'available': true, 'price_usd': 10.0::double, 'grams': 907::integer},
+                  {'variant_id': 'a2', 'available': true, 'price_usd': 70.0::double, 'grams': null::integer}
+              ] as variants
+          union all by name
+          select
+              'r:B' as coffee_id, date '2026-10-19' as run_date, 'h' as input_hash, 'kB' as grams_key,
+              [{'variant_id': 'b1', 'available': true, 'price_usd': 17.0::double, 'grams': 340::integer}] as variants
       - input: ref('int_variant_grams')
         format: sql
         rows: select 'kA' as grams_key, 2 as options, [227, 2268]::integer[] as grams

@@ -29,8 +29,6 @@ schema:
   - {property: grain, value: [roaster_id]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain.
     primaryKey: true
@@ -354,8 +352,6 @@ schema:
         'on': {roaster_id: roaster_id}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain; the key of every roaster model.
     primaryKey: true
@@ -363,8 +359,6 @@ schema:
     unique: true
     required: true
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's name. Known from an open source: the newest non-null open value in the lake, else the seed's (when
       its sources are open), never an OpenStreetMap one; name, city and state are picked per field. Known only from
@@ -386,62 +380,32 @@ schema:
         regexp_matches(exact.place, '[^\x00-\x7F]') then tidied.city_tidied when exact.places = 1 then exact.place when
         exact.places is null and fuzzy.places = 1 then fuzzy.place else tidied.city_tidied end
   - name: state_raw
-    logicalType: string
-    physicalType: varchar
     description: >-
       The state as picked, before macro usps_state (Overture's records give US-MI, the seed MI).
   - name: state
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's state, picked as roaster_name is, as its two-letter USPS code for a US roaster (macro usps_state
       strips Overture's "US-"); a roaster outside the US keeps the value as picked.
   - name: locations
-    logicalType: integer
-    physicalType: integer
     description: >-
       Its store count as discovery counted it (US Overture places listing its website that are roasteries); 1 when
       unknown. dec_roaster_crawl decides is_chain from it.
   - name: opted_out
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The roaster asked not to be crawled, in the seed or in the lake.
   - name: sources
-    logicalType: string
-    physicalType: varchar
     description: >-
       Where the registry knows it from (overture, curated, manual, osm), joined with +.
   - name: is_publishable
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap
       alone), and in the US.
     required: true
   - name: seed_host
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The host the seed list recorded (final_host), if any.
   - name: seed_platform
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The platform the seed list recorded, if any.
   - name: seed_probed
-    logicalType: date
-    physicalType: date
-    description: >-
-      When the seed list's host was last probed, if recorded.
   - name: country
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
   - name: alias_of
-    logicalType: string
-    physicalType: varchar
     description: >-
       Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain doesn't redirect). Null:
       decided by host alone (dec_host_groups).
@@ -455,11 +419,7 @@ schema:
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      Its first opt-out record's added_at; null when none is.
   - name: city_raw
-    logicalType: string
-    physicalType: varchar
     description: >-
       The city as picked, before it is cleaned, kept so a cleaning can be checked against what was given.
     customProperties:
@@ -606,16 +566,12 @@ schema:
   - {property: grain, value: [screen_id, origin_country]}
   properties:
   - name: screen_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The screen.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: >-
       The country, as the rules read it.
     primaryKey: true

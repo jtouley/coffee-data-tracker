@@ -37,8 +37,6 @@ schema:
           rows: keep
   properties:
   - name: build_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The build's id.
     primaryKey: true
@@ -46,16 +44,10 @@ schema:
     unique: true
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The run the build judged (as_of_run).
   - name: built_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When the build ran (UTC).
 - name: int_band_builds
   physicalName: int_band_builds
   physicalType: table

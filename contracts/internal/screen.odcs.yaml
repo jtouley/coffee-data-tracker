@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-screen
-version: 1.3.0
+version: 1.4.0
 name: Coffee Data internal screen contract
 status: active
 domain: coffee
@@ -155,11 +155,11 @@ schema:
     type: custom
     engine: dbt
     implementation:
-      file: models/staging/generated/_views.yml
+      file: models/staging/stg_screens.yml
       model: stg_screens
       columns:
       - screen_id
-      test: unique
+      test: unique_key
     dimension: completeness
     severity: error
   - id: request_cap

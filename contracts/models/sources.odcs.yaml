@@ -1,4 +1,4 @@
-# What staging does beyond a view of one raw table (dbt/staging.yml).
+# Staging: what the lake and the owner's lists hold, one row per thing.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-sources
@@ -151,8 +151,6 @@ schema:
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When the attempt started (UTC).
     required: true
   - name: roaster_id
     logicalType: string
@@ -177,11 +175,6 @@ schema:
       flight in two attempts of its crawl that died, crashguard; not retried that week, and left out of run_ok_rate and
       adapter_ok_rate).
     required: true
-    enum:
-    - value: ok
-    - value: error
-    - value: unavailable
-    - value: crashed
   - name: error
     logicalType: string
     physicalType: varchar
@@ -191,8 +184,6 @@ schema:
   - name: products
     logicalType: integer
     physicalType: integer
-    description: >-
-      Products the attempt read.
   - name: coffees
     logicalType: integer
     physicalType: integer
@@ -371,8 +362,6 @@ schema:
   - name: opted_out
     logicalType: boolean
     physicalType: boolean
-    description: >-
-      The roaster asked not to be crawled.
     primaryKey: true
     primaryKeyPosition: 8
     customProperties:
@@ -492,3 +481,588 @@ schema:
     physicalType: integer
     description: >-
       The most places any source-list record counted for the domain.
+- name: stg_bodies
+  physicalName: stg_bodies
+  physicalType: table
+  description: >-
+    One row per description text (body_hash), which the lake keeps once per run that first saw it. Everything that
+    reads a product's description joins it here.
+  customProperties:
+  - {property: source, value: bodies}
+  - property: filter
+    value: >-
+      body_hash is not null
+  - property: latest
+    value:
+      key: [body_hash]
+      order: [first_seen_run, body_text]
+  - {property: leavesOut, value: [first_seen_run]}
+  properties:
+  - name: body_hash
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: body_text
+# The key is the closest the columns allow, and it can repeat, so it warns: two probes of one roaster in the same second
+# are a case the build supports (int_site_probes breaks the tie by value, and tests/test_reproducible.py's lake holds one
+# on purpose). The raw key is (roaster_id, batch_id). The plan: carry batch_id through this model, a change to its output
+# and so a change of its own, then test that key at error.
+- name: stg_probes
+  physicalName: stg_probes
+  physicalType: table
+  description: >-
+    One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the
+    platform found there. int_site_probes reads the history for a roaster's host and status. A row without a
+    roaster_id (the lake's zero-row schema file reads as none) is left out.
+  customProperties:
+  - {property: source, value: probes}
+  - property: filter
+    value: >-
+      roaster_id is not null
+  - {property: leavesOut, value: [batch_id, robots]}
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: two probes of a roaster may share a second}
+  properties:
+  - name: run_date
+  - name: probed_at
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: two probes of a roaster may share a second}
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: status
+  - name: http_status
+  - name: final_host
+  - name: platform
+- name: stg_run_manifests
+  physicalName: stg_run_manifests
+  physicalType: table
+  description: >-
+    One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch
+    (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode
+    (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started.
+  customProperties:
+  - {property: source, value: run_manifests}
+  - property: filter
+    value: >-
+      roaster_id is not null
+  - {property: leavesOut, value: [code_version]}
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: the crawl success SLO it feeds measures and never blocks (docs/TRIAGE.md)}
+  properties:
+  - name: run_date
+  - name: manifest_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - property: promises
+      value:
+        required: {severity: warning, reason: the crawl success SLO it feeds measures and never blocks (docs/TRIAGE.md)}
+  - name: started_at
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: status
+  - name: platform
+  - name: adapter
+  - name: mode
+# add_override keeps added_at increasing per roaster-week; the rest of the order only makes the pick deterministic.
+- name: stg_run_overrides
+  physicalName: stg_run_overrides
+  physicalType: table
+  description: >-
+    One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the
+    append-only raw run_overrides. int_run_picks joins it to the week's batches, and int_run_walk applies it when it
+    decides which weeks count.
+  customProperties:
+  - {property: source, value: run_overrides}
+  - property: filter
+    value: >-
+      roaster_id is not null
+  - property: latest
+    value:
+      key: [roaster_id, run_date]
+      order: [added_at desc, action, batch_id, reason]
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: action
+  - name: batch_id
+  - name: reason
+  - name: added_at
+- name: stg_screens
+  physicalName: stg_screens
+  physicalType: table
+  description: >-
+    One row per screen of a discovery candidate's site (raw screens; docs/design/roaster-screen.md, section 2.4):
+    what the site answered to robots.txt, the home page and one product page on the day it was screened, as the job
+    recorded it. A re-screen is another row. Nothing is judged here: the tier is derived downstream. A screen
+    written twice (a flush retried after a partial write, under a new batch) keeps its first copy: raw is never
+    rewritten, so a duplicate can't be allowed to fail the build. Private: these places aren't in the registry, and
+    nothing here is released.
+  customProperties:
+  - {property: source, value: screens}
+  - property: filter
+    value: >-
+      screen_id is not null and roaster_id is not null
+  - property: latest
+    value:
+      key: [screen_id]
+      order: [batch_id, run_date, screened_at, roaster_id, state, status, refusal, http_status, final_host, platform,
+              page_size, products_read, page_full, page_timeout, edge, home_title, home_text, requests, bytes,
+              crawl_delay_s, duration_s, code_version]
+  properties:
+  - name: run_date
+    required: true
+  - name: batch_id
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: screened_at
+    required: true
+  - name: roaster_id
+    required: true
+  - name: state
+  - name: status
+    required: true
+  - name: refusal
+  - name: http_status
+  - name: final_host
+  - name: platform
+  - name: page_size
+  - name: products_read
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Products on the one page read (0 when none was).
+    required: true
+    customProperties:
+    - {property: default, value: 0}
+  - name: page_full
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The page was full, so the catalog may hold more (false when unrecorded).
+    required: true
+    customProperties:
+    - {property: default, value: false}
+  - name: page_timeout
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The product page timed out at every size tried (false when unrecorded).
+    required: true
+    customProperties:
+    - {property: default, value: false}
+  - name: edge
+  - name: home_title
+  - name: home_text
+  - name: requests
+  - name: bytes
+  - name: crawl_delay_s
+  - name: duration_s
+  - name: code_version
+- name: stg_screen_products
+  physicalName: stg_screen_products
+  physicalType: table
+  description: >-
+    One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. A
+    screen lists a product once; a page that repeats an id keeps one row, the same one on every build. Private, as
+    stg_screens.
+  customProperties:
+  - {property: source, value: screen_products}
+  - property: filter
+    value: >-
+      screen_id is not null and product_id is not null
+  - property: latest
+    value:
+      key: [screen_id, product_id]
+      order: [handle, title, vendor, product_type, body_hash, body_text, roaster_id, tags, variants]
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: handle
+  - name: title
+  - name: vendor
+  - name: product_type
+  - name: tags
+  - name: variants
+  - name: body_hash
+  - name: body_text
+# Keyed by the screen, not by its evidence_hash (the design's 4.3 says once per hash): a screen's stored evidence never
+# changes, but a new name or tag in candidates changes the text Claude was shown without changing the screen, and the
+# stored hash records which text the answer is about.
+- name: stg_screen_verdicts
+  physicalName: stg_screen_verdicts
+  physicalType: table
+  description: >-
+    One row per screen the roaster screen's rules left undecided that Claude has decided (raw screen_verdicts;
+    screen_verdict.py), for the model and prompt version the build is configured with (vars screen_verdict_model,
+    screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here.
+    A screen answered twice under the same model and version keeps its first answer, the same one on every build.
+    Private, as stg_screens.
+  customProperties:
+  - {property: source, value: screen_verdicts}
+  - property: filter
+    value: >-
+      screen_id is not null and model = $screen_verdict_model and definition = $screen_verdict_definition
+  - property: latest
+    value:
+      key: [screen_id]
+      order: [decided_at, label, reason, roaster_id, evidence_hash, model, definition]
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+  - name: evidence_hash
+  - name: model
+  - name: definition
+  - name: label
+    required: true
+  - name: reason
+  - name: decided_at
+- name: stg_shot_records
+  physicalName: stg_shot_records
+  physicalType: table
+  description: >-
+    One row per shot: the latest record of each shot_id, also where that says the shot was deleted. stg_shots leaves
+    those out. Personal data: private marts only, never public.
+  customProperties:
+  - {property: source, value: shots}
+  - property: filter
+    value: >-
+      shot_id is not null
+  - property: latest
+    value:
+      key: [shot_id]
+      order: [logged_at desc, deleted, brewed_at, coffee_id, coffee_freetext, roast_date, grinder_setting, dose_g,
+              yield_g, time_s, water_temp_c, brew_method, rating, taste, is_milk_drink, notes, user_id, grinder_id,
+              machine_id, basket_id, bag_id, source]
+  properties:
+  - name: shot_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: logged_at
+  - name: brewed_at
+  - name: coffee_id
+  - name: coffee_freetext
+  - name: roast_date
+  - name: grinder_setting
+  - name: dose_g
+  - name: yield_g
+  - name: time_s
+  - name: water_temp_c
+  - name: brew_method
+  - name: rating
+  - name: taste
+  - name: is_milk_drink
+  - name: notes
+  - name: user_id
+  - name: grinder_id
+  - name: machine_id
+  - name: basket_id
+  - name: bag_id
+  - name: source
+  - name: deleted
+- name: stg_shots
+  physicalName: stg_shots
+  physicalType: table
+  description: >-
+    One row per current shot: the latest record of each shot_id (a correction logs the same id again), without
+    retracted shots. logged_at stays, so the app can start from the fct_shot export and read only the shot files
+    written after it. Personal data: private marts only, never public.
+  customProperties:
+  - {property: source, value: stg_shot_records}
+  - property: filter
+    value: >-
+      deleted is not true
+  - {property: leavesOut, value: [deleted]}
+  properties:
+  - name: shot_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: logged_at
+  - name: brewed_at
+  - name: coffee_id
+  - name: coffee_freetext
+  - name: roast_date
+  - name: grinder_setting
+  - name: dose_g
+  - name: yield_g
+  - name: time_s
+  - name: water_temp_c
+  - name: brew_method
+  - name: rating
+  - name: taste
+  - name: is_milk_drink
+  - name: notes
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Who logged it; a shot from before accounts existed is the owner's (var owner_user_id).
+    required: true
+    customProperties:
+    - {property: default, value: $owner_user_id}
+  - name: grinder_id
+  - name: machine_id
+  - name: basket_id
+  - name: bag_id
+  - name: source
+- name: stg_equipment
+  physicalName: stg_equipment
+  physicalType: table
+  description: >-
+    One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. Retired
+    equipment stays, so old shots still resolve their grinder.
+  customProperties:
+  - {property: source, value: equipment}
+  - property: filter
+    value: >-
+      equipment_id is not null
+  - property: latest
+    value:
+      key: [equipment_id]
+      order: [logged_at desc, user_id, kind, name, model, scale_min, scale_max, scale_step, finer_is_lower,
+              basket_dose_g, is_default, retired, notes]
+  properties:
+  - name: equipment_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Whose it is; equipment from before accounts existed is the owner's (var owner_user_id).
+    required: true
+    customProperties:
+    - {property: default, value: $owner_user_id}
+  - name: kind
+  - name: name
+  - name: model
+  - name: scale_min
+  - name: scale_max
+  - name: scale_step
+  - name: finer_is_lower
+  - name: basket_dose_g
+  - name: is_default
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The user's default of its kind.
+    required: true
+    customProperties:
+    - {property: default, value: false}
+  - name: retired
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      No longer in use; it stays so old shots still resolve it.
+    required: true
+    customProperties:
+    - {property: default, value: false}
+  - name: notes
+  - name: updated_at
+    description: >-
+      When the latest record was written (raw logged_at, UTC).
+    customProperties:
+    - {property: sourceField, value: logged_at}
+- name: stg_bag_records
+  physicalName: stg_bag_records
+  physicalType: table
+  description: >-
+    One row per bag: the latest record of each bag_id, also where that says the bag was deleted. stg_bags leaves
+    those out. Personal data: private marts only, never public.
+  customProperties:
+  - {property: source, value: bags}
+  - property: filter
+    value: >-
+      bag_id is not null
+  - property: latest
+    value:
+      key: [bag_id]
+      order: [logged_at desc, user_id, coffee_id, coffee_freetext, roast_date, opened_on, finished_on, weight_g,
+              photo_id, read_json, match_score, deleted]
+  properties:
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: user_id
+  - name: coffee_id
+  - name: coffee_freetext
+  - name: roast_date
+  - name: opened_on
+  - name: finished_on
+  - name: weight_g
+  - name: photo_id
+  - name: read_json
+  - name: match_score
+  - name: logged_at
+  - name: deleted
+- name: stg_bags
+  physicalName: stg_bags
+  physicalType: table
+  description: >-
+    One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record),
+    without deleted bags. Personal data: private marts only, never public.
+  customProperties:
+  - {property: source, value: stg_bag_records}
+  - property: filter
+    value: >-
+      deleted is not true
+  - {property: leavesOut, value: [deleted]}
+  properties:
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: user_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Whose it is; a bag from before accounts existed is the owner's (var owner_user_id).
+    required: true
+    customProperties:
+    - {property: default, value: $owner_user_id}
+  - name: coffee_id
+  - name: coffee_freetext
+  - name: roast_date
+  - name: opened_on
+  - name: finished_on
+  - name: weight_g
+  - name: photo_id
+  - name: read_json
+  - name: match_score
+  - name: updated_at
+    description: >-
+      When the latest record was written (raw logged_at, UTC).
+    customProperties:
+    - {property: sourceField, value: logged_at}
+# Two verdicts stored in the same second: by the label, in which coffee comes first, so a tie with coffee never removes
+# a product (then not_coffee before unsure).
+- name: stg_verdicts
+  physicalName: stg_verdicts
+  physicalType: table
+  description: >-
+    One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model and
+    definition (vars verdict_model, verdict_definition; verdict.py). Empty without a verdict model, when the build
+    uses the rules alone, which verdicts_cover_catalog fails unless that was explicitly allowed. Among verdicts
+    stored in the same second, coffee wins.
+  customProperties:
+  - {property: source, value: verdicts}
+  - property: filter
+    value: >-
+      model = $verdict_model and definition = $verdict_definition
+  - property: latest
+    value:
+      key: [input_hash]
+      order: [decided_at desc, label, model, definition]
+  - {property: leavesOut, value: [decided_at, definition]}
+  properties:
+  - name: input_hash
+    description: >-
+      The product version the verdict is about (macro product_input_hash, over the raw tags).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: label
+    description: >-
+      coffee, not_coffee or unsure. An unsure verdict leaves the decision to the rules.
+  - name: model
+    description: >-
+      The Claude model that gave the verdict (the build's verdict_model).
+# Claude's extraction beats the rules': of the two methods, llm comes first by name.
+- name: stg_enrichments
+  physicalName: stg_enrichments
+  physicalType: table
+  description: >-
+    One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from
+    the append-only raw enrichments. Claude's extraction (method llm) beats the rules'; among those, the newest
+    wins. dim_coffee joins it to each coffee's latest version.
+  customProperties:
+  - {property: source, value: enrichments}
+  - property: filter
+    value: >-
+      roaster_id is not null and product_id is not null and body_hash is not null
+  - property: latest
+    value:
+      key: [roaster_id, product_id, body_hash]
+      order: [method, extracted_at desc, needs_llm, origin_country, origin_region, producer, process, varietals,
+              elevation_masl_min, elevation_masl_max, roast_level, tasting_notes, is_blend, is_decaf]
+  properties:
+  - name: extracted_at
+    description: >-
+      When the extraction ran (UTC).
+  - name: roaster_id
+    description: >-
+      The roaster's normalized domain (registry roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: body_hash
+    description: >-
+      The hash of the description the attributes were read from (raw bodies).
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: method
+    description: >-
+      rules or llm: what extracted the attributes.
+    enum:
+    - value: rules
+    - value: llm
+  - name: needs_llm
+  - name: origin_country
+  - name: origin_region
+  - name: producer
+  - name: process
+  - name: varietals
+  - name: elevation_masl_min
+  - name: elevation_masl_max
+  - name: roast_level
+  - name: tasting_notes
+  - name: is_blend
+  - name: is_decaf

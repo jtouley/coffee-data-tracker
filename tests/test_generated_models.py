@@ -1,4 +1,4 @@
-"""The dbt models covenant generates from the internal contracts and dbt/staging.yml. covenant tests its own generator;
+"""The dbt models covenant generates from the contracts. covenant tests its own generator;
 these hold what only this repository can say: the committed files are what it writes, and the types the contracts
 promise are the ones DuckDB reads from the files the jobs write."""
 

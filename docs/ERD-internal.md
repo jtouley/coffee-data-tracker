@@ -733,7 +733,7 @@ erDiagram
 | `int_screen_origins` | intermediate | 3 | One row per screen and origin country among its named coffees. | unique_key: screen_id, origin_country | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_site_probes` | intermediate | 6 | One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable robots.txt stopped. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
-| `int_snapshot_variants` | intermediate | 14 | One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order. | unique_key: coffee_id, run_date, position | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_snapshot_variants` | intermediate | 13 | One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order. | unique_key: coffee_id, run_date, position | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshots` | intermediate | 18 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available. | unique_key: coffee_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_stored_runs` | intermediate | 5 | One row per run the lake holds a manifest or a fetch of. | unique_key: run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_tag_decision_inputs` | intermediate | 8 | One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made from. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -798,6 +798,12 @@ erDiagram
 
 ```mermaid
 erDiagram
+    stg_bag_records {
+        varchar bag_id PK
+        varchar user_id
+        varchar coffee_id
+        varchar photo_id
+    }
     stg_bags {
         varchar bag_id PK
         varchar user_id
@@ -875,6 +881,15 @@ erDiagram
         varchar screen_id PK
         varchar roaster_id
     }
+    stg_shot_records {
+        varchar shot_id PK
+        varchar coffee_id
+        varchar user_id
+        varchar grinder_id
+        varchar machine_id
+        varchar basket_id
+        varchar bag_id
+    }
     stg_shots {
         varchar shot_id PK
         varchar coffee_id
@@ -892,30 +907,35 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique: bag_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_bodies` | staging | 2 | One row per description text (body_hash), which the lake keeps once per run that first saw it. | unique: body_hash | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_bag_records` | staging | 13 | One row per bag: the latest record of each bag_id, also where that says the bag was deleted. | unique_key: bag_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique_key: bag_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_bodies` | staging | 2 | One row per description text (body_hash), which the lake keeps once per run that first saw it. | unique_key: body_hash | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_builds` | staging | 6 | One row per recorded build and whether it passed; the one definition of a passing build. | unique_key: build_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_decisions` | staging | 4 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. | unique_key: subject_kind, subject | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_equipment` | staging | 14 | One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. | unique: equipment_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_equipment` | staging | 14 | One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. | unique_key: equipment_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_fetches` | staging | 12 | One row per fetch attempt (raw fetches, raw contract 1.2.0), ok or not. | unique_key: roaster_id, batch_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_prefilter` | staging | 5 | The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter). | unique_key: filter_key | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | unique_key (warn, not a key): roaster_id, probed_at | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | unique_key (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, name, city, state, locations, opted_out | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_roaster_seed` | staging | 13 | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters int_registry starts from, empty text read as null. | unique_key: roaster_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_run_manifests` | staging | 8 | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | unique_key (warn, not a key): manifest_id, roaster_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_run_overrides` | staging | 6 | One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the append-only raw run_overrides. | unique_key: roaster_id, run_date | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_run_manifests` | staging | 8 | One row per run manifest and roaster: what an ingest recorded, before fetching, that it set out to fetch (ingest.manifest_rows), with the roaster's status, platform and adapter as that ingest saw them, the run's mode (full, sample, only or retry_failed; null in a file from before the column) and when the ingest started. | unique_key (warn, not a key): manifest_id, roaster_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_run_overrides` | staging | 6 | One row per roaster-week a person decided on: the latest override (accept, reject or use_batch) of the append-only raw run_overrides. | unique_key: roaster_id, run_date | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_screen_places` | staging | 4 | One row per place of the discovery source list (raw candidates), with its newest name: the roaster screen tells a product's vendor from the store's own name with it. | unique_key: roaster_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_screen_products` | staging | 11 | One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. | unique_key: screen_id, product_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_screen_verdicts` | staging | 8 | One row per screen the roaster screen's rules left undecided that Claude has decided (raw screen_verdicts; screen_verdict.py), for the model and prompt version the build is configured with (vars screen_verdict_model, screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here. | unique: screen_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_screens` | staging | 23 | One row per screen of a discovery candidate's site (raw screens; docs/design/roaster-screen.md, section 2.4): what the site answered to robots.txt, the home page and one product page on the day it was screened, as the job recorded it. | unique: screen_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_shots` | staging | 22 | One row per current shot: the latest record of each shot_id (a correction logs the same id again), without retracted shots. | unique: shot_id | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
-| `stg_verdicts` | staging | 3 | One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model and definition (vars verdict_model, verdict_definition; verdict.py). | unique: input_hash | [dbt/models/staging/generated/_views.yml](../dbt/models/staging/generated/_views.yml) |
+| `stg_screen_products` | staging | 11 | One row per product on the one catalog page a screen read (raw screen_products), as the store listed it. | unique_key: screen_id, product_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_screen_verdicts` | staging | 8 | One row per screen the roaster screen's rules left undecided that Claude has decided (raw screen_verdicts; screen_verdict.py), for the model and prompt version the build is configured with (vars screen_verdict_model, screen_verdict_definition): another model's or an older prompt's answers are kept in the lake and left out here. | unique_key: screen_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_screens` | staging | 23 | One row per screen of a discovery candidate's site (raw screens; docs/design/roaster-screen.md, section 2.4): what the site answered to robots.txt, the home page and one product page on the day it was screened, as the job recorded it. | unique_key: screen_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_shot_records` | staging | 23 | One row per shot: the latest record of each shot_id, also where that says the shot was deleted. | unique_key: shot_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_shots` | staging | 22 | One row per current shot: the latest record of each shot_id (a correction logs the same id again), without retracted shots. | unique_key: shot_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_verdicts` | staging | 3 | One row per product version (input_hash) Claude has judged: its latest verdict for the build's verdict model and definition (vars verdict_model, verdict_definition; verdict.py). | unique_key: input_hash | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 
 | Column | Part of the entity's key |
 |---|---|
+| `stg_bag_records.coffee_id` | no |
+| `stg_bag_records.photo_id` | no |
+| `stg_bag_records.user_id` | no |
 | `stg_bags.coffee_id` | no |
 | `stg_bags.photo_id` | no |
 | `stg_bags.user_id` | no |
@@ -938,6 +958,12 @@ erDiagram
 | `stg_screen_verdicts.roaster_id` | no |
 | `stg_screens.batch_id` | no |
 | `stg_screens.roaster_id` | no |
+| `stg_shot_records.bag_id` | no |
+| `stg_shot_records.basket_id` | no |
+| `stg_shot_records.coffee_id` | no |
+| `stg_shot_records.grinder_id` | no |
+| `stg_shot_records.machine_id` | no |
+| `stg_shot_records.user_id` | no |
 | `stg_shots.bag_id` | no |
 | `stg_shots.basket_id` | no |
 | `stg_shots.coffee_id` | no |

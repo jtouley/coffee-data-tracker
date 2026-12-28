@@ -8,8 +8,6 @@ arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column i
 facts: contracts/facts.json  # the contracts for code that runs without covenant: public.py, snowflake_load.py, scripts/erd.py
 dbt: dbt
 raw: {dir: base, schema: null, prefix: base_, read: typed, macro: lake, cast: false, materialized: table}
-views: dbt/staging.yml
-views_dir: staging/generated
 handwritten: allow
 enum_severity: error
 required:
@@ -21,6 +19,8 @@ custom_properties:
   - audience
   - consumers
   - lakeGlob
+  # Of a quality rule there that nothing runs: what holds it (tests/test_raw_contracts.py).
+  - enforcedBy
   - producer
   # Of the public one: the numbers its rules use (tests/test_contracts.py holds dbt's vars to them), its terms, and
   # each column's unit.
@@ -77,17 +77,21 @@ remote:
         - {path: "marts/{table}.parquet", tables: [main.fct_shot, main.mart_bag], with: run}  # not a release's: written though a catalog check failed
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
-views_layer: staging
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
 sql_functions: [list, list_bool_or, list_median, min_by, strip_accents]
 settings:
   as_of_run: {type: DATE, may_be_empty: true}
   chain_store_threshold: {type: INTEGER}
   max_failures: {type: INTEGER}
+  owner_user_id: {type: VARCHAR}
+  screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
+  screen_verdict_model: {type: VARCHAR, may_be_empty: true}
   shared_body_min_products: {type: INTEGER, var: rules.rules.shared_body.params.min_products}
   source_roasters: {type: "VARCHAR[]"}
   suspect_drop_ratio: {type: DOUBLE}
   suspect_min_products: {type: INTEGER}
+  verdict_definition: {type: VARCHAR, may_be_empty: true}
+  verdict_model: {type: VARCHAR, may_be_empty: true}
 rules:
   is_current:
     arguments: [BOOLEAN, VARCHAR]

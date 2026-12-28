@@ -111,6 +111,21 @@ models:
         columns:
         - roaster_id
   - odcs_check:
+      name: odcs__dec_roaster_state__enum_crawl_status
+      description: Every crawl_status is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "crawl_status" IS NOT NULL AND "crawl_status" NOT IN
+          ('opted_out', 'unreachable', 'pending', 'active', 'no_coffee', 'no_catalog')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: dec_roaster_state
+          rule: enum_crawl_status
+          dimension: conformity
+          column: crawl_status
+  - odcs_check:
       name: odcs__dec_roaster_state__enum_status
       description: Every status is one the contract lists; another is new, to review.
       arguments:

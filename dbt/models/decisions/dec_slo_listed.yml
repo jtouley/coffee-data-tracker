@@ -45,7 +45,7 @@ models:
       name: odcs__dec_slo_listed__not_null_run_date
       description: Every row has a run_date.
       arguments:
-        measure_sql: select count(*) from {object} where "run_date" is null
+        measure_sql: select count(*) FILTER (WHERE "run_date" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -59,7 +59,7 @@ models:
       name: odcs__dec_slo_listed__not_null_roaster_id
       description: Every row has a roaster_id.
       arguments:
-        measure_sql: select count(*) from {object} where "roaster_id" is null
+        measure_sql: select count(*) FILTER (WHERE "roaster_id" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

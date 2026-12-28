@@ -6,7 +6,6 @@ select
     cast(src."roaster_id" as varchar) as "roaster_id",
     cast(src."fetched_at" as timestamp with time zone) as "fetched_at",
     cast(src."input_hash" as varchar) as "input_hash",
-    cast(src."grams_key" as varchar) as "grams_key",
     cast((variants[position].variant_id) as varchar) as "variant_id",
     cast((variants[position].title) as varchar) as "title",
     cast((variants[position].price_usd) as double) as "price_usd",
@@ -15,4 +14,4 @@ select
     cast((variants[position].currency) as varchar) as "currency",
     cast((variants[position].is_usd) as boolean) as "is_usd"
 from {{ ref('int_snapshots') }} as src
-cross join unnest(src."variants") with ordinality as item (__element, __place)
+cross join (select unnest(src."variants") as __element, generate_subscripts(src."variants", 1) as __place) as item

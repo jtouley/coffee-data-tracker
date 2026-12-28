@@ -88,7 +88,7 @@ models:
       name: odcs__rpt_previous_coffees__not_null_coffee_id
       description: Every row has a coffee_id.
       arguments:
-        measure_sql: select count(*) from {object} where "coffee_id" is null
+        measure_sql: select count(*) FILTER (WHERE "coffee_id" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

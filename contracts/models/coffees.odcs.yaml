@@ -124,8 +124,6 @@ schema:
         'on': {roaster_id: roaster_id, product_id: product_id, body_hash: body_hash}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_latest_records).
     primaryKey: true
@@ -133,32 +131,20 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: >-
       The title, cleaned (int_products.clean_title).
     customProperties:
     - {property: from, value: product.clean_title}
   - name: is_wholesale
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       A roaster's wholesale listing (int_products).
     required: true
     customProperties:
     - {property: from, value: product.is_wholesale}
   - name: classified_by
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      claude (a stored verdict decided) or rules.
     customProperties:
     - {property: from, value: product.classified_by}
   - name: verdict_model
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The verdict's model when classified_by = claude, else null.
     customProperties:
     - {property: from, value: product.verdict_model}
   - name: enrichment_method
@@ -282,8 +268,8 @@ schema:
   description: >-
     One row per bag of each product's latest record, with the weight the bag-weight rules read.
   customProperties:
-  - {property: source, value: int_snapshot_variants}
-  - {property: matching, value: [{model: int_latest_records, 'on': {coffee_id: coffee_id, run_date: run_date}, rows: keep}]}
+  - {property: source, value: int_latest_records}
+  - {property: elements, value: {of: variants, position: position}}
   - property: joins
     value:
       product:
@@ -294,8 +280,6 @@ schema:
         'on': {grams_key: grams_key}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_latest_records).
     primaryKey: true
@@ -314,16 +298,22 @@ schema:
     physicalType: varchar
     description: >-
       The store's id of the bag, unique within the product's record.
+    customProperties:
+    - {property: expression, value: 'variants[position].variant_id'}
   - name: available
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the store has it; true when the store doesn't say.
+    customProperties:
+    - {property: expression, value: 'variants[position].available'}
   - name: price_usd
     logicalType: number
     physicalType: double
     description: >-
       Its price in US dollars; null when the store states another currency, or none.
+    customProperties:
+    - {property: expression, value: 'variants[position].price_usd'}
   - name: grams
     logicalType: integer
     physicalType: integer
@@ -332,10 +322,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        case when weight.grams is null then src.grams else weight.grams[position] end
+        case when weight.grams is null then variants[position].grams else weight.grams[position] end
   - name: is_wholesale
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       Whether the product is a wholesale listing.
     required: true
@@ -352,10 +340,6 @@ schema:
   - {property: grain, value: [coffee_id]}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product (int_latest_records).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -405,8 +389,6 @@ schema:
   - {property: joins, value: {price: {model: int_coffee_prices, 'on': {coffee_id: coffee_id}}}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_latest_records).
     primaryKey: true
@@ -414,8 +396,6 @@ schema:
     unique: true
     required: true
   - name: is_listed
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The store lists it (its last run is current: int_runs.is_current).
     required: true
@@ -628,8 +608,6 @@ schema:
   - {property: joins, value: {iso: {model: int_origin_country, 'on': {raw_value: origin_country_raw}}}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_coffee_attributes).
     primaryKey: true
@@ -637,22 +615,16 @@ schema:
     unique: true
     required: true
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: >-
       The ISO short name; null when the text names no one country.
     customProperties:
     - {property: from, value: iso.iso_short_name}
   - name: origin_country_code
-    logicalType: string
-    physicalType: varchar
     description: >-
       Its alpha-2 code.
     customProperties:
     - {property: from, value: iso.alpha2}
   - name: origin_country_display
-    logicalType: string
-    physicalType: varchar
     description: >-
       The name the site shows (var origin_names).
     customProperties:

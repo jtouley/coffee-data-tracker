@@ -318,45 +318,23 @@ schema:
   - {property: source, value: int_run_walk}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain (registry roaster_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The weekly run's date (the Monday of its week).
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The batch that counts for the week (the latest ok one, or the one an override pins).
   - name: fetched_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When that batch's fetch started.
   - name: products
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Products in that batch.
   - name: coffees
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Coffees as the crawl recorded them (null from an ELT crawl).
   - name: partial
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The batch read only part of the catalog; a partial week is never suspect.
     required: true
@@ -378,24 +356,12 @@ schema:
       value: >-
         not partial and suspect_run(products, history, $suspect_min_products, $suspect_drop_ratio)
   - name: override_action
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      A person's decision on the week, if any.
     enum:
     - value: accept
     - value: reject
     - value: use_batch
   - name: override_reason
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The free-text reason the person gave with `coffeedata override`.
   - name: counted
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      The week counts in history: accepted or pinned by an override, partial, or not suspect; never when rejected.
     required: true
 # One row per roaster-week that counts in history (int_run_quality: the latest successful batch, or the one an override
 # pins, and not a suspect run nobody has accepted), so re-running a week never double-counts. prev/next_run give each
@@ -416,24 +382,14 @@ schema:
   - {property: filter, value: counted}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain (registry roaster_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The weekly run's date (the Monday of its week).
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The batch that counts for the run.
     required: true
@@ -441,11 +397,7 @@ schema:
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When that batch's fetch started.
   - name: partial
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The counted fetch read only part of the catalog (stg_fetches.partial).
     required: true
@@ -645,18 +597,10 @@ schema:
   - {property: grain, value: [roaster_id, batch_id]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain (registry roaster_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The ingest batch that wrote the fetch (fetches.batch_id; one per chunk of up to 200 roasters).
     primaryKey: true
     primaryKeyPosition: 2
     required: true
@@ -681,13 +625,9 @@ schema:
   - {property: source, value: stg_fetches}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The weekly run's date (stg_fetches.run_date).
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The write batch that holds the attempt (stg_fetches.batch_id).
     primaryKey: true
@@ -700,32 +640,22 @@ schema:
     description: >-
       When the attempt started, UTC (stg_fetches.fetched_at).
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain (stg_fetches.roaster_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: adapter
-    logicalType: string
-    physicalType: varchar
     description: >-
       The catalog adapter used (stg_fetches.adapter).
   - name: status
-    logicalType: string
-    physicalType: varchar
     description: >-
       ok, error, unavailable or crashed (stg_fetches.status).
   - name: error
-    logicalType: string
-    physicalType: varchar
     description: >-
       The failure message, for a status other than ok; for an ok fetch marked partial, the reason it is partial
       (stg_fetches.error).
   - name: products
-    logicalType: integer
-    physicalType: integer
     description: >-
       Products the attempt read (stg_fetches.products).
   - name: coffees
@@ -737,19 +667,10 @@ schema:
     customProperties:
     - {property: default, value: {from: int_fetch_coffees.coffees}}
   - name: partial
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       An ok fetch that read only part of the catalog (stg_fetches.partial).
     required: true
   - name: challenge
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      A failed fetch (status error) that an edge answered with its anti-bot challenge instead of the catalog, when a
-      recorded block names the edge: siteground (SiteGround's sg-captcha header, raw contract 1.4.0) or cloudflare
-      (cf-mitigated challenge). Null otherwise, a bare 202 included: it names no edge, so it stays a plain failure. The
-      fetch-health check names the edge on the roaster's entry; a challenge is an ordinary failed fetch.
 # One row per roaster and weekly run that tried it: whether the run fetched it (any attempt succeeded, so a re-run that
 # fixed a failure counts), when its attempts ran, the adapter of its latest attempt, and the most products a successful
 # attempt returned (null: none succeeded, or older files without the count). Failure streaks (dim_roaster) and run
@@ -764,16 +685,12 @@ schema:
   - {property: grain, value: [roaster_id, run_date]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain (registry roaster_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The weekly run's date (the Monday of its week).
     primaryKey: true
@@ -918,8 +835,6 @@ schema:
   - {property: grain, value: [roaster_id]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
@@ -970,8 +885,6 @@ schema:
   - {property: latest, value: {key: [roaster_id], order: [fetched_at desc, batch_id desc]}}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
@@ -979,13 +892,9 @@ schema:
     unique: true
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The run it was in.
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       Its write batch.
   - name: fetched_at
@@ -995,13 +904,9 @@ schema:
     description: >-
       When.
   - name: products
-    logicalType: integer
-    physicalType: integer
     description: >-
       Products it read.
   - name: coffees
-    logicalType: integer
-    physicalType: bigint
     description: >-
       How many are coffee, as its crawl recorded or the build counts (int_fetches).
 - name: int_site_probes
@@ -1065,8 +970,6 @@ schema:
   - {property: filter, value: status = 'ok' and probes_back = 1}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
@@ -1080,13 +983,9 @@ schema:
     description: >-
       When.
   - name: final_host
-    logicalType: string
-    physicalType: varchar
     description: >-
       The host it ended at: its store's (macro host_key).
   - name: platform
-    logicalType: string
-    physicalType: varchar
     description: >-
       The platform it recognised.
 - name: int_last_probe
@@ -1136,8 +1035,6 @@ schema:
         'on': {roaster_id: roaster_id}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster (int_registry).
     primaryKey: true
@@ -1194,8 +1091,6 @@ schema:
     - {property: expression, value: cast(probed_at as date)}
     - {property: default, value: {column: seed_probed}}
   - name: probe_status
-    logicalType: string
-    physicalType: varchar
     description: >-
       What that probe found, ok or how the site failed.
     customProperties:
@@ -1368,8 +1263,6 @@ schema:
   - {property: latest, value: {key: [input_hash], order: [coffee_id, run_date]}}
   properties:
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       The version's key (macro product_input_hash).
     primaryKey: true
@@ -1377,26 +1270,9 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags.
-    items: {logicalType: string}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Hash of the description; its text is in bodies.
   - name: grams
     logicalType: array
     physicalType: integer[]
@@ -1532,8 +1408,6 @@ schema:
   - {property: latest, value: {key: [coffee_id], order: [run_date desc]}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       <roaster domain>:<store product id> (int_snapshots.coffee_id).
     primaryKey: true
@@ -1541,97 +1415,28 @@ schema:
     unique: true
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The weekly run (the Monday of its ISO week).
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
   - name: product_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product id.
   - name: handle
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's URL handle for the product.
   - name: url
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's page on the store.
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: platform
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's platform (shopify, woocommerce, squarespace, square_online, generic).
   - name: vendor
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's vendor field.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags.
-    items: {logicalType: string}
   - name: image
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's first image URL.
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Hash of the description; its text is in bodies.
   - name: variants
-    logicalType: array
-    physicalType: 'STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]'
-    description: >-
-      Each bag size or option: variant id, title, price as the store states it (price_usd: the name predates currency),
-      grams where known, availability, and currency: the price's currency as the store states it (ISO 4217), null when
-      the store states none and before raw 1.6.0. dbt publishes USD prices only.
-    items: {logicalType: object}
   - name: published_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      The store's latest publish time (Shopify only).
   - name: fetched_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When the fetch started (UTC).
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Everything the classifier and the extraction rules read (macro product_input_hash).
   - name: grams_key
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags, handle, and
-      each option's title, stated price and stored grams. int_variant_grams runs once per value.
   - name: first_record
     logicalType: date
     physicalType: date
@@ -1652,16 +1457,12 @@ schema:
   - {property: elements, value: {of: variants, position: position}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_snapshots.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The run that recorded it.
     primaryKey: true
@@ -1676,26 +1477,11 @@ schema:
     primaryKeyPosition: 3
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
   - name: fetched_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When the fetch started (UTC).
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Everything the classifier and the extraction rules read (macro product_input_hash).
-  - name: grams_key
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      What int_variant_grams weighed the record's bags by (int_snapshots.grams_key).
   - name: variant_id
     logicalType: string
     physicalType: varchar

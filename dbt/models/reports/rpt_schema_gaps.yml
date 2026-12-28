@@ -40,7 +40,7 @@ models:
       name: odcs__rpt_schema_gaps__not_null_table_name
       description: Every row has a table_name.
       arguments:
-        measure_sql: select count(*) from {object} where "table_name" is null
+        measure_sql: select count(*) FILTER (WHERE "table_name" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -54,7 +54,7 @@ models:
       name: odcs__rpt_schema_gaps__not_null_item
       description: Every row has a item.
       arguments:
-        measure_sql: select count(*) from {object} where "item" is null
+        measure_sql: select count(*) FILTER (WHERE "item" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

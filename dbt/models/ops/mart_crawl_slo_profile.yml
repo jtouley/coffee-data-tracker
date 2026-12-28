@@ -42,7 +42,7 @@ models:
       name: odcs__mart_crawl_slo_profile__not_null_metric
       description: Every row has a metric.
       arguments:
-        measure_sql: select count(*) from {object} where "metric" is null
+        measure_sql: select count(*) FILTER (WHERE "metric" is null) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
