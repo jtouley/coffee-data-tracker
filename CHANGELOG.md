@@ -274,6 +274,11 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- Coffees of a store we can no longer read, or whose catalog shrank for good, stayed listed and in stock at their old
+  prices. A store not read successfully for 4 weeks (`unread_delist_weeks`) now lists nothing, and a week that came
+  back far too short counts once it has happened three weeks in a row (`suspect_accept_weeks`) instead of only when a
+  person accepts it. An empty catalog is now held out at a store of any size, so a small store that reads empty once
+  no longer has its coffees removed and relisted. public-catalog contract 3.5.0; measured in `eval/run_quality`.
 - robots.txt is checked on where an address with `..` leads, encoded or not, as well as on the address as written:
   `/product/../wp-admin/x` no longer passes a `Disallow: /wp-admin/`.
 - A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,

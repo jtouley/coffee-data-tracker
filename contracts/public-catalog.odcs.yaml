@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.4.0
+version: 3.5.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -106,7 +106,9 @@ schema:
     physicalType: boolean
     description: In the roaster's latest successful catalog fetch, or, when the fetches since then read only part
       of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose
-      fetches have all been partial keeps every coffee it ever listed until a complete fetch lands.
+      fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. A fetch that
+      came back with far fewer products than usual, or with none, doesn't delist until it has happened for three
+      fetches in a row. False for every coffee of a roaster not read successfully for four weeks.
     required: true
   - name: in_stock
     logicalType: boolean
@@ -510,7 +512,8 @@ schema:
   description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's
     rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful
     weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
-    and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
+    and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a
+    roaster not read for four weeks has nothing listed and no removals: nobody saw them removed."
   properties:
   - name: run_date
     logicalType: date

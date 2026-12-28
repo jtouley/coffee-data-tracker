@@ -43,14 +43,60 @@ def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path):
     assert _events(con) == [(date(2026, 10, 5), "new", 40)]  # no false "removed", no false "relisted"
 
 
-def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
-    # The baseline learns only from counted weeks, so five broken weeks in a row never become the new normal.
+def test_a_drop_that_lasts_three_weeks_is_the_new_catalog(lake, tmp_path):
+    # Two weeks are held out; the third in a row counts, and the baseline starts again from it.
     dates = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"]
     for d, cat in zip(dates, [FULL, FULL] + [FULL[:12]] * 5, strict=True):
         run(lake, d, RID, cat)
     con = build(lake, tmp_path)
     q = con.execute("select suspect, counted from stg_run_quality order by run_date").fetchall()
-    assert q == [(False, True)] * 2 + [(True, False)] * 5
+    assert q == [(False, True)] * 2 + [(True, False)] * 2 + [(True, True)] + [(False, True)] * 2
+    assert _events(con) == [(date(2026, 9, 28), "new", 40), (date(2026, 10, 26), "removed", 28)]
+
+
+def test_a_drop_that_comes_back_starts_the_count_again(lake, tmp_path):
+    dates = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02"]
+    for d, cat in zip(dates, [FULL, [], [], FULL, [], []], strict=True):
+        run(lake, d, RID, cat)
+    con = build(lake, tmp_path)
+    q = con.execute("select suspect, counted from stg_run_quality order by run_date").fetchall()
+    assert q == [(False, True), (True, False), (True, False), (False, True), (True, False), (True, False)]
+    assert con.execute("select count(*) from dim_coffee where is_listed").fetchone() == (40,)
+
+
+def test_a_small_store_that_reads_empty_once_keeps_its_coffees(lake, tmp_path):
+    _weeks(lake, FULL[:5], [], FULL[:5])
+    con = build(lake, tmp_path)
+    assert _events(con) == [(date(2026, 10, 5), "new", 5)]  # no false "removed", no false "relisted"
+
+
+def test_a_store_that_reads_empty_for_three_weeks_lists_nothing(lake, tmp_path):
+    run(lake, "2026-10-26", "other.com", [product("x1")])
+    _weeks(lake, FULL, [], [], [])
+    con = build(lake, tmp_path)
+    q = "select count(*) filter (where is_listed), count(*) filter (where in_stock), count(*) from dim_coffee where roaster_id = ?"
+    assert con.execute(q, [RID]).fetchone() == (0, 0, 40)
+
+
+def test_an_accepted_drop_is_the_new_baseline(lake, tmp_path):
+    # Before, the median of the older weeks held the very next week out again.
+    _weeks(lake, FULL, FULL, FULL[:12], FULL[:12])
+    quality.add_override(lake, RID, "2026-10-19", "accept", "roaster really cut its catalog", None)
+    q = (
+        build(lake, tmp_path)
+        .execute("select suspect, counted from stg_run_quality order by run_date")
+        .fetchall()
+    )
+    assert q == [(False, True), (False, True), (True, True), (False, True)]
+
+
+def test_a_rejected_or_partial_week_neither_counts_towards_the_drop_nor_resets_it(lake, tmp_path):
+    dates = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"]
+    for d, cat in zip(dates, [FULL, FULL[:12], FULL[:12], FULL[:12], FULL[:12]], strict=True):
+        run(lake, d, RID, cat, partial=d == "2026-10-12")
+    quality.add_override(lake, RID, "2026-10-19", "reject", "bad scrape", None)
+    q = build(lake, tmp_path).execute("select counted from stg_run_quality order by run_date").fetchall()
+    assert [c for (c,) in q] == [True, False, True, False, False]  # held 1, partial, rejected, held 2
 
 
 def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_path):

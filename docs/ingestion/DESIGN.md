@@ -913,8 +913,8 @@ read) into a scratch database (`build/fetch-health/`, its own `--target-path`) a
 tests, with `--store-failures`, `--indirect-selection empty` and `NoNodesForSelectionCriteria` as an error:
 - `run_ok_rate` and `adapter_ok_rate`, with the var `attempted_only` (only the roasters a pass has reached: one
   left for the resume slot is not a failure yet). Same thresholds; the weekly build never sets the var.
-- `suspect_runs_need_review`: `stg_run_quality`'s suspect rule (below half the median of the last 4 counted weeks),
-  for the checked week (`as_of_run`): a week with no ok fetch yet never lists last week's unreviewed suspects.
+- `suspect_runs_need_review`: `stg_run_quality`'s suspect rule (below half the median of the last 4 counted weeks,
+  or empty when that median isn't; not the third such week in a row, which counts), for the checked week (`as_of_run`): a week with no ok fetch yet never lists last week's unreviewed suspects.
 
 The verdict, with no threshold of its own:
 - **Systemic** (exit non-zero, so `ingest_job_failed` emails the owner, once a week per finding: the same scope on
@@ -982,7 +982,7 @@ each reason to its rule, and each entry records the rule (`rules`). All three ju
 |---|---|---|
 | `failed` | `run_ok_rate` | the not-ok rows of its population: has a catalog, attempted, fetch failed (also counted by `adapter_ok_rate`); a challenged one names its edge |
 | `empty` | `run_ok_rate` | the same population: the fetch succeeded with no products for a roaster known to have a catalog, less partial fetches (a partial one with 0 products is listed under `partial`) |
-| `suspect` | `suspect_runs_need_review` | the test's failing rows (`stg_run_quality`: below half the median of the last 4 counted weeks) |
+| `suspect` | `suspect_runs_need_review` | the test's failing rows (`stg_run_quality`: below half the median of the last 4 counted weeks, or empty; not from the third such week in a row) |
 
 Systemic findings name their rule the same way (`adapter_ok_rate` for `connector` and `image`, `run_ok_rate`). A new reason needs a gate rule first (a dbt test the build runs too), then an entry
 in `RULES`; `test_every_repull_reason_is_a_named_gate_rule` holds the mapping to the tests, and an entry whose reason

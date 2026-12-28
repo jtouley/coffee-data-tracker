@@ -65,7 +65,7 @@ select 'roasters_with_coffee', count(distinct roaster_id)::double from {{ ref('i
 where not is_wholesale
 union all
 select 'suspect_runs_latest_week', count(*)::double from q, latest
-where q.run_date = latest.run_date and q.suspect and q.override_action is null
+where q.run_date = latest.run_date and q.suspect and not q.counted and q.override_action is null
 union all
 select 'run_roasters_expected', count(*)::double from {{ ref('run_completeness') }}
 union all

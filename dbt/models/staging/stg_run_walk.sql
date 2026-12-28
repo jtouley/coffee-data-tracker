@@ -1,9 +1,11 @@
 -- Which batch counts for each roaster-week with a successful fetch, and whether the week counts at all.
 -- A "successful" fetch can still be wrong (a store that cut its catalog short, an adapter bug), and in history
 -- that reads as half a roaster's coffees being removed. So a suspect week (suspect_run) is held out of the
--- history, like an outage, until someone accepts it (coffeedata override). The baseline only ever learns from
--- counted weeks, so a store that stays broken stays flagged instead of becoming its own new normal. Raw batches are
--- never touched; this only decides which batch counts. stg_run_quality reports the result.
+-- history, like an outage, until someone accepts it (coffeedata override) or it has lasted: the
+-- suspect_accept_weeks'th suspect week in a row counts, and the baseline starts again from it. A drop of a week or
+-- two is often a bad read; one that lasts is mostly the store's new catalog (eval/run_quality), and holding it for good
+-- kept coffees listed, at their old prices, that the store no longer had. Raw batches are never touched; this only
+-- decides which batch counts. stg_run_quality reports the result.
 with recursive ok as (
     select roaster_id, run_date, batch_id, fetched_at, products, coffees, partial
     from {{ ref('stg_fetches') }}
@@ -25,9 +27,10 @@ seq as (
         row_number() over (partition by p.roaster_id order by p.run_date) as rn
     from picked p left join o using (roaster_id, run_date)
 ),
--- Walk each roaster's weeks in order, carrying the product counts of its last 4 counted weeks.
+-- Walk each roaster's weeks in order, carrying the product counts of its last 4 counted weeks and how many suspect
+-- weeks in a row are held out (held). A partial or a rejected week says nothing about the drop: held stays as it was.
 walk as (
-    select roaster_id, rn, []::bigint[] as prior, counted,
+    select roaster_id, rn, []::bigint[] as prior, counted, 0 as held,
         case when counted and not partial then [products] else []::bigint[] end as history
     from (
         -- A first week has no baseline, so it is never suspect: it counts unless rejected. (A use_batch whose
@@ -37,18 +40,29 @@ walk as (
     )
     union all
     select roaster_id, rn, prior, counted,
-        -- A partial catalog (partial) is short by design: never suspect, and never part of the baseline.
-        case when counted and not partial then list_concat(prior, [products])[-4:] else prior end as history
+        case
+            when partial or coalesce(override_action, '') = 'reject' then held
+            when counted then 0
+            else held + 1
+        end as held,
+        -- A partial catalog (partial) is short by design: never suspect, and never part of the baseline. A suspect
+        -- week that counts is the store's new size: the baseline starts again from it.
+        case
+            when not counted or partial then prior
+            when suspect then [products]
+            else list_concat(prior, [products])[-4:]
+        end as history
     from (
         select *,
             case
                 when override_action = 'reject' then false
                 when override_action = 'accept' or (override_action = 'use_batch' and pinned) then true
                 when partial then true
-                else not suspect  -- a use_batch whose batch doesn't exist or failed is no override at all
+                -- a use_batch whose batch doesn't exist or failed is no override at all
+                else not suspect or held + 1 >= {{ var('suspect_accept_weeks') }}
             end as counted
         from (
-            select s.*, w.history as prior, {{ suspect_run('s.products', 'w.history') }} as suspect
+            select s.*, w.history as prior, w.held, {{ suspect_run('s.products', 'w.history') }} as suspect
             from walk w join seq s on s.roaster_id = w.roaster_id and s.rn = w.rn + 1
         )
     )

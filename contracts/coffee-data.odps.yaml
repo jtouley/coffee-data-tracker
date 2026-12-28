@@ -4,7 +4,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.4.0
+version: 3.5.0
 status: active
 domain: coffee
 description:
@@ -73,7 +73,7 @@ outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
     type: tables
-    version: 3.4.0
+    version: 3.5.0
     contractId: coffee-data-public-catalog
 customProperties:
   - property: license
@@ -250,6 +250,16 @@ customProperties:
           (tests/public_origin_regions_are_distinct.sql, error); no table, column, type or enum changed, so
           Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 109 coffees changed
           (eval/origin/README.md).
+      - topic: coffees of a store we no longer read
+        decided: "2026-12-28"
+        outcome: >-
+          is_listed and in_stock held for good for a store that closed, moved or refuses us: a failed fetch, and a
+          week held out as suspect, both leave the last catalog in place, and nothing ended that. A store not read
+          successfully for four weeks now lists nothing, and a suspect week counts once it has happened three weeks
+          in a row (before, only when a person accepted it). An empty catalog is now suspect at any store size, so a
+          small store that reads empty once no longer has its coffees removed and relisted. public-catalog contract
+          3.5.0, a minor version: is_listed's meaning is stated more fully and fewer coffees are listed; no table,
+          column, type, enum or rule changed, so Snowflake needs no migrate. Measured in eval/run_quality.
 team:
   name: registry.coffee
   members:

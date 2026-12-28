@@ -50,9 +50,13 @@ vars:
   require_verdicts: false
   min_verdict_share: 0.85
   # Data quality. A roaster-week whose product count falls below suspect_drop_ratio x the median of its previous
-  # 4 weeks (when that median is at least suspect_min_products) is held out of history until accepted.
+  # 4 weeks (when that median is at least suspect_min_products), or that is empty when that median isn't, is held out
+  # of history until accepted, by a person or because it is the suspect_accept_weeks'th such week in a row.
   suspect_drop_ratio: 0.5
   suspect_min_products: 20
+  suspect_accept_weeks: 3
+  # A roaster with no successful fetch for this many weeks has nothing listed (stg_runs.is_current).
+  unread_delist_weeks: 4
   # The build fails if listed coffees, in-stock coffees or roasters move more than this from the last passing
   # build (`coffeedata build --accept-volume-change` lets one build through and makes it the new baseline).
   volume_tolerance: 0.2
