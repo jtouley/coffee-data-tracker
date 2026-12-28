@@ -421,3 +421,99 @@ def test_robots_that_disallow_the_store_api_still_stop_it_before_any_page():
         with PoliteClient(min_interval=0) as c, pytest.raises(Blocked):
             woocommerce.fetch(c, _r())
     assert store.asked == []
+
+
+# --- a store that counts products it doesn't list -------------------------------------------------------------------
+
+
+class HidingStore(Store):
+    """Honours per_page and counts every product, as WooCommerce does, but leaves the ones not in `shown` out of each
+    page after it is cut (a plugin's hidden or members-only products)."""
+
+    def __init__(self, n: int, shown: set[int], **kw):
+        super().__init__(_products(n), pages=str(-(-n // 100)), **kw)
+        self.shown = shown
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        r = super().__call__(request)
+        rows = [p for p in r.json() if p["id"] in self.shown]
+        return httpx.Response(
+            200, json=rows, headers={k: r.headers[k] for k in ("X-WP-Total", "X-WP-TotalPages")}
+        )
+
+
+def test_products_counted_but_not_listed_dont_end_the_catalog(mock):
+    """640 counted, 18 listed on the first page. The short page was taken for a cap of 18, the next 18 positions held
+    nothing new, and the store's other coffees were never read. Every counted position is read now, through pages that
+    list nothing. Still partial: the store counts more than it lists."""
+    shown = set(range(1, 19)) | {250, 251, 420, 640}  # nothing on pages 2, 4 and 6
+    store = _serve(mock, HidingStore(640, shown))
+    with (
+        PoliteClient(min_interval=0) as c,
+        pytest.raises(PartialCatalog, match="22 products read, X-WP-Total says 640") as e,
+    ):
+        woocommerce.fetch(c, _r())
+    assert set(_ids(e.value.items)) == shown
+    assert store.asked == [(100, p) for p in range(1, 8)]
+
+
+def test_an_empty_first_page_of_a_store_that_lists_later_ones_is_read_past(mock):
+    store = _serve(mock, HidingStore(250, {240}))
+    with PoliteClient(min_interval=0) as c, pytest.raises(PartialCatalog) as e:
+        woocommerce.fetch(c, _r())
+    assert _ids(e.value.items) == [240] and len(store.asked) == 3
+
+
+def test_a_hidden_product_past_a_full_first_page_doesnt_end_the_catalog(mock):
+    shown = set(range(1, 351)) - {150}  # page 2 lists 99
+    store = _serve(mock, HidingStore(350, shown))
+    with PoliteClient(min_interval=0) as c, pytest.raises(PartialCatalog, match="349 products read") as e:
+        woocommerce.fetch(c, _r())
+    assert set(_ids(e.value.items)) == shown and len(store.asked) == 4
+
+
+def test_a_count_with_nothing_behind_it_stops_after_ten_empty_pages(mock):
+    store = _serve(mock, HidingStore(100_000, {1, 2}))
+    with PoliteClient(min_interval=0) as c, pytest.raises(PartialCatalog, match="2 products read"):
+        woocommerce.fetch(c, _r())
+    assert len(store.asked) == 1 + woocommerce.MAX_EMPTY_PAGES
+
+
+def test_a_store_that_repeats_page_1_and_counts_more_stops_at_the_repeat(mock):
+    store = _serve(mock, Store(_products(640)[:18], total="640", pages="7", ignores_page=True))
+    with PoliteClient(min_interval=0) as c, pytest.raises(PartialCatalog, match="18 products read"):
+        woocommerce.fetch(c, _r())
+    assert store.asked == [(100, 1), (100, 2)]
+
+
+def test_headers_that_fit_a_cap_as_well_are_read_as_a_cap(mock):
+    """110 products capped at 60 a page: 2 pages, as at 100 a page. Read at the store's size, so none is skipped."""
+    store = _serve(mock, Store(_products(110), cap=60, pages="2"))
+    with PoliteClient(min_interval=0) as c:
+        assert len(woocommerce.fetch(c, _r())) == 110
+    assert store.asked == [(100, 1), (60, 2)]
+
+
+def test_a_count_below_the_catalog_never_cuts_it_short(mock):
+    """X-WP-Total says 150 and the store lists 260: full pages are read on, as before."""
+    store = _serve(mock, Store(_products(260), total="150", pages="2"))
+    with PoliteClient(min_interval=0) as c, pytest.raises(PartialCatalog, match="260 products read"):
+        woocommerce.fetch(c, _r())
+    assert store.asked == [(100, 1), (100, 2), (100, 3)]
+
+
+def test_a_timeout_among_hidden_products_keeps_every_position(mock):
+    """Page 2 times out at 100: the rest is asked for at 25 from the same position."""
+    shown = {5, 130, 299}
+    store = HidingStore(300, shown)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["per_page"] == "100" and request.url.params["page"] == "2":
+            raise httpx.ReadTimeout("slow")
+        return store(request)
+
+    mock.get(url__regex=rf"^{BASE}(\?.*)?$").mock(side_effect=answer)
+    with PoliteClient(min_interval=0, retries=1) as c, pytest.raises(PartialCatalog) as e:
+        woocommerce.fetch(c, _r())
+    assert set(_ids(e.value.items)) == shown
+    assert store.asked == [(100, 1), *[(25, p) for p in range(5, 13)]]

@@ -33,6 +33,9 @@ PER_PAGE = 100
 # page (the client gives up at 15 s), so it failed every week. Each size divides PER_PAGE and the one before it, so
 # the products already read stay at the same offsets.
 TIMEOUT_PER_PAGE = (25, 5)
+# A store that lists nothing on this many pages in a row is asked for no more of the positions it counts (_counted):
+# a wrong count must not hold a worker for the whole window. What was read is stored as partial.
+MAX_EMPTY_PAGES = 10
 # A bulk variations query the store rejects outright (an old Store API's 400 on type=variation, or a WAF's 403 that
 # is no challenge): every size is asked for on its own instead, spaced as any request.
 BULK_REJECTED_STATUSES = (400, 403)
@@ -201,6 +204,26 @@ def _store_count(r: httpx.Response, read: int) -> int | None:
     return total if total is not None else (pages or 0) * read
 
 
+def _counted(r: httpx.Response, per_page: int, read: int) -> int:
+    """On a query's first page of `read` items: how many positions the query has, when the store's headers show it
+    honoured `per_page`; a short page before the last of them isn't the end. WooCommerce counts the matching posts
+    (X-WP-Total) and divides by the page size it used (X-WP-TotalPages) before a plugin can leave products out of the
+    answer (its StoreApi/Utilities/ProductQuery.php: get_results, then get_objects), so a page of 100 positions can
+    list 20 products. 0 when a header is missing, the page sizes disagree, or the pages fit a cap at `read` as well
+    (_store_count): a short page then ends the query, or shows the cap."""
+    total, pages = _header_int(r, "x-wp-total"), _header_int(r, "x-wp-totalpages")
+    if not total or pages != -(-total // per_page):
+        return 0
+    return 0 if 0 < read < per_page and pages == -(-total // read) else total
+
+
+def _product_page(data: object, host: str) -> set[str]:
+    """The product ids of a listing page; FetchError when it isn't a list."""
+    if not isinstance(data, list):
+        raise FetchError(f"unexpected Store API payload from {host}")
+    return {str(p.get("id")) for p in data if isinstance(p, dict)}
+
+
 def _smaller(per_page: int, offset: int) -> int:
     """The page size to ask for after a page at `per_page` timed out at `offset`: the first TIMEOUT_PER_PAGE size
     below `per_page`, brought down to the largest size at most that which divides `offset`, so the products already
@@ -216,6 +239,17 @@ class PagingTimedOut(FetchError):
     here, and `fetch` stores what was read whole as partial (never an error with nothing stored)."""
 
 
+def _size_after(e: FetchError, per_page: int, offset: int, *, capped: bool) -> int:
+    """The page size to ask for after a page at `offset` failed with `e`: a smaller one after a timeout (_smaller).
+    Any other failure is raised, and so is a timeout with no smaller size left (PagingTimedOut on a capped query)."""
+    if _timed_out(e) and (size := _smaller(per_page, offset)):
+        return size
+    if _timed_out(e) and capped and offset > 0:
+        page = offset // per_page + 1
+        raise PagingTimedOut(f"timed out at page {page} ({per_page} a page, {offset} read)") from e
+    raise e
+
+
 def _pages(
     client: PoliteClient, url: str, host: str, listing: _Listing | None = None, **params: str | int
 ) -> Iterator[list[dict]]:
@@ -223,6 +257,9 @@ def _pages(
     ends it too (nothing new would come), and so does an empty page. A page that times out is asked for again at the
     next smaller size (TIMEOUT_PER_PAGE, see `_smaller`), from the same offset. listing.total: the first page's
     X-WP-Total (never `Link`, which real stores send HTML-escaped: `page=2#038;per_page=1`).
+
+    A store that honours `per_page` can still answer short, or empty, for products it counts and doesn't list: while
+    it counts more positions (`_counted`), such a page isn't the end, up to MAX_EMPTY_PAGES empty ones in a row.
 
     A store that caps `per_page` below what was asked (WooCommerce's default page is 10) answers the first page short
     while its count headers say there is more (`_store_count`: every one present agrees): that first page's length is
@@ -235,6 +272,7 @@ def _pages(
     offset = 0
     per_page = PER_PAGE
     bound: int | None = None  # once capped: the store's own count plus one page
+    counted = empty = 0  # positions the store counts (_counted); empty pages in a row
     while True:
         if bound is not None and offset >= bound:
             log.info("%s: read past the store's own count (%d): stopped", host, bound)
@@ -243,26 +281,18 @@ def _pages(
         try:
             data, r = client.fetch_json_response(url, per_page=per_page, page=page, **params)
         except FetchError as e:
-            if not _timed_out(e):
-                raise
-            if (size := _smaller(per_page, offset)) == 0:
-                if bound is not None and offset > 0:
-                    raise PagingTimedOut(
-                        f"timed out at page {page} ({per_page} a page, {offset} read)"
-                    ) from e
-                raise
-            per_page = size
+            per_page = _size_after(e, per_page, offset, capped=bound is not None)
             continue
-        if not isinstance(data, list):
-            raise FetchError(f"unexpected Store API payload from {host}")
+        ids = _product_page(data, host)
         if listing is not None and listing.total is None:
             listing.total = _header_int(r, "x-wp-total")
-        ids = {str(p.get("id")) for p in data if isinstance(p, dict)}
         if data and ids <= seen:
             return
         seen |= ids
         yield data
-        if len(data) < per_page:
+        counted = counted if offset else _counted(r, per_page, len(data))
+        empty = 0 if data else empty + 1
+        if len(data) < per_page and (offset + per_page >= counted or empty == MAX_EMPTY_PAGES):
             count = _store_count(r, len(data)) if data and offset == 0 else None
             if count is None:
                 return
@@ -274,7 +304,7 @@ def _pages(
             )
             per_page = len(data)
             bound = count + per_page
-        offset += len(data)
+        offset += max(len(data), per_page)
 
 
 def _batches(products: list[dict]) -> Iterator[list[dict]]:
