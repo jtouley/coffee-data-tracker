@@ -1464,6 +1464,13 @@ schema:
     - value: challenged
     - value: failed
     - value: not_attempted
+    quality:
+    - name: known_outcome
+      description: The value is one listed here. Only a warning, as every test of the crawl success SLO (docs/TRIAGE.md).
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
 - name: dec_crawl_slo_roasters
   physicalName: dec_crawl_slo_roasters
   physicalType: table
@@ -1529,6 +1536,13 @@ schema:
     enum:
     - value: opted_out
     - value: alias
+    quality:
+    - name: known_excluded_reason
+      description: The value is one listed here. Only a warning, as every test of the crawl success SLO (docs/TRIAGE.md).
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
   - name: counted
     logicalType: boolean
     physicalType: boolean
@@ -1585,6 +1599,13 @@ schema:
     - value: challenged
     - value: failed
     - value: not_attempted
+    quality:
+    - name: known_outcome
+      description: The value is one listed here. Only a warning, as every test of the crawl success SLO (docs/TRIAGE.md).
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
   - name: is_build_run
     logicalType: boolean
     physicalType: boolean

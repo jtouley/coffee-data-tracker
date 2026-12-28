@@ -70,17 +70,18 @@ models:
           dimension: conformity
           column: roaster_id
   - odcs_check:
-      name: odcs__dec_slo_listed__enum_outcome
-      description: Every outcome is one the contract lists; another is new, to review.
+      name: odcs__dec_slo_listed__known_outcome
+      description: The value is one listed here. Only a warning, as every test of the crawl success SLO
+        (docs/TRIAGE.md).
       arguments:
         measure_sql: select count(*) FILTER (WHERE "outcome" IS NOT NULL AND "outcome" NOT IN ('ok', 'unavailable',
           'quarantined', 'challenged', 'failed', 'not_attempted')) from {object}
         condition: value = 0.0
-        nothing_to_judge: false
+        nothing_to_judge: true
       config:
-        severity: error
+        severity: warn
         meta:
           contract: dec_slo_listed
-          rule: enum_outcome
+          rule: known_outcome
           dimension: conformity
           column: outcome
