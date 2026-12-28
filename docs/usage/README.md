@@ -111,11 +111,13 @@ The warn tests become errors as their comments say: freshness and the bands afte
 
 ## The geo database
 
-**DB-IP "IP to City Lite"**, November 2026 release, CSV (7,777,816 rows). Licence: **CC BY 4.0** ("You are free to
+`config/geo.lock` names the pinned releases and their dates.
+
+**DB-IP "IP to City Lite"**, a monthly CSV (7,777,816 rows in November 2026). Licence: **CC BY 4.0** ("You are free to
 use this IP to City Lite database in your application, provided you give attribution to DB-IP.com", with a link back
 on pages that display or use its results). Bundling and redistribution are allowed with attribution; the privacy
 page and `docs/ATTRIBUTION.md` need "IP Geolocation by DB-IP" with a link (the beacons PR owns that text).
-**GeoNames `cities500`** with `admin1CodesASCII.txt`, downloaded 2026-11-13, **CC BY 4.0**.
+**GeoNames `cities500`** with `admin1CodesASCII.txt`, **CC BY 4.0**.
 
 `coffeedata geo-update` prepares them (`src/coffeedata/geo.py`): DB-IP becomes a range table (`ip_start`, `ip_end`
 as 32 hex digits, IPv4 IPv4-mapped; `country`, `region`, `city`; coordinates dropped; 58 MB); GeoNames becomes the
@@ -136,7 +138,9 @@ The first lock was merged before its files were uploaded, so every weekly build 
 GeoNames' download changes daily, so a locked GeoNames file can't be prepared again later: the dataset's copy is the
 only one.
 
-### What the consensus lookup resolves to, on the pinned file
+### What the consensus lookup resolves to
+
+Measured on the November 2026 release, the first one chosen; not re-measured for later ones.
 
 **IPv6, weighted by DB-IP's real rows** (filler left out; 4,129,395 rows): for each row, the level that the block
 holding its first address resolves to. Rows stand in for the networks DB-IP tells apart, each counted once however
