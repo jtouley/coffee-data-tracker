@@ -274,6 +274,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,
+  and its other coffees went unread. They are now read one by one from the sitemap, each at its own Store API address,
+  with the same ids, text and prices as the listing gives. No data contract changes.
 - WooCommerce catalogs are read past products a store counts but doesn't list. Such a store answers a page short, and
   the crawler took that for the store's page size, or for the end, and never read its later coffees. When the
   store's headers count more, a short page no longer ends a listing until every counted position was asked for (or
