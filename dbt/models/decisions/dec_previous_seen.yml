@@ -15,3 +15,10 @@ models:
   - name: last_seen
     data_type: date
     description: That run; null when nothing is served.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - last_seen
+        may_be_empty:
+        - last_seen

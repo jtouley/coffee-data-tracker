@@ -21,3 +21,10 @@ models:
     description: Its public_coffee is there to compare with; false when nothing is served.
     data_tests:
     - not_null
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - run_date
+        may_be_empty:
+        - run_date

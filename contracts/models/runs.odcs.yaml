@@ -33,8 +33,12 @@ schema:
     physicalType: date
     description: >-
       That run; null when none counts.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
     customProperties:
     - {property: measure, value: {max: run_date}}
+    - {property: keyMayBeEmpty, value: a build whose lake has no run that counts has no date}
 - name: int_build_run
   physicalName: int_build_run
   physicalType: table

@@ -666,8 +666,12 @@ schema:
     physicalType: date
     description: >-
       That run; null when nothing is served.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
     customProperties:
     - {property: measure, value: {max: last_seen}}
+    - {property: keyMayBeEmpty, value: nothing may be served yet}
 - name: dec_previous_release
   physicalName: dec_previous_release
   physicalType: table
@@ -688,8 +692,12 @@ schema:
     physicalType: date
     description: >-
       The run it is of, by its record in builds, else the last its coffees were seen in; null when nothing is served.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
     customProperties:
     - {property: expression, value: 'max(coalesce(release.run_date, seen.last_seen))'}
+    - {property: keyMayBeEmpty, value: nothing may be served yet}
   - name: has_coffees
     logicalType: boolean
     physicalType: boolean

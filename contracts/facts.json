@@ -8312,7 +8312,9 @@
      "export_of": null,
      "layer": "decisions",
      "description": "One row: the last weekly run that the coffees of the release customers get now were seen in.",
-     "key": [],
+     "key": [
+      "last_seen"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -8322,7 +8324,7 @@
        "type": "DATE",
        "description": "That run; null when nothing is served.",
        "required": false,
-       "unique": false,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -8337,7 +8339,9 @@
      "export_of": null,
      "layer": "decisions",
      "description": "One row: the release customers get now, which this build's catalog is compared with. The rules that read it run in the gate, so a served copy that is gone reads as nothing served.",
-     "key": [],
+     "key": [
+      "run_date"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -8347,7 +8351,7 @@
        "type": "DATE",
        "description": "The run it is of, by its record in builds, else the last its coffees were seen in; null when nothing is served.",
        "required": false,
-       "unique": false,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -18851,7 +18855,9 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row: the latest run that counts for some roaster (int_runs).",
-     "key": [],
+     "key": [
+      "run_date"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -18861,7 +18867,7 @@
        "type": "DATE",
        "description": "That run; null when none counts.",
        "required": false,
-       "unique": false,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,

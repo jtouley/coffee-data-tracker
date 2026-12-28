@@ -391,8 +391,12 @@ erDiagram
     dec_previous_coffees {
         varchar coffee_id PK
     }
-    dec_previous_release
-    dec_previous_seen
+    dec_previous_release {
+        date run_date PK "nullable"
+    }
+    dec_previous_seen {
+        date last_seen PK "nullable"
+    }
     dec_price_observations {
         varchar coffee_id PK
         varchar variant_id PK
@@ -481,8 +485,8 @@ erDiagram
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_previous_coffees` | decisions | 2 | One row per coffee in the public_coffee customers get now; none when nothing is served. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_previous_release` | decisions | 2 | Not stated in the model's description. | none tested | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_previous_seen` | decisions | 1 | Not stated in the model's description. | none tested | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_previous_release` | decisions | 2 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_previous_seen` | decisions | 1 | Not stated in the model's description. | unique_key: last_seen; nullable: last_seen | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_price_observations` | decisions | 17 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -577,7 +581,9 @@ erDiagram
         bigint position PK
         varchar variant_id
     }
-    int_counted_run
+    int_counted_run {
+        date run_date PK "nullable"
+    }
     int_crawl_rule_coffees {
         varchar input_hash PK
     }
@@ -854,7 +860,7 @@ erDiagram
 | `int_coffee_prices` | intermediate | 5 | One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_stock` | intermediate | 4 | One row per product (coffee_id): whether its store lists it now, and whether it can be bought. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_variants` | intermediate | 7 | One row per bag of each product's latest record, with the weight the bag-weight rules read. | unique_key: coffee_id, position | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
-| `int_counted_run` | intermediate | 1 | Not stated in the model's description. | none tested | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_counted_run` | intermediate | 1 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_crawl_rule_coffees` | intermediate | 3 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
 | `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
