@@ -44,9 +44,9 @@ TIMEOUT_PER_PAGE = (25, 5)
 # and what was read is stored as partial.
 MAX_BARREN = 10 * PER_PAGE
 MAX_BARREN_PAGES = 100  # the same limit in requests, for a store read a few positions at a time
-MAX_SLUG_MISSES = (
-    10  # slugs with no product, before the first one, that show a store has no products/<slug> route
-)
+DEFAULT_PER_PAGE = 10  # what the Store API answers a request with no per_page
+MAX_SLUG_FAILURES = 3  # product addresses in a row that fail, and
+MAX_SLUG_MISSES = 50  # that are no product, before a catalog read by slug (_read_by_slug) stops
 # A bulk variations query the store rejects outright (an old Store API's 400 on type=variation, or a WAF's 403 that
 # is no challenge): every size is asked for on its own instead, spaced as any request.
 BULK_REJECTED_STATUSES = (400, 403)
@@ -240,17 +240,23 @@ class PagingStopped(FetchError):
     ends here, and `fetch` stores what was read as partial (never an error with nothing stored)."""
 
 
-def _refusal(e: FetchError) -> bool:
-    """A failure that is the store's or the run's answer, not one page's trouble: a block, a pause, a challenge,
-    robots.txt, a closed store or the deadline. ingest.run defers or counts the store on these, so they are never
-    turned into a partial catalog here."""
-    if challenged(e) or block_status(e) or e.status in (401, 403):
+def _pause(e: FetchError) -> bool:
+    """A pause (429, 430, 503, or a 5xx with a long Retry-After), a challenge, a closed store, a robots.txt that
+    didn't answer, or the deadline: ingest.run defers or counts the store on these, so what was read before one is
+    never stored as a partial catalog here."""
+    if challenged(e) or block_status(e):
         return True
     return any(
-        isinstance(c, (Blocked, DeadlineReached, RobotsUnavailable, Unavailable))
+        isinstance(c, (DeadlineReached, RobotsUnavailable, Unavailable))
         or (isinstance(c, httpx.HTTPStatusError) and server_pause(c.response) is not None)
         for c in causes(e)
     )
+
+
+def _refusal(e: FetchError) -> bool:
+    """A failure that is the store's or the run's answer, not one page's trouble: a _pause, a 401 or 403, or an
+    address robots.txt disallows."""
+    return _pause(e) or e.status in (401, 403) or any(isinstance(c, Blocked) for c in causes(e))
 
 
 class _Walk:
@@ -487,42 +493,95 @@ def _slug_product(client: PoliteClient, base: str, slug: str) -> dict | None:
     return p if unquote(str(p.get("slug"))) == slug else None
 
 
-def _sitemap_slugs(client: PoliteClient, host: str, unread: list[str]) -> list[str]:
-    """The last part of each product page's address in the store's sitemap, each once. `unread`: the sitemaps that
-    couldn't be read (sitemap_urls). PagingStopped when none could, unless that was a refusal."""
-    try:
-        urls = generic.product_urls(sitemap_urls(client, host, unread))
-    except FetchError as e:
-        if _refusal(e):
-            raise
-        raise PagingStopped(f"the store drops page numbers, and its sitemap couldn't be read ({e})") from e
-    slugs = dict.fromkeys(unquote(urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]) for u in urls)
-    return [s for s in slugs if s.strip(".")]
+def _product_slugs(urls: list[str], raw: list[dict]) -> list[str]:
+    """The last part of each product page's address among a sitemap's `urls`, each once. Product pages are those under
+    the first part of the listed products' own addresses (`/product/` in `/product/<slug>/` and
+    `/product/<category>/<slug>/`), or, when those share none, the addresses that look like one."""
+    paths = [urlsplit(str(p.get("permalink") or "")).path.strip("/").split("/") for p in raw]
+    bases = {p[0] if len(p) > 1 else "" for p in paths}
+    base = bases.pop() if len(bases) == 1 else ""
+    pages = (
+        [u for u in urls if urlsplit(u).path.startswith(f"/{base}/")] if base else generic.product_urls(urls)
+    )
+    slugs = dict.fromkeys(unquote(urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]) for u in pages)
+    return [
+        s for s in slugs if s.strip(".") and not {"/", "\\"} & set(s)
+    ]  # one part of a path, never several
 
 
-def _read_by_slug(client: PoliteClient, base: str, host: str, raw: list[dict]) -> None:
-    """The rest of a catalog whose store redirects every query away, so its listing can't be paged: each product page
-    the sitemap lists is asked for by its slug, which needs no query. Same client: robots.txt, pacing and the
-    deadline apply. PagingStopped at the end when the sitemap or a product couldn't be read: the catalog is partial.
-    MAX_SLUG_MISSES misses before any product: the store has no such route."""
-    unread: list[str] = []
-    known = {unquote(str(p.get("slug"))) for p in raw}
-    todo = [s for s in _sitemap_slugs(client, host, unread) if s not in known]
-    start = len(raw)
-    for n, slug in enumerate(todo[: generic.MAX_PRODUCT_PAGES]):
-        if n == MAX_SLUG_MISSES and len(raw) == start:
+def _as_listed(raw: list[dict], found: list[dict], count: int | None) -> tuple[list[dict], bool]:
+    """Of the products `found` by slug, those that belong to the listing that counts `count` more than the `raw` it
+    showed, and whether a sold-out one leaves that in doubt. A store that hides sold-out products leaves them out of
+    its listing and its count, and still answers for each by slug: without them the count is met, or, when the
+    listing showed none and the count is met only with them, one may stand in for a product not read."""
+    in_stock = [p for p in found if p.get("is_in_stock") is not False]
+    if count is not None and len(in_stock) == count:
+        return in_stock, False
+    shows_sold_out = any(p.get("is_in_stock") is False for p in raw)
+    return found, len(in_stock) < len(found) and not shows_sold_out
+
+
+def _ask_slugs(client: PoliteClient, base: str, slugs: list[str], found: list[dict]) -> list[str]:
+    """Reads each slug's product into `found`; the ones that couldn't be read, with why. Stops at MAX_SLUG_FAILURES
+    failures in a row and at MAX_SLUG_MISSES addresses in a row that are no product; a refusal is raised."""
+    failed: list[str] = []
+    failures = misses = 0
+    for slug in slugs:
+        if failures == MAX_SLUG_FAILURES or misses == MAX_SLUG_MISSES:
             break
         try:
-            if p := _slug_product(client, base, slug):
-                raw.append(p)
+            p = _slug_product(client, base, slug)
         except FetchError as e:
-            if _refusal(e):
+            if _pause(e) or e.status in (401, 403):
                 raise
-            unread.append(f"{slug} ({e})")
-    if len(todo) > generic.MAX_PRODUCT_PAGES:
-        unread.append(f"{len(todo) - generic.MAX_PRODUCT_PAGES} products past the cap")
-    if unread:
-        raise PagingStopped(f"{len(unread)} products or sitemaps unread: {unread[0]}")
+            failed.append(f"{slug} ({e})")
+            failures += 1
+            continue
+        failures, misses = 0, 0 if p else misses + 1
+        if p:
+            found.append(p)
+    return failed
+
+
+def _read_by_slug(client: PoliteClient, base: str, host: str, raw: list[dict], total: int | None) -> None:
+    """The rest of a catalog whose store redirects every query away, so its listing can't be paged: each product page
+    the sitemap lists is asked for by its slug, which needs no query. Same client: robots.txt, pacing and the
+    deadline apply. A listed product is asked for first: no answer, and the store has no such route.
+
+    Every slug is asked for (_ask_slugs) even once the count is reached: a product hidden from the listing answers
+    here too, and must not stand in for one not read yet. PagingStopped (the catalog is partial) when a product
+    couldn't be read, or the store gives no count to check the catalog against."""
+    if not raw or _slug_product(client, base, unquote(str(raw[0].get("slug")))) is None:
+        raise PagingStopped("the store drops page numbers, and gives no product by its slug")
+    known = {unquote(str(p.get("slug"))) for p in raw}
+    # a sub-sitemap that can't be read is logged there; the count shows whether it held any product
+    slugs = [s for s in _product_slugs(sitemap_urls(client, host), raw) if s not in known]
+    found: list[dict] = []
+    try:
+        failed = _ask_slugs(client, base, slugs[: generic.MAX_PRODUCT_PAGES], found)
+    finally:  # a refusal or the deadline too
+        listed, doubt = _as_listed(raw, found, total and total - len(raw))
+        raw += listed
+    if total is None:
+        raise PagingStopped("read by slug, with no X-WP-Total to check it against")
+    if failed or doubt:
+        why = failed[0] if failed else "sold-out products the listing may not count"
+        raise PagingStopped(f"read by slug, {len(failed)} unread: {why}")
+
+
+def _rest_by_slug(client: PoliteClient, base: str, host: str, raw: list[dict], total: int | None) -> None:
+    """_read_by_slug, when the listing's one page wasn't the whole catalog. A refusal of its addresses ends the read
+    there, and what the listing gave is still stored, as partial; a _pause is raised."""
+    whole = len(raw) < DEFAULT_PER_PAGE if total is None else len(raw) >= total
+    if whole:
+        return
+    try:
+        _read_by_slug(client, base, host, raw, total)
+    except FetchError as e:
+        if isinstance(e, PagingStopped) or _pause(e):
+            raise
+        why = f"{type(e).__name__}: {e}"
+        raise PagingStopped(f"the store drops page numbers, and the rest couldn't be read ({why})") from e
 
 
 def _read_listing(
@@ -543,8 +602,8 @@ def _read_listing(
                     continue
                 listed.add(pid)
                 raw.append(p)
-        if listing.query_dropped and (listing.total is None or len(raw) < listing.total):
-            _read_by_slug(client, base, host, raw)
+        if listing.query_dropped:
+            _rest_by_slug(client, base, host, raw, listing.total)
     except PagingStopped as e:
         return e
     finally:  # the deadline too: what was read is stored with its prices

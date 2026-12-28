@@ -525,3 +525,23 @@ def test_the_platform_probe_is_spaced_like_the_crawl_and_honours_robots(monkeypa
         rows = discover.probe(["a.com"], workers=1, run_date="2026-11-02")
     assert made.get("min_interval", 1.0) >= 1.0
     assert rows[0]["status"] == "blocked" and home.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/product/../wp-admin/x", "/product/%2e%2e/wp-admin/x", "/product/..%2Fwp-admin/x", "/./wp-admin/",
+     "/a/b/../../wp-admin/"],
+)  # fmt: skip
+def test_a_path_that_resolves_to_a_disallowed_one_is_never_fetched(path):
+    """httpx sends `/product/../wp-admin/x` as `/wp-admin/x`: the rules are checked on where it leads too."""
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        return httpx.Response(200, text="User-agent: *\nDisallow: /wp-admin/\n")
+
+    with http.PoliteClient(min_interval=0, transport=httpx.MockTransport(answer)) as c:
+        with pytest.raises(http.Blocked):
+            c.get(f"https://dots.example{path}")
+        assert asked == ["/robots.txt"]
+        assert c.get("https://dots.example/shop/../product/a..b").status_code == 200

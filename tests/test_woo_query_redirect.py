@@ -25,11 +25,17 @@ class Shop:
     """A store whose web server drops any query and adds a trailing slash, each with its own redirect. `answers`: path
     -> response, before anything else."""
 
-    def __init__(self, products: list[dict], *, slugs=None, answers=None, robots="", total=None):
-        self.products = {p["slug"]: p for p in products}
+    def __init__(
+        self, products, *, slugs=None, answers=None, robots="", total=None, listed=None, base="product"
+    ):
+        self.products = {
+            p["slug"]: p | {"permalink": f"https://{HOST}/{base}/{p['slug']}/"} for p in products
+        }
+        self.listed = [p for p in self.products.values() if listed is None or p["id"] in listed]
+        self.base = base
         self.slugs = list(self.products) if slugs is None else slugs
         self.answers, self.robots = answers or {}, robots
-        self.total = len(products) if total is None else total
+        self.total = len(self.listed) if total is None else total
         self.asked: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -40,7 +46,7 @@ class Shop:
         if path.rstrip("/") in self.answers:
             return self.answers[path.rstrip("/")]
         if path == "/sitemap.xml":
-            locs = [f"<url><loc>https://{HOST}/product/{s}/</loc></url>" for s in self.slugs]
+            locs = [f"<url><loc>https://{HOST}/{self.base}/{s}/</loc></url>" for s in self.slugs]
             return httpx.Response(200, text=f"<urlset>{''.join(locs)}</urlset>")
         if request.url.query:
             to = path if path.endswith("/") else path + "/"
@@ -51,8 +57,8 @@ class Shop:
             return httpx.Response(301, headers={"location": f"https://{HOST}{path}/"})
         if path == ROUTE + "/":
             pages = str(-(-self.total // 10))
-            return httpx.Response(200, json=list(self.products.values())[:10],
-                                  headers={"X-WP-Total": str(self.total), "X-WP-TotalPages": pages})  # fmt: skip
+            headers = {"X-WP-Total": str(self.total), "X-WP-TotalPages": pages} if self.total else {}
+            return httpx.Response(200, json=self.listed[:10], headers=headers)
         p = self.products.get(path.rstrip("/").rsplit("/", 1)[-1])
         return httpx.Response(200, json=p) if p else httpx.Response(404, json={"code": "invalid_slug"})
 
@@ -74,14 +80,15 @@ def test_the_catalog_is_read_whole_product_by_product():
     # the listing once (3 redirects, then its 10 products), and never a second page of it
     assert len([a for a in shop.asked if a.split("?")[0].rstrip("/") == ROUTE]) == 4
     by_slug = [a for a in shop.asked if a.startswith(ROUTE + "/c") and a.endswith("/")]
-    assert len(by_slug) == 34  # the 10 already listed aren't asked for again
+    assert len(by_slug) == 35  # the 34 not listed, and one listed to see that the route answers
 
 
 def test_a_product_read_by_slug_is_the_one_the_listing_gives():
     """Same id, text, tags, price and hash: nothing downstream sees which way it was read."""
     products = [_product(i) for i in range(1, 13)]
     r = Roaster(roaster_id=HOST, name="S", host=HOST, platform="woocommerce")
-    assert _fetch(Shop(products))[-1] == woocommerce.parse_product(products[-1], r)
+    shop = Shop(products)
+    assert _fetch(shop)[-1] == woocommerce.parse_product(shop.products["c12"], r)
 
 
 def test_sizes_with_their_own_prices_are_priced():
@@ -125,27 +132,96 @@ def test_a_failure_keeps_what_was_read_as_partial(path):
 
 
 @pytest.mark.parametrize("path", ["/sitemap.xml", f"{ROUTE}/c12"])
-@pytest.mark.parametrize("status", [403, 429, 503])
+@pytest.mark.parametrize("status", [401, 403, 429, 503])
 def test_a_refusal_stops_the_read(path, status):
+    """Nothing is asked for after it. A pause defers the store; a plain refusal of these addresses leaves the products
+    already read as a partial catalog, as the listing alone was before."""
     shop = Shop([_product(i) for i in range(1, 21)], answers={path: httpx.Response(status)})
-    with pytest.raises(http.FetchError) as e:
+    with pytest.raises((http.FetchError, PartialCatalog)) as e:
         _fetch(shop)
-    assert not isinstance(e.value, PartialCatalog) and shop.asked[-1].rstrip("/").split("?")[0] == path
+    assert isinstance(e.value, PartialCatalog) == (status in (401, 403))
+    assert shop.asked[-1].rstrip("/").split("?")[0] == path
+    if status in (401, 403):
+        assert _ids(e.value.items) == list(range(1, 11 if "sitemap" in path else 12))
 
 
 def test_robots_that_disallow_the_product_addresses_are_kept_to():
     shop = Shop([_product(i) for i in range(1, 21)], robots=f"User-agent: *\nDisallow: {ROUTE}/c\n")
-    with pytest.raises(http.Blocked):
+    with pytest.raises(PartialCatalog, match="Blocked") as e:
         _fetch(shop)
-    assert not [a for a in shop.asked if a.startswith(ROUTE + "/c")]
+    assert len(e.value.items) == 10 and not [a for a in shop.asked if a.startswith(ROUTE + "/c")]
 
 
-def test_a_store_without_the_route_is_asked_ten_times_at_most():
+def test_a_store_without_the_route_is_asked_once():
     products = [_product(i) for i in range(1, 45)]
     shop = Shop(products, answers={f"{ROUTE}/c{i}": httpx.Response(404) for i in range(1, 45)})
-    with pytest.raises(PartialCatalog, match="10 products read, X-WP-Total says 44"):
+    with pytest.raises(PartialCatalog, match="10 of 10"):
         _fetch(shop)
-    assert len([a for a in shop.asked if a.startswith(ROUTE + "/c")]) == woocommerce.MAX_SLUG_MISSES
+    assert (
+        len([a for a in shop.asked if a.startswith(ROUTE + "/c")]) == 1 and "/sitemap.xml" not in shop.asked
+    )
+
+
+def test_addresses_with_a_category_are_read():
+    products = [_product(i) for i in range(1, 21)]
+    shop = Shop(products, base="product/single-origin")
+    shop.slugs += ["../../../blog/brewing-guide"]  # /blog/...: not under /product/
+    assert _ids(_fetch(shop)) == list(range(1, 21))
+
+
+def test_pages_that_are_no_product_dont_end_the_read_early():
+    products = [_product(i) for i in range(1, 21)]
+    shop = Shop(products, slugs=[*(f"guide-{i}" for i in range(30)), *(p["slug"] for p in products)])
+    assert len(_fetch(shop)) == 20
+
+
+def test_a_store_that_stops_answering_is_left_alone():
+    products = [_product(i) for i in range(1, 101)]
+    shop = Shop(products, answers={f"{ROUTE}/c{i}": httpx.Response(500) for i in range(21, 101)})
+    with pytest.raises(PartialCatalog, match="3 unread") as e:
+        _fetch(shop)
+    assert _ids(e.value.items) == list(range(1, 21))
+
+
+def test_a_catalog_with_no_count_is_never_stored_as_whole():
+    products = [_product(i) for i in range(1, 21)]
+    with pytest.raises(PartialCatalog, match="no X-WP-Total") as e:
+        _fetch(Shop(products, total=0))
+    assert len(e.value.items) == 20
+    with pytest.raises(PartialCatalog):
+        _fetch(Shop(products, total=0, answers={"/sitemap.xml": httpx.Response(404)}))
+    assert len(_fetch(Shop(products[:9], total=0))) == 9  # under a default page: that was all
+
+
+def test_sold_out_products_a_store_hides_from_its_listing_are_left_out():
+    """The listing and its count leave them out; each still answers by slug. The catalog is whole without them."""
+    products = [_product(i, is_in_stock=i % 4 != 0) for i in range(1, 41)]
+    shown = {i for i in range(1, 41) if i % 4}
+    assert set(_ids(_fetch(Shop(products, listed=shown)))) == shown
+
+
+def test_a_sold_out_product_never_stands_in_for_one_the_sitemap_leaves_out():
+    """20 counted; the sitemap leaves out c20 and lists the hidden, sold-out c21. The numbers match and the set may
+    not: partial, so c20 is never delisted."""
+    products = [_product(i, is_in_stock=i != 21) for i in range(1, 22)]
+    slugs = [f"c{i}" for i in range(1, 22) if i != 20]
+    with pytest.raises(PartialCatalog, match="sold-out"):
+        _fetch(Shop(products, listed=set(range(1, 21)), slugs=slugs))
+
+
+def test_a_sitemap_slug_is_one_part_of_a_path():
+    products = [_product(i) for i in range(1, 13)]
+    bad = ["..%2F..%2Fwp-admin%2Fadmin-ajax.php", "..%5Cwp-admin"]
+    shop = Shop(products, slugs=[*bad, *(p["slug"] for p in products)])
+    assert len(_fetch(shop)) == 12
+    assert not [a for a in shop.asked if "wp-admin" in a]
+
+
+def test_a_hidden_product_never_stands_in_for_one_not_read():
+    """The sitemap lists 1 hidden product and leaves out none: the count is passed, so it isn't stored as whole."""
+    products = [_product(i, is_in_stock=True) for i in range(1, 22)]
+    with pytest.raises(PartialCatalog, match="21 products read, X-WP-Total says 20"):
+        _fetch(Shop(products, listed=set(range(1, 21)), slugs=["c21", *(f"c{i}" for i in range(1, 21))]))
 
 
 def test_a_small_catalog_the_first_page_holds_needs_nothing_more():
