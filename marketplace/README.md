@@ -50,8 +50,8 @@ never holds the site back):
   statement it would run.
 - It replaces each table in one transaction.
 - On every load, a migration included, it then writes each table's, share view's and column's description
-  from the public contract, read at load time, so **the listing's data dictionary comes from
-  `contracts/public-catalog.odcs.yaml`**: `comment on table` / `comment on view`, and `alter table|view ... alter
+  from the public contract, read at load time in `contracts/facts.json`, so **the listing's data dictionary comes from
+  `contracts/public-catalog.odcs.yaml`** and, where it leaves a description out, from the table below: `comment on table` / `comment on view`, and `alter table|view ... alter
   column ... comment` for columns (Snowflake refuses `comment on column` with a qualified name). A migration
   writes the view's descriptions into its definition (`create or replace secure view ... (col comment '...', ...)
   copy grants comment = '...' as select ...`), so recreating a view can't drop them. A column in the export that

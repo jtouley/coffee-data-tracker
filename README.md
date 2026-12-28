@@ -116,7 +116,8 @@ events), `fct_shot`, `mart_dial_in` and `mart_bag`. More queries and the full mo
 
 Four facts-only tables, `public_coffee`, `public_price_event`, `public_market_weekly` and `public_roaster`, are
 published under CDLA-Permissive-2.0 with an ODCS contract
-([`contracts/public-catalog.odcs.yaml`](contracts/public-catalog.odcs.yaml)). They leave out descriptions, images,
+([`contracts/public-catalog.odcs.yaml`](contracts/public-catalog.odcs.yaml); every column's type and description, also
+one it takes from a table below, is in [`contracts/facts.json`](contracts/facts.json)). They leave out descriptions, images,
 shots, opted-out roasters and roasters known only from OpenStreetMap. Details:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#public-tables); how they relate, in
 [docs/ERD.md](docs/ERD.md).

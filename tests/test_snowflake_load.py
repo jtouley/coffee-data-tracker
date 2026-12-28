@@ -3,7 +3,6 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 
 from coffeedata import public, snowflake_load
 from coffeedata.public import PUBLIC_TABLES
@@ -600,9 +599,10 @@ def test_dry_run_shows_the_views_a_load_would_recreate_in_upper_case(tmp_path):
 
 
 def _real_columns() -> dict[str, list[tuple[str, str]]]:
-    """Each public table's (column, physicalType), from the repository's contract (dbt enforces the same)."""
-    schema = yaml.safe_load((ROOT / "contracts" / "public-catalog.odcs.yaml").read_text())["schema"]
-    return {o["name"]: [(p["name"], p["physicalType"]) for p in o["properties"]] for o in schema}
+    """Each public table's (column, type), from the repository's contract with what it takes from the tables below, as
+    the load reads it (dbt enforces the same)."""
+    said = next(c for c in json.loads(REAL_FACTS.read_text())["contracts"] if c["id"] == public.CONTRACT_ID)
+    return {t["name"]: [(c["name"], c["type"]) for c in t["columns"]] for t in said["tables"]}
 
 
 def test_every_public_column_has_an_unquoted_upper_case_view_name():

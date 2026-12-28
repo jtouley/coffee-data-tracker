@@ -22,15 +22,15 @@ on:
     - cron: "17 11 * * 2"  # Tuesdays, after the Cloud Run build (06:17, ends by 10:17)
   push:
     branches: [main]
-    # The contract and public.py too: the pages' schema.org Dataset (JSON-LD) and catalog.json's release header are
-    # built from them.
+    # The contract, in full in facts.json, and public.py too: the pages' schema.org Dataset (JSON-LD) and
+    # catalog.json's release header are built from them.
     paths:
       - "src/coffeedata/templates/**"
       - "src/coffeedata/site.py"
       - "src/coffeedata/beacon.py"
       - "config/usage.toml"
       - "src/coffeedata/public.py"
-      - "contracts/public-catalog.odcs.yaml"
+      - "contracts/facts.json"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 permissions:
