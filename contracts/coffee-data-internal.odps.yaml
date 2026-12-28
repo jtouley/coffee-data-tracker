@@ -16,6 +16,22 @@ description:
     Holds rows the public tables leave out: chains, roasters outside the US and places known from OpenStreetMap
     alone.
 tags: [internal]
+inputPorts:  # the lake's own tables, all internal; a seed or a file in the repository is no input
+  - name: raw
+    version: 1.11.0
+    contractId: coffee-data-internal-raw
+  - name: discovery
+    version: 1.2.0
+    contractId: coffee-data-internal-discovery
+  - name: enrichment
+    version: 1.3.0
+    contractId: coffee-data-internal-enrichment
+  - name: verdict
+    version: 1.2.1
+    contractId: coffee-data-internal-verdict
+  - name: run-overrides
+    version: 1.2.1
+    contractId: run_overrides
 outputPorts:
   - name: marts
     description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
