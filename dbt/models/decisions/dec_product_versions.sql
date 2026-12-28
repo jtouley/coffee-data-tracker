@@ -12,5 +12,5 @@ qualify
     row_number() over (
         partition by src."coffee_id", src."input_hash"
         order by
-            src."run_date" asc
+            src."run_date" asc, src."product_id" asc
     ) = 1

@@ -598,7 +598,7 @@ schema:
         'on':
           subject_kind: {value: input_hash}
           subject: input_hash
-  - {property: latest, value: {key: [coffee_id, input_hash], order: [run_date]}}
+  - {property: latest, value: {key: [coffee_id, input_hash], order: [run_date, product_id]}}
   properties:
   - name: coffee_id
     logicalType: string

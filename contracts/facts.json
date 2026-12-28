@@ -16432,6 +16432,16 @@
        "custom": {}
       },
       {
+       "name": "grams_key",
+       "type": "VARCHAR",
+       "description": "What int_variant_grams weighed the record's bags by (int_snapshots.grams_key).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "variant_id",
        "type": "VARCHAR",
        "description": "The store's id of the bag, unique within the product's record.",

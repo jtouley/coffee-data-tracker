@@ -1691,6 +1691,11 @@ schema:
     physicalType: varchar
     description: >-
       Everything the classifier and the extraction rules read (macro product_input_hash).
+  - name: grams_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What int_variant_grams weighed the record's bags by (int_snapshots.grams_key).
   - name: variant_id
     logicalType: string
     physicalType: varchar

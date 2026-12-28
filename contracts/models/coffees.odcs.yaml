@@ -282,8 +282,8 @@ schema:
   description: >-
     One row per bag of each product's latest record, with the weight the bag-weight rules read.
   customProperties:
-  - {property: source, value: int_latest_records}
-  - {property: elements, value: {of: variants, position: position}}
+  - {property: source, value: int_snapshot_variants}
+  - {property: matching, value: [{model: int_latest_records, 'on': {coffee_id: coffee_id, run_date: run_date}, rows: keep}]}
   - property: joins
     value:
       product:
@@ -314,22 +314,16 @@ schema:
     physicalType: varchar
     description: >-
       The store's id of the bag, unique within the product's record.
-    customProperties:
-    - {property: expression, value: 'variants[position].variant_id'}
   - name: available
     logicalType: boolean
     physicalType: boolean
     description: >-
       Whether the store has it; true when the store doesn't say.
-    customProperties:
-    - {property: expression, value: 'variants[position].available'}
   - name: price_usd
     logicalType: number
     physicalType: double
     description: >-
       Its price in US dollars; null when the store states another currency, or none.
-    customProperties:
-    - {property: expression, value: 'variants[position].price_usd'}
   - name: grams
     logicalType: integer
     physicalType: integer
@@ -338,7 +332,7 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        case when weight.grams is null then variants[position].grams else weight.grams[position] end
+        case when weight.grams is null then src.grams else weight.grams[position] end
   - name: is_wholesale
     logicalType: boolean
     physicalType: boolean

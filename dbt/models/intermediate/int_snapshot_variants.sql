@@ -6,6 +6,7 @@ select
     cast(src."roaster_id" as varchar) as "roaster_id",
     cast(src."fetched_at" as timestamp with time zone) as "fetched_at",
     cast(src."input_hash" as varchar) as "input_hash",
+    cast(src."grams_key" as varchar) as "grams_key",
     cast((variants[position].variant_id) as varchar) as "variant_id",
     cast((variants[position].title) as varchar) as "title",
     cast((variants[position].price_usd) as double) as "price_usd",

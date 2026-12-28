@@ -1319,14 +1319,14 @@ unit_tests:
     given:
       - input: ref('int_latest_records')
         rows:
-          - {coffee_id: "r:A", run_date: 2026-10-19, input_hash: h, grams_key: kA}
-          - {coffee_id: "r:B", run_date: 2026-10-19, input_hash: h, grams_key: kB}
+          - {coffee_id: "r:A", run_date: 2026-10-19}
+          - {coffee_id: "r:B", run_date: 2026-10-19}
       - input: ref('int_snapshot_variants')
         rows:
-          - {coffee_id: "r:A", run_date: 2026-10-19, position: 1, variant_id: a1, price_usd: 10.0, grams: 907}
-          - {coffee_id: "r:A", run_date: 2026-10-19, position: 2, variant_id: a2, price_usd: 70.0, grams: null}
-          - {coffee_id: "r:A", run_date: 2026-10-12, position: 1, variant_id: a1, price_usd: 9.0, grams: 907}
-          - {coffee_id: "r:B", run_date: 2026-10-19, position: 1, variant_id: b1, price_usd: 17.0, grams: 340}
+          - {coffee_id: "r:A", run_date: 2026-10-19, input_hash: h, grams_key: kA, position: 1, variant_id: a1, price_usd: 10.0, grams: 907}
+          - {coffee_id: "r:A", run_date: 2026-10-19, input_hash: h, grams_key: kA, position: 2, variant_id: a2, price_usd: 70.0, grams: null}
+          - {coffee_id: "r:A", run_date: 2026-10-12, input_hash: h, grams_key: kA, position: 1, variant_id: a1, price_usd: 9.0, grams: 907}
+          - {coffee_id: "r:B", run_date: 2026-10-19, input_hash: h, grams_key: kB, position: 1, variant_id: b1, price_usd: 17.0, grams: 340}
       - input: ref('int_variant_grams')
         format: sql
         rows: select 'kA' as grams_key, 2 as options, [227, 2268]::integer[] as grams
@@ -1724,9 +1724,7 @@ unit_tests:
         rows: []
       - input: ref('int_coffee_flavors')
         rows: []
-      - input: ref('int_coffee_origins')
-        rows: []
-      - input: ref('dec_origin_regions')
+      - input: ref('dec_coffee_origins')
         rows: []
       - input: ref('int_registry')
         rows: []
