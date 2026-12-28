@@ -60,49 +60,6 @@ def test_state_from_history(lake):
     assert status(lake, rid).status == "no_coffee"
 
 
-def test_a_probe_never_moves_a_store_off_a_connector_that_works(lake):
-    rid = "onyxcoffeelab.com"
-    probe(lake, "2026-10-26", rid, platform="woocommerce", final_host="www.onyxcoffeelab.com")
-    run(lake, "2026-10-26", rid, [product("1")], adapter="woocommerce")
-    probe(
-        lake, "2026-11-23", rid, platform="other", final_host="onyxcoffeelab.com"
-    )  # its catalog API timed out
-    r = status(lake, rid).roaster
-    assert (r.adapter, r.host) == ("woocommerce", "www.onyxcoffeelab.com")  # the host it was read at
-    # Moved before this rule, and nothing read there: back to the connector that worked.
-    run(lake, "2026-11-23", rid, [], adapter="generic")
-    assert status(lake, rid).roaster.adapter == "woocommerce"
-    # That one fails too: the probe's answer stands.
-    run(lake, "2026-11-30", rid, None, adapter="woocommerce")
-    r = status(lake, rid).roaster
-    assert (r.adapter, r.host) == ("generic", "onyxcoffeelab.com")
-
-
-@pytest.mark.parametrize("platform, adapter", [("shopify", "shopify"), ("squarespace?", "squarespace")])
-def test_a_probe_that_names_another_platform_is_followed(lake, platform, adapter):
-    rid = "onyxcoffeelab.com"
-    probe(lake, "2026-10-26", rid, platform="woocommerce")
-    run(lake, "2026-10-26", rid, [product("1")], adapter="woocommerce")
-    probe(lake, "2026-11-23", rid, platform=platform)
-    assert status(lake, rid).roaster.adapter == adapter
-
-
-def test_the_generic_crawl_keeps_a_store_it_reads(lake):
-    rid = "onyxcoffeelab.com"
-    run(lake, "2026-10-26", rid, [product("1")], adapter="woocommerce")
-    probe(lake, "2026-11-23", rid, platform="other")
-    run(lake, "2026-11-23", rid, [product("1")], adapter="generic")
-    assert status(lake, rid).roaster.adapter == "generic"
-
-
-def test_a_connector_that_read_nothing_last_time_is_not_kept(lake):
-    rid = "onyxcoffeelab.com"
-    run(lake, "2026-10-26", rid, [product("1")], adapter="woocommerce")
-    run(lake, "2026-11-02", rid, [], adapter="woocommerce")
-    probe(lake, "2026-11-23", rid, platform="woocommerce?")
-    assert status(lake, rid).roaster.adapter == "generic"
-
-
 def test_opt_out_via_lake(lake):
     from datetime import UTC, datetime
 

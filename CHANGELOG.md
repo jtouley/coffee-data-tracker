@@ -274,9 +274,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
-- A monthly probe no longer moves a store off a connector that works. A catalog API that didn't answer the probe made
-  it name the store generic, and the generic crawl often reads nothing there. The connector that last read products is
-  now kept until it fails or reads nothing.
+- A store the monthly probe moved to the generic crawl because its catalog API didn't answer that once no longer reads
+  as empty. When the generic crawl finds nothing, the WooCommerce or Square Online connector that last read the
+  store's products is asked in the same visit.
 - robots.txt is checked on where an address with `..` leads, encoded or not, as well as on the address as written:
   `/product/../wp-admin/x` no longer passes a `Disallow: /wp-admin/`.
 - A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,

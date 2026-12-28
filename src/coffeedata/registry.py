@@ -401,40 +401,6 @@ def source_flags(lake: Lake, doc: object = UNREAD) -> tuple[list[str], set[str]]
     return decisions.source_roasters(doc), set(decisions.not_roasters(doc))  # type: ignore[arg-type]
 
 
-# The platform connector that last read products from a roaster, when it is a specific one (not the generic crawl) and
-# has not failed or come back empty since; and the host it read them at: that of the last ok probe that named the
-# platform, else the seed's, if the seed names it.
-WORKING_SQL = r"""
-with last_read as (
-    select roaster_id, arg_max(adapter, (fetched_at, batch_id)) as adapter, max(fetched_at) as read_at
-    from {fetches} where status = 'ok' and products > 0 and adapter is not null group by roaster_id
-)
-select w.roaster_id, w.adapter, coalesce(
-    (select arg_max(p.final_host, p.probed_at) from {probes} p
-     where p.roaster_id = w.roaster_id and p.status = 'ok' and rtrim(p.platform, '?') = w.adapter),
-    (select any_value(nullif(s.final_host, '')) from read_csv(?, header = true, all_varchar = true) s
-     where s.roaster_id = w.roaster_id and rtrim(s.platform, '?') = w.adapter)
-) as host
-from last_read w
-where w.adapter in ('shopify', 'woocommerce', 'squarespace', 'square_online')
-  and not exists (
-      select 1 from {fetches} f
-      where f.roaster_id = w.roaster_id and f.adapter = w.adapter and f.fetched_at > w.read_at
-  )
-"""
-
-
-def _keep_working(r: Roaster, working: dict[str, tuple[str, str | None]]) -> Roaster:
-    """The roaster on the connector that works for it, when its latest probe would move it to the generic crawl. A
-    probe names a store generic when the platform's catalog API didn't answer it, a passing timeout or refusal
-    included, and the generic crawl often finds nothing there: four stores went from a full catalog to an empty one
-    that way. The old connector is asked until it fails or reads nothing; then the probe's answer stands."""
-    if r.adapter != "generic" or r.roaster_id not in working:
-        return r
-    adapter, host = working[r.roaster_id]
-    return r.model_copy(update={"platform": adapter, "host": host or r.host})
-
-
 def _current(
     lake: Lake, seed: Path, added: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
 ) -> list[RoasterState]:
@@ -442,15 +408,10 @@ def _current(
     # the owner's not-a-roaster flags are dropped in the SQL, before the stores are decided (never probed or crawled)
     cur = con.execute(state_sql(lake, added, dropped) + " order by roaster_id", [str(seed)])
     cols = [d[0] for d in cur.description]
-    rows = cur.fetchall()
-    working_sql = WORKING_SQL.format(fetches=lake.scan("fetches"), probes=lake.scan("probes"))
-    working = {
-        rid: (adapter, host) for rid, adapter, host in con.execute(working_sql, [str(seed)]).fetchall()
-    }
     out = []
     from .http import schedule_only_host
 
-    for row in rows:
+    for row in cur.fetchall():
         r = dict(zip(cols, row, strict=True))
         # a host only the scheduled importers job may fetch is never a roaster, from the seed or a lake addition
         if schedule_only_host(r["roaster_id"]) or schedule_only_host(r["host"]):
@@ -465,7 +426,7 @@ def _current(
         )
         out.append(
             RoasterState(
-                _keep_working(roaster, working),
+                roaster,
                 r["status"],
                 str(r["last_probed"]) if r["last_probed"] else None,
                 r["canonical_roaster_id"],

@@ -212,8 +212,35 @@ def recorded_kind(e: BaseException) -> str | None:
         return None
 
 
+def _read_in_part(res: Result, e: PartialCatalog) -> None:
+    """A catalog read only in part, marked so: dbt keeps the rest listed instead of delisting it."""
+    res.items = list({i.product_id: i for i in e.items}.values())
+    res.partial = True
+    res.partial_reason = f"partial: {e}"[:300]
+
+
+def _ask_before(client: PoliteClient, before: Roaster, res: Result) -> None:
+    """The generic crawl read nothing from this store: ask the connector that last read products from it (`before`,
+    connectors_before), and count the fetch as that connector's if it reads any. If it doesn't, the generic crawl's
+    empty answer stands."""
+    try:
+        res.items = list({i.product_id: i for i in fetch_catalog(client, before)}.values())
+    except PartialCatalog as e:
+        res.deadline = stopped_by_deadline(e)
+        if e.items:
+            _read_in_part(res, e)
+    except Exception as e:  # noqa: BLE001 - logged; the store did answer the generic crawl, with nothing
+        log.warning("%s: read nothing as generic, and as %s: %s", before.roaster_id, before.adapter, e)
+    if res.items:
+        res.roaster = before
+
+
 def ingest_one(
-    client: PoliteClient, roaster: Roaster, resume: dict | None = None, known_products: int | None = None
+    client: PoliteClient,
+    roaster: Roaster,
+    resume: dict | None = None,
+    known_products: int | None = None,
+    before: Roaster | None = None,
 ) -> Result:
     res = Result(roaster, datetime.now(UTC).replace(microsecond=0))
     start = time.monotonic()
@@ -222,12 +249,12 @@ def ingest_one(
             res.items = list(
                 {i.product_id: i for i in fetch_catalog(client, roaster, resume, known_products)}.values()
             )  # feeds repeat items
+            if before is not None and not res.items:
+                _ask_before(client, before, res)
         except PartialCatalog as e:
             res.deadline = stopped_by_deadline(e)
-            if e.items:  # what it read, marked partial: dbt keeps the rest listed instead of delisting it
-                res.items = list({i.product_id: i for i in e.items}.values())
-                res.partial = True
-                res.partial_reason = f"partial: {e}"[:300]
+            if e.items:
+                _read_in_part(res, e)
                 if e.page is not None:
                     res.resume_at = {"page": e.page, "items": res.items}
             else:  # nothing read: an error, never an empty catalog
@@ -259,6 +286,7 @@ def _attempt(
     known: int | None,
     guard: crashguard.Guard | None = None,
     last: bool = False,
+    before: Roaster | None = None,
 ) -> Result:
     """One roaster's fetch, in a worker. Its in-flight marker (guard) is written when the worker starts it, not when
     it is queued (every roaster is queued at once), and removed when it returns: only the fetches actually running
@@ -267,10 +295,10 @@ def _attempt(
         guard.start(roaster.roaster_id)
     try:
         with client.last_try(last):
-            if resume is None and known is None:
+            if resume is None and known is None and before is None:
                 res = ingest_one(client, roaster)
             else:
-                res = ingest_one(client, roaster, resume, known)
+                res = ingest_one(client, roaster, resume, known, before)
     except Exception:  # contained by run(): the fetch returned, with an error
         if guard is not None:
             guard.end(roaster.roaster_id)
@@ -289,6 +317,43 @@ def known_products(lake: Lake) -> dict[str, int]:
             where status = 'ok' and products > 0 and not coalesce(partial, false) and roaster_id is not null
             group by 1"""
     return dict(retry_transient(lambda: lake.connect().execute(q).fetchall()))
+
+
+# The connectors a generic crawl may fall back on: those without a platform-wide request budget (connectors.Connector.
+# rps), which only the platform's own job may spend.
+ASKED_AGAIN = ("woocommerce", "square_online")
+
+
+def connectors_before(lake: Lake, roasters: list[Roaster]) -> dict[str, Roaster]:
+    """The generic roasters whose products a platform connector (ASKED_AGAIN) was the last to read, as that connector
+    read them. A probe names a store generic when its catalog API didn't answer that one request, a passing timeout
+    or refusal included, and the generic crawl often finds nothing there. The host is the one the platform's last ok
+    probe before that read gave, when it is this store's (same registrable name): never another store's."""
+    generic = {r.roaster_id: r for r in roasters if r.adapter == "generic"}
+    if not generic:
+        return {}
+    q = f"""with last_read as (
+                select roaster_id, arg_max(adapter, (fetched_at, batch_id)) as adapter, max(fetched_at) as read_at
+                from {lake.scan("fetches")} where status = 'ok' and products > 0 and adapter is not null
+                group by roaster_id
+            )
+            select r.roaster_id, r.adapter,
+                   (select arg_max(p.final_host, p.probed_at) from {lake.scan("probes")} p
+                    where p.roaster_id = r.roaster_id and p.status = 'ok' and rtrim(p.platform, '?') = r.adapter
+                      and p.probed_at <= r.read_at) as host
+            from last_read r where r.adapter in {ASKED_AGAIN}"""
+    seed = {s["roaster_id"]: s for s in registry.load_seed()}
+    out = {}
+    for rid, adapter, host in retry_transient(lambda: lake.connect().execute(q).fetchall()):
+        if rid not in generic:
+            continue
+        now, s = generic[rid], seed.get(rid, {})
+        if not host and (s.get("platform") or "").rstrip("?") == adapter:
+            host = s.get("final_host")
+        if not host or registry.host_key(host) != registry.host_key(now.host):
+            host = now.host
+        out[rid] = now.model_copy(update={"platform": adapter, "host": host})
+    return out
 
 
 # A store whose fetch ended partial (an ok fetch marked partial, no complete one) in each of this many run dates in a
@@ -649,6 +714,7 @@ def run(
     # empty page: its latest complete ok fetch is the very fetch that came back short, and a suspect's short count
     # as the known size would let a short page end the re-fetch at the same truncation.
     known = {k: v for k, v in known_products(lake).items() if k not in refetch}
+    before = connectors_before(lake, queue_all)
     stats: Counter = Counter()
     by_adapter: dict[str, Counter] = {}
     failures: list[str] = []
@@ -778,7 +844,8 @@ def run(
             p = progress.get(r.roaster_id)
             resume_at = p and {"page": p["page"], "items": p["items"]}
             last = round_ == rounds - 1
-            fut = ex.submit(_attempt, client, r, resume_at, known.get(r.roaster_id), guard, last)
+            fut = ex.submit(_attempt, client, r, resume_at, known.get(r.roaster_id), guard, last,
+                            before.get(r.roaster_id))  # fmt: skip
             futures[fut] = r
             running.add(fut)
 
