@@ -14,18 +14,26 @@ models:
   - name: coffee_id
     data_type: varchar
     description: The coffee.
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster (public_roaster.roaster_id).
   - name: variant_id
     data_type: varchar
     description: The bag.
+    data_tests:
+    - not_null
   - name: run_date
     data_type: date
     description: The run it was seen in.
+    data_tests:
+    - not_null
   - name: event
     data_type: varchar
     description: What happened (public_price_event.event).
+    data_tests:
+    - not_null
   - name: price_usd
     data_type: double
     description: Price after the change, USD.
@@ -38,89 +46,29 @@ models:
   - name: change
     data_type: varchar
     description: 'removed: the previous release''s; added: this build''s.'
+    data_tests:
+    - not_null
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_event_moves__unique_key
-      description: One row per "coffee_id", "variant_id", "run_date", "event", "change".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "coffee_id", "variant_id",
-          "run_date", "event", "change" having count(*) > 1)
+        columns:
+        - coffee_id
+        - variant_id
+        - run_date
+        - event
+        - change
+  - odcs_check:
+      name: odcs__rpt_event_moves__enum_event
+      description: Every event is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "event" IS NOT NULL AND "event" NOT IN ('new', 'relisted',
+          'price', 'availability', 'removed')) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
-        severity: warn
+        severity: error
         meta:
           contract: rpt_event_moves
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_event_moves__not_null_coffee_id
-      description: Every row has a coffee_id.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "coffee_id" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_event_moves
-          rule: not_null_coffee_id
-          dimension: conformity
-          column: coffee_id
-  - odcs_check:
-      name: odcs__rpt_event_moves__not_null_variant_id
-      description: Every row has a variant_id.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "variant_id" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_event_moves
-          rule: not_null_variant_id
-          dimension: conformity
-          column: variant_id
-  - odcs_check:
-      name: odcs__rpt_event_moves__not_null_run_date
-      description: Every row has a run_date.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "run_date" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_event_moves
-          rule: not_null_run_date
-          dimension: conformity
-          column: run_date
-  - odcs_check:
-      name: odcs__rpt_event_moves__not_null_event
-      description: Every row has a event.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "event" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_event_moves
-          rule: not_null_event
+          rule: enum_event
           dimension: conformity
           column: event
-  - odcs_check:
-      name: odcs__rpt_event_moves__not_null_change
-      description: Every row has a change.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "change" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_event_moves
-          rule: not_null_change
-          dimension: conformity
-          column: change

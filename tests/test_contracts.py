@@ -39,6 +39,24 @@ def test_thresholds_are_the_ones_dbt_uses():
     assert (sla["latency"]["value"], sla["latency"]["unit"]) == (DBT_VARS["max_run_age_days"], "d")
 
 
+def test_a_release_is_compared_on_the_columns_its_contract_takes():
+    """The dbt var compared_columns, by which a column the served release lacks is reported, names each column that
+    rpt_previous_* take of it, and no other."""
+    reports = yaml.safe_load((CONTRACTS / "models/reports.odcs.yaml").read_text())["schema"]
+    source = {
+        t["name"]: next(p["value"] for p in t["customProperties"] if p["property"] == "source")
+        for t in reports
+    }
+    taken = {
+        source[t["name"]]["served"]: [p["name"] for p in t["properties"]]
+        for t in reports
+        if isinstance(source[t["name"]], dict)
+    }
+    assert {t: set(c) for t, c in taken.items()} == {
+        t: set(c) for t, c in DBT_VARS["compared_columns"].items()
+    }
+
+
 def test_the_ai_context_asks_questions_and_points_at_real_files():
     """The context guides AI agents: canonical questions only (no answers, the owner's choice), no context on columns
     (ODCS v3.2.0 allows it on the contract and tables), and every linked file in this repository exists."""

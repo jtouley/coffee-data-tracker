@@ -183,8 +183,8 @@ defaults.
   param change only changes which products are flagged.
 - **The crawl flag.** Off stops scheduled crawls of the store (`ingest.select_states`, crawl-retry's parked stores
   and the fetch-health re-fetch) once a draft carrying it is published; a live check still runs.
-- **Adding a rule** is one `RuleType` entry in `coffeedata.rules`, its model `dbt/models/decisions/flags/
-  flag_<id>.sql` and its table in `contracts/models/decisions.odcs.yaml`, its line in `dec_flags`, and its default in
+- **Adding a rule** is one `RuleType` entry in `coffeedata.rules`, its model `flag_<id>`
+  (a table in `contracts/models/decisions.odcs.yaml`), its line in `dec_flags`, and its default in
   `dbt_project.yml`'s `rules` var (a test checks the var matches the code). The settings schema, the Queue, the Case and the readiness come from the entry.
 
 ## The control plane

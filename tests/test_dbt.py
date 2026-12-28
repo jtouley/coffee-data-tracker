@@ -23,9 +23,9 @@ PRIVATE_MODELS = {p.stem for p in (ROOT / "dbt_importers/models").rglob("*") if 
 pytestmark = needs_dbt
 
 
-def run_dbt(lake, tmp_path, *args, build_id="", **extra_vars):
+def run_dbt(lake, tmp_path, *args, build_id="", served="", **extra_vars):
     """dbt over a lake as covenant runs it: the lake's folders are its files, and the build's id is in the
-    environment."""
+    environment, with the folder of what is served now (lakehelp.served_now), if anything is."""
     return subprocess.run(
         [
             "dbt",
@@ -47,6 +47,7 @@ def run_dbt(lake, tmp_path, *args, build_id="", **extra_vars):
             "COVENANT_STAGED": str(lake.root),
             "COVENANT_WAREHOUSE": str(tmp_path / "coffee.duckdb"),
             "COVENANT_BUILD_ID": build_id,
+            "COVENANT_SERVED": str(served),
         },  # fmt: skip
         capture_output=True,
         text=True,

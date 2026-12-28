@@ -14,6 +14,8 @@ models:
   - name: coffee_id
     data_type: varchar
     description: The coffee.
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster's normalized domain.
@@ -69,32 +71,52 @@ models:
     data_type: date
     description: Latest weekly run that listed it.
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_previous_coffees__unique_key
-      description: One row per "coffee_id".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "coffee_id" having count(*)
-          > 1)
+        columns:
+        - coffee_id
+  - odcs_check:
+      name: odcs__rpt_previous_coffees__enum_catalog_status
+      description: Every catalog_status is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "catalog_status" IS NOT NULL AND "catalog_status" NOT
+          IN ('available', 'preorder', 'sold_out', 'archived', 'delisted')) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
-        severity: warn
+        severity: error
         meta:
           contract: rpt_previous_coffees
-          rule: unique_key
+          rule: enum_catalog_status
           dimension: conformity
-          column: null
+          column: catalog_status
   - odcs_check:
-      name: odcs__rpt_previous_coffees__not_null_coffee_id
-      description: Every row has a coffee_id.
+      name: odcs__rpt_previous_coffees__enum_process
+      description: Every process is one the contract lists; another is new, to review.
       arguments:
-        measure_sql: select count(*) FILTER (WHERE "coffee_id" is null) from {object}
+        measure_sql: select count(*) FILTER (WHERE "process" IS NOT NULL AND "process" NOT IN ('washed',
+          'natural', 'honey', 'anaerobic', 'other')) from {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:
-        severity: warn
+        severity: error
         meta:
           contract: rpt_previous_coffees
-          rule: not_null_coffee_id
+          rule: enum_process
           dimension: conformity
-          column: coffee_id
+          column: process
+  - odcs_check:
+      name: odcs__rpt_previous_coffees__enum_roast_level
+      description: Every roast_level is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "roast_level" IS NOT NULL AND "roast_level" NOT IN
+          ('light', 'medium', 'dark')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: rpt_previous_coffees
+          rule: enum_roast_level
+          dimension: conformity
+          column: roast_level

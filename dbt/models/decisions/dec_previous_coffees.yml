@@ -12,9 +12,12 @@ models:
   columns:
   - name: coffee_id
     data_type: varchar
-    description: The coffee.
+    description: <roaster domain>:<store product id>; stable across runs and renames.
     data_tests:
     - not_null
+  - name: last_seen
+    data_type: date
+    description: Latest weekly run that listed it.
   data_tests:
   - unique_key:
       arguments:

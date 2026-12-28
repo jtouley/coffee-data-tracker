@@ -382,7 +382,7 @@ def release_change_counts(con) -> list[tuple[tuple[str, str, str], int]]:
 def release_notes(db: Path) -> list[str]:
     """What this build (`db`) changes against the served release, one line per public table: the rows added,
     removed and changed, each split by reason, then what couldn't be compared (a column or table the served release
-    lacks, or a release that couldn't be read). Unexplained and incomplete ones are what release_changes_explained
+    lacks, or a table whose served copy is gone). Unexplained and incomplete ones are what release_changes_explained
     warns on."""
     import duckdb
 

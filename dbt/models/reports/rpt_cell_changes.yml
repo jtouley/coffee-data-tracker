@@ -14,9 +14,13 @@ models:
   - name: origin_country
     data_type: varchar
     description: The cell's origin.
+    data_tests:
+    - not_null
   - name: process
     data_type: varchar
     description: The cell's process.
+    data_tests:
+    - not_null
   - name: change
     data_type: varchar
     description: What happened to it.
@@ -24,49 +28,11 @@ models:
     data_type: varchar
     description: Why, as far as the build can show (release_changes); unexplained otherwise.
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_cell_changes__unique_key
-      description: One row per "origin_country", "process".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "origin_country", "process"
-          having count(*) > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_changes
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_cell_changes__not_null_origin_country
-      description: Every row has a origin_country.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "origin_country" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_changes
-          rule: not_null_origin_country
-          dimension: conformity
-          column: origin_country
-  - odcs_check:
-      name: odcs__rpt_cell_changes__not_null_process
-      description: Every row has a process.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "process" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_changes
-          rule: not_null_process
-          dimension: conformity
-          column: process
+        columns:
+        - origin_country
+        - process
   - odcs_check:
       name: odcs__rpt_cell_changes__known_change
       description: The value is one listed here. Only a warning, as this is a step of a report.

@@ -652,41 +652,67 @@ schema:
       When the fetch of next_complete_run ended: when a bag that is gone was seen to be.
     customProperties:
     - {property: from, value: run.next_complete_at}
+- name: dec_previous_seen
+  physicalName: dec_previous_seen
+  physicalType: table
+  description: >-
+    One row: the last weekly run that the coffees of the release customers get now were seen in.
+  customProperties:
+  - {property: source, value: dec_previous_coffees}
+  - {property: grain, value: []}
+  properties:
+  - name: last_seen
+    logicalType: date
+    physicalType: date
+    description: >-
+      That run; null when nothing is served.
+    customProperties:
+    - {property: measure, value: {max: last_seen}}
 - name: dec_previous_release
   physicalName: dec_previous_release
   physicalType: table
   description: >-
-    One row: the release customers get now, which this build's catalog is compared with.
+    One row: the release customers get now, which this build's catalog is compared with. The rules that read it run in
+    the gate, so a served copy that is gone reads as nothing served.
+  customProperties:
+  - {property: source, value: covenant_served}
+  - {property: filter, value: item = 'public_coffee'}
+  - property: joins
+    value:
+      release: {model: stg_builds, 'on': {build_id: build_id}}
+      seen: {model: dec_previous_seen, 'on': {}}
+  - {property: grain, value: []}
   properties:
   - name: run_date
     logicalType: date
     physicalType: date
     description: >-
-      The run it is of; null when nothing is served.
+      The run it is of, by its record in builds, else the last its coffees were seen in; null when nothing is served.
+    customProperties:
+    - {property: expression, value: 'max(coalesce(release.run_date, seen.last_seen))'}
   - name: has_coffees
     logicalType: boolean
     physicalType: boolean
     description: >-
       Its public_coffee is there to compare with; false when nothing is served.
-    primaryKey: true
-    primaryKeyPosition: 1
-    unique: true
     required: true
+    customProperties:
+    - {property: expression, value: bool_or(state = 'there')}
+    - {property: default, value: false}
 - name: dec_previous_coffees
   physicalName: dec_previous_coffees
   physicalType: table
   description: >-
     One row per coffee in the public_coffee customers get now; none when nothing is served.
+  customProperties:
+  - {property: source, value: {served: public_coffee, mayBeGone: a copy that is gone must never fail a build}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The coffee.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
+  - name: last_seen
 - name: dec_catalog_candidates
   physicalName: dec_catalog_candidates
   physicalType: table
@@ -694,113 +720,69 @@ schema:
     One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. is_coffee is the
     classifier's answer before the owner's decision; was_public is membership of the served release's public_coffee
     (false when nothing is served).
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - property: matching
+    value:
+    - {model: dec_product_versions, 'on': {coffee_id: coffee_id, input_hash: input_hash}, rows: keep}
+    - {model: int_products, 'on': {input_hash: input_hash}, rows: keep}
+  - property: joins
+    value:
+      decided: {model: dec_product_versions, 'on': {coffee_id: coffee_id, input_hash: input_hash}}
+      product: {model: int_products, 'on': {input_hash: input_hash}}
+      verdict: {model: stg_verdicts, 'on': {input_hash: input_hash}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      <roaster domain>:<store product id> (int_snapshots.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
   - name: product_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product id.
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The weekly run (the Monday of its ISO week).
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Everything the classifier and the extraction rules read (macro product_input_hash).
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags.
-    items: {logicalType: string}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Hash of the description; its text is in bodies.
   - name: variants
-    logicalType: array
-    physicalType: 'STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]'
-    description: >-
-      Each bag size or option: variant id, title, price as the store states it (price_usd: the name predates currency),
-      grams where known, availability, and currency: the price's currency as the store states it (ISO 4217), null when
-      the store states none and before raw 1.6.0. dbt publishes USD prices only.
-    items: {logicalType: object}
   - name: url
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's page on the store.
   - name: decision
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.
+    customProperties:
+    - {property: from, value: decided.decision}
   - name: is_coffee
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       Whether the version counts as coffee in this build.
+    customProperties:
+    - {property: from, value: product.is_coffee}
   - name: classified_by
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      claude (a stored verdict decided) or rules.
+    customProperties:
+    - {property: from, value: product.classified_by}
   - name: reason
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Why (products.decide_why): verdict:<label> when Claude's verdict decided, else the rule that did
-      (classify.decision): excluded:<rule>, sauce, sweets, drinks, coffee_words, country, demonym, coffee_type, or
-      signals:<n>; excluded:keyword:<field>:<phrase> when an owner's keyword filter excluded it. An explanation only
-      (product_decisions); nothing public reads it, and no test on it gates a release.
+    customProperties:
+    - {property: from, value: product.reason}
   - name: verdict_label
     logicalType: string
     physicalType: varchar
     description: >-
       Claude's stored verdict on this version, if any.
+    customProperties:
+    - {property: from, value: verdict.label}
   - name: first_record
-    logicalType: date
-    physicalType: date
-    description: >-
-      The run the product was first recorded in, whether or not it counted as coffee then.
   - name: was_public
     logicalType: boolean
     physicalType: boolean
     description: >-
       The served release's public tables hold it.
+    customProperties:
+    - {property: matching, value: {model: dec_previous_coffees, 'on': {coffee_id: coffee_id}}}
   - name: relevant
     logicalType: boolean
     physicalType: boolean
     description: >-
       Worth a flag: public now, or called coffee by the classifier or by the decision that holds.
+    customProperties:
+    - {property: expression, value: was_public or product.is_coffee or decided.is_coffee}
 - name: dec_candidate_texts
   physicalName: dec_candidate_texts
   physicalType: table
@@ -890,21 +872,22 @@ schema:
     One row per product whose classifier answer differs from the served release (rule verdict_flip, family classifier):
     direction removed or added. The flag_* contract: coffee_id, roaster_id, direction, evidence (JSON text),
     evidence_key (the evidence without the product's identity).
+  customProperties:
+  - {property: source, value: dec_catalog_candidates}
+  - {property: joins, value: {release: {model: dec_previous_release, 'on': {}}}}
+  # A product the owner decided is the owner's, not the classifier's. One first recorded after the served release's run
+  # is new, no other answer.
+  - property: filter
+    value: >-
+      decision is null and release.has_coffees and release.run_date is not null
+      and ((was_public and not is_coffee) or (not was_public and is_coffee and first_record <= release.run_date))
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      <roaster domain>:<store product id> (int_snapshots.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
   - name: direction
     logicalType: string
     physicalType: varchar
@@ -914,16 +897,24 @@ schema:
     enum:
     - value: added
     - value: removed
+    customProperties:
+    - {property: expression, value: case when was_public then 'removed' else 'added' end}
   - name: evidence
     logicalType: object
     physicalType: json
     description: >-
       The verdict, who classified it and the reason.
+    customProperties:
+    - property: expression
+      value: >-
+        to_json({ 'verdict': verdict_label, 'classified_by': classified_by, 'reason': reason })
   - name: evidence_key
     logicalType: string
     physicalType: varchar
     description: >-
       What the evidence comes down to, so that a dismissed flag returns only for a new reason.
+    customProperties:
+    - {property: expression, value: 'direction || '':'' || coalesce(''verdict:'' || verdict_label, reason)'}
 - name: flag_shared_body
   physicalName: flag_shared_body
   physicalType: table

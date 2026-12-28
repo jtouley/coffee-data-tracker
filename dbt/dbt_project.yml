@@ -63,12 +63,8 @@ vars:
   # The day of the build, for freshness (empty: no check), and the served release the volume check compares with.
   today: ""
   baseline_build: ""
-  # The served release's public tables, set by `coffeedata build`: a folder with a copy of each and each one's
-  # columns. release_changes reconciles this build's public tables against them (empty: nothing served, nothing to
-  # reconcile).
-  previous_release: ""
-  previous_release_columns: {}
-  # The columns of each public table that release_changes compares, or needs to say why a row changed.
+  # The columns of each public table that release_changes compares, or needs to say why a row changed: those that
+  # rpt_previous_* take of the release customers get now (tests/test_contracts.py). One that release lacks is reported.
   compared_columns:
     public_coffee: [coffee_id, roaster_id, is_listed, catalog_status, is_wholesale, is_blend, origin_country, process,
       in_stock, price_per_100g, first_seen, coffee_name, roast_level, min_price_usd, weeks_listed, last_seen]
@@ -219,3 +215,6 @@ models:
     ops:
       # What the owner reads about a build: its run, its flags, what it changes. Never public.
       +materialized: table
+      # After the gate, so they can never hold back a release.
+      mart_flags: {+tags: [report_only]}
+      release_changes: {+tags: [report_only]}

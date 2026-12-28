@@ -623,6 +623,16 @@ def test_a_build_without_release_notes_measures_no_removals(tmp_path):
     assert not [k for k in ph.build_metrics([not_reconciled], "b") if k.startswith("release:")]
 
 
+@pytest.mark.parametrize("why", ["not_reconciled:served_copy_gone", "schema:missing_table"])
+def test_coffees_that_were_not_compared_measure_no_removals(tmp_path, why):
+    """No row removed is what such a build recorded, and 0% would say that every coffee was looked for."""
+    record = _record(tmp_path, [
+        ("b", "node", "model.coffeedata.public_coffee", "model", "success", None, None, 43220),
+        ("b", "release_change", f"public_coffee:{why}", None, None, None, 1.0, None),
+    ])  # fmt: skip
+    assert not [k for k in ph.build_metrics([record], "b") if k.startswith("release:")]
+
+
 def test_a_platform_storing_coffees_without_a_price_shows_as_itself(tmp_path):
     """WooCommerce's sizes were stored without prices for weeks: fill:price_per_100g also needs a bag weight, so it
     never said which was missing. fill:price needs only a price on one size."""

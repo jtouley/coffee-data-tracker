@@ -86,3 +86,48 @@ models:
       arguments:
         columns:
         - coffee_id
+  - odcs_check:
+      name: odcs__dec_catalog_candidates__enum_decision
+      description: Every decision is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "decision" IS NOT NULL AND "decision" NOT IN ('include',
+          'exclude')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: dec_catalog_candidates
+          rule: enum_decision
+          dimension: conformity
+          column: decision
+  - odcs_check:
+      name: odcs__dec_catalog_candidates__enum_classified_by
+      description: Every classified_by is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "classified_by" IS NOT NULL AND "classified_by" NOT
+          IN ('claude', 'rules')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: dec_catalog_candidates
+          rule: enum_classified_by
+          dimension: conformity
+          column: classified_by
+  - odcs_check:
+      name: odcs__dec_catalog_candidates__enum_verdict_label
+      description: Every verdict_label is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "verdict_label" IS NOT NULL AND "verdict_label" NOT
+          IN ('coffee', 'not_coffee', 'unsure')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: dec_catalog_candidates
+          rule: enum_verdict_label
+          dimension: conformity
+          column: verdict_label

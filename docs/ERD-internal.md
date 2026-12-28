@@ -117,7 +117,7 @@ erDiagram
 | `mart_crawl_slo_profile` | ops | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique_key (warn, not a key): metric | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `mart_flags` | ops | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | unique_key: rule, coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `product_decisions` | ops | 17 | Not stated in the model's description. | unique_key: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
-| `release_changes` | ops | 4 | One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. | unique_key: table_name, item, change | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `release_changes` | ops | 4 | One row per row this build's public tables add, remove or change against the release customers get now (as they were when this build began), with the reason the build can show for it, and one per comparison that couldn't be made in full. | unique_key: table_name, item, change | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `run_completeness` | ops | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `screen_scores` | ops | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 
@@ -136,32 +136,106 @@ erDiagram
 
 ```mermaid
 erDiagram
-    rpt_cell_changes
-    rpt_cell_coffees
+    rpt_cell_changes {
+        varchar origin_country PK
+        varchar process PK
+    }
+    rpt_cell_coffees {
+        varchar side PK
+        varchar origin_country PK
+        varchar market_process PK
+    }
+    rpt_cells_added {
+        varchar origin_country PK
+        varchar process PK
+    }
+    rpt_cells_changed {
+        varchar origin_country PK
+        varchar process PK
+    }
+    rpt_cells_removed {
+        varchar origin_country PK
+        varchar process PK
+    }
+    rpt_coffee_advance {
+        varchar coffee_id PK
+    }
     rpt_coffee_changes {
         varchar coffee_id PK
     }
+    rpt_coffee_events {
+        varchar coffee_id PK
+    }
+    rpt_coffees_added {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    rpt_coffees_changed {
+        varchar coffee_id PK
+    }
+    rpt_coffees_removed {
+        varchar coffee_id PK
+    }
     rpt_event_changes {
-        varchar coffee_id
-        varchar variant_id
+        varchar coffee_id PK
+        varchar variant_id PK
+        date run_date PK
+        varchar event PK
+        varchar change PK
     }
     rpt_event_moves {
-        varchar coffee_id
+        varchar coffee_id PK
         varchar roaster_id
-        varchar variant_id
+        varchar variant_id PK
+        date run_date PK
+        varchar event PK
+        varchar change PK
+    }
+    rpt_events_added {
+        varchar coffee_id PK
+        varchar roaster_id
+        varchar variant_id PK
+        date run_date PK
+        varchar event PK
+    }
+    rpt_events_removed {
+        varchar coffee_id PK
+        varchar roaster_id
+        varchar variant_id PK
+        date run_date PK
+        varchar event PK
+    }
+    rpt_flagged_products {
+        varchar coffee_id PK
     }
     rpt_history_moves {
         varchar coffee_id PK
     }
-    rpt_previous_cells
+    rpt_latest_coffees {
+        varchar coffee_id PK
+    }
+    rpt_market_coffees {
+        varchar side PK
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    rpt_previous_cells {
+        varchar origin_country PK
+        varchar process PK
+    }
+    rpt_previous_coffee_events {
+        varchar coffee_id PK
+    }
     rpt_previous_coffees {
         varchar coffee_id PK
         varchar roaster_id
     }
     rpt_previous_events {
-        varchar coffee_id
+        varchar coffee_id PK
         varchar roaster_id
-        varchar variant_id
+        varchar variant_id PK
+        date run_date PK
+        varchar event PK
     }
     rpt_previous_roasters {
         varchar roaster_id PK
@@ -169,37 +243,85 @@ erDiagram
     rpt_roaster_changes {
         varchar roaster_id PK
     }
-    rpt_schema_gaps
+    rpt_roasters_added {
+        varchar roaster_id PK
+    }
+    rpt_roasters_changed {
+        varchar roaster_id PK
+    }
+    rpt_roasters_removed {
+        varchar roaster_id PK
+    }
+    rpt_row_changes {
+        varchar table_name PK
+        varchar item PK
+        varchar change PK
+    }
+    rpt_schema_gaps {
+        varchar table_name PK
+        varchar item PK
+    }
+    rpt_served_tables {
+        varchar table_name PK
+    }
 ```
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `rpt_cell_changes` | reports | 4 | One row per market cell this build's public_market_weekly adds, removes or changes, with the reason. | unique_key (warn, not a key): origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_cell_coffees` | reports | 4 | One row per release and market cell, with a hash of the coffees that make it up. | unique_key (warn, not a key): side, origin_country, market_process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_coffee_changes` | reports | 3 | One row per coffee this build's public_coffee adds, removes or changes, with the reason. | unique_key (warn, not a key): coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_event_changes` | reports | 6 | One row per price event this build's public_price_event adds or removes (rpt_event_moves), with the reason. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event, change | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_event_moves` | reports | 9 | One row per price event that only one of the two releases has, every compared column taken into account. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event, change | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_history_moves` | reports | 1 | One row per coffee both releases have whose history moved other than by the weeks since the previous release. | unique_key (warn, not a key): coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_previous_cells` | reports | 8 | One row per cell of the public_market_weekly customers get now, with the columns release_changes compares. | unique_key (warn, not a key): origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_previous_coffees` | reports | 16 | One row per coffee in the public_coffee customers get now, with the columns release_changes compares. | unique_key (warn, not a key): coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_previous_events` | reports | 8 | One row per price event in the public_price_event customers get now, with the columns release_changes compares. | unique_key (warn, not a key): coffee_id, variant_id, run_date, event | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_previous_roasters` | reports | 8 | One row per roaster in the public_roaster customers get now, with the columns release_changes compares. | unique_key (warn, not a key): roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_roaster_changes` | reports | 3 | One row per roaster this build's public_roaster adds, removes or changes, with the reason. | unique_key (warn, not a key): roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
-| `rpt_schema_gaps` | reports | 3 | One row per compared table the served release lacks, and per compared column a table of it lacks. | unique_key (warn, not a key): table_name, item | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_cell_changes` | reports | 4 | One row per market cell this build's public_market_weekly adds, removes or changes, with the reason. | unique_key: origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_cell_coffees` | reports | 4 | One row per release and market cell, with a hash of the coffees that make it up. | unique_key: side, origin_country, market_process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_cells_added` | reports | 3 | One row per market cell of this build's public_market_weekly that the release customers get now lacks, with the reason. | unique_key: origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_cells_changed` | reports | 3 | One row per market cell of both releases that differs, with the reason: its qualifying coffees changed, or nothing shows why. | unique_key: origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_cells_removed` | reports | 3 | One row per market cell of the release customers get now that this build's public_market_weekly lacks, with the reason. | unique_key: origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffee_advance` | reports | 2 | One row per coffee that the runs after the release customers get now saw as coffee, with their number: how far weeks_listed advances by itself (dim_coffee counts the same records). | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffee_changes` | reports | 3 | One row per coffee this build's public_coffee adds, removes or changes, with the reason. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffee_events` | reports | 2 | One row per coffee with price events in this build's public_price_event, and how many. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffees_added` | reports | 3 | One row per coffee of this build's public_coffee that the release customers get now lacks, with the reason. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffees_changed` | reports | 2 | One row per coffee of both releases that differs, or whose history moved, with the reason. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_coffees_removed` | reports | 2 | One row per coffee of the release customers get now that this build's public_coffee lacks, with the reason. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_event_changes` | reports | 6 | One row per price event this build's public_price_event adds or removes (rpt_event_moves), with the reason. | unique_key: coffee_id, variant_id, run_date, event, change | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_event_moves` | reports | 9 | One row per price event that only one of the two releases has, every compared column taken into account. | unique_key: coffee_id, variant_id, run_date, event, change | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_events_added` | reports | 8 | One row per price event of this build's public_price_event that the release customers get now lacks, or holds with other values. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_events_removed` | reports | 8 | One row per price event of the release customers get now that this build's public_price_event lacks, or holds with other values. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_flagged_products` | reports | 22 | One row per flagged product: what the owner needs to decide about it on one page (mart_flags hands it on to each flag of the product). | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_history_moves` | reports | 1 | One row per coffee both releases have whose history moved other than by the weeks since the previous release. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_latest_coffees` | reports | 4 | One row per product (coffee_id), as of its latest record: whether this build counts it as coffee, by whose decision, and since when it is known. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_market_coffees` | reports | 7 | One row per release (side: previous, current) and coffee that public_market_weekly counts, with what it contributes. | unique_key: side, coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_previous_cells` | reports | 8 | One row per cell of the public_market_weekly customers get now, with the columns release_changes compares. | unique_key: origin_country, process | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_previous_coffee_events` | reports | 2 | One row per coffee with price events in the public_price_event customers get now, and how many. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_previous_coffees` | reports | 16 | One row per coffee in the public_coffee customers get now, with the columns release_changes compares. | unique_key: coffee_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_previous_events` | reports | 8 | One row per price event in the public_price_event customers get now, with the columns release_changes compares. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_previous_roasters` | reports | 8 | One row per roaster in the public_roaster customers get now, with the columns release_changes compares. | unique_key: roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_roaster_changes` | reports | 3 | One row per roaster this build's public_roaster adds, removes or changes, with the reason. | unique_key: roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_roasters_added` | reports | 3 | One row per roaster of this build's public_roaster that the release customers get now lacks, with the reason. | unique_key: roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_roasters_changed` | reports | 2 | One row per roaster of both releases that differs. | unique_key: roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_roasters_removed` | reports | 3 | One row per roaster of the release customers get now that this build's public_roaster lacks, with the reason. | unique_key: roaster_id | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_row_changes` | reports | 4 | One row per row that this build's public tables add, remove or change, of all four together. | unique_key: table_name, item, change | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_schema_gaps` | reports | 3 | One row per compared table the served release lacks, or whose copy is gone, and per compared column a table of it lacks (the release was written before the column was added). | unique_key: table_name, item | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
+| `rpt_served_tables` | reports | 4 | One row per public table that release_changes compares: what was found of it in the release customers get now. | unique_key: table_name | [contracts/models/reports.odcs.yaml](../contracts/models/reports.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 
 | Column | Part of the entity's key |
 |---|---|
-| `rpt_event_changes.coffee_id` | no |
-| `rpt_event_changes.variant_id` | no |
-| `rpt_event_moves.coffee_id` | no |
+| `rpt_coffees_added.roaster_id` | no |
+| `rpt_event_changes.coffee_id` | yes |
+| `rpt_event_changes.variant_id` | yes |
+| `rpt_event_moves.coffee_id` | yes |
 | `rpt_event_moves.roaster_id` | no |
-| `rpt_event_moves.variant_id` | no |
+| `rpt_event_moves.variant_id` | yes |
+| `rpt_events_added.coffee_id` | yes |
+| `rpt_events_added.roaster_id` | no |
+| `rpt_events_added.variant_id` | yes |
+| `rpt_events_removed.coffee_id` | yes |
+| `rpt_events_removed.roaster_id` | no |
+| `rpt_events_removed.variant_id` | yes |
+| `rpt_market_coffees.coffee_id` | yes |
+| `rpt_market_coffees.roaster_id` | no |
 | `rpt_previous_coffees.roaster_id` | no |
-| `rpt_previous_events.coffee_id` | no |
+| `rpt_previous_events.coffee_id` | yes |
 | `rpt_previous_events.roaster_id` | no |
-| `rpt_previous_events.variant_id` | no |
+| `rpt_previous_events.variant_id` | yes |
 
 ## decisions
 
@@ -269,9 +391,8 @@ erDiagram
     dec_previous_coffees {
         varchar coffee_id PK
     }
-    dec_previous_release {
-        boolean has_coffees PK
-    }
+    dec_previous_release
+    dec_previous_seen
     dec_price_observations {
         varchar coffee_id PK
         varchar variant_id PK
@@ -330,8 +451,9 @@ erDiagram
 | `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by (the rule and its order stand in the model). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_previous_coffees` | decisions | 1 | One row per coffee in the public_coffee customers get now; none when nothing is served. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_previous_release` | decisions | 2 | Not stated in the model's description. | unique_key: has_coffees | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_previous_coffees` | decisions | 2 | One row per coffee in the public_coffee customers get now; none when nothing is served. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_previous_release` | decisions | 2 | Not stated in the model's description. | none tested | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_previous_seen` | decisions | 1 | Not stated in the model's description. | none tested | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_price_observations` | decisions | 17 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -970,6 +1092,60 @@ erDiagram
 | `stg_shots.grinder_id` | no |
 | `stg_shots.machine_id` | no |
 | `stg_shots.user_id` | no |
+
+## covenant_served
+
+```mermaid
+erDiagram
+    covenant_served {
+        varchar item PK
+        varchar build_id
+    }
+    covenant_served__public_coffee {
+        varchar coffee_id PK
+        varchar roaster_id
+        varchar release_build_id
+    }
+    covenant_served__public_market_weekly {
+        varchar origin_country PK
+        varchar process PK
+        varchar release_build_id
+    }
+    covenant_served__public_price_event {
+        date run_date PK
+        varchar coffee_id PK
+        varchar roaster_id
+        varchar variant_id PK
+        varchar event PK
+        varchar release_build_id
+    }
+    covenant_served__public_roaster {
+        varchar roaster_id PK
+        varchar release_build_id
+    }
+```
+
+| Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
+|---|---|---|---|---|---|
+| `covenant_served` | covenant_served | 6 | Not stated in the model's description. | unique_key: item | [dbt/models/covenant_served/covenant_served.yml](../dbt/models/covenant_served/covenant_served.yml) |
+| `covenant_served__public_coffee` | covenant_served | 32 | Not stated in the model's description. | unique_key: coffee_id | [dbt/models/covenant_served/covenant_served__public_coffee.yml](../dbt/models/covenant_served/covenant_served__public_coffee.yml) |
+| `covenant_served__public_market_weekly` | covenant_served | 12 | Not stated in the model's description. | unique_key: origin_country, process | [dbt/models/covenant_served/covenant_served__public_market_weekly.yml](../dbt/models/covenant_served/covenant_served__public_market_weekly.yml) |
+| `covenant_served__public_price_event` | covenant_served | 10 | Not stated in the model's description. | unique_key: coffee_id, variant_id, run_date, event | [dbt/models/covenant_served/covenant_served__public_price_event.yml](../dbt/models/covenant_served/covenant_served__public_price_event.yml) |
+| `covenant_served__public_roaster` | covenant_served | 11 | Not stated in the model's description. | unique_key: roaster_id | [dbt/models/covenant_served/covenant_served__public_roaster.yml](../dbt/models/covenant_served/covenant_served__public_roaster.yml) |
+
+`*_id` columns without a relationships test:
+
+| Column | Part of the entity's key |
+|---|---|
+| `covenant_served.build_id` | no |
+| `covenant_served__public_coffee.release_build_id` | no |
+| `covenant_served__public_coffee.roaster_id` | no |
+| `covenant_served__public_market_weekly.release_build_id` | no |
+| `covenant_served__public_price_event.coffee_id` | yes |
+| `covenant_served__public_price_event.release_build_id` | no |
+| `covenant_served__public_price_event.roaster_id` | no |
+| `covenant_served__public_price_event.variant_id` | yes |
+| `covenant_served__public_roaster.release_build_id` | no |
 
 ## base
 

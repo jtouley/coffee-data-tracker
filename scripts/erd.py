@@ -73,6 +73,7 @@ LAYERS = (
     "decisions",
     "intermediate",
     "staging",
+    "covenant_served",  # the served tables a contract compares this build with, as covenant reads them
     "base",
     "seeds",
 )

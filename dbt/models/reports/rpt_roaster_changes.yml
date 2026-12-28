@@ -13,6 +13,8 @@ models:
   - name: roaster_id
     data_type: varchar
     description: The roaster.
+    data_tests:
+    - not_null
   - name: change
     data_type: varchar
     description: What happened to it.
@@ -20,35 +22,10 @@ models:
     data_type: varchar
     description: Why, as far as the build can show (release_changes); unexplained otherwise.
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_roaster_changes__unique_key
-      description: One row per "roaster_id".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "roaster_id" having count(*)
-          > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_roaster_changes
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_roaster_changes__not_null_roaster_id
-      description: Every row has a roaster_id.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "roaster_id" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_roaster_changes
-          rule: not_null_roaster_id
-          dimension: conformity
-          column: roaster_id
+        columns:
+        - roaster_id
   - odcs_check:
       name: odcs__rpt_roaster_changes__known_change
       description: The value is one listed here. Only a warning, as this is a step of a report.

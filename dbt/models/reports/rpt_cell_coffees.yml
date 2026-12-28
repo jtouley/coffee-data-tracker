@@ -6,6 +6,7 @@ models:
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: rpt_cell_coffees
     contract_version: 1.0.0
@@ -13,70 +14,25 @@ models:
   - name: side
     data_type: varchar
     description: previous (the release customers get now) or current (this build).
+    data_tests:
+    - not_null
   - name: origin_country
     data_type: varchar
     description: The cell's origin.
+    data_tests:
+    - not_null
   - name: market_process
     data_type: varchar
     description: The cell's process.
+    data_tests:
+    - not_null
   - name: contents
     data_type: varchar
     description: The md5 of its qualifying coffees and what each contributes.
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_cell_coffees__unique_key
-      description: One row per "side", "origin_country", "market_process".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "side", "origin_country", "market_process"
-          having count(*) > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_coffees
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_cell_coffees__not_null_side
-      description: Every row has a side.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "side" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_coffees
-          rule: not_null_side
-          dimension: conformity
-          column: side
-  - odcs_check:
-      name: odcs__rpt_cell_coffees__not_null_origin_country
-      description: Every row has a origin_country.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "origin_country" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_coffees
-          rule: not_null_origin_country
-          dimension: conformity
-          column: origin_country
-  - odcs_check:
-      name: odcs__rpt_cell_coffees__not_null_market_process
-      description: Every row has a market_process.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "market_process" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_cell_coffees
-          rule: not_null_market_process
-          dimension: conformity
-          column: market_process
+        columns:
+        - side
+        - origin_country
+        - market_process

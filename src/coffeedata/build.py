@@ -243,23 +243,6 @@ def ready(lake: Lake) -> str | None:
     return release.latest_id(builds)
 
 
-def previous_release(lake: Lake, build_id: str, dest: Path) -> dict[str, list[str]]:
-    """Copy the public tables of a build that is here to `dest`, for release_changes, and list each one's columns."""
-    import duckdb
-
-    shutil.rmtree(dest, ignore_errors=True)
-    dest.mkdir(parents=True)
-    out = {}
-    with duckdb.connect(str(kept.tables_file(home(lake) / "builds" / build_id)), read_only=True) as con:
-        con.execute("set TimeZone = 'UTC'")
-        there = {n for (n,) in con.execute("select table_name from duckdb_tables()").fetchall()}
-        for t in quality.RECONCILED_TABLES:
-            if t in there:
-                con.execute(f"copy (from {t} order by all) to '{dest / t}.parquet' (format parquet)")
-                out[t] = [d[0] for d in con.execute(f"select * from {t} limit 0").description]
-    return out
-
-
 def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = False) -> Made:
     """Build the lake as it is now, and serve it if it passed and `notes` name no draft. `twice` builds the same
     inputs once more with every row worked out, and fails unless both give the same tables."""

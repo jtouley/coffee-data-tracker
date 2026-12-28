@@ -78,10 +78,14 @@ remote:
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
-sql_functions: [list, list_bool_or, list_median, min_by, strip_accents]
+sql_functions: [concat_ws, list, list_bool_or, list_median, md5, min_by, string_agg, strip_accents, struct_pack, to_json]
 settings:
   as_of_run: {type: DATE, may_be_empty: true}
   chain_store_threshold: {type: INTEGER}
+  compared_cell_columns: {type: "VARCHAR[]", var: compared_columns.public_market_weekly}
+  compared_coffee_columns: {type: "VARCHAR[]", var: compared_columns.public_coffee}
+  compared_event_columns: {type: "VARCHAR[]", var: compared_columns.public_price_event}
+  compared_roaster_columns: {type: "VARCHAR[]", var: compared_columns.public_roaster}
   max_failures: {type: INTEGER}
   owner_user_id: {type: VARCHAR}
   screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
@@ -143,6 +147,11 @@ rules:
     returns: BOOLEAN
     macro: is_open_source
     description: Known from a source whose data the public tables may carry, never OpenStreetMap alone
+  market_process:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: market_process
+    description: The process a coffee counts under in the market tables
   origin_region_key:
     arguments: [VARCHAR]
     returns: VARCHAR
@@ -163,11 +172,6 @@ sql:
     - {kind: by_hand, model: stg_roaster_seed, what: files, reason: the hand-kept list of roasters in config/roasters.csv}
     - {kind: by_hand, model: stg_prefilter, what: files, reason: "the owner's filters, in a file the build is handed"}
     - {kind: by_hand, model: stg_decisions, what: files, reason: "the owner's decisions, in a file the build is handed"}
-    - {kind: by_hand, model: dec_previous_coffees, what: files, reason: "the served release's own file"}
-    - {kind: by_hand, model: rpt_previous_cells, what: files, reason: "the served release's own file"}
-    - {kind: by_hand, model: rpt_previous_coffees, what: files, reason: "the served release's own file"}
-    - {kind: by_hand, model: rpt_previous_events, what: files, reason: "the served release's own file"}
-    - {kind: by_hand, model: rpt_previous_roasters, what: files, reason: "the served release's own file"}
     - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
     - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}
     - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}

@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-ops
-version: 1.5.1
+version: 1.5.2
 name: Coffee Data internal ops contract
 status: active
 domain: coffee
@@ -111,11 +111,11 @@ schema:
   - name: table_name
     logicalType: string
     physicalType: string
-    description: The public table, or 'release' when the served release couldn't be read.
+    description: The public table.
   - name: item
     logicalType: string
     physicalType: string
-    description: The row's key in that table; for a schema row the missing column or table.
+    description: The row's key in that table; for a schema row the missing column or table, and for a not_reconciled one the table.
   - name: change
     logicalType: string
     physicalType: string

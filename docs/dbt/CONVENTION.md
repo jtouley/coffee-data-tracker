@@ -52,8 +52,8 @@ a flag (`int_run_quality.counted`).
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
 (`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics (`int_build_marks`, `int_metric_bands`) from the
-lake's raw `builds` records directly (`base_builds`). And `release_changes`, a report-only model run after the gate, compares this build's public tables
-with the served release. No model that feeds a release table reads either.
+lake's raw `builds` records directly (`base_builds`). And what is about a change reads the served release: `release_changes`, a report-only model run after the gate, which
+compares this build's public tables with it, and `flag_verdict_flip`. No model that feeds a release table reads either.
 
 **The per-build columns.** `release_build_id` names the build a row came from, so it differs between two builds by
 design (`quality.PER_BUILD_COLUMNS`). It comes from covenant (`COVENANT_BUILD_ID`, a hash of the code,
@@ -149,7 +149,9 @@ Every raw table is also declared in a `sources:` block (description, columns fro
 contract, `loaded_at_field` for freshness), so lineage and docs reach raw. Whether dbt-duckdb's
 `external_location` can express the multi-root read, and so replace the macros with `source()`, hasn't been
 tested. A config file read with `read_csv` (`config/roasters.csv`) is declared the same way, or becomes a seed.
-A file a build is handed from outside (`previous_release`) is read in the ops layer only.
+The release served now is read through covenant only: a model contract says `source: {served: <table>, mayBeGone: <why>}`
+(`dec_previous_coffees`, `rpt_previous_*`), and `covenant_served` says of each such table and column whether it is
+there. With nothing served, or a copy that is gone, such a model has no rows and the build goes on.
 
 ## 5. Keys, grain and tests
 

@@ -132,6 +132,7 @@ SLO_OUTCOME_REPORTED = "build:" + SLO_OUTCOME_PREFIX
 # are volume. Each is a share of the previous release's public coffees.
 REMOVED_PREFIX = "public_coffee:removed:"
 REMOVED_REASONS = ("reclassified", "roaster_left", "unexplained")
+NO_PREVIOUS_COFFEES = "public_coffee:schema:missing_table"
 SLO_BOUNDS: dict[str, dict[str, Any]] = {
     "build:crawl_slo_met": {"warning_below": 1.0},
     "build:crawl_slo_burn_rate": {"warning_above": SLO_FAST_BURN},
@@ -296,6 +297,8 @@ def _removed_shares(con, src: str, build_id: str) -> dict[str, float]:
         [build_id],
     ).fetchone()
     if not changes or row is None or row[0] is None:
+        return {}
+    if any(k.split(":")[1] == "not_reconciled" or k == NO_PREVIOUS_COFFEES for k in changes):
         return {}
     moved = {c: sum(v or 0 for k, v in changes.items() if k.split(":")[1] == c) for c in ("added", "removed")}
     previous = row[0] - moved["added"] + moved["removed"]

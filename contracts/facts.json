@@ -1788,7 +1788,7 @@
   },
   {
    "id": "coffee-data-internal-ops",
-   "version": "1.5.1",
+   "version": "1.5.2",
    "path": "contracts/internal/ops.odcs.yaml",
    "name": "Coffee Data internal ops contract",
    "description": {
@@ -2021,7 +2021,7 @@
       {
        "name": "table_name",
        "type": "VARCHAR",
-       "description": "The public table, or 'release' when the served release couldn't be read.",
+       "description": "The public table.",
        "required": false,
        "unique": false,
        "references": [],
@@ -2033,7 +2033,7 @@
       {
        "name": "item",
        "type": "VARCHAR",
-       "description": "The row's key in that table; for a schema row the missing column or table.",
+       "description": "The row's key in that table; for a schema row the missing column or table, and for a not_reconciled one the table.",
        "required": false,
        "unique": false,
        "references": [],
@@ -8307,14 +8307,37 @@
      ]
     },
     {
+     "name": "dec_previous_seen",
+     "model": "dec_previous_seen",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row: the last weekly run that the coffees of the release customers get now were seen in.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "last_seen",
+       "type": "DATE",
+       "description": "That run; null when nothing is served.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_previous_release",
      "model": "dec_previous_release",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row: the release customers get now, which this build's catalog is compared with.",
-     "key": [
-      "has_coffees"
-     ],
+     "description": "One row: the release customers get now, which this build's catalog is compared with. The rules that read it run in the gate, so a served copy that is gone reads as nothing served.",
+     "key": [],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -8322,7 +8345,7 @@
       {
        "name": "run_date",
        "type": "DATE",
-       "description": "The run it is of; null when nothing is served.",
+       "description": "The run it is of, by its record in builds, else the last its coffees were seen in; null when nothing is served.",
        "required": false,
        "unique": false,
        "references": [],
@@ -8336,7 +8359,7 @@
        "type": "BOOLEAN",
        "description": "Its public_coffee is there to compare with; false when nothing is served.",
        "required": true,
-       "unique": true,
+       "unique": false,
        "references": [],
        "enum": [],
        "classification": null,
@@ -8361,9 +8384,21 @@
       {
        "name": "coffee_id",
        "type": "VARCHAR",
-       "description": "The coffee.",
+       "description": "<roaster domain>:<store product id>; stable across runs and renames.",
        "required": true,
        "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_seen",
+       "type": "DATE",
+       "description": "Latest weekly run that listed it.",
+       "required": false,
+       "unique": false,
        "references": [],
        "enum": [],
        "classification": null,
@@ -8524,7 +8559,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -8548,7 +8590,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "claude"
+        },
+        {
+         "value": "rules"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -8572,7 +8621,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "unsure"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -11292,7 +11351,7 @@
   },
   {
    "id": "coffee-data-ops",
-   "version": "1.0.1",
+   "version": "1.1.0",
    "path": "contracts/models/ops.odcs.yaml",
    "name": "Coffee Data ops tables",
    "description": {
@@ -12023,7 +12082,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "unsure"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -12035,7 +12104,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "claude"
+        },
+        {
+         "value": "rules"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -12375,7 +12451,7 @@
      "model": "release_changes",
      "export_of": null,
      "layer": "ops",
-     "description": "One row per row this build's public tables add, remove or change against the release customers get now (var previous_release), with the reason the build can show for it, and one per comparison that couldn't be made in full. Empty when nothing is served. Report only (tag report_only), run after the gate. The build prints the counts per reason and records them (builds, kind release_change) as the release's notes; release_changes_explained warns on the unexplained and incomplete ones.",
+     "description": "One row per row this build's public tables add, remove or change against the release customers get now (as they were when this build began), with the reason the build can show for it, and one per comparison that couldn't be made in full. Empty when nothing is served. Report only (tag report_only), run after the gate. The build prints the counts per reason and records them (builds, kind release_change) as the release's notes; release_changes_explained warns on the unexplained and incomplete ones.",
      "key": [
       "table_name",
       "item",
@@ -12388,7 +12464,7 @@
       {
        "name": "table_name",
        "type": "VARCHAR",
-       "description": "The public table (public_coffee, public_price_event, public_roaster, public_market_weekly), or 'release' when the served release couldn't be read.",
+       "description": "The public table (public_coffee, public_price_event, public_roaster, public_market_weekly).",
        "required": true,
        "unique": false,
        "references": [],
@@ -12400,7 +12476,7 @@
       {
        "name": "item",
        "type": "VARCHAR",
-       "description": "The row's key: coffee_id; coffee_id|variant_id|run_date|event; roaster_id; origin|process; for a schema row the missing column or table.",
+       "description": "The row's key: coffee_id; coffee_id|variant_id|run_date|event; roaster_id; origin|process; for a schema row the missing column or table, and for a not_reconciled one the table.",
        "required": true,
        "unique": false,
        "references": [],
@@ -12412,7 +12488,7 @@
       {
        "name": "change",
        "type": "VARCHAR",
-       "description": "The row is in this build and not the served release (added), the other way round (removed), or in both with different values (changed); schema when a compared column or table is missing from the served release, not_reconciled when it couldn't be read.",
+       "description": "The row is in this build and not the served release (added), the other way round (removed), or in both with different values (changed); schema when a compared column or table is missing from the served release, not_reconciled when the copy of it is gone.",
        "required": true,
        "unique": false,
        "references": [],
@@ -12440,7 +12516,7 @@
       {
        "name": "reason",
        "type": "VARCHAR",
-       "description": "Why, from the two releases and this build (see the model's header); 'unexplained' when nothing shows why.",
+       "description": "Why, from the two releases and this build (docs/ingestion/RUNBOOK.md lists them); 'unexplained' when nothing shows why.",
        "required": true,
        "unique": false,
        "references": [],
@@ -15571,19 +15647,80 @@
    ],
    "tables": [
     {
+     "name": "rpt_served_tables",
+     "model": "rpt_served_tables",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per public table that release_changes compares: what was found of it in the release customers get now.",
+     "key": [
+      "table_name"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "table_name",
+       "type": "VARCHAR",
+       "description": "The table that was to be read.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "What was found: first build, there, missing or gone.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_there",
+       "type": "BOOLEAN",
+       "description": "The served release has it, so its rows can be compared.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "compared_columns",
+       "type": "VARCHAR[]",
+       "description": "Its columns that release_changes compares, or needs to say why a row changed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "rpt_schema_gaps",
      "model": "rpt_schema_gaps",
      "export_of": null,
      "layer": "reports",
-     "description": "One row per compared table the served release lacks, and per compared column a table of it lacks.",
+     "description": "One row per compared table the served release lacks, or whose copy is gone, and per compared column a table of it lacks (the release was written before the column was added). None when nothing is served.",
      "key": [
       "table_name",
       "item"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -15595,9 +15732,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15609,15 +15744,13 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
        "name": "reason",
        "type": "VARCHAR",
-       "description": "missing_table, or missing_column with the column's name.",
+       "description": "missing_table, missing_column with the column's name, or served_copy_gone.",
        "required": false,
        "unique": false,
        "references": [],
@@ -15638,9 +15771,7 @@
       "coffee_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -15652,9 +15783,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15688,7 +15817,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "available"
+        },
+        {
+         "value": "preorder"
+        },
+        {
+         "value": "sold_out"
+        },
+        {
+         "value": "archived"
+        },
+        {
+         "value": "delisted"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -15736,7 +15881,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -15796,7 +15957,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "light"
+        },
+        {
+         "value": "medium"
+        },
+        {
+         "value": "dark"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -15852,9 +16023,7 @@
       "event"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -15866,9 +16035,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15892,9 +16059,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15906,9 +16071,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15918,11 +16081,25 @@
        "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [
-        "required"
+       "enum": [
+        {
+         "value": "new"
+        },
+        {
+         "value": "relisted"
+        },
+        {
+         "value": "price"
+        },
+        {
+         "value": "availability"
+        },
+        {
+         "value": "removed"
+        }
        ],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -15973,9 +16150,7 @@
       "roaster_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -15987,9 +16162,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16047,7 +16220,26 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "opted_out"
+        },
+        {
+         "value": "unreachable"
+        },
+        {
+         "value": "pending"
+        },
+        {
+         "value": "active"
+        },
+        {
+         "value": "no_coffee"
+        },
+        {
+         "value": "no_catalog"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16089,9 +16281,7 @@
       "process"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16103,9 +16293,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16117,9 +16305,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16197,20 +16383,17 @@
      ]
     },
     {
-     "name": "rpt_cell_coffees",
-     "model": "rpt_cell_coffees",
+     "name": "rpt_market_coffees",
+     "model": "rpt_market_coffees",
      "export_of": null,
      "layer": "reports",
-     "description": "One row per release and market cell, with a hash of the coffees that make it up.",
+     "description": "One row per release (side: previous, current) and coffee that public_market_weekly counts, with what it contributes.",
      "key": [
       "side",
-      "origin_country",
-      "market_process"
+      "coffee_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16222,9 +16405,108 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "Origin country as its ISO 3166-1 English short name (e.g. 'Ethiopia', 'Tanzania, United Republic of', 'Viet Nam'), from the rules or Claude's extraction. Null when the listing names no single country (not stated, a blend's or multi-origin offer's list, a continent, or New Guinea, which two countries share).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "market_process",
+       "type": "VARCHAR",
+       "description": "The cell's process: the coffee's, or unknown.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "in_stock",
+       "type": "BOOLEAN",
+       "description": "Listed, with at least one bag size available.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "price_per_100g",
+       "type": "DOUBLE",
+       "description": "What it costs per 100 g, in US dollars.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_cell_coffees",
+     "model": "rpt_cell_coffees",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per release and market cell, with a hash of the coffees that make it up.",
+     "key": [
+      "side",
+      "origin_country",
+      "market_process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "side",
+       "type": "VARCHAR",
+       "description": "previous (the release customers get now) or current (this build).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16236,9 +16518,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16250,15 +16530,212 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
        "name": "contents",
        "type": "VARCHAR",
        "description": "The md5 of its qualifying coffees and what each contributes.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_latest_coffees",
+     "model": "rpt_latest_coffees",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per product (coffee_id), as of its latest record: whether this build counts it as coffee, by whose decision, and since when it is known.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_coffee",
+       "type": "BOOLEAN",
+       "description": "Whether the version counts as coffee in this build.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "decision",
+       "type": "VARCHAR",
+       "description": "The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_record",
+       "type": "DATE",
+       "description": "The run the product was first recorded in, whether or not it counted as coffee then.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_coffees_removed",
+     "model": "rpt_coffees_removed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee of the release customers get now that this build's public_coffee lacks, with the reason.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_coffees_added",
+     "model": "rpt_coffees_added",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee of this build's public_coffee that the release customers get now lacks, with the reason.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>; stable across runs and renames.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_coffees_changed",
+     "model": "rpt_coffees_changed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee of both releases that differs, or whose history moved, with the reason. weeks_listed and last_seen advance every week by design: rpt_history_moves reads them, the comparison doesn't.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>; stable across runs and renames.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
        "required": false,
        "unique": false,
        "references": [],
@@ -16279,9 +16756,7 @@
       "coffee_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16293,9 +16768,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16348,9 +16821,7 @@
       "change"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16362,9 +16833,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16376,9 +16845,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16390,9 +16857,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16402,11 +16867,25 @@
        "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [
-        "required"
+       "enum": [
+        {
+         "value": "new"
+        },
+        {
+         "value": "relisted"
+        },
+        {
+         "value": "price"
+        },
+        {
+         "value": "availability"
+        },
+        {
+         "value": "removed"
+        }
        ],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16418,15 +16897,273 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
        "name": "reason",
        "type": "VARCHAR",
        "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_events_removed",
+     "model": "rpt_events_removed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per price event of the release customers get now that this build's public_price_event lacks, or holds with other values.",
+     "key": [
+      "coffee_id",
+      "variant_id",
+      "run_date",
+      "event"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster (public_roaster.roaster_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "variant_id",
+       "type": "VARCHAR",
+       "description": "The bag.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run it was seen in.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "event",
+       "type": "VARCHAR",
+       "description": "What happened (public_price_event.event).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "new"
+        },
+        {
+         "value": "relisted"
+        },
+        {
+         "value": "price"
+        },
+        {
+         "value": "availability"
+        },
+        {
+         "value": "removed"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "price_usd",
+       "type": "DOUBLE",
+       "description": "Price after the change, USD.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_price_usd",
+       "type": "DOUBLE",
+       "description": "Price before the change, USD.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "available",
+       "type": "BOOLEAN",
+       "description": "Availability after the change.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_events_added",
+     "model": "rpt_events_added",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per price event of this build's public_price_event that the release customers get now lacks, or holds with other values.",
+     "key": [
+      "coffee_id",
+      "variant_id",
+      "run_date",
+      "event"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee (public_coffee.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster (public_roaster.roaster_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "variant_id",
+       "type": "VARCHAR",
+       "description": "The store's own id for one bag size of the coffee (its Shopify or WooCommerce \"variant\" id), so price changes to the 10 oz and the 2 lb bag are told apart. A store fact, not personal data.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "Weekly run in which the change was seen.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "event",
+       "type": "VARCHAR",
+       "description": "new, relisted, price, availability or removed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "new"
+        },
+        {
+         "value": "relisted"
+        },
+        {
+         "value": "price"
+        },
+        {
+         "value": "availability"
+        },
+        {
+         "value": "removed"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "price_usd",
+       "type": "DOUBLE",
+       "description": "Price after the change, USD.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_price_usd",
+       "type": "DOUBLE",
+       "description": "Price before the change, USD.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "available",
+       "type": "BOOLEAN",
+       "description": "Availability after the change.",
        "required": false,
        "unique": false,
        "references": [],
@@ -16451,9 +17188,7 @@
       "change"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16465,9 +17200,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16491,9 +17224,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16505,9 +17236,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16517,11 +17246,25 @@
        "required": true,
        "unique": false,
        "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [
-        "required"
+       "enum": [
+        {
+         "value": "new"
+        },
+        {
+         "value": "relisted"
+        },
+        {
+         "value": "price"
+        },
+        {
+         "value": "availability"
+        },
+        {
+         "value": "removed"
+        }
        ],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16569,9 +17312,46 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_coffee_advance",
+     "model": "rpt_coffee_advance",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee that the runs after the release customers get now saw as coffee, with their number: how far weeks_listed advances by itself (dim_coffee counts the same records).",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The product: <roaster domain>:<store product id>.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "runs",
+       "type": "BIGINT",
+       "description": "Those runs.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -16586,9 +17366,7 @@
       "coffee_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16600,9 +17378,148 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_roasters_removed",
+     "model": "rpt_roasters_removed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per roaster of the release customers get now that this build's public_roaster lacks, with the reason. An alias comes first: dim_coffee leaves an alias's coffees out, so no_coffee_left would hide a merge.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_coffee",
+       "type": "BOOLEAN",
+       "description": "A coffee of it is left in dim_coffee.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_roasters_added",
+     "model": "rpt_roasters_added",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per roaster of this build's public_roaster that the release customers get now lacks, with the reason.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_new_coffee",
+       "type": "BOOLEAN",
+       "description": "This build adds a coffee of it to public_coffee.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_roasters_changed",
+     "model": "rpt_roasters_changed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per roaster of both releases that differs. last_ok_run moves every week, so it isn't compared.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
        "custom": {}
       }
      ]
@@ -16617,9 +17534,7 @@
       "roaster_id"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16631,9 +17546,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16654,6 +17567,162 @@
          "value": "changed"
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_cells_removed",
+     "model": "rpt_cells_removed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per market cell of the release customers get now that this build's public_market_weekly lacks, with the reason.",
+     "key": [
+      "origin_country",
+      "process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The cell's origin.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "process",
+       "type": "VARCHAR",
+       "description": "The cell's process.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_cells_added",
+     "model": "rpt_cells_added",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per market cell of this build's public_market_weekly that the release customers get now lacks, with the reason.",
+     "key": [
+      "origin_country",
+      "process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "Origin country, its ISO 3166-1 English short name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "process",
+       "type": "VARCHAR",
+       "description": "Process, or unknown.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_cells_changed",
+     "model": "rpt_cells_changed",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per market cell of both releases that differs, with the reason: its qualifying coffees changed, or nothing shows why.",
+     "key": [
+      "origin_country",
+      "process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "Origin country, its ISO 3166-1 English short name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "process",
+       "type": "VARCHAR",
+       "description": "Process, or unknown.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16683,9 +17752,7 @@
       "process"
      ],
      "references": [],
-     "only_warns": [
-      "primaryKey"
-     ],
+     "only_warns": [],
      "custom": {},
      "columns": [
       {
@@ -16697,9 +17764,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16711,9 +17776,7 @@
        "references": [],
        "enum": [],
        "classification": null,
-       "only_warns": [
-        "required"
-       ],
+       "only_warns": [],
        "custom": {}
       },
       {
@@ -16742,6 +17805,455 @@
        "name": "reason",
        "type": "VARCHAR",
        "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_row_changes",
+     "model": "rpt_row_changes",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per row that this build's public tables add, remove or change, of all four together.",
+     "key": [
+      "table_name",
+      "item",
+      "change"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "table_name",
+       "type": "VARCHAR",
+       "description": "The public table.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "item",
+       "type": "VARCHAR",
+       "description": "The row's key: coffee_id; coffee_id|variant_id|run_date|event; roaster_id; origin|process.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "change",
+       "type": "VARCHAR",
+       "description": "added, removed or changed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "added"
+        },
+        {
+         "value": "removed"
+        },
+        {
+         "value": "changed"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, as far as the build can show (release_changes); unexplained otherwise.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_coffee_events",
+     "model": "rpt_coffee_events",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee with price events in this build's public_price_event, and how many.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee (public_coffee.coffee_id).",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "events",
+       "type": "BIGINT",
+       "description": "Those events.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_previous_coffee_events",
+     "model": "rpt_previous_coffee_events",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per coffee with price events in the public_price_event customers get now, and how many.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "events",
+       "type": "BIGINT",
+       "description": "Those events.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "rpt_flagged_products",
+     "model": "rpt_flagged_products",
+     "export_of": null,
+     "layer": "reports",
+     "description": "One row per flagged product: what the owner needs to decide about it on one page (mart_flags hands it on to each flag of the product).",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "input_hash",
+       "type": "VARCHAR",
+       "description": "Everything the classifier and the extraction rules read (macro product_input_hash).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "title",
+       "type": "VARCHAR",
+       "description": "The product's title as listed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "product_type",
+       "type": "VARCHAR",
+       "description": "The store's product type.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "evidence_hash",
+       "type": "VARCHAR",
+       "description": "Of all its flags' evidence: a dismissal holds until it changes.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "decision",
+       "type": "VARCHAR",
+       "description": "The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "classifier_is_coffee",
+       "type": "BOOLEAN",
+       "description": "What the classifier says of the version now.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "was_public",
+       "type": "BOOLEAN",
+       "description": "The served release's public tables hold it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ready_flags",
+       "type": "BOOLEAN",
+       "description": "The flags alone call it ready: enough support, no doubt, and no coverage problem where the var says that blocks.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coverage_problem",
+       "type": "BOOLEAN",
+       "description": "The roaster's newest run failed or read only part of its catalog.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "supports_families",
+       "type": "BIGINT",
+       "description": "How many families of rules support taking it off.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "doubts",
+       "type": "BIGINT",
+       "description": "How many flags doubt that.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "restores",
+       "type": "BIGINT",
+       "description": "How many flags ask to put it back.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "public_rows",
+       "type": "BIGINT",
+       "description": "The public rows that its removal touches: its row in public_coffee and those in public_price_event.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "verdict_label",
+       "type": "VARCHAR",
+       "description": "Claude's stored verdict on this version, if any.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "unsure"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "classified_by",
+       "type": "VARCHAR",
+       "description": "claude (a stored verdict decided) or rules.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "claude"
+        },
+        {
+         "value": "rules"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why (products.decide_why): verdict:<label> when Claude's verdict decided, else the rule that did (classify.decision): excluded:<rule>, sauce, sweets, drinks, coffee_words, country, demonym, coffee_type, or signals:<n>; excluded:keyword:<field>:<phrase> when an owner's keyword filter excluded it. An explanation only (product_decisions); nothing public reads it, and no test on it gates a release.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "url",
+       "type": "VARCHAR",
+       "description": "The product's page on the store.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tags",
+       "type": "VARCHAR[]",
+       "description": "The store's tags.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bag_sizes_g",
+       "type": "INTEGER[]",
+       "description": "Each variant's weight in grams, as sent.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "prices_usd",
+       "type": "DOUBLE[]",
+       "description": "Each variant's price in USD (null when the store states another currency).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "description",
+       "type": "VARCHAR",
+       "description": "The description's text, first 2,000 characters.",
        "required": false,
        "unique": false,
        "references": [],

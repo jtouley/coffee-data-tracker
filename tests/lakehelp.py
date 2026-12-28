@@ -6,6 +6,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from covenant.build import earlier
+from covenant.build.adopt import adopt
+from covenant.contracts import load_tables
+from covenant.project import Project
 
 from coffeedata import build, quality
 from coffeedata.lake import Lake
@@ -237,6 +241,18 @@ def serve_held(lake: Lake, reason: str) -> str:
     build.push(lake)  # writes the lake's own files of it, which quality reads
     assert quality.served(lake)["build_id"] == held
     return held
+
+
+def served_now(folder: Path, tables: dict[str, Path], *, built_at: datetime) -> Path:
+    """What dbt reads of the release customers get now (COVENANT_SERVED), written as a build writes it: `tables` are
+    that release's public tables, a file each."""
+    found = Project.load(quality.ROOT)
+    contracts, builds = load_tables(found), folder / "covenant"
+    adopt(found, f"{built_at:%Y%m%dT%H%M%S}-5e12ed", built_at=built_at, tables={f"main.{t}": p for t, p in tables.items()}, in_use=True,
+          reason="a test's release", lake=builds)  # fmt: skip
+    laid = folder / "served-now"
+    earlier.lay(contracts, builds, earlier.pin(contracts, builds, {}), laid, "1GB")
+    return laid
 
 
 def builds_with(monkeypatch, **over) -> list[dict]:

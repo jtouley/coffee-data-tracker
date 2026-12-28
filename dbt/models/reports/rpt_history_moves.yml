@@ -14,33 +14,10 @@ models:
   - name: coffee_id
     data_type: varchar
     description: The coffee.
+    data_tests:
+    - not_null
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_history_moves__unique_key
-      description: One row per "coffee_id".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "coffee_id" having count(*)
-          > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_history_moves
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_history_moves__not_null_coffee_id
-      description: Every row has a coffee_id.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "coffee_id" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_history_moves
-          rule: not_null_coffee_id
-          dimension: conformity
-          column: coffee_id
+        columns:
+        - coffee_id

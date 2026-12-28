@@ -2,8 +2,9 @@
 version: 2
 models:
 - name: rpt_schema_gaps
-  description: One row per compared table the served release lacks, and per compared column a table of
-    it lacks.
+  description: One row per compared table the served release lacks, or whose copy is gone, and per compared
+    column a table of it lacks (the release was written before the column was added). None when nothing
+    is served.
   config:
     contract:
       enforced: true
@@ -14,53 +15,19 @@ models:
   - name: table_name
     data_type: varchar
     description: The public table.
+    data_tests:
+    - not_null
   - name: item
     data_type: varchar
     description: The missing column, or the table itself.
+    data_tests:
+    - not_null
   - name: reason
     data_type: varchar
-    description: missing_table, or missing_column with the column's name.
+    description: missing_table, missing_column with the column's name, or served_copy_gone.
   data_tests:
-  - odcs_check:
-      name: odcs__rpt_schema_gaps__unique_key
-      description: One row per "table_name", "item".
+  - unique_key:
       arguments:
-        measure_sql: select count(*) from (select 1 from {object} group by "table_name", "item" having
-          count(*) > 1)
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_schema_gaps
-          rule: unique_key
-          dimension: conformity
-          column: null
-  - odcs_check:
-      name: odcs__rpt_schema_gaps__not_null_table_name
-      description: Every row has a table_name.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "table_name" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_schema_gaps
-          rule: not_null_table_name
-          dimension: conformity
-          column: table_name
-  - odcs_check:
-      name: odcs__rpt_schema_gaps__not_null_item
-      description: Every row has a item.
-      arguments:
-        measure_sql: select count(*) FILTER (WHERE "item" is null) from {object}
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: warn
-        meta:
-          contract: rpt_schema_gaps
-          rule: not_null_item
-          dimension: conformity
-          column: item
+        columns:
+        - table_name
+        - item

@@ -795,13 +795,29 @@ canonical id is unreachable while an alias still answers: if the canonical's dom
 `alias_of` in `config/roasters.csv` to that alias, so the store is crawled under the alias again. Settle `suspect_runs_need_review`'s rows with `override` (b.1).
 
 `release_changes` and `release_changes_explained` are report only (tag `report_only`): `coffeedata build` runs them
-after the gate, in a dbt step of its own, so even an error there can't fail a build. What to do when they say
-something:
+after the gate, in a dbt step of its own, so even an error there can't fail a build. Each row it lists has the reason
+the build can show for it, else `unexplained`:
+
+| Table | Change | Reasons |
+|---|---|---|
+| `public_coffee` | removed | `roaster_left` (its roaster left the public tables); `reclassified` (its product's latest record is no longer classified as coffee) |
+| | added | `new` (first seen after the served release's run); `roaster_joined`; `reclassified` (seen by then, and now classified as coffee) |
+| | changed | `delisted`; `relisted`; `history_changed` (`first_seen` moved, or `weeks_listed` by other than the runs since then that saw the coffee: an earlier version's classification flipped); `attributes_changed`. `weeks_listed` and `last_seen` alone move every week, and are no change |
+| `public_price_event` | removed, added | `coffee_left`; `coffee_joined`; `new_run` (of a run after the served release's); `history_changed` (its coffee's history changed, so its events are worked out again). Any other, such as a past price rewritten, is `unexplained` |
+| `public_roaster` | removed | `no_coffee_left`; `opted_out`; `source` (no open source knows it any more); `outside_us`; `alias` (another roaster_id serves the same store); `chain` (more than `chain_store_threshold` stores, or an override) |
+| | added | `first_coffee` (also of a roaster that stops being a chain) |
+| | changed | `values_changed` (`last_ok_run`, which moves every week, isn't compared) |
+| `public_market_weekly` | removed, added, changed | `no_coffees_left`; `new_cell`; `coffees_changed` (its qualifying coffees changed) |
+| any | schema | `missing_column:<col>` (read as null); `missing_table` |
+| any | not_reconciled | `served_copy_gone` |
+
+What to do when they say something:
 
 | Build output | Meaning | Do |
 |---|---|---|
 | `release notes: ... unexplained N` | a row changed against the served release and the build can't show why | read `main_dbt_test__audit.release_changes_explained` in the build's database; a past price rewritten is a code or data bug |
 | `release notes: not compared in full: <table> schema missing_column:<col>` | the served release predates a compared column; the rest was reconciled | nothing: the next release is compared in full |
+| `release notes: not compared in full: <table> not_reconciled served_copy_gone` | the lake no longer has the served release's file of that table, so nothing was compared with it | find out what took the file away; the release was gated without the comparison, and the next one is compared with this one |
 | `the report-only step (release_changes) failed` / `release_changes is missing or failed` | the reconciliation itself errored; its record says `not_reconciled release_changes_missing` | open an issue with the dbt log; the release was gated without it |
 
 **b. The data is right, the gate is wrong.** Minutes, no re-crawl. The build job is never retried (`retries = 0` in

@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: mart_flags
-    contract_version: 1.0.1
+    contract_version: 1.1.0
   columns:
   - name: rule
     data_type: varchar
@@ -127,3 +127,33 @@ models:
           rule: enum_polarity
           dimension: conformity
           column: polarity
+  - odcs_check:
+      name: odcs__mart_flags__enum_verdict_label
+      description: Every verdict_label is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "verdict_label" IS NOT NULL AND "verdict_label" NOT
+          IN ('coffee', 'not_coffee', 'unsure')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_flags
+          rule: enum_verdict_label
+          dimension: conformity
+          column: verdict_label
+  - odcs_check:
+      name: odcs__mart_flags__enum_classified_by
+      description: Every classified_by is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "classified_by" IS NOT NULL AND "classified_by" NOT
+          IN ('claude', 'rules')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_flags
+          rule: enum_classified_by
+          dimension: conformity
+          column: classified_by

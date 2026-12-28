@@ -903,8 +903,7 @@ def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, overri
     extra: dict = {"as_of_run": run_date, "today": _today()}
     paths: dict[str, Path] = {}
     build.ready(lake)
-    served_release = quality.served(lake)
-    served = (served_release or {}).get("build_id")
+    served = (quality.served(lake) or {}).get("build_id")
     draft = getattr(args, "draft", None)
     try:
         snap = _snapshot(args, lake, served)
@@ -936,11 +935,6 @@ def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, overri
     if served:
         # The volume check compares with what customers get now, which after a rollback isn't the newest.
         extra["baseline_build"] = served
-        # release_changes reconciles this build's public tables against the served release's, from copies of them.
-        previous = db.parent / "previous_release"
-        extra["previous_release_columns"] = build.previous_release(lake, served, previous)
-        extra["previous_release_run_date"] = str((served_release or {}).get("run_date") or "")
-        paths["previous_release"] = previous
     # The named switch that lets this build pass without checked verdicts (None in production), recorded with it.
     if override:
         extra["require_verdicts"] = False

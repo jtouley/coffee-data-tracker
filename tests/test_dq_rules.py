@@ -3,13 +3,13 @@
 
 import argparse
 import re
-import shutil
+import subprocess
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from .lakehelp import ANY_SHARE, builds_with, manifest, needs_dbt, run
+from .lakehelp import ANY_SHARE, at, builds_with, manifest, needs_dbt, run, served_now
 from .lakehelp import product as _product
 from .test_dbt import build, run_dbt
 from .test_quality import _passing_builds
@@ -171,24 +171,29 @@ def test_the_public_tables_reconcile_and_a_reclassified_product_is_no_disagreeme
     )
 
 
-def _release(tmp_path, name: str, run_date: str = WEEK2, drop: dict | None = None) -> dict:
-    """Write the built public tables as a release's files, under a releases/run_date=.../build=... path as the lake
-    keeps them (the path must not leak into the rows: price events keep their own run_date), and return the
-    variables `coffeedata build` passes for it. drop: {table: [columns]} left out of the files, as in a
-    release written before those columns were added."""
-    out = tmp_path / "releases" / f"run_date={run_date}" / f"build={name}"
+def _release(tmp_path, name: str, run_date: str = WEEK2, like: str = "", drop=None, change=None) -> Path:
+    """The built public tables as the release customers get now, for the next `build` (its `served`), or those of the
+    release `like`, another one of this test's. drop: {table: [columns]} left out, as in a release written before
+    those columns were added, or {table: None} for one without the table. change: {table: a query over `was`, the
+    table's rows}."""
+    out = tmp_path / "releases" / name
     out.mkdir(parents=True)
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
-    spec = {}
+    con.execute("set TimeZone = 'UTC'")
+    files = {}
     for t in ("public_coffee", "public_price_event", "public_roaster", "public_market_weekly"):
-        path = out / f"{t}.parquet"
-        gone = (drop or {}).get(t)
-        cols = f"* exclude ({', '.join(gone)})" if gone else "*"
-        con.execute(f"copy (select {cols} from {t}) to '{path}' (format parquet)")
-        names = [r[0] for r in con.execute(f"describe select * from '{path}'").fetchall()]
-        spec[t] = names
+        without = (drop or {}).get(t, [])
+        if without is None:
+            continue
+        cols = f"* exclude ({', '.join(without)})" if without else "*"
+        rows, held = (change or {}).get(t, "from was"), out.parent / like / f"{t}.parquet"
+        source = f"read_parquet('{held}')" if like else t
+        files[t] = out / f"{t}.parquet"
+        con.execute(
+            f"copy (with was as (select {cols} from {source}) {rows}) to '{files[t]}' (format parquet)"
+        )
     con.close()
-    return {"previous_release": str(out), "previous_release_columns": spec}
+    return served_now(out, files, built_at=at(run_date))
 
 
 def _changes(tmp_path) -> dict[tuple[str, str, str], int]:
@@ -200,16 +205,10 @@ def _changes(tmp_path) -> dict[tuple[str, str, str], int]:
     return {(t, c, r): n for t, c, r, n in rows}
 
 
-def _tamper(tmp_path, spec: dict, where: str) -> dict:
+def _dearer(where: str) -> dict[str, str]:
     """The served price events with one event's price rewritten (+1): a past price changed with nothing to show."""
-    was, now = Path(spec["previous_release"]), tmp_path / "tampered"
-    shutil.copytree(was, now)
-    src, path = was / "public_price_event.parquet", now / "public_price_event.parquet"
-    con = duckdb.connect()
-    con.execute(f"copy (select * replace (case when {where} then price_usd + 1 else price_usd end as price_usd) "
-                f"from '{src}') to '{path}' (format parquet)")  # fmt: skip
-    con.close()
-    return spec | {"previous_release": str(now)}
+    return {"public_price_event": f"select * replace (case when {where} then price_usd + 1 else price_usd end "
+                                  "as price_usd) from was"}  # fmt: skip
 
 
 def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
@@ -243,8 +242,7 @@ def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
         hour=13)  # fmt: skip
     run(lake, WEEK2, rid, [product("A"), product("P", coffee=False, title="Single Cups Mug"),
                            product("V", 28.5, **venus)], hour=13)  # fmt: skip
-    same_run = {"as_of_run": WEEK2, "previous_release_run_date": WEEK2} | served
-    r = build(lake, tmp_path, check=False, **same_run)
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, served=served)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_coffee", "removed", "reclassified")] == 1  # P
@@ -260,7 +258,8 @@ def test_every_change_against_the_served_release_has_a_reason(lake, tmp_path):
     notes = quality.release_notes(tmp_path / "coffee.duckdb")
     assert any(n.startswith("public_coffee: ") and "removed 1 (reclassified 1)" in n for n in notes), notes
     # An event that changed on a coffee whose own row didn't is unexplained: it warns, and the build still passes.
-    r = build(lake, tmp_path, check=False, **same_run | _tamper(tmp_path, served, "true"))
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2,
+              served=_release(tmp_path, "b1-dearer", like="b1", change=_dearer("true")))  # fmt: skip
     assert r.returncode == 0 and re.search(r"WARN \d+ release_changes_explained", r.stdout), r.stdout[-3000:]
 
 
@@ -274,16 +273,17 @@ def test_an_ordinary_week_explains_itself_and_a_rewritten_past_price_does_not(la
     served = _release(tmp_path, "w1", run_date=WEEK1)
     run(lake, WEEK2, rid, [product("A", 20.0), product("B", 18.0)])
     manifest(lake, WEEK2, [rid])
-    week = {"as_of_run": WEEK2, "previous_release_run_date": WEEK1}
-    r = build(lake, tmp_path, check=False, **week, **served)
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, served=served)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert not any(c == "public_coffee" for c, _, _ in changes), (
         changes
     )  # no history_changed for the weekly advance
     assert not any(reason == "unexplained" for _, _, reason in changes), changes
-    tampered = _tamper(tmp_path, served, f"coffee_id = '{rid}:A'")
-    r = build(lake, tmp_path, check=False, **week, **tampered)
+    dearer = _release(
+        tmp_path, "w1-dearer", run_date=WEEK1, like="w1", change=_dearer(f"coffee_id = '{rid}:A'")
+    )
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, served=dearer)
     assert r.returncode == 0 and re.search(r"WARN 2 release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_price_event", "removed", "unexplained")] == 1
@@ -321,17 +321,17 @@ def test_a_roaster_that_becomes_a_chain_leaves_explained_and_comes_back_explaine
     for rid in ("onyxcoffeelab.com", "intelligentsia.com"):
         run(lake, WEEK1, rid, [product("A")])
     manifest(lake, WEEK1, ["onyxcoffeelab.com", "intelligentsia.com"])
-    week = {"as_of_run": WEEK1, "previous_release_run_date": WEEK1}
+    week = {"as_of_run": WEEK1}
     build(lake, tmp_path, config_dir=config("3"), **week).close()
     served = _release(tmp_path, "independent", run_date=WEEK1)
-    r = build(lake, tmp_path, check=False, config_dir=config("21"), **served, **week)
+    r = build(lake, tmp_path, check=False, config_dir=config("21"), served=served, **week)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "removed", "chain")] == 1
     assert changes[("public_coffee", "removed", "roaster_left")] == 1
     assert not any(reason == "unexplained" for _, _, reason in changes), changes
     chain = _release(tmp_path, "chain", run_date=WEEK1)
-    r = build(lake, tmp_path, check=False, config_dir=config("3"), **chain, **week)
+    r = build(lake, tmp_path, check=False, config_dir=config("3"), served=chain, **week)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "added", "first_coffee")] == 1
@@ -348,13 +348,13 @@ def test_a_roaster_no_open_source_knows_any_more_leaves_with_that_reason(lake, t
     for rid in ("onyxcoffeelab.com", "intelligentsia.com"):
         run(lake, WEEK1, rid, [product("A")])
     manifest(lake, WEEK1, ["onyxcoffeelab.com", "intelligentsia.com"])
-    week = {"as_of_run": WEEK1, "previous_release_run_date": WEEK1}
+    week = {"as_of_run": WEEK1}
     build(
         lake, tmp_path, config_dir=_seed_with(tmp_path, "intelligentsia.com", "sources", "curated"), **week
     ).close()
     served = _release(tmp_path, "open", run_date=WEEK1)
     config = _seed_with(tmp_path, "intelligentsia.com", "sources", sources)
-    r = build(lake, tmp_path, check=False, config_dir=config, **served, **week)
+    r = build(lake, tmp_path, check=False, config_dir=config, served=served, **week)
     assert r.returncode == 0 and re.search(r"PASS release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "removed", "source")] == 1
@@ -371,15 +371,13 @@ def test_a_served_release_missing_a_column_still_reconciles_and_warns(lake, tmp_
     served = _release(tmp_path, "w1", run_date=WEEK1, drop={"public_coffee": ["is_wholesale"]})
     run(lake, WEEK2, rid, [product("A"), product("B")])
     manifest(lake, WEEK2, [rid])
-    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, **served,
-              previous_release_run_date=WEEK1)  # fmt: skip
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, served=served)
     assert r.returncode == 0 and re.search(r"WARN 1 release_changes_explained", r.stdout), r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_coffee", "schema", "missing_column:is_wholesale")] == 1
     # No served table at all for one of them: reported too, and that table isn't compared.
-    del served["previous_release_columns"]["public_roaster"]
-    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, **served,
-              previous_release_run_date=WEEK1)  # fmt: skip
+    without = _release(tmp_path, "w1-without", run_date=WEEK1, like="w1", drop={"public_roaster": None})
+    r = build(lake, tmp_path, check=False, as_of_run=WEEK2, served=without)
     assert r.returncode == 0, r.stdout[-3000:]
     changes = _changes(tmp_path)
     assert changes[("public_roaster", "schema", "missing_table")] == 1
@@ -388,13 +386,23 @@ def test_a_served_release_missing_a_column_still_reconciles_and_warns(lake, tmp_
 
 def test_the_reconciliation_runs_after_the_gate_and_never_decides_it(lake, tmp_path, monkeypatch, caplog):
     """covenant runs the report-only nodes (release_changes and its tests) in a step of their own: even an error
-    there (here, a served file that is gone) leaves the build's verdict to the real checks."""
+    there (here, settings that dbt can't read in that step alone) leaves the build's verdict to the real checks."""
+    from covenant.build import steps
+
     from coffeedata import cli, quality
 
     run(lake, WEEK2, "onyxcoffeelab.com", [product("A")])
     manifest(lake, WEEK2, ["onyxcoffeelab.com"])
-    builds_with(monkeypatch, **ANY_SHARE, previous_release=str(tmp_path / "gone"),
-                previous_release_columns={"public_coffee": ["coffee_id"]})  # fmt: skip
+    builds_with(monkeypatch, **ANY_SHARE)
+    start, reports = subprocess.run, []
+
+    def report_step_fails(command, *a, **kw):
+        if "--select" in command and "tag:report_only+" in command:
+            reports.append(command)
+            command = [*command, "--vars", "{compared_columns: none}"]
+        return start(command, *a, **kw)
+
+    monkeypatch.setattr(steps.subprocess, "run", report_step_fails)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     monkeypatch.setattr(cli, "_today", lambda: WEEK2)
     db = tmp_path / "coffee.duckdb"
@@ -404,7 +412,38 @@ def test_the_reconciliation_runs_after_the_gate_and_never_decides_it(lake, tmp_p
         (("release", "not_reconciled", "release_changes_missing"), 1)
     ]
     con.close()
-    assert "release_changes is missing or failed" in caplog.text
+    assert len(reports) == 1 and "release_changes is missing or failed" in caplog.text
+
+
+def test_a_served_copy_that_is_gone_is_reported_and_stops_no_build(lake, tmp_path, monkeypatch):
+    """The lake names the release customers get now, and its tables are no longer there: the next build passes, says of
+    each table that it wasn't compared, and calls no row of it new. It is held, as nothing could say what it would lose:
+    the served release stays what it was until a person serves this one."""
+    from covenant.build import kept, release
+
+    from coffeedata import build, cli, quality
+
+    rid = "onyxcoffeelab.com"
+    monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
+    monkeypatch.setattr(cli, "_today", lambda: WEEK2)
+    builds_with(monkeypatch, **ANY_SHARE)
+    db = tmp_path / "coffee.duckdb"
+    run(lake, WEEK1, rid, [product("A"), product("B")])
+    manifest(lake, WEEK1, [rid])
+    assert cli.cmd_build(argparse.Namespace(db=str(db), run_date=WEEK1)) is True
+    builds = build.home(lake) / "builds"
+    first = release.latest_id(builds)
+    kept.tables_file(builds / first).unlink()
+    run(lake, WEEK2, rid, [product("A"), product("B")])
+    manifest(lake, WEEK2, [rid])
+    assert cli.cmd_build(argparse.Namespace(db=str(db), run_date=WEEK2)) is False
+    assert [passed for _, _, passed in quality.builds(lake)] == [True, True]
+    assert release.latest_id(builds) == first
+    con = duckdb.connect(str(db), read_only=True)
+    assert quality.release_change_counts(con) == [
+        ((table, "not_reconciled", "served_copy_gone"), 1) for table in sorted(quality.RECONCILED_TABLES)
+    ]
+    con.close()
 
 
 def test_nothing_served_is_nothing_to_reconcile(lake, tmp_path):
