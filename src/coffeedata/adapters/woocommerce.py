@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
@@ -21,7 +22,9 @@ from ..http import (
     server_pause,
 )
 from ..models import CatalogItem, Roaster, Variant, currency_code, parse_grams, payload_hash
+from ..sitemap import sitemap_urls
 from ..text import html_to_text
+from . import generic
 
 # No cap on pages or on variation prices: the whole catalog is read, or the fetch fails, or it is stored as partial
 # (the run's deadline, or a count that differs from the store's X-WP-Total). The owner removed every cap on
@@ -41,6 +44,9 @@ TIMEOUT_PER_PAGE = (25, 5)
 # and what was read is stored as partial.
 MAX_BARREN = 10 * PER_PAGE
 MAX_BARREN_PAGES = 100  # the same limit in requests, for a store read a few positions at a time
+DEFAULT_PER_PAGE = 10  # what the Store API answers a request with no per_page
+MAX_SLUG_FAILURES = 3  # product addresses in a row that fail, and
+MAX_SLUG_MISSES = 50  # that are no product, before a catalog read by slug (_read_by_slug) stops
 # A bulk variations query the store rejects outright (an old Store API's 400 on type=variation, or a WAF's 403 that
 # is no challenge): every size is asked for on its own instead, spaced as any request.
 BULK_REJECTED_STATUSES = (400, 403)
@@ -184,10 +190,13 @@ def _timed_out(e: BaseException) -> bool:
 
 
 class _Listing:
-    """What a Store API products query said about itself: X-WP-Total, the store's own count of the query's items."""
+    """What a Store API products query said about itself: X-WP-Total, the store's own count of the query's items; and
+    `query_dropped`, the store redirected the request to a URL without our query, so it answers its default page (10
+    products) whatever page is asked for."""
 
     def __init__(self) -> None:
         self.total: int | None = None
+        self.query_dropped = False
 
 
 def _header_int(r: httpx.Response, name: str) -> int | None:
@@ -228,20 +237,29 @@ def _smaller(per_page: int, offset: int) -> int:
 
 class PagingStopped(FetchError):
     """A page after a short one that the store counted past (_Walk.past_short) failed, and not as a refusal: the query
-    ends here, and `fetch` stores what was read as partial (never an error with nothing stored)."""
+    ends here, and `fetch` stores what was read as partial (never an error with nothing stored). refused: the store
+    answered 401 or 403 (_rest_by_slug), so it is asked for nothing more, prices included."""
+
+    refused = False
 
 
-def _refusal(e: FetchError) -> bool:
-    """A failure that is the store's or the run's answer, not one page's trouble: a block, a pause, a challenge,
-    robots.txt, a closed store or the deadline. ingest.run defers or counts the store on these, so they are never
-    turned into a partial catalog here."""
-    if challenged(e) or block_status(e) or e.status in (401, 403):
+def _pause(e: FetchError) -> bool:
+    """A pause (429, 430, 503, or a 5xx with a long Retry-After), a challenge, a closed store, a robots.txt that
+    didn't answer, or the deadline: ingest.run defers or counts the store on these, so what was read before one is
+    never stored as a partial catalog here."""
+    if challenged(e) or block_status(e):
         return True
     return any(
-        isinstance(c, (Blocked, DeadlineReached, RobotsUnavailable, Unavailable))
+        isinstance(c, (DeadlineReached, RobotsUnavailable, Unavailable))
         or (isinstance(c, httpx.HTTPStatusError) and server_pause(c.response) is not None)
         for c in causes(e)
     )
+
+
+def _refusal(e: FetchError) -> bool:
+    """A failure that is the store's or the run's answer, not one page's trouble: a _pause, a 401 or 403, or an
+    address robots.txt disallows."""
+    return _pause(e) or e.status in (401, 403) or any(isinstance(c, Blocked) for c in causes(e))
 
 
 class _Walk:
@@ -320,7 +338,8 @@ def _pages(
     that ignores `page` and answers a different sample each time is read for its own count plus one page. A page that
     times out is asked for again at the next smaller size (TIMEOUT_PER_PAGE, see `_smaller`), from the same offset.
     listing.total: the first page's X-WP-Total (never `Link`, which real stores send HTML-escaped:
-    `page=2#038;per_page=1`); `fetch` marks a count that differs from what was read as partial."""
+    `page=2#038;per_page=1`); `fetch` marks a count that differs from what was read as partial. A listing whose store
+    redirects the query away ends at its first page (listing.query_dropped; _read_by_slug reads the rest)."""
     walk = _Walk()
     more = True
     while more:
@@ -334,6 +353,8 @@ def _pages(
         if listing is not None and listing.total is None:
             listing.total = _header_int(r, "x-wp-total")
         more = walk.read(ids, len(data), r)
+        if listing is not None and r.history and not r.url.query:
+            listing.query_dropped, more = True, False
         yield data
 
 
@@ -460,16 +481,131 @@ def variation_prices(
         currencies[vid] = _currency(one.get("prices"))
 
 
-def _read_listing(
-    client: PoliteClient,
-    base: str,
-    host: str,
-    listing: _Listing,
-    raw: list[dict],
-    prices: dict[str, float | None],
+def _slug_product(client: PoliteClient, base: str, slug: str) -> dict | None:
+    """The product at its own Store API address, `products/<slug>` (WooCommerce's ProductsBySlug route), as the
+    listing would give it. None: a 404 (no product of the catalog, or one that's gone), a variation, or another
+    product's slug (a slug that is a number reads as a product id)."""
+    try:
+        p = client.fetch_json(f"{base}/{quote(slug, safe='')}")
+    except FetchError as e:
+        if e.status == 404 and not _refusal(e):
+            return None
+        raise
+    if not isinstance(p, dict) or not p.get("id") or p.get("parent"):
+        return None
+    return p if unquote(str(p.get("slug"))) == slug else None
+
+
+def _product_slugs(urls: list[str], raw: list[dict]) -> list[str]:
+    """The last part of each product page's address among a sitemap's `urls`, each once. Product pages are those under
+    the first part of the listed products' own addresses (`/product/` in `/product/<slug>/` and
+    `/product/<category>/<slug>/`), or, when those share none, the addresses that look like one."""
+    paths = [urlsplit(str(p.get("permalink") or "")).path.strip("/").split("/") for p in raw]
+    bases = {p[0] if len(p) > 1 else "" for p in paths}
+    base = bases.pop() if len(bases) == 1 else ""
+    pages = (
+        [u for u in urls if urlsplit(u).path.startswith(f"/{base}/")] if base else generic.product_urls(urls)
+    )
+    slugs = dict.fromkeys(unquote(urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]) for u in pages)
+    return [
+        s for s in slugs if s.strip(".") and not {"/", "\\"} & set(s)
+    ]  # one part of a path, never several
+
+
+def _as_listed(raw: list[dict], found: list[dict], count: int | None) -> tuple[list[dict], bool]:
+    """Of the products `found` by slug, those that belong to the listing that counts `count` more than the `raw` it
+    showed, and whether a sold-out one leaves that in doubt. A store can hide sold-out products: its listing shows
+    and counts none, and each still answers by slug. So when the listing showed none, they are left out if the count
+    is met without them; if it isn't, one may stand in for a product not read."""
+    in_stock = [p for p in found if p.get("is_in_stock") is not False]
+    if len(in_stock) == len(found) or any(p.get("is_in_stock") is False for p in raw):
+        return found, False
+    return (in_stock, False) if len(in_stock) == count else (found, True)
+
+
+def _ask_slugs(client: PoliteClient, base: str, slugs: list[str], found: list[dict]) -> list[str]:
+    """Reads each slug's product into `found`; the ones that couldn't be read, with why. Stops at MAX_SLUG_FAILURES
+    failures in a row and at MAX_SLUG_MISSES addresses in a row that are no product, and says so; a refusal is
+    raised."""
+    failed: list[str] = []
+    failures = misses = 0
+    for slug in slugs:
+        if failures == MAX_SLUG_FAILURES or misses == MAX_SLUG_MISSES:
+            failed.append(f"stopped at {slug}, after {failures or misses} addresses in a row with no product")
+            break
+        try:
+            p = _slug_product(client, base, slug)
+        except FetchError as e:
+            if _pause(e) or e.status in (401, 403):
+                raise
+            failed.append(f"{slug} ({e})")
+            failures += 1
+            continue
+        failures, misses = 0, 0 if p else misses + 1
+        if p:
+            found.append(p)
+    return failed
+
+
+def _read_by_slug(client: PoliteClient, base: str, host: str, raw: list[dict], total: int | None) -> None:
+    """The rest of a catalog whose store redirects every query away, so its listing can't be paged: each product page
+    the sitemap lists is asked for by its slug, which needs no query. Same client: robots.txt, pacing and the
+    deadline apply. A listed product is asked for first (one whose slug isn't a number, which would read as an id): no
+    answer, and the store has no such route.
+
+    Every slug is asked for (_ask_slugs) even once the count is reached: a product hidden from the listing answers
+    here too, and must not stand in for one not read yet. PagingStopped (the catalog is partial) when a sitemap
+    or a product couldn't be read, or the store gives no count to check the catalog against."""
+    listed_slugs = [unquote(str(p.get("slug"))) for p in raw]
+    probe = next((s for s in listed_slugs if not s.isdigit()), None)
+    if probe is None or _slug_product(client, base, probe) is None:
+        raise PagingStopped("the store drops page numbers, and gives no product by its slug")
+    failed: list[str] = []  # sub-sitemaps, then products
+    slugs = [s for s in _product_slugs(sitemap_urls(client, host, failed), raw) if s not in listed_slugs]
+    if len(slugs) > generic.MAX_PRODUCT_PAGES:
+        failed.append(f"{len(slugs) - generic.MAX_PRODUCT_PAGES} products past the cap")
+    found: list[dict] = []
+    try:
+        failed += _ask_slugs(client, base, slugs[: generic.MAX_PRODUCT_PAGES], found)
+    finally:  # a refusal or the deadline too
+        listed, doubt = _as_listed(raw, found, total and total - len(raw))
+        raw += listed
+    if total is None:
+        raise PagingStopped("read by slug, with no X-WP-Total to check it against")
+    if failed or doubt:
+        why = failed[0] if failed else "sold-out products the listing may not count"
+        raise PagingStopped(f"read by slug, {len(failed)} unread: {why}")
+
+
+def _rest_by_slug(
+    client: PoliteClient, base: str, host: str, raw: list[dict], total: int | None
 ) -> PagingStopped | None:
-    """Reads the catalog's listing into `raw`, each product once, and into `prices` the sizes that share their
-    product's price. The failure that ended it early, if one did: what was read is still priced and stored."""
+    """_read_by_slug, when the listing's one page wasn't the whole catalog. What left the rest incomplete, if
+    anything did: a refusal of its addresses ends the read there, and what was read is stored as partial. A _pause is
+    raised."""
+    whole = len(raw) < DEFAULT_PER_PAGE if total is None else len(raw) >= total
+    if whole:
+        return None
+    try:
+        _read_by_slug(client, base, host, raw, total)
+    except PagingStopped as e:
+        return e
+    except FetchError as e:
+        if _pause(e):
+            raise
+        stopped = PagingStopped(
+            f"the store drops page numbers, and the rest couldn't be read ({type(e).__name__}: {e})"
+        )
+        stopped.refused = e.status in (401, 403)
+        return stopped
+    return None
+
+
+def _read_listing(
+    client: PoliteClient, base: str, host: str, listing: _Listing, raw: list[dict]
+) -> PagingStopped | None:
+    """Reads the catalog's listing into `raw`, each product once. The failure that ended it early, if one did: what
+    was read is still priced and stored."""
     listed: set[str] = set()
     try:
         for data in _pages(client, base, host, listing):
@@ -478,39 +614,74 @@ def _read_listing(
                     continue
                 listed.add(pid)
                 raw.append(p)
-                if not _needs_variation_prices(p):  # one price for every size: the listing's
-                    prices |= dict.fromkeys(_variation_ids(p), _price(p.get("prices")))
     except PagingStopped as e:
         return e
     return None
 
 
+class _Sizes:
+    """The prices, stock and currency of a catalog's sizes, by variation id. gone: sizes whose own lookup answered
+    404: they no longer exist, and are left out."""
+
+    def __init__(self) -> None:
+        self.prices: dict[str, float | None] = {}
+        self.stock: dict[str, bool | None] = {}
+        self.gone: set[str] = set()
+        self.currencies: dict[str, str | None] = {}
+
+    def share(self, products: list[dict]) -> None:
+        """The sizes that all have their product's own price: the listing's."""
+        for p in products:
+            if not _needs_variation_prices(p):
+                self.prices |= dict.fromkeys(_variation_ids(p), _price(p.get("prices")))
+
+    def read(self, client: PoliteClient, base: str, host: str, products: list[dict]) -> None:
+        self.share(products)
+        needs = [p for p in products if _needs_variation_prices(p)]
+        variation_prices(client, base, host, needs, self.prices, self.stock, self.gone, self.currencies)
+
+    def whole(self, p: dict) -> bool:
+        """Every size of the product is priced or known gone."""
+        return self.prices.keys() | self.gone >= set(_variation_ids(p))
+
+    def parse(self, p: dict, roaster: Roaster) -> CatalogItem:
+        return parse_product(p, roaster, self.prices, self.stock, self.gone, self.currencies)
+
+
+def _kept(e: FetchError, stopped: PagingStopped | None, by_slug: bool) -> bool:
+    """Whether what was read before `e` is stored, as partial: at the deadline and at a PagingStopped; when the
+    listing had already ended early, unless the store refused; and past the listing (_rest_by_slug), unless it asked
+    for a pause."""
+    if isinstance(e, (DeadlineReached, PagingStopped)):
+        return True
+    return not _pause(e) if by_slug else stopped is not None and not _refusal(e)
+
+
 def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
     base = f"https://{roaster.host}/wp-json/wc/store/v1/products"
     raw: list[dict] = []
-    prices: dict[str, float | None] = {}
-    stock: dict[str, bool | None] = {}
-    gone: set[str] = set()  # sizes whose own lookup answered 404: they no longer exist, and are left out
-    currencies: dict[str, str | None] = {}
+    sizes = _Sizes()
     listing = _Listing()
     stopped: PagingStopped | None = None
+    by_slug = False
     try:
-        stopped = _read_listing(client, base, roaster.host, listing, raw, prices)
-        needs = [p for p in raw if _needs_variation_prices(p)]
-        variation_prices(client, base, roaster.host, needs, prices, stock, gone, currencies)
+        stopped = _read_listing(client, base, roaster.host, listing, raw)
+        sizes.read(client, base, roaster.host, raw)  # before the rest: that is one request per product
+        if listing.query_dropped:
+            by_slug, n = True, len(raw)
+            stopped = _rest_by_slug(client, base, roaster.host, raw, listing.total)
+            if stopped is None or not stopped.refused:
+                sizes.read(client, base, roaster.host, raw[n:])
         if stopped:
             raise stopped
     except FetchError as e:
-        if not isinstance(e, (DeadlineReached, PagingStopped)) and (stopped is None or _refusal(e)):
+        if not _kept(e, stopped, by_slug):
             raise
         # Only products read whole: listed, with every size priced or known gone. The rest stay as they were.
-        done = [
-            parse_product(p, roaster, prices, stock, gone, currencies)
-            for p in raw
-            if prices.keys() | gone >= set(_variation_ids(p))
-        ]
+        sizes.share(raw)
+        done = [sizes.parse(p, roaster) for p in raw if sizes.whole(p)]
         raise PartialCatalog(f"{roaster.host}: {e} ({len(done)} of {len(raw)}+ products read)", done) from e
-    items = [parse_product(p, roaster, prices, stock, gone, currencies) for p in raw]
+    items = [sizes.parse(p, roaster) for p in raw]
     read = len({str(p.get("id")) for p in raw})
     if listing.total is not None and read != listing.total:
         # The store counts the query's products itself (X-WP-Total, docs/apis/store-api/README.md "Pagination"): a

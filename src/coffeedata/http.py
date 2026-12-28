@@ -9,6 +9,7 @@ import hashlib
 import logging
 import math
 import os
+import posixpath
 import random
 import re
 import threading
@@ -651,6 +652,16 @@ def _rule(kind: str, value: str) -> _Rule | None:
     return _Rule(kind == "allow", "*".join(parts) + ("$" if anchored else ""), parts, anchored)
 
 
+def _resolved(url: str) -> str:
+    """`url` with its path's `..` and `.` parts resolved, encoded ones too; as given when it has none."""
+    parts = urlparse(url)
+    path = unquote(parts.path)
+    if not {"..", "."} & set(path.split("/")):
+        return url
+    end = "/" if path.endswith(("/", "/.", "/..")) else ""
+    return parts._replace(path=quote("/" + posixpath.normpath(path).strip("/") + end)).geturl()
+
+
 def _target(url: str) -> str:
     """The part of a URL robots.txt rules match: its path (with any `;params`: urlsplit, not urlparse, which moves
     them out of the path) and query, normalized ("/" for an empty path)."""
@@ -717,7 +728,9 @@ class RobotsRules:
         target = _target(url)
         if target == "/robots.txt":
             return True
-        return all(_verdict(rules, target) for rules in self._rule_sets)
+        # `/product/../wp-admin/x` is asked for as `/wp-admin/x` (httpx and servers resolve it): the rules must allow both
+        targets = {target, _target(_resolved(url))}
+        return all(_verdict(rules, t) for rules in self._rule_sets for t in targets)
 
 
 @dataclass
