@@ -1,7 +1,7 @@
 # Origin spelling to ISO 3166-1: a census
 
 This measures the mapping from each origin spelling the lake has captured to ISO 3166-1
-(`dbt/seeds/origin_country_iso.csv`, resolved by `int_origin_country`), which
+(`config/seeds/origin_country_iso.csv`, resolved by `int_origin_country`), which
 dim_coffee and the public tables publish as `origin_country` (the ISO English short name) and `origin_country_code`
 (alpha-2). The owner's decision: "Clean up the spelling, standardize in our model to the ISO names, that's what
 should be public."
@@ -120,7 +120,7 @@ python origin_iso_eval.py score  <out-dir>                                   # t
   "Tanzania, United Republic of", "Congo, The Democratic Republic of the", "Venezuela, Bolivarian Republic of",
   "Lao People's Democratic Republic", "Viet Nam", "Côte d'Ivoire". dbt gives each origin a display name,
   `dim_coffee.origin_country_display` (also in `mart_new_arrivals`), which is what the site shows: with the dbt var
-  `origin_names: common` (the default, recommended) a common name from `dbt/seeds/origin_display_name.csv` (Bolivia,
+  `origin_names: common` (the default, recommended) a common name from `config/seeds/origin_display_name.csv` (Bolivia,
   Tanzania, Laos, Vietnam, Venezuela, DR Congo, Côte d'Ivoire), with `iso` the ISO short name. One switch in
   `dbt/dbt_project.yml`; the weekly build and the site, which reads the served release, follow it.
   `origin_country` and `origin_country_code` stay ISO's in every table.

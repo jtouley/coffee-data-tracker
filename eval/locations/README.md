@@ -16,7 +16,7 @@ stay in `int_registry` as `state_raw` and `city_raw`, with `city_match` saying h
      state's code or name: `Detroit, MI`, `Detroit MI`, `Detroit, Michigan`), title-case a value written all in
      capitals or all in lower case, read `St ` as `St. `; empty text is null;
   2. exact: the key (lower case, accents and punctuation dropped, Saint/Mount/Fort as St/Mt/Ft, spaces dropped)
-     equals exactly one place in the roaster's state in the Census Gazetteer (seeds/us_places.csv): that place's
+     equals exactly one place in the roaster's state in the Census Gazetteer (config/seeds/us_places.csv): that place's
      spelling, unless the tidied value carries letters the Gazetteer's lacks (Kapaʻa stays Kapaʻa);
   3. otherwise the tidied value (abstain). Never matched against another state; no state, no match.
 

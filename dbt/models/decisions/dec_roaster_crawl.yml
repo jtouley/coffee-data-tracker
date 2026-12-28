@@ -26,7 +26,7 @@ models:
     data_type: varchar
     description: 'The roaster''s city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied,
       int_city_exact): whitespace, a trailing state or ", USA" and one-case text tidied, and the Census
-      Gazetteer''s spelling of that place in the roaster''s state when it names one (seeds/us_places.csv:
+      Gazetteer''s spelling of that place in the roaster''s state when it names one (config/seeds/us_places.csv:
       St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an
       open source knows, or when the value is empty.'
   - name: state

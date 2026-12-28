@@ -1574,7 +1574,7 @@ unit_tests:
           - {coffee_id: "r:F3", tasting_notes: "[]"}
           - {coffee_id: "r:F4", tasting_notes: null}
           - {coffee_id: "r:F5", tasting_notes: "['not a note']"}
-      - input: ref('flavor_lexicon')  # rows as in seeds/flavor_lexicon.csv
+      - input: ref('flavor_lexicon')  # rows as in config/seeds/flavor_lexicon.csv
         rows:
           - {note: blackberry, category: berry}
           - {note: chocolate, category: chocolate}
@@ -1961,7 +1961,7 @@ unit_tests:
           - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
           - {raw_value: "Narnia", spelling_key: "narnia"}
           - {raw_value: "Andes", spelling_key: "andes"}
-      - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
+      - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
         rows:
           - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
           - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
@@ -2032,7 +2032,7 @@ unit_tests:
           - {raw_value: "Peru, Atlantis", part_no: 1, spelling_key: "peru"}
           - {raw_value: "Peru, Atlantis", part_no: 2, spelling_key: "atlantis"}
           - {raw_value: "Narnia", part_no: 1, spelling_key: "narnia"}
-      - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
+      - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
         rows:
           - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
           - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
@@ -2105,7 +2105,7 @@ unit_tests:
           - {raw_value: "Uganda, Kenya, Rwanda, Burundi", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: "Peru, Atlantis", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: "Narnia", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-      - input: ref('origin_country_iso')  # rows as in seeds/origin_country_iso.csv
+      - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
         rows:
           - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
           - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
@@ -2127,7 +2127,7 @@ unit_tests:
           - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-      - input: ref('origin_display_name')  # rows as in seeds/origin_display_name.csv
+      - input: ref('origin_display_name')  # rows as in config/seeds/origin_display_name.csv
         rows:
           - {alpha2: CD, display_name: DR Congo}
           - {alpha2: TZ, display_name: Tanzania}

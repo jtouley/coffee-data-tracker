@@ -64,7 +64,7 @@ schema:
   - name: is_chain
     logicalType: boolean
     physicalType: boolean
-    description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless seeds/chain_overrides.csv
+    description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless config/seeds/chain_overrides.csv
       says otherwise. Still crawled; never public.'
   - name: opted_out
     logicalType: boolean

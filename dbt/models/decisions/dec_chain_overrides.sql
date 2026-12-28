@@ -1,7 +1,7 @@
 {%- set chain_flags = var('chain_flags', none) -%}
 -- One row per roaster someone decided is a chain, or isn't, over its store count: the build's snapshot's chain flags
 -- (var chain_flags, the admin's Sources page, which `coffeedata build` passes once a published snapshot carries
--- them), else seeds/chain_overrides.csv.
+-- them), else config/seeds/chain_overrides.csv.
 {%- if chain_flags is none %}
 select roaster_id, is_chain from {{ ref('chain_overrides') }}
 {%- else %}

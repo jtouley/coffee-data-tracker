@@ -155,7 +155,8 @@ def snapshot(snapshot_id: str, created_at: str, decisions: Iterable[dict], setti
 
 def chain_flags(doc: dict | None) -> list[dict] | None:
     """The chain flags a snapshot builds with ([{roaster_id, chain}], dbt var chain_flags), or None when it carries
-    none (a snapshot from before chain flags, or no snapshot): dbt then reads its seed, dbt/seeds/chain_overrides.csv."""
+    none (a snapshot from before chain flags, or no snapshot): the build then reads
+    config/seeds/chain_overrides.csv."""
     if not doc or "chains" not in doc:
         return None
     return [dict(c) for c in doc["chains"]]

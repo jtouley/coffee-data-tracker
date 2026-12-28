@@ -137,7 +137,7 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
   flag and its reason), and offers the way to the other status: Mark as a chain, Not a chain, or Clear the chain
   flag where clearing gives the other status (the count decides again). Each asks a reason in the confirm sheet. The
   flag is written to `control.chain_flags` (append-only; migration `0006_chains.sql` starts it with the four rows of
-  `dbt/seeds/chain_overrides.csv`), CSRF-checked, idempotent on its key, audited (`chain_flag`) in the same
+  `config/seeds/chain_overrides.csv`), CSRF-checked, idempotent on its key, audited (`chain_flag`) in the same
   transaction, and refused with 409 if another tab changed the roaster's flag since the page loaded. The next draft's
   snapshot carries every flag in effect as `chains` ([{roaster_id, chain}], even when empty), and `coffeedata build`
   passes it to dbt as var `chain_flags`, which then replaces the seed (#146). A snapshot from before chain flags

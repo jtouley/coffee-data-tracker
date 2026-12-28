@@ -38,7 +38,7 @@ models:
   - name: is_chain
     data_type: boolean
     description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless
-      seeds/chain_overrides.csv says otherwise. Still crawled; never public.'
+      config/seeds/chain_overrides.csv says otherwise. Still crawled; never public.'
   - name: opted_out
     data_type: boolean
     description: The roaster asked not to be crawled.

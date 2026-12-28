@@ -1417,13 +1417,15 @@ erDiagram
         varchar note PK
     }
     iso_3166_1 {
-        varchar alpha2 UK
+        varchar alpha2 PK
         varchar alpha3 UK
         varchar iso_short_name UK
     }
-    origin_country_iso
+    origin_country_iso {
+        varchar raw_value PK
+    }
     origin_display_name {
-        varchar alpha2 FK, UK "to iso_3166_1.alpha2"
+        varchar alpha2 PK, FK "to iso_3166_1.alpha2"
         varchar display_name UK
     }
     shared_hosts {
@@ -1434,7 +1436,7 @@ erDiagram
         varchar name PK
     }
     usps_states {
-        varchar code UK
+        varchar code PK
         varchar name UK
     }
     iso_3166_1 ||--|| origin_display_name : "alpha2"
@@ -1443,14 +1445,14 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `chain_overrides` | seeds | 3 | Not stated in the model's description. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `flavor_lexicon` | seeds | 2 | Not stated in the model's description. | unique: note | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `iso_3166_1` | seeds | 5 | Not stated in the model's description. | unique: alpha2, alpha3, iso_short_name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `origin_country_iso` | seeds | 6 | Not stated in the model's description. | none tested | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `origin_display_name` | seeds | 2 | Not stated in the model's description. | unique: alpha2, display_name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `shared_hosts` | seeds | 3 | Not stated in the model's description. | unique: host | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `us_places` | seeds | 2 | Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government ("Nashville-Davidson") are rows of their own. | unique_key: state, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `usps_states` | seeds | 3 | Not stated in the model's description. | unique: code, name | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `chain_overrides` | seeds | 3 | Not stated in the model's description. | unique_key: roaster_id | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `flavor_lexicon` | seeds | 2 | Not stated in the model's description. | unique_key: note | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `iso_3166_1` | seeds | 5 | Not stated in the model's description. | unique_key: alpha2; unique: alpha3, iso_short_name | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `origin_country_iso` | seeds | 6 | Not stated in the model's description. | unique_key: raw_value | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `origin_display_name` | seeds | 2 | Not stated in the model's description. | unique_key: alpha2; unique: display_name | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `shared_hosts` | seeds | 3 | Not stated in the model's description. | unique_key: host | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `us_places` | seeds | 2 | Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government ("Nashville-Davidson") are rows of their own. | unique_key: state, name | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
+| `usps_states` | seeds | 3 | Not stated in the model's description. | unique_key: code; unique: name | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 

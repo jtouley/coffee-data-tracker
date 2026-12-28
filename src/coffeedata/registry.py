@@ -27,7 +27,7 @@ SEED_FIELDS = [
     "state",
     "sources",
     # the store count (US Overture roastery places listing the site, discover.overture): dbt's dec_roaster_crawl calls
-    # a roaster with more than chain_store_threshold of them a chain, unless dbt/seeds/chain_overrides.csv says not
+    # a roaster with more than chain_store_threshold of them a chain, unless config/seeds/chain_overrides.csv says not
     "locations",
     "confidence",
     "tagged_roastery",
@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Hosts many unrelated domains resolve to, one list for dbt and the crawl: dbt's seed shared_hosts (kinds
 # not_a_roaster, platform, parked, shortener, directory; a host covers its subdomains). Sharing one is no evidence of
 # one store, so such a host never groups roasters (dbt/macros/roaster_alias.sql).
-SHARED_HOSTS_CSV = ROOT / "dbt" / "seeds" / "shared_hosts.csv"
+SHARED_HOSTS_CSV = ROOT / "config" / "seeds" / "shared_hosts.csv"
 
 
 def _shared_hosts() -> list[dict]:

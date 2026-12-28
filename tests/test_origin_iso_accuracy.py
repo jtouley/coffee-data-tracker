@@ -1,7 +1,7 @@
 """The origin spelling -> ISO 3166-1 mapping against its labeled census (eval/origin_iso/README.md).
 
 Every captured spelling is labeled (eval/origin_iso/labels.json, with the coffees carrying each), so this scores the
-whole population, not a sample: the seed (dbt/seeds/origin_country_iso.csv) through the build's own resolution
+whole population, not a sample: the seed (config/seeds/origin_country_iso.csv) through the build's own resolution
 (int_origin_country, and the models it reads), exactly as dbt runs it. Labels and seed are both in git, so this
 runs in the ordinary test job.
 
@@ -20,7 +20,7 @@ from pathlib import Path
 from .evalfloor import floors
 
 EVAL = Path(__file__).parent.parent / "eval" / "origin_iso"
-SEED = Path(__file__).parent.parent / "dbt" / "seeds" / "origin_country_iso.csv"
+SEED = Path(__file__).parent.parent / "config" / "seeds" / "origin_country_iso.csv"
 SPELLINGS_AGREE = 166
 WEIGHTED_FLOOR = 0.999
 OWNER_RULE = 0.95

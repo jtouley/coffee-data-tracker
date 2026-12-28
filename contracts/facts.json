@@ -7083,7 +7083,7 @@
       {
        "name": "city",
        "type": "VARCHAR",
-       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
+       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (config/seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
        "required": false,
        "unique": false,
        "references": [],
@@ -7442,7 +7442,7 @@
       {
        "name": "city",
        "type": "VARCHAR",
-       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
+       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (config/seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
        "required": false,
        "unique": false,
        "references": [],
@@ -10525,7 +10525,7 @@
       {
        "name": "is_chain",
        "type": "BOOLEAN",
-       "description": "A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless seeds/chain_overrides.csv says otherwise. Still crawled; never public.",
+       "description": "A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless config/seeds/chain_overrides.csv says otherwise. Still crawled; never public.",
        "required": false,
        "unique": false,
        "references": [],
@@ -15338,7 +15338,7 @@
       {
        "name": "city",
        "type": "VARCHAR",
-       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
+       "description": "The roaster's city, picked as roaster_name is (city_raw), then cleaned (int_city_tidied, int_city_exact): whitespace, a trailing state or \", USA\" and one-case text tidied, and the Census Gazetteer's spelling of that place in the roaster's state when it names one (config/seeds/us_places.csv: St Louis and Saint Louis read St. Louis). Null when only OpenStreetMap gave one to a roaster an open source knows, or when the value is empty.",
        "required": false,
        "unique": false,
        "references": [],
@@ -22402,6 +22402,495 @@
        "description": "The outputs that differ (int_tag_decisions.differs), never an empty list.",
        "required": false,
        "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "coffee-data-seeds",
+   "version": "1.0.0",
+   "path": "contracts/models/seeds.odcs.yaml",
+   "name": "Coffee Data lists kept in Git",
+   "description": {
+    "purpose": "The small lists the build looks things up in: chains, hosts, tasting notes, origin spellings, countries, states and places.",
+    "usage": "Internal: read by the models of the build, and by the code that needs the same list where there is no build.",
+    "limitations": "A change here changes the next build's rows, as a change of a contract does."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "chain_overrides",
+     "model": "chain_overrides",
+     "export_of": null,
+     "layer": "seed",
+     "description": "Hand-checked chain status that decides over the store-count rule (dec_roaster_state.is_chain: more than chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts only Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the count calls a chain that isn't one. Every row says why. Read only until a published snapshot carries the admin's chain flags (var chain_flags, the Sources page), which then replace it; its four rows are the flags' initial values.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_chain",
+       "type": "BOOLEAN",
+       "description": "Whether it is a chain, whatever its store count says.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why, in words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "shared_hosts",
+     "model": "shared_hosts",
+     "export_of": null,
+     "layer": "seed",
+     "description": "Hosts many unrelated domains resolve to, so sharing one is no evidence of one store (macro is_shared_host): not_a_roaster (registry.NOT_A_ROASTER_SITE: social, listing and ordering sites, never a roaster's storefront), platform (a platform's own home page, where a closed store can redirect), parked (domains for sale), shortener and directory. A host covers its subdomains. registry.py reads the same file.",
+     "key": [
+      "host"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "host",
+       "type": "VARCHAR",
+       "description": "The host; it covers its subdomains.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "kind",
+       "type": "VARCHAR",
+       "description": "Why many domains lead there.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "not_a_roaster"
+        },
+        {
+         "value": "platform"
+        },
+        {
+         "value": "parked"
+        },
+        {
+         "value": "shortener"
+        },
+        {
+         "value": "directory"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "note",
+       "type": "VARCHAR",
+       "description": "More about it, where there is something to say.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "flavor_lexicon",
+     "model": "flavor_lexicon",
+     "export_of": null,
+     "layer": "seed",
+     "description": "Tasting note -> SCA flavor-wheel-style category. Unknown notes stay uncategorized.",
+     "key": [
+      "note"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "note",
+       "type": "VARCHAR",
+       "description": "A tasting note, in lower case.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "category",
+       "type": "VARCHAR",
+       "description": "Its flavor-wheel category.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "origin_country_iso",
+     "model": "origin_country_iso",
+     "export_of": null,
+     "layer": "seed",
+     "description": "Each origin spelling the lake has captured (and each one the rules can produce, origins.py), mapped to ISO 3166-1: kind country with the alpha-2 and alpha-3 codes and the ISO English short name, and the sub-national region the spelling names (Hawaii, Sumatra); not_a_country (a continent or a region larger than a country) and ambiguous (a place two countries share, or a name several use: bare \"Guinea\", also part of Guinea-Bissau, Equatorial Guinea and Papua New Guinea) carry no code. Version .2: Guinea became ambiguous on the census labels; .3 adds the ISO short and common forms of seeded countries, each blind-labelled first (eval/origin_iso round 2). A list of several places isn't listed: the transform reads it part by part (int_origin_parts, int_origin_lists). Measured over the full census of spellings in eval/origin_iso. Mapping version: 2026-11-12.3. Iso standard: ISO 3166-1:2020. Iso source: English short names (iso_short_name) as published by the ISO 3166 Maintenance Agency, in Debian iso-codes' iso_3166-1 data, as packaged by pycountry 26.2.16 (PyPI wheel sha256 115c4baf7cceaa30f59a4694d79483c9167dbce7a9de4d3d571c5f3ea77c305a; databases/iso3166-1.json sha256 f01b812b57fba9f31ff621bf33e7c7570a01964dbeb5be2167e94decf538c89f). The iso_3166_1 seed is that file.",
+     "key": [
+      "raw_value"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "raw_value",
+       "type": "VARCHAR",
+       "description": "The spelling, as captured.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "kind",
+       "type": "VARCHAR",
+       "description": "What the spelling names.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "country"
+        },
+        {
+         "value": "not_a_country"
+        },
+        {
+         "value": "ambiguous"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "alpha2",
+       "type": "VARCHAR",
+       "description": "The country's two-letter code; null unless kind is country.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "alpha3",
+       "type": "VARCHAR",
+       "description": "Its three-letter code.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "iso_short_name",
+       "type": "VARCHAR",
+       "description": "Its ISO English short name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "region",
+       "type": "VARCHAR",
+       "description": "The sub-national place the spelling names, if it names one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "iso_3166_1",
+     "model": "iso_3166_1",
+     "export_of": null,
+     "layer": "seed",
+     "description": "ISO 3166-1 (all 249 entries): alpha-2, alpha-3 and numeric codes, the English short name, and the common name Debian iso-codes gives where the short name is a formal one (Bolivia, Tanzania, Viet Nam). Source and version as origin_country_iso's meta: written unchanged from pycountry 26.2.16's databases/iso3166-1.json. Iso standard: ISO 3166-1:2020. Iso source: Debian iso-codes iso_3166-1, as packaged by pycountry 26.2.16 (see origin_country_iso).",
+     "key": [
+      "alpha2"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "alpha2",
+       "type": "VARCHAR",
+       "description": "The two-letter code.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "alpha3",
+       "type": "VARCHAR",
+       "description": "The three-letter code.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "numeric",
+       "type": "VARCHAR",
+       "description": "The three-digit code, as text.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "iso_short_name",
+       "type": "VARCHAR",
+       "description": "The English short name.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "common_name",
+       "type": "VARCHAR",
+       "description": "The common name, where the short name is a formal one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "usps_states",
+     "model": "usps_states",
+     "export_of": null,
+     "layer": "seed",
+     "description": "The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the \"US-\"): the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each name and kind. int_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql fails a build that publishes any other. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the site's State filter) are a subset: tests/test_registry.py checks it.",
+     "key": [
+      "code"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "code",
+       "type": "VARCHAR",
+       "description": "The two-letter USPS code.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The name.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "kind",
+       "type": "VARCHAR",
+       "description": "What it is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "state"
+        },
+        {
+         "value": "district"
+        },
+        {
+         "value": "territory"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "us_places",
+     "model": "us_places",
+     "export_of": null,
+     "layer": "seed",
+     "description": "Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the 50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description (\"Abbeville city\" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a consolidated government (\"Nashville-Davidson\") are rows of their own. int_registry matches a roaster's city against it within the roaster's state (int_city_exact). Written by scripts/us_places_seed.py. Source: U.S. Census Bureau, 2024 Gazetteer Files, places (national): https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip (sha256 cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06). Licence: Public domain: a work of the US Government (17 U.S.C. 105).",
+     "key": [
+      "state",
+      "name"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "The place's USPS state.",
+       "required": true,
+       "unique": false,
+       "references": [
+        "usps_states.code"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "Its name, without the legal or statistical area description.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "origin_display_name",
+     "model": "origin_display_name",
+     "export_of": null,
+     "layer": "seed",
+     "description": "The common name for an origin country whose ISO 3166-1 short name is a formal one: int_origin_country.display_name and dim_coffee.origin_country_display use it when the dbt var origin_names is common (the default). Display only: origin_country and origin_country_code keep the ISO short name and code.",
+     "key": [
+      "alpha2"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "alpha2",
+       "type": "VARCHAR",
+       "description": "The country's two-letter code.",
+       "required": true,
+       "unique": true,
+       "references": [
+        "iso_3166_1.alpha2"
+       ],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "display_name",
+       "type": "VARCHAR",
+       "description": "The common name shown for it.",
+       "required": true,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,

@@ -25,10 +25,6 @@ DBT = ROOT / "dbt"
 MACROS = ("roaster_alias", "clean_city", "sql_strings")
 
 
-def _literal(v: str | Path) -> str:
-    return "'" + str(v).replace("'", "''") + "'"
-
-
 @functools.cache
 def _macros() -> str:
     files = [DBT / "macros" / f"{m}.sql" for m in MACROS]
@@ -42,9 +38,12 @@ def _refuse(message: str) -> NoReturn:
 
 
 def _env_var(name: str, *default: str) -> str:
-    """dbt's: the environment's value, else the default; without one, a variable that is not set is an error."""
+    """dbt's: the environment's value, else the default; without one, a variable that is not set is an error. The
+    repository, which covenant's macros look for beside dbt's own folder, is found from anywhere."""
     if name in os.environ or not default:
         return os.environ[name]
+    if name == "COVENANT_PROJECT":
+        return str(DBT.parent)
     return default[0]
 
 
@@ -97,10 +96,7 @@ class Models:
             if name.startswith("base_") and name not in self.made:
                 return self.raw(name.removeprefix("base_"))  # base_*: a raw table as its contract types it
             return self.make(name)
-        seed = DBT / "seeds" / f"{name}.csv"
-        if not seed.exists():
-            raise ValueError(f"dbt has no SQL model and no seed called {name}")
-        return f"read_csv({_literal(seed)}, header = true)"
+        raise ValueError(f"dbt has no SQL model called {name}")
 
     def sql(self, name: str) -> str:
         """The model's SQL, with everything it reads made."""

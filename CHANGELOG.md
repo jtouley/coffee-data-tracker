@@ -123,7 +123,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 - Chains leave the public data. A roaster is a chain when it has more than 20 stores (dbt var
   `chain_store_threshold`; the store count is the registry's `locations`, from discovery's Overture scan), unless
-  `dbt/seeds/chain_overrides.csv` decides otherwise, either way, with a reason. `int_roaster_state.is_chain` decides
+  `config/seeds/chain_overrides.csv` decides otherwise, either way, with a reason. `int_roaster_state.is_chain` decides
   it; a chain is still crawled and stays in the lake and the internal marts, and `public_roaster` leaves it out, so
   its coffees, price events and market counts leave every public table, the site, the public dataset and the
   shares (`public_market_weekly` no longer counts them). The seed's `is_chain` column is gone: its four curated
@@ -131,7 +131,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   `public_tables_have_no_chain`.
 
 - One store, one roaster: a roaster_id whose site resolves to another roaster's store (the same host, any case,
-  without www/shop/store; never a parked, shortener, directory or platform host, `dbt/seeds/shared_hosts.csv`) is an
+  without www/shop/store; never a parked, shortener, directory or platform host, `config/seeds/shared_hosts.csv`) is an
   alias (`dim_roaster.status`, `canonical_roaster_id`), never crawled, never in `dim_coffee`, `fct_price_event` or
   the public tables; a hand-checked `alias_of` in `config/roasters.csv` covers a rebrand that doesn't redirect. The
   grouping never reads the crawl status and the canonical id is sticky (an opt-out, then a publishable id, then the
@@ -240,7 +240,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   `shopify_limiter` and `limiters`. A week-over-week `cooldowns` comparison drops across this change.
 - **Origin countries are ISO 3166-1.** `origin_country` in dim_coffee and the public tables is the ISO English short
   name, with `origin_country_code` (alpha-2) beside it; the captured spelling stays in the lake and in
-  `dim_coffee.origin_country_raw`. A versioned seed (`dbt/seeds/origin_country_iso.csv`, source and version in its
+  `dim_coffee.origin_country_raw`. A versioned seed (`config/seeds/origin_country_iso.csv`, source and version in its
   YAML) maps each captured spelling; a list of several origins, a continent or New Guinea has no country; a new
   spelling is published with no country and warns (`origin_countries_are_mapped`), opening a triage issue. The 2026-11-09 release's 52 market origins for about 46
   countries become 45. Puerto Rico is its own country, "New Guinea" no longer reads as Guinea, and a country inside a

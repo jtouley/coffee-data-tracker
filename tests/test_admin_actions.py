@@ -49,12 +49,12 @@ def post(c, url, body):
 
 def chains_published(lake_root, week: str = W1, build: str = B1) -> None:
     """The served build's snapshot carries the seed's chain flags (control.chain_flags' first rows,
-    dbt/seeds/chain_overrides.csv), as after the first Publish with chain flags: a test about something else then has
+    config/seeds/chain_overrides.csv), as after the first Publish with chain flags: a test about something else then has
     no chain flag pending."""
     import csv
     from pathlib import Path
 
-    with (Path(__file__).resolve().parents[1] / "dbt" / "seeds" / "chain_overrides.csv").open(
+    with (Path(__file__).resolve().parents[1] / "config" / "seeds" / "chain_overrides.csv").open(
         newline=""
     ) as f:
         chains = [

@@ -233,9 +233,10 @@ window.
   SQL's header where a model has SQL by hand; dbt docs and catalogs don't read it, so the description has to stand alone.
 - Columns: all of them on dimensions, facts and published models; keys and derived columns elsewhere. A column a
   model passes through is described in the upstream model's words.
-- Seeds and sources are documented.
+- Sources are documented, and so are the small lists the build reads (`config/seeds/`, a contract for each in
+  `contracts/models/seeds.odcs.yaml`).
 - **Where the YAML lives.** dbt takes exactly one YAML entry per model: the file covenant generates beside its SQL.
-  By hand are only the unit tests (`models/unit_tests.yml`, `models/crawl_slo.yml`) and the seeds (`models/schema.yml`).
+  By hand are only the unit tests (`models/unit_tests.yml`, `models/crawl_slo.yml`).
 
 ## 8. Python models
 

@@ -44,6 +44,7 @@ def run_dbt(lake, tmp_path, *args, build_id="", served="", **extra_vars):
         cwd=ROOT,
         env=os.environ
         | {
+            "COVENANT_PROJECT": str(ROOT),
             "COVENANT_STAGED": str(lake.root),
             "COVENANT_WAREHOUSE": str(tmp_path / "coffee.duckdb"),
             "COVENANT_BUILD_ID": build_id,
@@ -1893,12 +1894,12 @@ def test_a_chains_coffees_leave_the_market_and_the_site_catalog(lake, tmp_path):
 
 def test_every_chain_override_names_a_registry_roaster():
     """An override for a roaster_id the registry doesn't list would decide nothing, silently: each one of
-    dbt/seeds/chain_overrides.csv names a roaster of config/roasters.csv, with a reason."""
+    config/seeds/chain_overrides.csv names a roaster of config/roasters.csv, with a reason."""
     import csv
 
     with (ROOT / "config" / "roasters.csv").open(newline="") as f:
         registry = {r["roaster_id"] for r in csv.DictReader(f)}
-    with (ROOT / "dbt" / "seeds" / "chain_overrides.csv").open(newline="") as f:
+    with (ROOT / "config" / "seeds" / "chain_overrides.csv").open(newline="") as f:
         overrides = list(csv.DictReader(f))
     assert overrides and all(o["roaster_id"] in registry for o in overrides), [
         o["roaster_id"] for o in overrides if o["roaster_id"] not in registry

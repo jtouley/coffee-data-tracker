@@ -99,9 +99,10 @@ def test_the_listing_is_found_from_the_package_not_the_working_directory(monkeyp
     assert {c["metric"] for c in quality.coverage_claims()} == {"listed_coffees", "roasters_with_coffee"}
 
 
-def test_the_ingest_image_has_the_listing_where_the_package_looks_for_it():
-    """The build job's image copies src/ and marketplace/LISTING.md side by side under its WORKDIR, so
-    quality.LISTING (the package checkout's marketplace/LISTING.md) exists there, and the build context keeps it."""
+def test_the_ingest_image_has_the_listing_and_the_lists_where_the_package_looks_for_them():
+    """The build job's image copies src/, config/ and marketplace/LISTING.md side by side under its WORKDIR, so
+    quality.LISTING (the package checkout's marketplace/LISTING.md) and the lists the build reads (config/seeds/)
+    exist there, and the build context keeps them."""
     import fnmatch
 
     from coffeedata import quality
@@ -124,6 +125,11 @@ def test_the_ingest_image_has_the_listing_where_the_package_looks_for_it():
         return keep
 
     assert kept("marketplace/LISTING.md") and kept("src/coffeedata/quality.py")
+    assert "COPY --chown=user config ./config" in dockerfile
+    seeds = sorted(
+        p.relative_to(quality.ROOT).as_posix() for p in (quality.ROOT / "config/seeds").glob("*.csv")
+    )
+    assert len(seeds) == 8 and all(kept(p) for p in seeds)
     assert not kept("marketplace/README.md")  # the rest of marketplace/ stays out
 
 

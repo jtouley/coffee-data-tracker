@@ -276,7 +276,7 @@ customProperties:
           column change, e.g. 'Tanzania' becomes 'Tanzania, United Republic of', 'Vietnam' 'Viet Nam', 'Ivory Coast'
           "Côte d'Ivoire", and Puerto Rico is its own country, PR). The 2026-11-09 release carried 52 origin values
           in public_market_weekly for about 46 countries (Brasil and Brazil, two spellings of DR Congo, "Hawaii,
-          Usa"). A versioned seed (dbt/seeds/origin_country_iso.csv) maps each captured spelling; a list of several
+          Usa"). A versioned seed (config/seeds/origin_country_iso.csv) maps each captured spelling; a list of several
           origins, a continent or New Guinea has no country; a new spelling warns and is published with no country until mapped (two
           quality rules added). The raw captured value stays in the private lake. Snowflake's PUBLIC_COFFEE and
           PUBLIC_MARKET_WEEKLY get the new column through snowflake_migrate (marketplace/README.md). Measured over the
@@ -288,7 +288,7 @@ customProperties:
         outcome: >-
           "Chains should still be scraped, but filtered from the public result. A chain is anything with over 20
           stores." A roaster is a chain when its store count (the registry's locations: US Overture roastery places
-          that list its website) is over 20 (dbt var chain_store_threshold), unless dbt/seeds/chain_overrides.csv
+          that list its website) is over 20 (dbt var chain_store_threshold), unless config/seeds/chain_overrides.csv
           decides otherwise, either way, with a reason. A chain is still crawled and stays in the lake and the
           internal marts; public_roaster leaves it out, and with it its coffees, price events and market counts,
           the site, the public dataset and the shares. public-catalog contract 3.1.0, a minor version: a quality
@@ -310,9 +310,9 @@ customProperties:
         outcome: >-
           The site's State filter showed Michigan with 4 roasters while public_roaster had 52: 1,766 of the 1,900
           public roasters carried Overture's ISO 3166-2 form (US-MI) and 134 the seed's USPS code (MI), and the filter
-          knew only the codes. int_registry now writes a US roaster's state as its USPS code (seeds/usps_states.csv)
+          knew only the codes. int_registry now writes a US roaster's state as its USPS code (config/seeds/usps_states.csv)
           and cleans its city once before it is served: whitespace, a trailing state, one-case text, and the Census
-          Gazetteer's spelling of the place in the roaster's state (seeds/us_places.csv, public domain), never a
+          Gazetteer's spelling of the place in the roaster's state (config/seeds/us_places.csv, public domain), never a
           place in another state; no fuzzy matching. The values as picked stay in the private int_registry
           (state_raw, city_raw). public-catalog contract 3.3.0, a minor version: two quality rules added
           (tests/public_states_are_usps.sql, tests/public_cities_are_clean.sql, error), and state, roaster_state and

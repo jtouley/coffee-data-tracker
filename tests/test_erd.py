@@ -93,7 +93,6 @@ def tiny(tmp_path: Path) -> Path:
     (tmp_path / "dbt/models/marts/_m.yml").write_text(_SCHEMA)
     for m in ("parent", "child"):
         (tmp_path / f"dbt/models/marts/{m}.sql").write_text("select 1\n")
-    (tmp_path / "dbt/seeds").mkdir(parents=True)
     (tmp_path / "contracts").mkdir()
     (tmp_path / "contracts/facts.json").write_text(json.dumps(_FACTS))
     return tmp_path

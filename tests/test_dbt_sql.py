@@ -7,17 +7,20 @@ from coffeedata import dbt_sql
 
 
 def _project(tmp_path, monkeypatch, **models):
-    (tmp_path / "models" / "staging").mkdir(parents=True)
-    (tmp_path / "macros").mkdir()
-    (tmp_path / "seeds").mkdir()
-    (tmp_path / "seeds" / "colors.csv").write_text("name\nred\nblue\n")
-    (tmp_path / "dbt_project.yml").write_text("vars: {limit_to: red}\n")
+    dbt = tmp_path / "dbt"
+    (dbt / "models" / "staging").mkdir(parents=True)
+    (dbt / "macros").mkdir()
+    (tmp_path / "config" / "seeds").mkdir(parents=True)
+    (tmp_path / "config" / "seeds" / "colors.csv").write_text("name\nred\nblue\n")
+    (dbt / "dbt_project.yml").write_text("vars: {limit_to: red}\n")
     for m in dbt_sql.MACROS:
-        (tmp_path / "macros" / f"{m}.sql").parent.mkdir(exist_ok=True)
-        (tmp_path / "macros" / f"{m}.sql").write_text("")
-    for name, sql in models.items():
-        (tmp_path / "models" / "staging" / f"{name}.sql").write_text(sql)
-    monkeypatch.setattr(dbt_sql, "DBT", tmp_path)
+        (dbt / "macros" / f"{m}.sql").parent.mkdir(exist_ok=True)
+        (dbt / "macros" / f"{m}.sql").write_text("")
+    # a seed, as covenant writes the model that reads its file: by a path in the repository, not from the folder run in
+    seed = "select * from read_csv('{{ env_var('COVENANT_PROJECT', '..') }}/config/seeds/colors.csv', header = true)"
+    for name, sql in (models | {"colors": seed}).items():
+        (dbt / "models" / "staging" / f"{name}.sql").write_text(sql)
+    monkeypatch.setattr(dbt_sql, "DBT", dbt)
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +47,7 @@ def test_a_model_runs_with_what_it_reads(tmp_path, monkeypatch):
     con = duckdb.connect()
     models = dbt_sql.Models(con, raw, {})
     assert con.execute(f"select * from {models.make('out')}").fetchall() == [(1,)]
-    assert models.made == {"stg_raw", "out"}
+    assert models.made == {"stg_raw", "colors", "out"}
     # a var the caller gives stands over the project's, and only what is made anew sees it
     models.vars["limit_to"] = "blue"
     models.make("out")
@@ -67,7 +70,7 @@ def test_what_dbt_does_not_know_is_an_error(tmp_path, monkeypatch):
     models = dbt_sql.Models(duckdb.connect(), str, {})
     with pytest.raises(ValueError, match="a reads itself: a > b > a"):
         models.make("a")
-    with pytest.raises(ValueError, match="no seed called nothing"):
+    with pytest.raises(ValueError, match="no SQL model called nothing"):
         models.make("c")
     with pytest.raises(jinja2.UndefinedError, match="some_macro"):
         models.make("d")
@@ -83,7 +86,7 @@ def test_the_macros_that_covenant_ships_are_known_without_a_list(tmp_path, monke
         "{{ covenant_setting_list(var('ids'), 'ids', 'VARCHAR[]') }}, "
         "{{ covenant_setting_or_null(var('day'), 'day', 'DATE') }}, {{ covenant_build_id() }}",
     )
-    (tmp_path / "macros" / "covenant").symlink_to(shipped)
+    (tmp_path / "dbt" / "macros" / "covenant").symlink_to(shipped)
     monkeypatch.delenv("COVENANT_BUILD_ID", raising=False)
     models = dbt_sql.Models(duckdb.connect(), str, {"n": 3, "ids": ["o'neil", "b"], "day": ""})
     assert models.con.execute(f"from {models.make('out')}").fetchall() == [(3, ["o'neil", "b"], None, None)]

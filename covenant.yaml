@@ -7,6 +7,7 @@ products: contracts
 arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
 facts: contracts/facts.json  # the contracts for code that runs without covenant: public.py, snowflake_load.py, scripts/erd.py
 dbt: dbt
+seeds: {files: config/seeds}  # not dbt/seeds: dbt would load what lies there a second time, with types it guesses
 raw: {dir: base, schema: null, prefix: base_, read: typed, macro: lake, cast: false, materialized: table}
 handwritten: allow
 enum_severity: error

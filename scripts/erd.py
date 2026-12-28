@@ -43,7 +43,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = Path("dbt/models")
-SEEDS = Path("dbt/seeds")
 TESTS = Path("dbt/tests")
 FACTS = Path("contracts/facts.json")  # what every contract says, as covenant writes it
 ARTIFACTS = Path("dbt/target")
@@ -354,8 +353,6 @@ def _layer(name: str, root: Path) -> str:
     for p in sorted((root / MODELS).rglob(f"{name}.*")):
         if p.suffix in (".sql", ".py"):
             return _model_layer(p, root)
-    if (root / SEEDS / f"{name}.csv").exists():
-        return "seeds"
     return "unknown"
 
 
@@ -365,37 +362,36 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
     for path in sorted((root / MODELS).rglob("*.yml")):
         doc = yaml.safe_load(path.read_text()) or {}
         rel = path.relative_to(root).as_posix()
-        for kind in ("models", "seeds"):
-            for node in doc.get(kind) or []:
-                name = node["name"]
-                e = entities.setdefault(name, Entity(name, _layer(name, root)))
-                e.documented = True
-                e.yaml_path = e.yaml_path or rel
-                e.description = e.description or " ".join(str(node.get("description") or "").split())
-                for t in _tests(node):
+        for node in doc.get("models") or []:
+            name = node["name"]
+            e = entities.setdefault(name, Entity(name, _layer(name, root)))
+            e.documented = True
+            e.yaml_path = e.yaml_path or rel
+            e.description = e.description or " ".join(str(node.get("description") or "").split())
+            for t in _tests(node):
+                tname, args = _test_name_args(t)
+                if tname == "unique_key" and not e.grain:
+                    a = args.get("arguments") or args
+                    e.grain = [str(c) for c in a.get("columns") or []]
+                    e.grain_nullable = [str(c) for c in a.get("may_be_empty") or []]
+                    e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
+            for cnode in node.get("columns") or []:
+                c = e.col(cnode["name"])
+                for con in cnode.get("constraints") or []:
+                    if isinstance(con, dict) and con.get("type") == "not_null":
+                        c.not_null = True
+                for t in _tests(cnode):
                     tname, args = _test_name_args(t)
-                    if tname == "unique_key" and not e.grain:
+                    if tname == "not_null":
+                        c.not_null = True
+                    elif tname == "unique":
+                        c.unique = True
+                    elif tname == "relationships":
                         a = args.get("arguments") or args
-                        e.grain = [str(c) for c in a.get("columns") or []]
-                        e.grain_nullable = [str(c) for c in a.get("may_be_empty") or []]
-                        e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
-                for cnode in node.get("columns") or []:
-                    c = e.col(cnode["name"])
-                    for con in cnode.get("constraints") or []:
-                        if isinstance(con, dict) and con.get("type") == "not_null":
-                            c.not_null = True
-                    for t in _tests(cnode):
-                        tname, args = _test_name_args(t)
-                        if tname == "not_null":
-                            c.not_null = True
-                        elif tname == "unique":
-                            c.unique = True
-                        elif tname == "relationships":
-                            a = args.get("arguments") or args
-                            m = _REF.search(str(a.get("to", "")))
-                            if m:
-                                sev = str((args.get("config") or {}).get("severity") or "error")
-                                c.fks.append((m.group(1), str(a.get("field")), sev))
+                        m = _REF.search(str(a.get("to", "")))
+                        if m:
+                            sev = str((args.get("config") or {}).get("severity") or "error")
+                            c.fks.append((m.group(1), str(a.get("field")), sev))
     for path in sorted((root / MODELS).rglob("*")):
         if path.suffix in (".sql", ".py") and path.stem not in entities:
             entities[path.stem] = Entity(path.stem, _model_layer(path, root))

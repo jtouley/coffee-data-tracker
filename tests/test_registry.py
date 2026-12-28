@@ -132,7 +132,7 @@ def test_the_usps_seed_holds_every_code_python_uses():
 
     from coffeedata.discover import STATE_NAMES, US_STATES
 
-    with (registry.ROOT / "dbt" / "seeds" / "usps_states.csv").open(newline="") as f:
+    with (registry.ROOT / "config" / "seeds" / "usps_states.csv").open(newline="") as f:
         seed = {r["code"]: r for r in csv.DictReader(f)}
     assert set(US_STATES) | set(STATE_NAMES.values()) <= set(seed)
     assert len(seed) == 56 and sum(r["kind"] == "state" for r in seed.values()) == 50

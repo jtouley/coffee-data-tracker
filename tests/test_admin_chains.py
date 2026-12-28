@@ -1,6 +1,6 @@
 """The owner's chain flags (docs/admin/DESIGN.md, Sources): a registry roaster flagged a chain or not a chain, over
 its store count, either way, with a reason, from the Sources page's row menu. Recorded in the control plane
-(control.chain_flags, seeded with dbt/seeds/chain_overrides.csv), audited and idempotent, carried by the next draft's
+(control.chain_flags, seeded with config/seeds/chain_overrides.csv), audited and idempotent, carried by the next draft's
 snapshot (`chains`), and passed to dbt as var chain_flags by `coffeedata build`."""
 
 import argparse
@@ -22,7 +22,7 @@ from .test_admin_sources import RUN2
 from .test_sources import place
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED = ROOT / "dbt" / "seeds" / "chain_overrides.csv"
+SEED = ROOT / "config" / "seeds" / "chain_overrides.csv"
 
 
 @pytest.fixture

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SEED = ROOT / "dbt" / "seeds" / "origin_country_iso.csv"
+SEED = ROOT / "config" / "seeds" / "origin_country_iso.csv"
 SALT = "coffeedata-origin-iso-2026-11-11"
 NONE = {"MULTIPLE", "NOT_A_COUNTRY", "AMBIGUOUS"}  # no single country: the public column stays null
 EXAMPLES = 5
@@ -107,7 +107,9 @@ def _valid(lab: str, codes: set[str]) -> bool:
 def _codes() -> set[str]:
     import csv
 
-    return {r["alpha2"] for r in csv.DictReader((ROOT / "dbt/seeds/iso_3166_1.csv").open(encoding="utf-8"))}
+    return {
+        r["alpha2"] for r in csv.DictReader((ROOT / "config/seeds/iso_3166_1.csv").open(encoding="utf-8"))
+    }
 
 
 def agree(out: Path) -> None:
