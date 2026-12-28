@@ -102,8 +102,8 @@ CHECK_LIMIT = timedelta(minutes=30)
 GATE_TESTS = ("run_ok_rate", "adapter_ok_rate", "suspect_runs_need_review")
 SELECT = ["+run_completeness", "+int_run_quality", *GATE_TESTS]
 # The raw tables those read (tests/test_fetchhealth.py holds them to dbt's own list).
-TABLES = ("bodies", "enrichments", "fetches", "probes", "registry", "run_manifests", "run_overrides", "snapshots",
-          "verdicts")  # fmt: skip
+TABLES = ("bodies", "candidates", "enrichments", "fetches", "probes", "registry", "run_manifests", "run_overrides",
+          "snapshots", "verdicts")  # fmt: skip
 FLAGS = (
     "--store-failures",  # each test's failing rows, which the verdict reads
     "--indirect-selection",
