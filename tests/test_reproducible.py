@@ -227,14 +227,16 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
 
     # Every model of the project, tables and views (docs/dbt/CONVENTION.md, section 2: the same raw builds the same
     # rows). Each build's views are read over its own lake, in a session in its own time zone (the first in UTC, the
-    # second in Asia/Tokyo), and kept as tables. dbt's stored test failures are in their own schema.
+    # second in Asia/Tokyo), and kept as tables. The lists of config/seeds and what covenant reads of the served release
+    # are in schemas of their own; so are dbt's stored test failures, which are no model.
     views = snapshot_views(tmp_path / "a.duckdb", "UTC")
     assert snapshot_views(tmp_path / "z.duckdb", "Asia/Tokyo") == views
     con = duckdb.connect(str(tmp_path / "a.duckdb"), read_only=True)
     con.execute(f"attach '{tmp_path / 'z.duckdb'}' as z (read_only)")
-    tables = [r[0] for r in con.execute(
-        "select table_name from information_schema.tables where table_catalog = 'a' and table_schema = 'main' "
-        "and table_type = 'BASE TABLE' order by 1").fetchall()]  # fmt: skip
+    tables = {name: f"{schema}.{name}" for schema, name in con.execute(
+        "select table_schema, table_name from information_schema.tables where table_catalog = 'a' "
+        "and table_schema not in ('snap', 'main_dbt_test__audit') and table_type = 'BASE TABLE' order by 1, 2"
+    ).fetchall()}  # fmt: skip
     models = {p.stem for p in (ROOT / "dbt/models").rglob("*") if p.suffix in (".sql", ".py")}
     assert models <= set(tables) | set(views), models - set(tables) - set(views)
     assert (
@@ -242,11 +244,11 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
         and {"int_products", "stg_verdicts", "release_changes"} <= models
     )
     # But the per-build models: one row per build the lake has recorded, and each of the two lakes has recorded its own.
-    tables = [f"main.{t}" for t in tables if t not in PER_BUILD_MODELS] + [
+    compared = [at for t, at in tables.items() if t not in PER_BUILD_MODELS] + [
         f"snap.{v}" for v in views if v not in PER_BUILD_MODELS
     ]
     differ = []
-    for t in tables:
+    for t in compared:
         n_a, n_z, row_a, row_z = differences(con, t)
         if n_a or n_z:
             differ.append(f"{t}: {n_a} rows only in the first build (e.g. {row_a}), {n_z} only in the second "
