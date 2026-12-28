@@ -78,6 +78,28 @@ class NotListed(Exception):
     and holds no token and no dataset name."""
 
 
+def _remote_names(root: str) -> list[str]:
+    """The Hub dataset's file names, listed with HF_TOKEN. NotListed says why when they can't be."""
+    token = os.environ.get("HF_TOKEN") or None
+    if token is None:
+        raise NotListed("no Hub token (HF_TOKEN): the usage dataset is private")
+    from huggingface_hub import HfApi
+    from huggingface_hub.errors import RepositoryNotFoundError
+
+    from .importers import _hub
+
+    repo = root.removeprefix("hf://datasets/").split("@")[0].strip("/")
+    try:
+        return list(_hub(HfApi(token=token).list_repo_files, repo, repo_type="dataset"))
+    except RepositoryNotFoundError:
+        raise NotListed(
+            'the Hub answered "not found": COFFEEDATA_USAGE names the wrong dataset, or the token can\'t read it'
+        ) from None
+    except Exception as e:
+        # a rejected token, an outage, no network: the error's type only, since its message can name the dataset
+        raise NotListed(f"the Hub call failed ({type(e).__name__})") from None
+
+
 def events_state(root: str | None = None) -> dict[str, Any]:
     """The usage dataset's stored event days, from its file names alone (events/day=<YYYY-MM-DD>/<file>.parquet;
     no file is opened): {"days": how many days have a file, "newest": the latest such day or None}. A local folder is
@@ -88,21 +110,7 @@ def events_state(root: str | None = None) -> dict[str, Any]:
         base = Path(root)
         names = [p.relative_to(base).as_posix() for p in base.glob(EVENTS_GLOB)]
     else:
-        token = os.environ.get("HF_TOKEN") or None
-        if token is None:
-            raise NotListed("no Hub token (HF_TOKEN): the usage dataset is private")
-        from huggingface_hub import HfApi
-        from huggingface_hub.errors import RepositoryNotFoundError
-
-        from .importers import _hub
-
-        repo = root.removeprefix("hf://datasets/").split("@")[0].strip("/")
-        try:
-            names = list(_hub(HfApi(token=token).list_repo_files, repo, repo_type="dataset"))
-        except RepositoryNotFoundError:
-            raise NotListed(
-                'the Hub answered "not found": COFFEEDATA_USAGE names the wrong dataset, or the token can\'t read it'
-            ) from None
+        names = _remote_names(root)
     days = set()
     for name in names:
         if m := _EVENT_FILE.fullmatch(name):
@@ -154,6 +162,38 @@ def events_alert(state: dict[str, Any], today: str) -> dict:
     }  # fmt: skip
 
 
+BUILD_KEY = "prod:usage-build"
+
+
+def build_alert(failure: str | None) -> dict:
+    """The triage alert for the reports themselves: firing when their tables weren't built, with `failure` as the
+    reason (build_failure's words, or that dbt's models failed; never an exception's own text). A build whose models
+    are done and whose checks fail is not this alert's: the detector's says so, and the run is red."""
+    return {
+        "key": BUILD_KEY, "kind": "prod", "title": "usage: the reports didn't build",
+        "severity": "warning", "firing": failure is not None, "summary": failure or "",
+        "source": "src/coffeedata/usage_build.py",
+        "checks": [{"name": "usage reports built", "status": "warning" if failure else "ok"}],
+        "steps": [
+            "A pinned geo file is missing or isn't the locked one: run the usage-geo workflow (Actions, usage-geo, "
+            "`main`), which uploads the files, then pin the lock it prints in a PR (docs/usage/README.md, \"The geo "
+            "database\").",
+            "dbt's models failed: its output stays on the runner, so reproduce on a private copy of the usage dataset "
+            "(`COFFEEDATA_USAGE=<folder> uv run coffeedata usage-build`) and read build/usage-dbt.log. Never paste it "
+            "anywhere public.",
+            "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes when the reports build.",
+        ],
+    }  # fmt: skip
+
+
+def build_failure(e: Exception) -> str:
+    """Why a build that raised stopped, in words safe for a public issue: a geo problem's own message (it names a
+    file from config/geo.lock and hashes), else the error's type only."""
+    if isinstance(e, geo.GeoFileError):
+        return f"The usage reports weren't built: {e}."
+    return f"The usage reports weren't built: the build stopped with {type(e).__name__}."
+
+
 def fetcher(root: str) -> Callable[[str, Path], None]:
     """How a locked geo file is copied into the cache: from a local dataset folder, or downloaded (read-only) from the
     Hub dataset."""
@@ -162,18 +202,24 @@ def fetcher(root: str) -> Callable[[str, Path], None]:
         def copy(name: str, dest: Path) -> None:
             src = Path(root) / name
             if not src.is_file():
-                raise ValueError(f"{name} is not in the usage dataset at {root}")
+                raise geo.GeoFileError(f"{name}, pinned in config/geo.lock, is not in the usage dataset")
             dest.write_bytes(src.read_bytes())
 
         return copy
 
     def download(name: str, dest: Path) -> None:
         from huggingface_hub import hf_hub_download
+        from huggingface_hub.errors import EntryNotFoundError
 
         repo = root.removeprefix("hf://datasets/").strip("/")
-        got = hf_hub_download(
-            repo_id=repo, filename=name, repo_type="dataset", local_dir=str(dest.parent / ".hub")
-        )
+        try:
+            got = hf_hub_download(
+                repo_id=repo, filename=name, repo_type="dataset", local_dir=str(dest.parent / ".hub")
+            )
+        except EntryNotFoundError:
+            raise geo.GeoFileError(
+                f"{name}, pinned in config/geo.lock, is not in the usage dataset"
+            ) from None
         Path(got).replace(dest)
 
     return download
@@ -322,18 +368,10 @@ def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
     return sorted((str(w), str(p), int(n)) for w, p, n in rows)
 
 
-def detector_alert(counts: list[tuple[str, str, int]] | None) -> dict:
-    """The triage alert (coffeedata.triage prod) for the detector's counts: firing when any is above 0. Its checks
-    are the three patterns, its summary "N searches in week W matched the <pattern> pattern"; no text, ever."""
-    if counts is None:  # the models didn't build, so the detector never ran: say so, and keep the alert open
-        return {
-            "key": ALERT_KEY, "kind": "prod", "title": "usage: searches that look like personal data",
-            "severity": "warning", "firing": True,
-            "summary": "the usage build failed before the detector could run; nothing was measured",
-            "source": f"{DBT_PROJECT}/tests/{DETECTOR}.sql",
-            "checks": [{"name": "detector ran", "status": "warning"}],
-            "steps": ["Read build/usage-dbt.log on the runner (never paste it anywhere public) and fix the build."],
-        }  # fmt: skip
+def detector_alert(counts: list[tuple[str, str, int]]) -> dict:
+    """The triage alert (coffeedata.triage usage) for the detector's counts: firing when any is above 0. Its checks
+    are the three patterns, its summary "N searches in week W matched the <pattern> pattern"; no text, ever. When the
+    models didn't build there are no counts and no alert: build_alert says so, and an open issue stays open."""
     lines = [f"{n} searches in week {w} matched the {p} pattern" for w, p, n in counts if n > 0]
     hit = {p for _w, p, n in counts if n > 0}
     return {

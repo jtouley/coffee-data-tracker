@@ -10,7 +10,7 @@
 # - This repository is public: the `usage-health` artifact, the log and the issues carry statuses, a day and counts
 #   of searches matching a pattern, never a search's text, a place or a count of visits.
 # - A run that couldn't list the dataset (no token, a dataset the Hub calls "not found") opens
-#   `pipeline:usage-health` instead.
+#   `pipeline:usage-health` instead. One that listed it but couldn't build the reports opens `prod:usage-build`.
 name: usage-health
 on:
   schedule:

@@ -274,6 +274,10 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- The weekly usage check failed every week because the two IP-to-city files `config/geo.lock` pins were never uploaded,
+  and its issue blamed the Hub token (#267, #251). A new workflow, `usage-geo.yml`, prepares and uploads them
+  (`coffeedata geo-publish`, add only). A build that stops now opens `prod:usage-build` with the reason, the
+  stale-events alert survives it, and a Hub error is one line instead of a traceback.
 - The MCP server tells the assistant why a call failed: which field of a shot is wrong and what it takes, the grinders
   Setup knows, DuckDB's message for a query, or that the catalog couldn't be read. It used to say only "Error executing
   tool log_shot". An unexpected failure, such as storage, is still reported without its text (#357).

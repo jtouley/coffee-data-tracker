@@ -38,8 +38,9 @@ Issues API outage can't turn ci red. The release gate stays the dbt tests in `co
 | `pipeline:importer-build` | `importers.yml` job `alert`, after the `build` job that follows each snapshot on main | the private importer build (`coffeedata importer-build --publish`) failed, or its copy couldn't be sent; the stored weeks aren't affected | warning |
 | `pipeline:importers-health` | `importers-alerts.yml` | the check couldn't judge the week: no Hub token, a failed dataset or runs listing, or (once a week is due) a dataset the Hub calls "not found" | warning |
 | `prod:usage-events` | `usage-health.yml` (Tuesdays 12:13 UTC, by hand) | the private usage dataset holds no event file, or its newest stored day is more than 3 days before the check (from file names; the same window as dbt's `usage_events_are_fresh`) | warning |
-| `prod:usage-search-text` | `usage-health.yml`, from `coffeedata usage-build` | a stored search matches the email, phone or card pattern (counts per week and pattern, never the text); or the usage reports failed to build, so the detector couldn't run | critical; warning when it couldn't run |
-| `pipeline:usage-health` | `usage-health.yml` | the check couldn't list the usage dataset (no Hub token, or the Hub answered "not found"), so nothing was judged | warning |
+| `prod:usage-search-text` | `usage-health.yml`, from `coffeedata usage-build` | a stored search matches the email, phone or card pattern (counts per week and pattern, never the text) | critical |
+| `prod:usage-build` | `usage-health.yml`, from `coffeedata usage-build` | the usage reports' tables weren't built: a pinned geo file is missing or isn't the locked one, dbt's models failed, or the build stopped with an error | warning |
+| `pipeline:usage-health` | `usage-health.yml` | the check couldn't list the usage dataset (no Hub token, the Hub answered "not found", or the call failed), so nothing was judged | warning |
 
 Each workflow judges only the evals it owns: ci never touches a private eval's issue (its private floors skip), and
 eval-floors never touches an in-git one. Only the floor files (`tests/test_<eval>_accuracy.py`) are reported, so a
@@ -258,11 +259,14 @@ had stored nothing since it was switched on showed only as a log line.
     pages' CSP allows it.
   - A quiet few days on a small site is possible, which is why this is a warning. It closes at the next check that
     finds an event stored within 3 days.
-- **With no event stored, the reports are not built** (there is nothing to build from) and the detector's issue is
-  left as it is.
+- **`prod:usage-build`** says the reports weren't built and why. A pinned geo file missing from the dataset, or not
+  the locked one: run the `usage-geo` workflow, then pin its lock (docs/usage/README.md, "The geo database"). The
+  events are still judged, and the detector's issue is left as it is.
+- **With no event stored, the reports are not built** (there is nothing to build from) and both other issues are
+  left as they are.
 - **`prod:usage-search-text`** is the build's detector, as before; only its schedule is new.
 - **`pipeline:usage-health`**: the check couldn't list the dataset. The build job's last line says why (no Hub
-  token, or "not found": a wrong `USAGE_URL`, or a token that can't read the private dataset).
+  token; "not found", which is a wrong `USAGE_URL` or a token that can't read the private dataset; or a failed call).
 
 The private database (`build/usage.duckdb`) and dbt's log stay on the runner and are never uploaded: the run prints
 counts by status only. So this run answers whether the reports build and pass their checks, not what they say:

@@ -106,6 +106,78 @@ def test_usage_build_exits_non_zero_and_writes_no_alerts_when_the_dataset_cant_b
     assert not alerts.exists() and "someone" not in str(e.value)
 
 
+@pytest.mark.parametrize("error", ["HfHubHTTPError", "ConnectError"])
+def test_a_failed_hub_call_is_one_line_with_the_errors_type_only(monkeypatch, error):
+    monkeypatch.setenv("HF_TOKEN", "hf_x")
+
+    def fail(*a, **kw):
+        raise type(error, (Exception,), {})("401 for https://huggingface.co/datasets/someone/private-usage")
+
+    monkeypatch.setattr("coffeedata.importers._hub", fail)
+    with pytest.raises(usage_build.NotListed) as e:
+        usage_build.events_state("hf://datasets/someone/private-usage")
+    assert str(e.value) == f"the Hub call failed ({error})"
+
+
+def _run_build(tmp_path, monkeypatch, newest: str = "2026-11-01") -> list[dict]:
+    """The alerts a usage-build that fails leaves behind, over a dataset with events."""
+    monkeypatch.setattr(usage_build, "ROOT", tmp_path.resolve())
+    monkeypatch.setattr(cli, "_today", lambda: "2026-11-24")
+    monkeypatch.setenv("COFFEEDATA_USAGE", str(_dataset(tmp_path / "usage", newest)))
+    alerts = tmp_path / "alerts.json"
+    with pytest.raises((Exception, SystemExit)):
+        cli.main(["usage-build", "--alerts-out", str(alerts)])
+    return json.loads(alerts.read_text())
+
+
+def test_a_missing_geo_file_is_named_and_the_stale_events_alert_survives_it(tmp_path, monkeypatch):
+    """Issue #267: the locked geo files weren't in the dataset, the build raised before any alert was written, and
+    for five weeks the issue said the dataset couldn't be listed and pointed at the token."""
+    events, built = _run_build(tmp_path, monkeypatch)
+    assert events["key"] == "prod:usage-events" and events["firing"]  # 23 days old: still reported
+    name = usage_build.geo.read_lock()[usage_build.geo.DBIP]["file"]
+    assert built["key"] == "prod:usage-build" and built["firing"]
+    assert f"{name}, pinned in config/geo.lock, is not in the usage dataset" in built["summary"]
+    assert str(tmp_path) not in json.dumps(built)
+    out = _triage_usage(tmp_path / "alerts.json")
+    assert "2 alert(s) firing: prod:usage-events, prod:usage-build" in out
+    assert "pipeline:usage-health" not in out and "HF_READ_TOKEN" not in out
+
+
+def test_the_hubs_missing_file_is_the_same_reason(tmp_path, monkeypatch):
+    from huggingface_hub.errors import EntryNotFoundError
+
+    def absent(**kw):
+        raise EntryNotFoundError("404 https://huggingface.co/datasets/someone/private-usage/geo/a.parquet")
+
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", absent)
+    with pytest.raises(usage_build.geo.GeoFileError) as e:
+        usage_build.fetcher("hf://datasets/someone/private-usage")("geo/a.parquet", tmp_path / "a.parquet")
+    assert str(e.value) == "geo/a.parquet, pinned in config/geo.lock, is not in the usage dataset"
+
+
+def test_a_build_that_raises_reports_the_errors_type_and_never_its_text(tmp_path, monkeypatch):
+    def crash(**kw):
+        raise RuntimeError("query failed on canary@example.com")
+
+    monkeypatch.setattr(usage_build, "build", crash)
+    _events, built = _run_build(tmp_path, monkeypatch, "2026-11-24")
+    assert built["summary"] == "The usage reports weren't built: the build stopped with RuntimeError."
+    assert "canary" not in (tmp_path / "alerts.json").read_text()
+
+
+def test_models_that_fail_open_the_build_alert_and_leave_the_detectors_issue_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(usage_build, "build", lambda **kw: False)  # no database: dbt's models failed
+    events, built = _run_build(tmp_path, monkeypatch, "2026-11-24")
+    assert not events["firing"] and built["firing"] and "dbt's models failed" in built["summary"]
+    # built again: its issue closes
+    gh = FakeGitHub()
+    assert triage.sync([built], gh, now="2026-11-24") == [("opened", "prod:usage-build", 1)]
+    assert triage.sync([usage_build.build_alert(None)], gh, now="2026-12-01") == [
+        ("closed", "prod:usage-build", 1)
+    ]
+
+
 def _triage_usage(path: Path) -> str:
     env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_TOKEN", "GH_TOKEN")}
     r = subprocess.run(
