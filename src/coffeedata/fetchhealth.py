@@ -9,7 +9,8 @@ What it runs is the gate's own rules, not a copy of them: dbt builds run_complet
 what they read) into a scratch database and runs three of the gate's singular tests with their failing rows stored:
 - run_ok_rate and adapter_ok_rate, with var attempted_only (the roasters a crawl pass has reached: a roaster a pass
   left for its resume slot is not a failure yet), the same thresholds as the build;
-- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
+- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks, or
+  none after a week with some).
 dbt reads the lake plus a copy of the connector partitions (raw/connector=*/run_date=<week>/, which dbt's globs never
 see) laid out as one more lake root. Only fetches and run_manifests are copied: every column judged here comes from
 them (and earlier weeks); snapshots and bodies are what the build classifies.

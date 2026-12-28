@@ -302,7 +302,8 @@ models:
           A product seen in this run is listed now: the latest run, or any run since the latest complete
           (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs
           are all partial has every run current, so nothing it ever listed is delisted until a complete run lands.
-          Never true for a roaster with no successful fetch for 4 weeks (var unread_delist_weeks).
+          Never true for a roaster that went 4 crawled weeks in a row (var unread_delist_weeks) without reading any
+          product since its last counted run.
         data_tests: [not_null]
   - name: stg_run_quality
     description: >-
@@ -340,8 +341,8 @@ models:
         description: The free-text reason the person gave with `coffeedata override`.
       - name: counted
         description: >-
-          The week counts in history: accepted or pinned by an override, partial, not suspect, or the third suspect
-          week in a row (var suspect_accept_weeks); never when rejected.
+          The week counts in history: accepted or pinned by an override, partial, not suspect, or the third week
+          in a row of the same drop (var suspect_accept_weeks; an empty week never counts so); never when rejected.
         data_tests: [not_null]
   - name: stg_run_walk
     description: >-
@@ -374,8 +375,8 @@ models:
         description: The free-text reason the person gave with `coffeedata override`.
       - name: counted
         description: >-
-          The week counts in history: accepted or pinned by an override, partial, not suspect, or the third suspect
-          week in a row (var suspect_accept_weeks); never when rejected.
+          The week counts in history: accepted or pinned by an override, partial, not suspect, or the third week
+          in a row of the same drop (var suspect_accept_weeks; an empty week never counts so); never when rejected.
   - name: stg_decisions
     description: >-
       The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash):
@@ -854,7 +855,7 @@ models:
       - name: is_listed
         description: >-
           Listed now: seen in a current run of its roaster (stg_runs.is_current), so a partial run keeps the
-          products it didn't read listed. False once the roaster hasn't been read for unread_delist_weeks weeks.
+          products it didn't read listed. False once the roaster has gone unread_delist_weeks weeks unread.
         data_tests: [not_null]
       - name: in_stock
         description: Listed now, with a variant available.
@@ -1049,7 +1050,7 @@ models:
         constraints: [{type: not_null}]
         data_tests: [not_null]
       - name: is_listed
-        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. A fetch that came back with far fewer products than usual, or with none, doesn't delist until it has happened for three fetches in a row. False for every coffee of a roaster not read successfully for four weeks."
+        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. A fetch with fewer than half the roaster's usual products (at one that usually has 20 or more) doesn't delist until that has lasted three weeks, and an empty one never does by itself, unless a person accepts it sooner. False for every coffee of a roaster that went four crawled weeks in a row without a fetch that read any products, until a later fetch is accepted."
         data_type: boolean
         constraints: [{type: not_null}]
         data_tests: [not_null]
@@ -1188,7 +1189,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_price_event
-    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a roaster not read for four weeks has nothing listed and no removals: nobody saw them removed."
+    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}

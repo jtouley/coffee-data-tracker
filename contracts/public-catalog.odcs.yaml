@@ -106,9 +106,11 @@ schema:
     physicalType: boolean
     description: In the roaster's latest successful catalog fetch, or, when the fetches since then read only part
       of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose
-      fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. A fetch that
-      came back with far fewer products than usual, or with none, doesn't delist until it has happened for three
-      fetches in a row. False for every coffee of a roaster not read successfully for four weeks.
+      fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. A fetch with
+      fewer than half the roaster's usual products (at one that usually has 20 or more) doesn't delist until
+      that has lasted three weeks, and an empty one never does by itself, unless a person accepts it sooner.
+      False for every coffee of a roaster that went four crawled weeks in a row without a fetch that read any
+      products, until a later fetch is accepted.
     required: true
   - name: in_stock
     logicalType: boolean
@@ -513,7 +515,7 @@ schema:
     rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful
     weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
     and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a
-    roaster not read for four weeks has nothing listed and no removals: nobody saw them removed."
+    roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed."
   properties:
   - name: run_date
     logicalType: date

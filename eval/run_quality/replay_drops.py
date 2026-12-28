@@ -1,11 +1,11 @@
-"""How often the drop rule is right: replay it over a read-only copy of the lake's fetches (README.md, "The drop rule").
+"""How often the rules for short and missing weeks are right: replay them over a read-only copy of the lake's fetches
+(README.md, "When a short, empty or missing week counts").
 
     python eval/run_quality/replay_drops.py <lake copy>
 
 Prints totals only: no roaster is named. Roasters are split by a salted hash of their id (train 60%, validation 20%,
-test 20%). A held week is one the rule kept out of history. The reference is what the store did next: a drop is
-`false` if a later complete fetch was back at a size the rule accepts, `real` if it was still down four or more
-complete fetches in a row and never came back, else `open` (too recent to say) and left out.
+test 20%). The reference is what the store did next, so a spell that is still going and shorter than REAL_WEEKS is
+left out: it is too recent to say.
 """
 
 from __future__ import annotations
@@ -13,13 +13,34 @@ from __future__ import annotations
 import hashlib
 import statistics
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import NamedTuple
 
 import duckdb
 
 SALT = "run-quality-drops-1"
-RATIO, MIN_PRODUCTS, REAL_WEEKS = 0.5, 20, 4  # REAL_WEEKS: the reference's, not the rule's
+RATIO, MIN_PRODUCTS = 0.5, 20  # dbt vars suspect_drop_ratio, suspect_min_products
+REAL_WEEKS = 4  # the reference's, not a rule's: a spell this long that never ended is taken as real
+SETS = ("train", "validation", "test")
+QUERY = """
+    select roaster_id, date_trunc('week', run_date)::date as week,
+        arg_max(products, (not coalesce(partial, false), fetched_at, batch_id)) filter (where status = 'ok') as products,
+        coalesce(arg_max(partial, (not coalesce(partial, false), fetched_at, batch_id)) filter (where status = 'ok'), false)
+    from read_parquet(?, union_by_name = true, hive_partitioning = false)
+    where roaster_id is not null group by 1, 2 order by 1, 2
+"""  # one row per roaster and week it was asked in; products is null when every fetch failed
+
+
+class Spell(NamedTuple):
+    weeks: int
+    came_back: bool
+    delisted_at_once: bool = (
+        False  # main: an empty read of a store with fewer than MIN_PRODUCTS counts at once
+    )
+
+    @property
+    def known(self) -> bool:
+        return self.came_back or self.weeks >= REAL_WEEKS
 
 
 def split(roaster_id: str) -> str:
@@ -35,85 +56,74 @@ def wilson(k: int, n: int, z: float = 1.96) -> str:
     return f"{k}/{n} = {p:.0%} [{max(0, mid - half):.0%}, {min(1, mid + half):.0%}]"
 
 
-def short(products: int, history: list[int], empty: bool) -> bool:
-    if not history:
-        return False
-    usual = statistics.median(history)
-    return (usual >= MIN_PRODUCTS and products < RATIO * usual) or (empty and products == 0 and usual > 0)
-
-
-class Drop(NamedTuple):
-    products: list[int]  # its short weeks in a row
-    usual: float  # the median it is judged against
-    kind: str  # false, real or open
-
-
-def drops(weeks: list[int]) -> list[Drop]:
-    """Each drop of one roaster, oldest first. After a real one the history starts again."""
-    out: list[Drop] = []
-    history: list[int] = []
-    i = 0
-    while i < len(weeks):
-        j = i
-        while j < len(weeks) and short(weeks[j], history, empty=True):
-            j += 1
-        if j == i:
-            history = [*history, weeks[i]][-4:]
-            i += 1
+def short_spells(products: list[int]) -> list[Spell]:
+    """Runs of weeks that read some products, but under half the usual, at a store with MIN_PRODUCTS or more."""
+    out, history, held = [], [], 0
+    for n in products:
+        usual = statistics.median(history) if history else 0
+        if usual >= MIN_PRODUCTS and n < RATIO * usual:
+            held += 1
             continue
-        kind = "false" if j < len(weeks) else "real" if j - i >= REAL_WEEKS else "open"
-        out.append(Drop(weeks[i:j], statistics.median(history), kind))
-        i = j
-    return out
+        if held:
+            out.append(Spell(held, True))
+        held, history = 0, [*history, n][-4:]
+    return out + ([Spell(held, False)] if held else [])
 
 
-def wrong_weeks(d: Drop, accept: int | None, empty: bool) -> int:
-    """Weeks of one drop the rule listed wrongly: a real drop's weeks held out (gone coffees still listed), or a
-    false drop's weeks from the one that counted (coffees the store still had, delisted)."""
-    held = 0
-    for n in d.products:
-        if not short(n, [int(d.usual)], empty) or (accept is not None and held + 1 >= accept):
-            break
-        held += 1
-    return held if d.kind == "real" else len(d.products) - held
+def unread_spells(products: list[int | None]) -> list[Spell]:
+    """Runs of weeks with no product read (every fetch failed, or the catalog came back empty) at a store that had
+    some, among the weeks it was asked in: an id the crawl no longer asks (an alias) isn't waited for."""
+    out, usual, gone, at_once = [], 0, 0, False
+    for n in products:
+        if n:
+            if gone:
+                out.append(Spell(gone, True, at_once))
+            usual, gone, at_once = n, 0, False
+        elif usual:
+            gone += 1
+            at_once = at_once or (n == 0 and usual < MIN_PRODUCTS)
+    return out + ([Spell(gone, False, at_once)] if gone else [])
 
 
-RULES: list[tuple[str, int | None, bool]] = [
-    ("main: held for good; an empty small store counts at once", None, False),
-    *((f"an empty read held at any size; counted at week {n}", n, True) for n in (2, 3, 4)),
-]
+def score(spells: list[Spell], accept: int | None, main: bool = False) -> str:
+    """Store-weeks listed wrongly by a rule that ends the old listing in the accept'th week of a spell (None: never)."""
+    known = [s for s in spells if s.known]
+    kept = dropped = 0
+    for s in known:
+        end = 0 if main and s.delisted_at_once else s.weeks if accept is None else min(s.weeks, accept - 1)
+        kept, dropped = (kept, dropped + s.weeks - end) if s.came_back else (kept + end, dropped)
+    return f"wrong {wilson(kept + dropped, sum(s.weeks for s in known))}: kept {kept}, taken off {dropped}"
+
+
+def report(title: str, found: dict[str, list[Spell]]) -> None:
+    print(f"\n== {title}")
+    for name in SETS:
+        spells = [s for s in found[name] if s.known]
+        print(f"{name}: {len(spells)} spells, {sum(s.came_back for s in spells)} came back; "
+              f"{len(found[name]) - len(spells)} too recent")  # fmt: skip
+        print("  main:", score(found[name], None, main=True))
+        for n in (2, 3, 4, 5):
+            print(f"  ended in week {n}:", score(found[name], n))
+    every = [s for name in SETS for s in found[name]]
+    for n in range(1, 6):
+        lasted = [s for s in every if s.weeks >= n]
+        print(
+            f"lasted {n}+ weeks, all sets: came back {wilson(sum(s.came_back for s in lasted), len(lasted))}"
+        )
 
 
 def main(root: str) -> None:
-    rows = (
-        duckdb.connect()
-        .execute(
-            """select roaster_id, products from read_parquet(?, union_by_name = true, hive_partitioning = false)
-        where status = 'ok' and roaster_id is not null and not coalesce(partial, false)
-        qualify row_number() over (partition by roaster_id, run_date order by fetched_at desc, batch_id desc) = 1
-        order by roaster_id, run_date""",
-            [f"{root}/fetches/*/*.parquet"],
-        )
-        .fetchall()
-    )
     stores = defaultdict(list)
-    for roaster_id, products in rows:
-        stores[roaster_id].append(products)
-    found = defaultdict(list)
+    for roaster_id, _, products, partial in (
+        duckdb.connect().execute(QUERY, [f"{root}/fetches/*/*.parquet"]).fetchall()
+    ):
+        stores[roaster_id].append((products, partial))
+    short, unread = defaultdict(list), defaultdict(list)
     for roaster_id, weeks in stores.items():
-        found[split(roaster_id)] += drops(weeks)
-    for name in ("train", "validation", "test"):
-        print(
-            f"\n{name}: {len(found[name])} drops {dict(sorted(Counter(d.kind for d in found[name]).items()))}"
-        )
-        known = [d for d in found[name] if d.kind != "open"]
-        weeks = sum(len(d.products) for d in known)
-        for label, accept, empty in RULES:
-            wrong = {
-                k: sum(wrong_weeks(d, accept, empty) for d in known if d.kind == k) for k in ("real", "false")
-            }
-            print(f"  {label}: wrong {wilson(sum(wrong.values()), weeks)}; gone coffees kept {wrong['real']}, "
-                  f"coffees delisted wrongly {wrong['false']}")  # fmt: skip
+        short[split(roaster_id)] += short_spells([n for n, partial in weeks if n and not partial])
+        unread[split(roaster_id)] += unread_spells([n for n, _ in weeks])
+    report("short weeks (suspect_accept_weeks)", short)
+    report("weeks with nothing read (unread_delist_weeks)", unread)
 
 
 if __name__ == "__main__":
