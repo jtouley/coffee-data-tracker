@@ -4,7 +4,7 @@ apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.7.0
+version: 3.8.0
 status: active
 domain: coffee
 description:
@@ -69,6 +69,16 @@ inputPorts:
       - type: implementation
         url: https://github.com/jtouley/coffee-data-tracker/blob/main/docs/ATTRIBUTION.md
         description: How product catalogs are read and attributed.
+  - name: fetches
+    version: 1.11.0
+    contractId: fetches
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The private record of the weekly reads, of which the public tables take when a store was read and how that
+          went: read, read in part or not, and how many products and coffees it held. That decides a roaster's status
+          and last read, and whether a coffee is still listed. The record itself, with its errors, is not published.
 outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
@@ -270,6 +280,12 @@ customProperties:
           rounded as the number is written, where they went by how a DOUBLE stores it. A bag of 200 g for 13.01 costs
           6.505 per 100 g: that is 6.51 now, and was 6.50. So a figure on half a cent goes up by one cent, once, and
           no other figure moves. No table, column, type or enum changed, so Snowflake needs no migrate.
+      - topic: the weekly reads are named as an input
+        decided: "2026-12-28"
+        outcome: >-
+          This product goes to 3.8.0, a minor version: its inputPorts name fetches, the private record of the weekly
+          reads, which covenant finds under the public tables. The public-catalog contract stays 3.7.0: no table,
+          column, type, enum or value changed, so Snowflake needs no migrate.
 team:
   name: registry.coffee
   members:
