@@ -13,9 +13,12 @@ from ..http import (
     FetchError,
     PartialCatalog,
     PoliteClient,
+    RobotsUnavailable,
+    Unavailable,
     block_status,
     causes,
     challenged,
+    server_pause,
 )
 from ..models import CatalogItem, Roaster, Variant, currency_code, parse_grams, payload_hash
 from ..text import html_to_text
@@ -33,6 +36,11 @@ PER_PAGE = 100
 # page (the client gives up at 15 s), so it failed every week. Each size divides PER_PAGE and the one before it, so
 # the products already read stay at the same offsets.
 TIMEOUT_PER_PAGE = (25, 5)
+# A listing that shows nothing new for this many positions in a row is asked for no more of those the store counts: a
+# wrong count must not hold a worker for the whole window. No cap on a catalog: any new product starts the run again,
+# and what was read is stored as partial.
+MAX_BARREN = 10 * PER_PAGE
+MAX_BARREN_PAGES = 100  # the same limit in requests, for a store read a few positions at a time
 # A bulk variations query the store rejects outright (an old Store API's 400 on type=variation, or a WAF's 403 that
 # is no challenge): every size is asked for on its own instead, spaced as any request.
 BULK_REJECTED_STATUSES = (400, 403)
@@ -201,6 +209,13 @@ def _store_count(r: httpx.Response, read: int) -> int | None:
     return total if total is not None else (pages or 0) * read
 
 
+def _product_page(data: object, host: str) -> set[str]:
+    """The product ids of a listing page; FetchError when it isn't a list."""
+    if not isinstance(data, list):
+        raise FetchError(f"unexpected Store API payload from {host}")
+    return {str(p.get("id")) for p in data if isinstance(p, dict)}
+
+
 def _smaller(per_page: int, offset: int) -> int:
     """The page size to ask for after a page at `per_page` timed out at `offset`: the first TIMEOUT_PER_PAGE size
     below `per_page`, brought down to the largest size at most that which divides `offset`, so the products already
@@ -211,70 +226,115 @@ def _smaller(per_page: int, offset: int) -> int:
     return 0
 
 
-class PagingTimedOut(FetchError):
-    """A store read at its own capped page size whose next page timed out at every smaller size: the query ends
-    here, and `fetch` stores what was read whole as partial (never an error with nothing stored)."""
+class PagingStopped(FetchError):
+    """A page after a short one that the store counted past (_Walk.past_short) failed, and not as a refusal: the query
+    ends here, and `fetch` stores what was read as partial (never an error with nothing stored)."""
+
+
+def _refusal(e: FetchError) -> bool:
+    """A failure that is the store's or the run's answer, not one page's trouble: a block, a pause, a challenge,
+    robots.txt, a closed store or the deadline. ingest.run defers or counts the store on these, so they are never
+    turned into a partial catalog here."""
+    if challenged(e) or block_status(e) or e.status in (401, 403):
+        return True
+    return any(
+        isinstance(c, (Blocked, DeadlineReached, RobotsUnavailable, Unavailable))
+        or (isinstance(c, httpx.HTTPStatusError) and server_pause(c.response) is not None)
+        for c in causes(e)
+    )
+
+
+class _Walk:
+    """Where a Store API products query is: the position (`offset`) and size (`per_page`) of the page to ask for next.
+
+    Every position the store counts (`count`: _store_count, 0 when unknown) is asked for, since a short page has two
+    causes that look the same. The store caps `per_page` (WooCommerce's default page is 10): the page ends where the
+    next begins. Or it counts products it doesn't list (WooCommerce counts and cuts the page, and a plugin leaves
+    products out after): the page covers `per_page` positions, however few it shows. So after a short first page of n,
+    the next is asked for at n a page from position n, which skips nothing either way. It shows new products on a
+    capped store. Nothing new there (`probing`) means there is no cap, unless X-WP-TotalPages was worked out from a
+    smaller page than was asked for (`honoured`), and the walk goes on after the first page's own positions, at its
+    size."""
+
+    def __init__(self) -> None:
+        self.offset, self.per_page = 0, PER_PAGE
+        self.count = 0
+        self.first_size = PER_PAGE  # the per_page the first page was asked at
+        self.probing = False
+        self.honoured = True  # the store's page count, if any, fits the per_page asked for
+        self.past_short = False  # read on past a page shorter than per_page
+        self.barren = self.barren_pages = 0  # positions, and pages, in a row that showed nothing new
+        self.seen: set[str] = set()
+        self.last: set[str] = set()  # the products of the last page that listed any
+
+    def failed(self, e: FetchError) -> None:
+        """After a page failed: ask for a smaller one after a timeout (_smaller), else raise."""
+        size = _smaller(self.per_page, self.offset) if _timed_out(e) else 0
+        if size:
+            self.per_page = size
+            return
+        if self.past_short and not _refusal(e):
+            why = "timed out" if _timed_out(e) else "failed"
+            page = self.offset // self.per_page + 1
+            raise PagingStopped(f"{why} at page {page} ({self.per_page} a page, {self.offset} read)") from e
+        raise e
+
+    def read(self, ids: set[str], n: int, r: httpx.Response) -> bool:
+        """After a page of `n` products: move to the next one. False: that was the last."""
+        new, repeat = not ids <= self.seen, bool(ids) and ids == self.last
+        self.seen |= ids
+        self.last = ids or self.last
+        if self.offset == 0:
+            self.first_size, self.count = self.per_page, _store_count(r, n) or 0
+            self.honoured = _header_int(r, "x-wp-totalpages") in (None, -(-self.count // self.per_page))
+            if 0 < n < self.per_page and self.count:
+                self.offset = self.per_page = n
+                self.probing = self.past_short = True
+                return True
+        elif self.probing and not new and self.honoured:  # no cap
+            self.offset = self.per_page = self.first_size
+            self.probing = False
+            return self.offset < self.count
+        self.probing = False
+        full = n >= self.per_page
+        self.offset += max(n, self.per_page)
+        if full and not self.past_short:
+            return new
+        self.past_short = True
+        end = self.count + self.per_page if full else self.count
+        return self.offset < end and not repeat and not self._barren(new)
+
+    def _barren(self, new: bool) -> bool:
+        """Whether the pages up to this one have shown nothing new for too long (MAX_BARREN)."""
+        self.barren = 0 if new else self.barren + self.per_page
+        self.barren_pages = 0 if new else self.barren_pages + 1
+        return self.barren >= MAX_BARREN or self.barren_pages >= MAX_BARREN_PAGES
 
 
 def _pages(
     client: PoliteClient, url: str, host: str, listing: _Listing | None = None, **params: str | int
 ) -> Iterator[list[dict]]:
-    """Every page of a Store API products query, until a short page. A store that ignores `page` and repeats a page
-    ends it too (nothing new would come), and so does an empty page. A page that times out is asked for again at the
-    next smaller size (TIMEOUT_PER_PAGE, see `_smaller`), from the same offset. listing.total: the first page's
-    X-WP-Total (never `Link`, which real stores send HTML-escaped: `page=2#038;per_page=1`).
-
-    A store that caps `per_page` below what was asked (WooCommerce's default page is 10) answers the first page short
-    while its count headers say there is more (`_store_count`: every one present agrees): that first page's length is
-    taken as the store's page size and the rest is read at it (the first page starts at 0, so offsets stay whole
-    pages). Only the first page can show a cap; a short page after it ends the query as before, and the X-WP-Total
-    check in `fetch` marks a count that still differs as partial. A capped query reads at most the store's own count
-    plus one page (a store that ignores `page` and answers a different sample each time can't page on for ever). A
-    capped query whose page times out at every smaller size ends there (PagingTimedOut), keeping what was read."""
-    seen: set[str] = set()
-    offset = 0
-    per_page = PER_PAGE
-    bound: int | None = None  # once capped: the store's own count plus one page
-    while True:
-        if bound is not None and offset >= bound:
-            log.info("%s: read past the store's own count (%d): stopped", host, bound)
-            return
-        page = offset // per_page + 1
+    """Every page of a Store API products query: until a short page, or, when the store's own count headers say there
+    is more (`_store_count`: every one present agrees), until every position it counts was asked for (`_Walk`). A store
+    that ignores `page` and repeats a page ends it too, and so do MAX_BARREN positions that show nothing new. A store
+    that ignores `page` and answers a different sample each time is read for its own count plus one page. A page that
+    times out is asked for again at the next smaller size (TIMEOUT_PER_PAGE, see `_smaller`), from the same offset.
+    listing.total: the first page's X-WP-Total (never `Link`, which real stores send HTML-escaped:
+    `page=2#038;per_page=1`); `fetch` marks a count that differs from what was read as partial."""
+    walk = _Walk()
+    more = True
+    while more:
+        page = walk.offset // walk.per_page + 1
         try:
-            data, r = client.fetch_json_response(url, per_page=per_page, page=page, **params)
+            data, r = client.fetch_json_response(url, per_page=walk.per_page, page=page, **params)
+            ids = _product_page(data, host)
         except FetchError as e:
-            if not _timed_out(e):
-                raise
-            if (size := _smaller(per_page, offset)) == 0:
-                if bound is not None and offset > 0:
-                    raise PagingTimedOut(
-                        f"timed out at page {page} ({per_page} a page, {offset} read)"
-                    ) from e
-                raise
-            per_page = size
+            walk.failed(e)
             continue
-        if not isinstance(data, list):
-            raise FetchError(f"unexpected Store API payload from {host}")
         if listing is not None and listing.total is None:
             listing.total = _header_int(r, "x-wp-total")
-        ids = {str(p.get("id")) for p in data if isinstance(p, dict)}
-        if data and ids <= seen:
-            return
-        seen |= ids
+        more = walk.read(ids, len(data), r)
         yield data
-        if len(data) < per_page:
-            count = _store_count(r, len(data)) if data and offset == 0 else None
-            if count is None:
-                return
-            log.info(
-                "%s: the store caps per_page at %d (asked for %d): read at its size",
-                host,
-                len(data),
-                per_page,
-            )
-            per_page = len(data)
-            bound = count + per_page
-        offset += len(data)
 
 
 def _batches(products: list[dict]) -> Iterator[list[dict]]:
@@ -316,6 +376,17 @@ def _lookup(client: PoliteClient, base: str, vid: str) -> dict | None:
     if not isinstance(v, dict):
         raise FetchError(f"variation {vid}: unexpected Store API payload")
     return v
+
+
+def _bulk_goes_on(e: FetchError) -> bool:
+    """After a bulk variations query failed, whether the next batch is asked for in bulk: yes when only a later page
+    failed (PagingStopped), no when the store rejects the query outright (BULK_REJECTED_STATUSES, with no challenge).
+    Any other failure is raised."""
+    if isinstance(e, PagingStopped):
+        return True
+    if isinstance(e, (DeadlineReached, Blocked)) or e.status not in BULK_REJECTED_STATUSES or challenged(e):
+        raise e
+    return False
 
 
 def variation_prices(
@@ -371,19 +442,14 @@ def variation_prices(
                         prices[vid] = _price(v.get("prices"))
                         stock[vid] = v.get("is_in_stock")
                         currencies[vid] = _currency(v.get("prices"))
-                if (
-                    foreign or mine <= prices.keys()
-                ):  # every listed size priced: no need to ask for an empty page
+                # every listed size priced, or an empty page: nothing more to ask in bulk (what's left is looked up)
+                if foreign or not data or mine <= prices.keys():
                     break
         except FetchError as e:
-            if (
-                isinstance(e, (DeadlineReached, Blocked))
-                or e.status not in BULK_REJECTED_STATUSES
-                or challenged(e)
-            ):
-                raise
-            log.info("%s: bulk variations query rejected (%s): every size asked for on its own", host, e)
-            bulk = False
+            bulk = _bulk_goes_on(e)
+            log.info(
+                "%s: bulk variations query ended (%s): the sizes left are asked for on their own", host, e
+            )
     for vid in sorted(wanted - prices.keys(), key=lambda x: (len(x), x)):
         one = _lookup(client, base, vid)
         if one is None:
@@ -394,6 +460,31 @@ def variation_prices(
         currencies[vid] = _currency(one.get("prices"))
 
 
+def _read_listing(
+    client: PoliteClient,
+    base: str,
+    host: str,
+    listing: _Listing,
+    raw: list[dict],
+    prices: dict[str, float | None],
+) -> PagingStopped | None:
+    """Reads the catalog's listing into `raw`, each product once, and into `prices` the sizes that share their
+    product's price. The failure that ended it early, if one did: what was read is still priced and stored."""
+    listed: set[str] = set()
+    try:
+        for data in _pages(client, base, host, listing):
+            for p in (p for p in data if isinstance(p, dict)):
+                if (pid := str(p.get("id"))) in listed:  # a page that overlaps an earlier one: read once
+                    continue
+                listed.add(pid)
+                raw.append(p)
+                if not _needs_variation_prices(p):  # one price for every size: the listing's
+                    prices |= dict.fromkeys(_variation_ids(p), _price(p.get("prices")))
+    except PagingStopped as e:
+        return e
+    return None
+
+
 def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
     base = f"https://{roaster.host}/wp-json/wc/store/v1/products"
     raw: list[dict] = []
@@ -402,19 +493,16 @@ def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
     gone: set[str] = set()  # sizes whose own lookup answered 404: they no longer exist, and are left out
     currencies: dict[str, str | None] = {}
     listing = _Listing()
-    listed: set[str] = set()
+    stopped: PagingStopped | None = None
     try:
-        for data in _pages(client, base, roaster.host, listing):
-            for p in (p for p in data if isinstance(p, dict)):
-                if (pid := str(p.get("id"))) in listed:  # a page that overlaps an earlier one: read once
-                    continue
-                listed.add(pid)
-                raw.append(p)
-                if not _needs_variation_prices(p):  # one price for every size: the listing's
-                    prices |= dict.fromkeys(_variation_ids(p), _price(p.get("prices")))
+        stopped = _read_listing(client, base, roaster.host, listing, raw, prices)
         needs = [p for p in raw if _needs_variation_prices(p)]
         variation_prices(client, base, roaster.host, needs, prices, stock, gone, currencies)
-    except (DeadlineReached, PagingTimedOut) as e:
+        if stopped:
+            raise stopped
+    except FetchError as e:
+        if not isinstance(e, (DeadlineReached, PagingStopped)) and (stopped is None or _refusal(e)):
+            raise
         # Only products read whole: listed, with every size priced or known gone. The rest stay as they were.
         done = [
             parse_product(p, roaster, prices, stock, gone, currencies)
