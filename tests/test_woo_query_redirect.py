@@ -178,9 +178,11 @@ def test_pages_that_are_no_product_dont_end_the_read_early():
 def test_a_store_that_stops_answering_is_left_alone():
     products = [_product(i) for i in range(1, 101)]
     shop = Shop(products, answers={f"{ROUTE}/c{i}": httpx.Response(500) for i in range(21, 101)})
-    with pytest.raises(PartialCatalog, match="3 unread") as e:
+    with pytest.raises(PartialCatalog, match="c21") as e:
         _fetch(shop)
     assert _ids(e.value.items) == list(range(1, 21))
+    asked = {a.rstrip("/").rsplit("/", 1)[-1] for a in shop.asked}
+    assert "c23" in asked and "c24" not in asked  # 3 failures in a row, and no more
 
 
 def test_a_catalog_with_no_count_is_never_stored_as_whole():
@@ -207,6 +209,65 @@ def test_a_sold_out_product_never_stands_in_for_one_the_sitemap_leaves_out():
     slugs = [f"c{i}" for i in range(1, 22) if i != 20]
     with pytest.raises(PartialCatalog, match="sold-out"):
         _fetch(Shop(products, listed=set(range(1, 21)), slugs=slugs))
+
+
+def test_an_in_stock_hidden_product_never_stands_in_for_one_in_an_unread_sitemap():
+    """20 counted; one of the sitemap's two files can't be read, the other lists 9 of them and a hidden product."""
+    products = [_product(i) for i in range(1, 22)]
+    index = "".join(f"<sitemap><loc>https://{HOST}/product-{n}.xml</loc></sitemap>" for n in "ab")
+    urls = "".join(f"<url><loc>https://{HOST}/product/c{i}/</loc></url>" for i in range(1, 22) if i != 20)
+    answers = {
+        "/sitemap.xml": httpx.Response(200, text=f"<sitemapindex>{index}</sitemapindex>"),
+        "/product-a.xml": httpx.Response(200, text=f"<urlset>{urls}</urlset>"),
+        "/product-b.xml": httpx.Response(500),
+    }
+    with pytest.raises(PartialCatalog, match="product-b.xml"):
+        _fetch(Shop(products, listed=set(range(1, 21)), answers=answers))
+
+
+def test_a_sold_out_product_of_a_store_that_lists_them_is_never_left_out():
+    products = [_product(i, is_in_stock=i not in (3, 15)) for i in range(1, 22)]  # c21: in stock, and hidden
+    with pytest.raises(PartialCatalog, match="21 products read, X-WP-Total says 20") as e:
+        _fetch(Shop(products, listed=set(range(1, 21))))
+    assert 15 in _ids(e.value.items)
+
+
+def test_a_listed_product_whose_slug_is_a_number_doesnt_hide_the_route():
+    products = [_product(1, slug="1983"), *(_product(i) for i in range(2, 21))]
+    answers = {f"{ROUTE}/1983": httpx.Response(404)}
+    assert len(_fetch(Shop(products, answers=answers))) == 20
+
+
+def _sized(i: int, answers: dict) -> dict:
+    answers[f"{ROUTE}/{i}1"] = httpx.Response(200, json={"id": i * 10 + 1, "prices": {"price": "1900"}})
+    return _product(i, variations=[{"id": i * 10 + 1}], prices={
+        "price": "1800", "price_range": {"min_amount": "1800", "max_amount": "6000"}})  # fmt: skip
+
+
+def test_a_store_that_refuses_midway_is_asked_for_no_prices_and_keeps_what_was_priced():
+    answers: dict = {f"{ROUTE}/c15": httpx.Response(403)}
+    products = [_sized(i, answers) if i % 2 else _product(i) for i in range(1, 21)]
+    shop = Shop(products, answers=answers)
+    with pytest.raises(PartialCatalog, match="403") as e:
+        _fetch(shop)
+    assert _ids(e.value.items) == [*range(1, 11), 12, 14]
+    assert shop.asked[-1].startswith(f"{ROUTE}/c15")
+
+
+def test_the_deadline_during_the_read_by_slug_keeps_the_listings_priced_products(monkeypatch):
+    answers: dict = {}
+    products = [_sized(i, answers) if i % 2 else _product(i) for i in range(1, 21)]
+    real = woocommerce._slug_product
+
+    def slug_product(client, base, slug):
+        if slug == "c15":
+            raise http.DeadlineReached("the run's deadline passed")
+        return real(client, base, slug)
+
+    monkeypatch.setattr(woocommerce, "_slug_product", slug_product)
+    with pytest.raises(PartialCatalog, match="deadline") as e:
+        _fetch(Shop(products, answers=answers))
+    assert _ids(e.value.items) == [*range(1, 11), 12, 14]
 
 
 def test_a_sitemap_slug_is_one_part_of_a_path():
