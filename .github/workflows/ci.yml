@@ -31,8 +31,9 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
       - run: make lint
 
-  # Every test but the smoke job's, in two parts at once: those that build with dbt (the `dbt` marker), and the rest.
-  # Branch protection requires `test`, the job below that waits for both.
+  # Every test but the smoke job's, in three parts at once: those that build with dbt (the `dbt` marker) in two halves
+  # (DBT_SECOND in tests/conftest.py), and the rest. Branch protection requires `test`, the job below that waits for
+  # all three.
   test-part:
     name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -40,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [dbt, rest]
+        part: [dbt-1, dbt-2, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}

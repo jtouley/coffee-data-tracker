@@ -76,11 +76,13 @@ UNIT_TESTS = uv run pytest -q -n auto --durations=20 -m
 test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest-xdist worker per CPU; `make smoke` runs the rest
 	$(UNIT_TESTS) "not smoke"
 
-test-only:  ## `make test` without the lint first; PART=dbt or PART=rest for one of the two parts CI runs at once
+test-only:  ## `make test` without the lint first; PART=dbt-1, dbt-2 or rest for one of the three parts CI runs at once (PART=dbt: both dbt parts)
 	$(UNIT_TESTS) "$(PART_$(or $(PART),all))"
 
 PART_all = not smoke
 PART_dbt = dbt and not smoke
+PART_dbt-1 = dbt and not dbt_second and not smoke
+PART_dbt-2 = dbt and dbt_second and not smoke
 PART_rest = not dbt and not smoke
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
@@ -93,7 +95,7 @@ check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS
 	uv run pytest -q tests/test_dbt.py::test_dbt_unit_tests & unit=$$!; \
 	wait $$rows || s=1; wait $$smoke || s=1; wait $$unit || s=1; exit $$s
 
-test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): the dbt part of CI's test job
+test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): both dbt parts of CI's test job
 	REQUIRE_DBT=1 uv run pytest -q -n auto -m "dbt and not smoke"
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network
