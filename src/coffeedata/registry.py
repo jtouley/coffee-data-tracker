@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import classify, dbt_sql, products
-from .lake import Lake, retry_transient
+from .lake import SCHEMAS, Lake, retry_transient
 from .models import Roaster
 
 log = logging.getLogger(__name__)
@@ -145,6 +145,11 @@ def state_models(
     left out before the stores are decided."""
     con = lake.connect()
     con.execute(f"create temp table int_fetch_coffees ({FETCH_COFFEES})")
+    given = {"int_fetch_coffees"}
+    if not sources:  # no place to look up: the source list is not read, nor missed in a lake without one
+        con.register("no_candidates", SCHEMAS["candidates"].empty_table())
+        con.execute("create temp table base_candidates as from no_candidates")
+        given.add("base_candidates")
     models = dbt_sql.Models(
         con,
         lake.scan,
@@ -154,7 +159,7 @@ def state_models(
             "source_roasters": sources or [],
             "not_roasters": sorted(dropped),
         },
-        given={"int_fetch_coffees"},
+        given=given,
     )
     models.make("int_last_ok_fetch")
     if count_last_ok(lake, con):

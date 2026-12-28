@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import duckdb
@@ -58,6 +59,14 @@ def test_state_from_history(lake):
     assert status(lake, rid).status == "unreachable"
     run(lake, "2026-11-23", rid, [product("1", coffee=False)])
     assert status(lake, rid).status == "no_coffee"
+
+
+def test_a_lake_without_the_source_list_still_has_its_states(lake):
+    """The source list (`candidates`) is read only for a place the published snapshot flags as a roaster."""
+    shutil.rmtree(lake.root / "candidates")
+    assert status(lake, "onyxcoffeelab.com").status == "pending"
+    with pytest.raises(duckdb.IOException, match="No files found"):
+        registry.state_models(lake, SEED, ["flagged.example"])
 
 
 def test_opt_out_via_lake(lake):
