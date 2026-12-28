@@ -2,23 +2,27 @@
 
 The crawl needs a few of the answers the build works out (which roasters are open to it, which ids are one store)
 before any build has run. It takes them from the same files, so a rule has one text. Only plain models can run here:
-Jinja with `ref`, `var`, `config` and the repository's own macros; not `run_query`, a test or a Python model.
+Jinja with `ref`, `var`, `config`, `env_var` and the repository's own macros; not `run_query`, a test or a Python
+model.
 """
 
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, NoReturn
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DBT = ROOT / "dbt"
-# The macro files a model run here may call. Plain SQL: none reads the graph or the database. covenant's is what a
-# contract's `$setting` becomes: the project's variable, held to its type.
-MACROS = ("roaster_alias", "clean_city", "sql_strings", "covenant/setting")
+# The project's own macro files a model run here may call. Plain SQL: none reads the graph or the database. Every macro
+# covenant ships (dbt/macros/covenant, copied there by `make contracts`) is known too, as the SQL it writes calls them:
+# one that a new version adds needs no line here.
+MACROS = ("roaster_alias", "clean_city", "sql_strings")
 
 
 def _literal(v: str | Path) -> str:
@@ -27,7 +31,21 @@ def _literal(v: str | Path) -> str:
 
 @functools.cache
 def _macros() -> str:
-    return "\n".join((DBT / "macros" / f"{m}.sql").read_text() for m in MACROS)
+    files = [DBT / "macros" / f"{m}.sql" for m in MACROS]
+    files += sorted((DBT / "macros" / "covenant").glob("*.sql"))
+    # A file of generic tests is in dbt's own Jinja, which no model calls.
+    return "\n".join(text for f in files if "{% test " not in (text := f.read_text()))
+
+
+def _refuse(message: str) -> NoReturn:
+    raise ValueError(message)
+
+
+def _env_var(name: str, *default: str) -> str:
+    """dbt's: the environment's value, else the default; without one, a variable that is not set is an error."""
+    if name in os.environ or not default:
+        return os.environ[name]
+    return default[0]
 
 
 @functools.cache
@@ -49,7 +67,9 @@ def macros():
 def _environment():
     import jinja2
 
-    return jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False, extensions=["jinja2.ext.do"])
+    env.globals.update(env_var=_env_var, exceptions=SimpleNamespace(raise_compiler_error=_refuse))
+    return env
 
 
 class Models:

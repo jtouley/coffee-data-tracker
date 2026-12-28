@@ -71,3 +71,23 @@ def test_what_dbt_does_not_know_is_an_error(tmp_path, monkeypatch):
         models.make("c")
     with pytest.raises(jinja2.UndefinedError, match="some_macro"):
         models.make("d")
+
+
+def test_the_macros_that_covenant_ships_are_known_without_a_list(tmp_path, monkeypatch):
+    """What a contract's `$setting` and `$build_id` become in a model's SQL, from the files `make contracts` copies."""
+    shipped = dbt_sql.DBT / "macros" / "covenant"
+    _project(
+        tmp_path,
+        monkeypatch,
+        out="select {{ covenant_setting(var('n'), 'n', 'INTEGER') }}, "
+        "{{ covenant_setting_list(var('ids'), 'ids', 'VARCHAR[]') }}, "
+        "{{ covenant_setting_or_null(var('day'), 'day', 'DATE') }}, {{ covenant_build_id() }}",
+    )
+    (tmp_path / "macros" / "covenant").symlink_to(shipped)
+    monkeypatch.delenv("COVENANT_BUILD_ID", raising=False)
+    models = dbt_sql.Models(duckdb.connect(), str, {"n": 3, "ids": ["o'neil", "b"], "day": ""})
+    assert models.con.execute(f"from {models.make('out')}").fetchall() == [(3, ["o'neil", "b"], None, None)]
+    models.vars["n"] = 2.5  # a value its type would round is refused, as in a build
+    models.again("out")
+    with pytest.raises(ValueError, match=r"the setting \$n is 2.5"):
+        models.make("out")
