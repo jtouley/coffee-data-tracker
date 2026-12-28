@@ -173,7 +173,8 @@ A file a build is handed from outside (`previous_release`) is read in the ops la
     legitimately be null is named in `may_be_empty`, with the reason beside it; two rows that share a null are
     still a duplicate. Without `may_be_empty` a null passes, so give it even when it is empty.
   - A model with a contract has its key there (`primaryKey`), and covenant writes the test
-    ([section 6](#6-contracts)).
+    ([section 6](#6-contracts)): `unique_key` for a row that is there twice, and `not_null` on each part for a null.
+    Only a key with a part that may be empty has `may_be_empty`.
   - Never `unique` over `a || '|' || b`. A null part makes the whole expression null, and `unique` skips nulls, so
     the rows most likely to be wrong pass. It also reads `('a|b', 'c')` and `('a', 'b|c')` as one key.
 - **A test holds this.** `tests/test_dbt.py::test_every_model_has_a_description_and_a_grain_test` reads the

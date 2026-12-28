@@ -1711,9 +1711,11 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
         assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
-# covenant's unique_key on int_runs (roaster_id, run_date), on mart_dial_in, whose grinder_id and key may be null, and
-# on mart_market: what is written into the built table, and whether the test must then fail.
+# The tests covenant writes for a key: on int_runs (roaster_id, run_date), whose parts each have a not_null beside the
+# unique_key, on mart_dial_in, whose grinder_id and key may be null, and on mart_market: what is written into the built
+# table, and whether the test must then fail.
 RUNS_KEY = "unique_key_int_runs_roaster_id__run_date"
+RUNS_KEY_PARTS = ("not_null_int_runs_roaster_id", "not_null_int_runs_run_date")
 DIAL_IN_KEY = "unique_key_mart_dial_in_user_id__grinder_id__grain__key__grinder_id__key"
 _DIAL_IN = (
     "insert into mart_dial_in (user_id, grinder_id, grain, key) values ({user}, {grinder}, 'coffee', 'k')"
@@ -1721,8 +1723,8 @@ _DIAL_IN = (
 GRAIN_CASES = [
     (RUNS_KEY, "insert into int_runs select * from int_runs limit 1", True),
     # A null key part. `unique` over roaster_id || '|' || run_date, which unique_key replaced, passed this row.
-    (RUNS_KEY,
-     "insert into int_runs select * replace (null as run_date) from int_runs limit 1", True),
+    *((test, f"insert into int_runs select * replace (null as {test.removeprefix('not_null_int_runs_')}) "
+             "from int_runs limit 1", True) for test in RUNS_KEY_PARTS),
     # A column listed as nullable may be null, once per key: two rows sharing the null are a duplicate.
     (DIAL_IN_KEY, _DIAL_IN.format(user="'u'", grinder="null"), False),
     (DIAL_IN_KEY, ";".join([_DIAL_IN.format(user="'u'", grinder="null")] * 2), True),
