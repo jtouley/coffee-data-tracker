@@ -33,6 +33,10 @@ COPY --chown=user app ./app
 COPY --chown=user config ./config
 # The admin (admin.registry.coffee) runs from this same image: `uvicorn --factory admin.main:create_app` (docs/admin/README.md).
 COPY --chown=user admin ./admin
+# What the shared code reads beside src/: the shared hosts seed and the alias macros (coffeedata.registry, read when the
+# admin starts) and the contracts (coffeedata.raw_contracts). Whole folders, as in ingest.Dockerfile: they are small.
+COPY --chown=user dbt ./dbt
+COPY --chown=user contracts ./contracts
 
 # The commit this image is built from, recorded in every lake record it writes (lineage.git_sha: code_version, and
 # builds.git_sha): `--build-arg GIT_SHA=$(git rev-parse HEAD)`. Without it the records say "unknown". Last, so a

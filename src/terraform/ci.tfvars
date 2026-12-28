@@ -30,17 +30,26 @@ usage_image   = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/
 usage_enabled = true
 usage_token   = true
 
+# The admin's control plane (admin_control.tf): its Cloud SQL instance, database and IAM user, its two buckets and
+# their object grants. admin_control.tf's import blocks adopt the instance, the buckets and the grants; the database
+# and the user didn't exist, so Terraform makes them. On since genesis and the bootstrap's apply gave the plan and apply
+# accounts those reads and writes (docs/admin/README.md, "Deploying"): without them every plan of this root fails with
+# a 403. Turning it off again would plan the destroy of all of it, which the plan guard refuses.
+admin_control_plane = true
+
 # The admin (admin.tf). admin_enabled: true once the three secrets the first apply made empty (ADMIN_SESSION_SECRET,
 # ADMIN_ENROLL_TOKEN, ADMIN_HF_TOKEN) each have an enabled version; that apply then creates the service, its public
 # invoker, its domain mapping and its alerts. Before that, Cloud Run would refuse the service (it reads each secret
 # at version latest) and the apply would fail partway. The order: docs/admin/README.md, "Deploying".
-admin_enabled = false
+admin_enabled = true
 
 # The image every ingest job runs, by digest (ingestion.tf's ingest_image; the ingest-image-pinned guard checks it).
 # Bumping it here, in a PR, is how the jobs move to a new build: deploy.yml builds and signs an ingest image for each
 # commit but deploys none. Read the digest for a commit with docs/ingestion/verified-ingest-image.sh (RUNBOOK.md
 # section 1). Where terraform.tfvars also sets ingest_image, this value wins; a `-var ingest_image=...` by hand wins
 # over both, for that one plan only.
-# Pinned: deploy.yml run 49348275416 on main at 0c7a1610 (#299), ingest-image job's push; its attest step signed this
-# digest (provenance: deploy.yml, refs/heads/main, commit 0c7a1610).
-ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:1b9b2e9247f4aa759b9044e619cbc04d5e912d9356fadb9a4c15ef3dd4575cc2"
+# An image built before 302b4191 (#353) has no AlreadyStarted check: pin one only with max_retries back at 0 on the four
+# crawl jobs that leave from a static IP (ingestion.tf's Retries comment), or a retry re-asks stores that refused.
+# Pinned: deploy.yml run 51861516608 on main at 302b4191 (#353), ingest-image job's push; its attest step signed this
+# digest (attestation 86917543: deploy.yml, refs/heads/main, commit 302b4191).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:e213c009236dbaf5adc56eddca8ccceb3e594d2f841370e53618490c08218cc3"

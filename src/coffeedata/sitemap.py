@@ -106,6 +106,41 @@ def declared_sitemaps(client: PoliteClient, host: str) -> list[str]:
     return out
 
 
+def _try(client: PoliteClient, url: str, host: str, what: str) -> httpx.Response | FetchError:
+    """One of a store's several sitemaps, or, returned, why it was skipped (Blocked: robots.txt disallows it). The
+    deadline, a pause or a challenge raises."""
+    try:
+        return _get(client, url)
+    except DeadlineReached:
+        raise
+    except Blocked as e:
+        log.info("%s: %s disallowed by robots.txt, skipped: %s", host, what, url)
+        return e
+    except FetchError as e:
+        if _refusal(e):
+            raise
+        log.warning("%s: %s unreadable, skipped: %s", host, what, e)
+        return e
+
+
+def _answer_error(r: httpx.Response, url: str, what: str) -> FetchError:
+    return FetchError(f"{what} HTTP {r.status_code}: {url}", status=r.status_code, challenge=is_challenge(r))
+
+
+def _declared(client: PoliteClient, url: str, host: str) -> httpx.Response | FetchError | None:
+    """One sitemap robots.txt names: its 200 answer, the error it couldn't be read for, or None (a 404 or 410, or
+    disallowed). A pause, a challenge, a 401 or a 403 raises."""
+    r = _try(client, url, host, "declared sitemap")
+    if isinstance(r, FetchError):
+        return None if isinstance(r, Blocked) else r
+    if _refusal(None, r) or r.status_code in REFUSAL_STATUSES:
+        raise _answer_error(r, url, "sitemap")
+    if r.status_code == 200:
+        return r
+    log.warning("%s: declared sitemap HTTP %d, skipped: %s", host, r.status_code, url)
+    return None if r.status_code in (404, 410) else _answer_error(r, url, "sitemap")
+
+
 def _first_declared(client: PoliteClient, host: str) -> httpx.Response | None:
     """The first sitemap the host's robots.txt names (declared_sitemaps) that answers 200, else None when each answered
     404 or 410 or was disallowed. One that couldn't be read (a 5xx, a timeout, any other status) is skipped for the
@@ -115,33 +150,35 @@ def _first_declared(client: PoliteClient, host: str) -> httpx.Response | None:
     for url in declared_sitemaps(client, host):
         if url.rstrip("/") == f"https://{host}/sitemap.xml":
             continue  # the one that just answered 404
-        try:
-            r = _get(client, url)
-        except DeadlineReached:
-            raise
-        except Blocked:
-            log.info("%s: declared sitemap disallowed by robots.txt, skipped: %s", host, url)
-            continue
-        except FetchError as e:
-            if _refusal(e):
-                raise
-            log.warning("%s: declared sitemap unreadable, skipped: %s", host, e)
-            unreadable = unreadable or e
-            continue
-        if _refusal(None, r) or r.status_code in REFUSAL_STATUSES:
-            raise FetchError(
-                f"sitemap HTTP {r.status_code}: {url}", status=r.status_code, challenge=is_challenge(r)
-            )
-        if r.status_code == 200:
+        r = _declared(client, url, host)
+        if isinstance(r, httpx.Response):
             return r
-        log.warning("%s: declared sitemap HTTP %d, skipped: %s", host, r.status_code, url)
-        if r.status_code not in (404, 410):
-            unreadable = unreadable or FetchError(
-                f"sitemap HTTP {r.status_code}: {url}", status=r.status_code
-            )
+        unreadable = unreadable or r
     if unreadable is not None:
         raise unreadable
     return None
+
+
+def _sub_sitemap(
+    client: PoliteClient, sm: str, host: str, unread: list[str], refusals: tuple[int, ...]
+) -> httpx.Response | None:
+    """A sub-sitemap that answered 200, or None: skipped, and added to `unread` unless robots.txt disallows it and its
+    name doesn't say it lists products. A pause, a challenge or a status in `refusals` raises."""
+    sub = _try(client, sm, host, "sub-sitemap")
+    if isinstance(sub, Blocked):
+        if "product" in sm.lower():  # a list of products we can't see
+            unread.append(f"{sm} (disallowed by robots.txt)")
+        return None
+    if isinstance(sub, FetchError):
+        unread.append(f"{sm} (HTTP {sub.status})" if sub.status else f"{sm} ({sub})")
+        return None
+    if _refusal(None, sub) or sub.status_code in refusals:
+        raise _answer_error(sub, sm, "sub-sitemap")
+    if sub.status_code != 200:
+        log.warning("%s: sub-sitemap HTTP %d, skipped: %s", host, sub.status_code, sm)
+        unread.append(f"{sm} (HTTP {sub.status_code})")
+        return None
+    return sub
 
 
 def sitemap_urls(
@@ -151,7 +188,8 @@ def sitemap_urls(
     ([]); a robots block, network error or any other status of sitemap.xml itself raises FetchError, so a fetch can't
     mistake "couldn't read it" for "nothing there"; so does a sitemap over SITEMAP_MAX_BYTES (ResponseTooLarge).
 
-    One sub-sitemap that can't be read never fails the rest: one robots.txt disallows is skipped; any other failure
+    One sub-sitemap that can't be read never fails the rest: one robots.txt disallows is skipped (and, when its name
+    says it lists products, added to `unread`); any other failure
     (a 404 or 410, a 5xx, a timeout, a file over the cap) is skipped and its URL added to `unread`, so the caller knows
     the list is incomplete (generic stores the catalog as partial). A 404 or 410 too: the index still lists it, and
     nothing says it held no products, so its products are kept listed (partial), never read as delisted. A pause or a
@@ -163,6 +201,7 @@ def sitemap_urls(
     times out or is disallowed is skipped for the next; a pause, a challenge, a 401 or a 403 still raises, there or on
     any sub-sitemap. With none read because each was a 404, 410 or disallowed, it is as if there were no sitemap ([]);
     one that couldn't be read is the fetch's error. Every other caller reads /sitemap.xml alone, as before."""
+    unread = [] if unread is None else unread
     client = client.with_max_response(max(client.max_response_bytes, SITEMAP_MAX_BYTES))
     r = _get(client, f"https://{host}/sitemap.xml")
     if r.status_code == 404 and declared:
@@ -182,8 +221,7 @@ def sitemap_urls(
         raise _all_off_site(host, len(off))
     if off:  # a sub-sitemap elsewhere isn't read; nothing says it held no products, so the list is incomplete
         log.warning("%s: %d sub-sitemaps off the store's site, not read", host, len(off))
-        if unread is not None:
-            unread.append(f"{len(off)} sub-sitemaps off the store's site")
+        unread.append(f"{len(off)} sub-sitemaps off the store's site")
     locs = [u for u in locs if _on_site(u, host)]
     if len(locs) > MAX_SUB_SITEMAPS:
         log.warning("%s: %d sub-sitemaps, only the first %d read", host, len(locs), MAX_SUB_SITEMAPS)
@@ -191,44 +229,19 @@ def sitemap_urls(
     dropped_urls = 0
     # Product sitemaps first: Shopify/Woo/BigCommerce name them that way.
     ordered = sorted(locs, key=lambda u: "product" not in u.lower())
-    if len(ordered) > MAX_SUB_SITEMAPS and unread is not None:
+    if len(ordered) > MAX_SUB_SITEMAPS:
         unread.append(f"{len(ordered) - MAX_SUB_SITEMAPS} sub-sitemaps past the cap of {MAX_SUB_SITEMAPS}")
     for n, sm in enumerate(ordered[:MAX_SUB_SITEMAPS]):
         if len(urls) >= MAX_SITEMAP_URLS:
             log.warning("%s: over %d sitemap URLs, the rest not read", host, MAX_SITEMAP_URLS)
-            if unread is not None:
-                unread.append(
-                    f"{min(len(ordered), MAX_SUB_SITEMAPS) - n} sub-sitemaps past {MAX_SITEMAP_URLS} URLs"
-                )
+            unread.append(
+                f"{min(len(ordered), MAX_SUB_SITEMAPS) - n} sub-sitemaps past {MAX_SITEMAP_URLS} URLs"
+            )
             break
-        try:
-            sub = _get(client, sm)
-        except DeadlineReached:
-            raise
-        except Blocked:
-            log.info("%s: sub-sitemap disallowed by robots.txt, skipped: %s", host, sm)
-            continue
-        except FetchError as e:
-            if _refusal(e):
-                raise
-            log.warning("%s: sub-sitemap unreadable, skipped: %s", host, e)
-            if unread is not None:
-                unread.append(f"{sm} (HTTP {e.status})" if e.status else f"{sm} ({e})")
-            continue
-        if sub.status_code == 200 and not is_challenge(sub):
+        if (sub := _sub_sitemap(client, sm, host, unread, REFUSAL_STATUSES if declared else ())) is not None:
             kept, dropped = _site_locs(sub.content, host, "sitemap URLs")
             dropped_urls += dropped
             urls.extend(_capped(kept, MAX_SITEMAP_URLS - len(urls), host, unread, f"URLs of {sm}"))
-        elif _refusal(None, sub) or (declared and sub.status_code in REFUSAL_STATUSES):
-            raise FetchError(
-                f"sub-sitemap HTTP {sub.status_code}: {sm}",
-                status=sub.status_code,
-                challenge=is_challenge(sub),
-            )
-        else:
-            log.warning("%s: sub-sitemap HTTP %d, skipped: %s", host, sub.status_code, sm)
-            if unread is not None:
-                unread.append(f"{sm} (HTTP {sub.status_code})")
     if dropped_urls and not urls:
         raise _all_off_site(host, dropped_urls)
     return urls

@@ -777,6 +777,8 @@ EXPECT_ACTIONS = {
     # a custom role adopted with its reviewed definition: unchanged, or updated in place to it (never replaced); a run
     # resumed after the import was recorded but the update failed plans the update alone
     "import~update": [("import", ["no-op"]), ("import", ["update"]), ("plan", ["update"])],
+    # adopted unchanged, though Terraform calls it an update: only its own record differs (_real_changes)
+    "import~record": [("import", ["no-op"]), ("import", ["update"]), ("plan", ["update"])],
     # adopted and replaced with create_before_destroy: the new grant first, then the old one; a run resumed between
     # the two deletes the old one, left deposed
     "import+create+delete": [("import", ["create", "delete"]), ("deposed", ["delete"])],
@@ -795,6 +797,45 @@ def _expect_kind(rc: dict) -> str:
     if rc.get("action_reason") == "replace_because_tainted":
         return "tainted"
     return "plan"
+
+
+def _real_changes(rc: dict) -> list[str]:
+    """The attributes (names only, never values) an update really changes at Google; [] when it changes none: every
+    value is the same (Terraform only marks one sensitive), or only `terraform_labels` differs, the provider's record
+    of its labels, and it becomes the labels the object already has. A value Terraform can't know yet is a change."""
+    before, after = jq(rc, "change", "before"), jq(rc, "change", "after")
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return ["(unreadable)"]
+    unknown_after = jq(rc, "change", "after_unknown") or {}
+    if not isinstance(unknown_after, dict):
+        return ["(unknown until apply)"]
+    differ = {k for k in before.keys() | after.keys() if not jq_equal(before.get(k), after.get(k))}
+    differ |= {k for k, v in unknown_after.items() if _any_true(v)}
+    labels = before.get("effective_labels")
+    if differ == {"terraform_labels"} and labels and jq_equal(after.get("terraform_labels"), labels):
+        return []
+    return sorted(k if ATTRIBUTE.fullmatch(k) else "(unprintable)" for k in differ)
+
+
+def _any_true(value) -> bool:
+    if isinstance(value, dict | list):
+        return any(_any_true(v) for v in (value.values() if isinstance(value, dict) else value))
+    return value is not None and value is not False
+
+
+def _against_line(rc: dict, action: str, printable) -> str:
+    """One planned change against its expected line's action: "todo", "done" (already in the state) or what is off."""
+    kind, address = _expect_kind(rc), rc["address"]
+    if moved(rc):
+        return f"unexpected: move {printable(address)}"
+    if kind == "plan" and actions(rc) == ["no-op"]:
+        return "done"
+    if (kind, actions(rc)) not in EXPECT_ACTIONS[action]:
+        return f"unexpected: {kind}+{'+'.join(actions(rc))} {printable(address)}"
+    real = _real_changes(rc) if action == "import~record" and actions(rc) == ["update"] else []
+    if real:
+        return f"unexpected: {kind}+update {printable(address)} changes {', '.join(real)}"
+    return "todo"
 
 
 def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
@@ -829,14 +870,13 @@ def expect_text(expected: str, plan: Plan) -> tuple[str, bool]:
             if touched(rc) or kind == "deposed":
                 out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
             continue
-        if moved(rc):
-            out.append(f"unexpected: move {scrub.printable(address)}")
-        elif (kind, actions(rc)) in EXPECT_ACTIONS[want[address]]:
+        verdict = _against_line(rc, want[address], scrub.printable)
+        if verdict == "todo":
             todo.add(address)
-        elif kind == "plan" and actions(rc) == ["no-op"]:
+        elif verdict == "done":
             done.add(address)  # applied by an earlier run
         else:
-            out.append(f"unexpected: {kind}+{'+'.join(actions(rc))} {scrub.printable(address)}")
+            out.append(verdict)
     out += [f"missing: {want[a]} {scrub.printable(a)}" for a in sorted(set(want) - seen)]
     if out:
         return "FAIL expected-changes\n" + "\n".join(out) + "\n", True

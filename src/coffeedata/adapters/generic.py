@@ -28,6 +28,7 @@ from ..text import html_to_text, scrub_surrogates, to_float
 _PRODUCTISH = re.compile(
     r"/(product-page|products?|shop|store|coffees?|beans|items?|p)/[^/]+(/[A-Za-z0-9]{6,})?/?$", re.I
 )
+_LANGUAGE = re.compile(r"[a-z]{2}([-_][a-z]{2})?", re.I)  # /en/product/x, /pt-br/product/x
 _LD = re.compile(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
 
 
@@ -168,76 +169,152 @@ def page_item(html: str, url: str, roaster: Roaster) -> CatalogItem | None:
     return None
 
 
-def read_pages(
-    client: PoliteClient,
-    roaster: Roaster,
-    declared: bool = False,
-    parse: Callable[[str, str, Roaster], CatalogItem | None] = page_item,
-    refusals: tuple[int, ...] = (),
-) -> list[CatalogItem]:
-    """The catalog from the sitemap's product pages, each page's JSON-LD (also woocommerce.fetch's, for a store whose
-    robots.txt disallows the Store API). declared: also try the sitemaps robots.txt names when /sitemap.xml is a 404
-    (sitemap.sitemap_urls): only that fallback asks for it; every generic store reads /sitemap.xml alone. parse: what
-    a page's product is (html, url, roaster): page_item, or woocommerce.parse_page, which keeps the Store API's ids.
-    refusals: statuses (the fallback's 401 and 403) that stop the whole read at the first page answering one, as a pause
-    or a challenge does, instead of counting that page as unread and asking for the next."""
-    items: dict[str, CatalogItem] = {}
-    failed: list[str] = []  # product pages that couldn't be read: "url (why)"
-    disallowed = 0  # of those, the ones robots.txt disallows us
-    # The sitemap is the only list of product pages: one it can't read (a block, a 5xx, or a file over the protocol's
-    # 50 MB, sitemap.SITEMAP_MAX_BYTES) fails the fetch, never an empty catalog. A sub-sitemap it couldn't read
-    # (`unread`) leaves the list incomplete: the products read are stored as partial, never as the whole catalog.
-    unread: list[str] = []
-    # Only pages on the store's own site (sitemap_urls keeps those: netguard.on_site), checked again here.
-    urls = [
-        u
-        for u in product_urls(sitemap_urls(client, roaster.host, unread, declared=declared))
-        if on_site(urlsplit(u).hostname, roaster.host)
-    ]
-    if len(urls) > MAX_PRODUCT_PAGES:
-        unread.append(f"{len(urls) - MAX_PRODUCT_PAGES} product pages past the cap of {MAX_PRODUCT_PAGES}")
-        urls = urls[:MAX_PRODUCT_PAGES]
-    # Every product page is read up to MAX_PRODUCT_PAGES, and no giving up after the first pages without Product
-    # markup (the old GIVE_UP_AFTER = 10 stored the rest of the catalog as empty). The run's deadline or the cap
-    # stops it: partial.
-    for n, url in enumerate(urls):
+class _Pages:
+    """The sitemap's pages to read, in order: product_urls, then those beside each product found (add_siblings)."""
+
+    def __init__(self, listed: list[str]) -> None:
+        self.listed = listed
+        self.urls = product_urls(listed)
+        self._bases: list[list[str]] = []
+
+    def add_siblings(self, url: str) -> None:
+        """Adds the sitemap's other pages under the same base as a product's page `url`: a store can name its product
+        pages anything (`/roasts/<name>/`), which product_urls knows only by a word in some of them. The base is the
+        first part of the path, after a language code; a page at the root has none."""
+        parts = _path_parts(url)
+        base = parts[: 2 if _LANGUAGE.fullmatch(parts[0]) else 1]
+        if len(parts) <= len(base) or base in self._bases:
+            return
+        self._bases.append(base)
+        known = set(self.urls)
+        self.urls += [u for u in self.listed if u not in known and _path_parts(u)[: len(base)] == base]
+
+
+def _path_parts(url: str) -> list[str]:
+    return urlsplit(url).path.strip("/").split("/")
+
+
+class _Unread:
+    """The product pages that couldn't be read, "url (why)", and how many of them robots.txt disallows."""
+
+    def __init__(self) -> None:
+        self.failed: list[str] = []
+        self.disallowed = 0
+
+    def html(self, client: PoliteClient, url: str, refusals: tuple[int, ...]) -> str | None:
+        """The page, or None: noted here, or gone (404, 410). A pause, a challenge, a status in `refusals` or the
+        deadline raises."""
         try:
             r = client.get(url)
-        except DeadlineReached as e:
-            why = "; ".join(filter(None, [str(e), _partial_reason(failed, unread)]))
-            raise PartialCatalog(
-                f"{why} ({n} of {len(urls)} product pages read)", list(items.values())
-            ) from e
+        except DeadlineReached:
+            raise
         except (Blocked, httpx.HTTPError) as e:
             if status := block_status(e):  # a pause: stop asking now, and the store is deferred (ingest.run)
                 raise FetchError(f"HTTP {status} {url}", status=status) from e
             why = (
                 f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else type(e).__name__
             )
-            failed.append(f"{url} ({why})")
-            disallowed += isinstance(e, Blocked)
-            continue
+            self.failed.append(f"{url} ({why})")
+            self.disallowed += isinstance(e, Blocked)
+            return None
         if err := challenge_error(r, url):
             # an edge's challenge (a 202, or a challenge header): a refusal, like a block, never a failed page
             raise err
         if r.status_code in refusals:
             raise FetchError(f"HTTP {r.status_code} {url}", status=r.status_code)
-        if r.status_code in (404, 410):
-            continue  # a sitemap entry for a product that's gone: it's delisted, not unreadable
-        if r.status_code != 200:
-            failed.append(f"{url} (HTTP {r.status_code})")
+        if r.status_code not in (
+            200,
+            404,
+            410,
+        ):  # those two: a product that's gone is delisted, not unreadable
+            self.failed.append(f"{url} (HTTP {r.status_code})")
+        return r.text if r.status_code == 200 else None
+
+
+def _follow_up(
+    url: str,
+    item: CatalogItem | None,
+    page: str,
+    pages: _Pages,
+    skipped: _Unread,
+    other_page: Callable[[str], bool],
+) -> None:
+    """After a page read with `other_page` given (read_pages): the pages beside a product's are read too, and a page
+    that gave no product and doesn't say it is another kind of page is unread."""
+    if item is not None:
+        pages.add_siblings(url)
+    elif not other_page(page):
+        skipped.failed.append(f"{url} (no product on the page)")
+
+
+def _incomplete(
+    host: str, pages: _Unread, unread: list[str], items: list[CatalogItem]
+) -> FetchError | PartialCatalog:
+    """A product page or a sub-sitemap that couldn't be read: the products on it would look delisted, so the products
+    read are stored as partial (kept listed, never delisted), and the rest of the catalog isn't lost. Nothing read at
+    all is the fetch's error, never an empty catalog."""
+    msg = _partial_reason(pages.failed, unread)
+    if items:
+        return PartialCatalog(msg, items)
+    if pages.failed and pages.disallowed == len(pages.failed) and not unread:
+        # robots.txt disallows every product page it lists: the store is closed to us, as a robots block
+        return Blocked(f"https://{host}/ (robots.txt disallows all {len(pages.failed)} product pages)")
+    return FetchError(msg)
+
+
+def read_pages(
+    client: PoliteClient,
+    roaster: Roaster,
+    declared: bool = False,
+    parse: Callable[[str, str, Roaster], CatalogItem | None] = page_item,
+    refusals: tuple[int, ...] = (),
+    other_page: Callable[[str], bool] | None = None,
+) -> list[CatalogItem]:
+    """The catalog from the sitemap's product pages, each page's JSON-LD (also woocommerce.fetch's, for a store whose
+    robots.txt disallows the Store API). declared: also try the sitemaps robots.txt names when /sitemap.xml is a 404
+    (sitemap.sitemap_urls): only that fallback asks for it; every generic store reads /sitemap.xml alone. parse: what
+    a page's product is (html, url, roaster): page_item, or woocommerce.parse_page, which keeps the Store API's ids.
+    refusals: statuses (the fallback's 401 and 403) that stop the whole read at the first page answering one, as a pause
+    or a challenge does, instead of counting that page as unread and asking for the next.
+    other_page: whether a page's HTML says it is no product page (woocommerce.is_other_page). When given, a page that
+    gives no product and doesn't say that is counted as unread, and every sitemap page under the same base as a
+    product's page is read too, however it is named (_Pages.add_siblings)."""
+    items: dict[str, CatalogItem] = {}
+    skipped = _Unread()
+    # The sitemap is the only list of product pages: one it can't read (a block, a 5xx, or a file over the protocol's
+    # 50 MB, sitemap.SITEMAP_MAX_BYTES) fails the fetch, never an empty catalog. A sub-sitemap it couldn't read
+    # (`unread`) leaves the list incomplete: the products read are stored as partial, never as the whole catalog.
+    unread: list[str] = []
+    # Only pages on the store's own site (sitemap_urls keeps those: netguard.on_site), checked again here.
+    listed = [
+        u
+        for u in sitemap_urls(client, roaster.host, unread, declared=declared)
+        if on_site(urlsplit(u).hostname, roaster.host)
+    ]
+    pages = _Pages(listed)
+    urls = pages.urls
+    # Every product page is read up to MAX_PRODUCT_PAGES, and no giving up after the first pages without Product
+    # markup (the old GIVE_UP_AFTER = 10 stored the rest of the catalog as empty). The run's deadline or the cap
+    # stops it: partial.
+    for n, url in enumerate(urls):  # urls grows as products are found (add_siblings)
+        if n == MAX_PRODUCT_PAGES:
+            unread.append(f"{len(urls) - n} product pages past the cap of {MAX_PRODUCT_PAGES}")
+            break
+        try:
+            page = skipped.html(client, url, refusals)
+        except DeadlineReached as e:
+            why = "; ".join(filter(None, [str(e), _partial_reason(skipped.failed, unread)]))
+            raise PartialCatalog(
+                f"{why} ({n} of {len(urls)} product pages read)", list(items.values())
+            ) from e
+        if page is None:
             continue
-        if (item := parse(r.text, url, roaster)) is not None:
+        if (item := parse(page, url, roaster)) is not None:
             items.setdefault(item.product_id, item)
-    if failed or unread:
-        # A product page or a sub-sitemap that couldn't be read: the products on it would look delisted, so the
-        # products read are stored as partial (kept listed, never delisted), and the rest of the catalog isn't lost.
-        # Nothing read at all is the fetch's error, never an empty catalog.
-        msg = _partial_reason(failed, unread)
-        if not items and failed and disallowed == len(failed) and not unread:
-            # robots.txt disallows every product page it lists: the store is closed to us, as a robots block
-            raise Blocked(f"https://{roaster.host}/ (robots.txt disallows all {len(failed)} product pages)")
-        if not items:
-            raise FetchError(msg)
-        raise PartialCatalog(msg, list(items.values()))
+        if other_page is not None:
+            _follow_up(url, item, page, pages, skipped, other_page)
+    if skipped.failed or unread:
+        raise _incomplete(roaster.host, skipped, unread, list(items.values()))
+    if not items and urls and other_page:
+        raise FetchError(f"none of the {len(urls)} pages of its sitemap read has a product")
     return list(items.values())

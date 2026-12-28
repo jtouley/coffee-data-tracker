@@ -61,6 +61,7 @@ dev = [
     "pg8000>=1.31",
     "cloud-sql-python-connector[pg8000]>=1.18",
     "dbterd==1.35.3",
+    "complexipy==9.0.0",
 ]
 
 [build-system]
@@ -93,3 +94,11 @@ markers = [
     "dbt: builds dbt over a fixture lake (lakehelp.needs_dbt; `make test-dbt`); set from the dbt_installed fixture",
     "private_eval: an accuracy floor over private lake inputs (eval/floor_inputs.py); CI's eval-floors job runs these",
 ]
+
+# Cognitive complexity gate (complexipy; the complexipy hook in .pre-commit-config.yaml). No function a change adds
+# may score over the limit, and no function it edits may score higher than at the merge base when it is over the
+# limit. Functions it leaves alone are not scored; a moved file or a renamed function counts as new.
+[tool.complexipy]
+paths = ["."]
+max-complexity-allowed = 15
+exclude = [".venv/**", "eval/sealed/**", "eval/*/sealed/**", "tests/fixtures/**"]

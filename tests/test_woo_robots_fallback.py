@@ -558,3 +558,64 @@ def test_a_page_that_doesnt_say_its_type_keeps_its_json_ld_offer():
     plain = generic.page_item(page, BLEND_API["permalink"], WOO)
     assert item is not None and plain is not None and item.product_id == "247705"
     assert [v.variant_id for v in item.variants] == [v.variant_id for v in plain.variants] != ["247705"]
+
+
+# --- #327: an incomplete read is never stored as whole, nor an empty one called a robots block ----------------------
+
+
+def _plain(body_class: str = "") -> httpx.Response:
+    return httpx.Response(200, text=f'<html><body class="{body_class}">no product data</body></html>')
+
+
+@pytest.mark.parametrize("body", ["", "single-product postid-7"])
+def test_a_product_page_with_no_product_data_leaves_the_catalog_partial(body):
+    from coffeedata.http import PartialCatalog
+
+    handler, _ = _store(YOAST, {"/product/colombia/": _plain(body)})
+    with pytest.raises(PartialCatalog, match="no product on the page") as e:
+        _fetch(handler)
+    assert sorted(i.title for i in e.value.items) == ["Ethiopia", "Kenya"]
+
+
+@pytest.mark.parametrize(
+    "body", ["archive tax-product_cat", "page page-id-12", "single single-post postid-3"]
+)
+def test_a_page_that_says_it_is_no_product_page_isnt_missed(body):
+    handler, _ = _store(YOAST, {"/product/colombia/": _plain(body)})
+    assert sorted(i.title for i in _fetch(handler)) == ["Ethiopia", "Kenya"]
+
+
+@pytest.mark.parametrize("answer", [httpx.Response(404), _plain("archive")])
+def test_no_product_on_any_page_is_an_error_not_a_robots_block(answer):
+    handler, _ = _store(YOAST, {f"/product/{s}/": answer for s in ("kenya", "colombia", "ethiopia")})
+    with pytest.raises(http.FetchError, match="none of the 3 pages") as e:
+        _fetch(handler)
+    assert not isinstance(e.value, Blocked)
+
+
+@pytest.mark.parametrize("prefix", ["/roasts/", "/en/roasts/", "/roasts/single/"])
+def test_product_pages_under_a_stores_own_base_are_all_read(prefix):
+    """Only `coffees/...` looks like a product's address; its base is every product's."""
+
+    def ld(p):
+        d = {"@type": "Product", "name": p, "sku": p, "offers": {"price": "18", "priceCurrency": "USD"}}
+        return httpx.Response(200, text=f'<script type="application/ld+json">{json.dumps(d)}</script>')
+
+    paths = [f"{prefix}coffee/kenya/", f"{prefix}colombia/", f"{prefix}ethiopia/"]
+    other = ["/about/", "/blog/brewing/", "/en/about/"]
+    locs = "".join(f"<url><loc>https://woo.com{p}</loc></url>" for p in other + paths)
+    sitemap = {"/product-sitemap.xml": httpx.Response(200, text=f"<urlset>{locs}</urlset>")}
+    handler, seen = _store(YOAST, sitemap | {p: ld(p) for p in paths} | {p: _plain() for p in other})
+    assert sorted(i.title for i in _fetch(handler)) == sorted(paths)
+    assert not set(other) & set(_paths(seen))
+
+
+def test_a_disallowed_product_sitemap_leaves_the_catalog_partial():
+    from coffeedata.http import PartialCatalog
+
+    handler, seen = _store(
+        YOAST + "Disallow: /product-sitemap2.xml\n", index=["/product-sitemap.xml", "/product-sitemap2.xml"]
+    )
+    with pytest.raises(PartialCatalog, match="product-sitemap2.xml") as e:
+        _fetch(handler)
+    assert len(e.value.items) == 3 and "/product-sitemap2.xml" not in _paths(seen)

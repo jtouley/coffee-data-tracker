@@ -1,15 +1,16 @@
 """The genesis root and the bootstrap's CI route (docs/app/RUNNING.md, "Changing the bootstrap" and "Genesis").
 
 - The genesis plan lies within src/terraform/genesis/expected-changes.txt: 27 imports (17 unchanged, 9 custom roles
-  updated in place, 1 grant replaced) and 31 creates (6 of them the Play upload key's sign-ins), read here from the code; `tf_plan_guard.py expect` refuses
-  anything else, and lets a run after a partial apply finish the rest.
+  updated in place, 1 grant replaced) and 36 creates (6 of them the Play upload key's sign-ins, 4 the
+  admin secrets' account and its sign-in, 1 the deploy account acting as the admin's), read here from the code;
+  `tf_plan_guard.py expect` refuses anything else, and lets a run after a partial apply finish the rest.
 - The boundary: the bootstrap apply account (tf_boot) holds nothing that creates or edits a role, changes an identity,
   a pool or provider, any service account's IAM, the state or plans buckets' IAM or billing; its project IAM
   conditions name exactly the roles the bootstrap grants, at most 10 per condition; the bootstrap root declares no
   custom role and none of genesis's resources, and forgets exactly the ones genesis adopts.
 - The bootstrap guards (`check --root bootstrap`) refuse a plan that crosses that line (the review's reproductions).
 - bootstrap-genesis.yml refuses once genesis has run or a target is missing, its owner token never reaches the log, a
-  step summary or an output, and each job revokes it.
+  step summary or an output, and it is revoked.
 """
 
 import importlib.util
@@ -88,23 +89,33 @@ def _base(address: str) -> str:
     return address.split("[")[0]
 
 
-def test_the_expected_change_set_is_the_code_27_imports_and_31_creates():
+def test_the_expected_change_set_is_the_code_27_imports_and_36_creates():
     expected = _expected()
     assert len({a for _, a in expected}) == len(expected)
     by_action: dict[str, set[str]] = {}
     for act, a in expected:
         by_action.setdefault(act, set()).add(a)
     # no delete, forget or move, ever; one replace, of a grant gaining a condition
-    assert set(by_action) == {"import", "import~update", "import+create+delete", "create"}
-    imports = by_action["import"] | by_action["import~update"] | by_action["import+create+delete"]
+    assert set(by_action) == {"import", "import~update", "import~record", "import+create+delete", "create"}
+    # the two whose import Terraform calls an update, as the first real plan showed; each other import is a no-op
+    assert by_action["import~record"] == {
+        "google_storage_bucket.tf_plans",
+        "google_billing_account_iam_member.tf_apply",
+    }
+    imports = (
+        by_action["import"]
+        | by_action["import~record"]
+        | by_action["import~update"]
+        | by_action["import+create+delete"]
+    )
     assert imports == set(_imports()) and len(imports) == 27
-    assert len(by_action["import"]) == 17
+    assert len(by_action["import"] | by_action["import~record"]) == 17  # nothing real changes
     # only custom roles may change on import: genesis's definition replaces what the bootstrap set
     assert {_base(a).split(".")[0] for a in by_action["import~update"]} == {"google_project_iam_custom_role"}
     assert len(by_action["import~update"]) == 9
     assert by_action["import+create+delete"] == {"google_storage_bucket_iam_member.tf_plan_plans"}
     creates = by_action["create"]
-    assert creates == _genesis_addresses() - imports and len(creates) == 31
+    assert creates == _genesis_addresses() - imports and len(creates) == 36
     assert imports <= _genesis_addresses()
 
 
@@ -311,11 +322,23 @@ def test_the_bootstrap_identities_sign_in_only_from_their_own_workflows():
     assert re.search(r'for f in \["terraform-plan\.yml", "bootstrap-plan\.yml"\]', main)
     assert "bootstrap_environment" in (GENESIS / "variables.tf").read_text()
     assert re.search(
-        r'variable "bootstrap_environment" \{[^}]*default\s*=\s*"bootstrap-apply"',
+        r'variable "bootstrap_environment" \{[^}]*default\s*=\s*"terraform-apply"',
         (GENESIS / "variables.tf").read_text(),
     )
     for wf in ("bootstrap-plan.yml", "bootstrap-apply.yml"):
         assert (WORKFLOWS / wf).exists()
+    # The two applies and the admin's secrets share one environment, so each sign-in must pin its own workflow file:
+    # the claims are in a local, and the provider's own condition must use it.
+    for role, workflow in (("apply", "terraform-apply.yml"), ("boot", "bootstrap-apply.yml")):
+        assert re.search(
+            rf'{role}_workflow\s*= "\$\{{local\.workflows\}}/{re.escape(workflow)}@refs/heads/main"', main
+        )
+        pin = re.search(rf"^\s*{role}_file\s*=\s*(.+)$", main, re.M).group(1)
+        for claim in ("workflow_ref", "job_workflow_ref"):
+            assert f"assertion.{claim} == '${{local.{role}_workflow}}'" in pin, (role, claim)
+        provider = main.split(f'resource "google_iam_workload_identity_pool_provider" "tf_{role}" {{', 1)[1]
+        condition = re.search(r'attribute_condition = join\(" && ", \[(.*?)\]\)', provider, re.S).group(1)
+        assert f"local.{role}_file," in condition and "local.on_main," in condition, role
 
 
 # --- The bootstrap guards -----------------------------------------------------------------------------------------
@@ -475,7 +498,7 @@ def test_the_main_guard_still_refuses_role_keys_in_its_root():
 # --- expect: the genesis plan, exactly ----------------------------------------------------------------------------
 
 
-FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]),
+FIRST_RUN = {"import": (True, ["no-op"]), "import~update": (True, ["update"]), "import~record": (True, ["update"]),
              "import+create+delete": (True, ["create", "delete"]), "create": (False, ["create"])}  # fmt: skip
 
 
@@ -488,7 +511,7 @@ def _genesis_plan(done: int = 0) -> list[dict]:
             importing, acts = False, ["no-op"]
         rc = _rc(address, acts, {})
         if importing:
-            rc["change"]["importing"] = {"id": "x"}
+            rc["change"] |= {"importing": {"id": "x"}, "before": {}}  # an import reads the object first
         out.append(rc)
     return out
 
@@ -507,15 +530,32 @@ def _expect(changes: list[dict], tmp_path: Path) -> subprocess.CompletedProcess:
 def test_expect_passes_the_exact_genesis_plan(tmp_path):
     r = _expect(_genesis_plan(), tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout == "PASS expected-changes: 58 expected, 58 to apply, 0 already in the state\n"
+    assert r.stdout == "PASS expected-changes: 63 expected, 63 to apply, 0 already in the state\n"
+
+
+def test_a_wrong_genesis_plan_names_every_line_it_gets_wrong(tmp_path):
+    """The guard refuses to print an address that contains a variable's value, and then hides the whole list. With the
+    root's own variables in the plan, as Terraform writes them, each expected line can still be named when missing."""
+    variables = dict(
+        re.findall(r'variable "(\w+)" \{.*?default\s*=\s*"([^"]+)"', _code(GENESIS / "variables.tf"), re.S)
+    )
+    assert len(variables) > 8
+    plan = _genesis_plan()
+    for i, rc in enumerate(plan):
+        doc = _plan(*plan[:i], *plan[i + 1 :])
+        doc["variables"] = {k: {"value": v} for k, v in variables.items()}
+        text, failed = guard.expect_text(
+            (GENESIS / "expected-changes.txt").read_text(), guard.load(json.dumps(doc))
+        )
+        assert failed and rc["address"] in text, rc["address"]
 
 
 def test_expect_resumes_after_a_partial_apply_and_says_when_nothing_is_left(tmp_path):
     r = _expect(_genesis_plan(done=20), tmp_path)
-    assert r.returncode == 0 and r.stdout.endswith(": 58 expected, 38 to apply, 20 already in the state\n"), (
+    assert r.returncode == 0 and r.stdout.endswith(": 63 expected, 43 to apply, 20 already in the state\n"), (
         r.stdout
     )
-    r = _expect(_genesis_plan(done=58), tmp_path)
+    r = _expect(_genesis_plan(done=63), tmp_path)
     assert r.returncode == 0 and ", 0 to apply," in r.stdout  # the workflow refuses this one
 
 
@@ -528,6 +568,52 @@ def test_an_imported_role_may_stay_unchanged_but_never_be_replaced(tmp_path):
     assert _expect(plan, tmp_path).returncode == 0
     plan[i]["change"]["actions"] = ["delete", "create"]
     assert _expect(plan, tmp_path).returncode == 1
+
+
+LABEL = {"goog-terraform-provisioned": "true"}
+BUCKET = {"name": "b", "location": "US", "labels": {}, "effective_labels": LABEL, "terraform_labels": {}}
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "unknown", "ok"),
+    [
+        (BUCKET, dict(BUCKET, terraform_labels=LABEL), {}, True),  # what the provider plans for the bucket
+        ({"role": "r", "member": "m"}, {"role": "r", "member": "m"}, {}, True),  # only marked sensitive
+        (BUCKET, dict(BUCKET, terraform_labels=LABEL, location="EU"), {}, False),  # a real value too
+        (BUCKET, dict(BUCKET, terraform_labels={"x": "y"}), {}, False),  # a label the bucket doesn't have
+        (dict(BUCKET, effective_labels={}), dict(BUCKET, terraform_labels=LABEL), {}, False),  # a new label
+        ({"role": "r"}, {"role": "owner"}, {}, False),
+        (
+            BUCKET,
+            dict(BUCKET, terraform_labels=LABEL),
+            {"soft_delete_policy": [{"effective_time": True}]},
+            False,
+        ),
+        (None, BUCKET, {}, False),
+    ],
+)
+@pytest.mark.parametrize(
+    "importing", [True, False]
+)  # the first run, and one resumed after the import was recorded
+def test_an_import_terraform_calls_an_update_may_change_only_its_own_record(
+    before, after, unknown, ok, importing, tmp_path
+):
+    plan = _genesis_plan()
+    rc = next(rc for rc in plan if rc["address"] == "google_storage_bucket.tf_plans")
+    rc["change"] |= {"before": before, "after": after, "after_unknown": unknown}
+    if not importing:
+        del rc["change"]["importing"]
+    r = _expect(plan, tmp_path)
+    assert r.returncode == (0 if ok else 1), r.stdout
+    assert ok or "+update google_storage_bucket.tf_plans changes " in r.stdout
+    if after.get("location") == "EU":  # a refusal names what differs, never its value
+        assert "changes location, terraform_labels\n" in r.stdout and "EU" not in r.stdout
+
+
+def test_the_guard_defines_each_module_name_once():
+    """A second ATTRIBUTE further down once loosened what the scrubber prints in public plan comments."""
+    names = re.findall(r"^([A-Z][A-Z_]+)\s*(?::[^=\n]+)?=[^=]", SCRIPT.read_text(), re.M)
+    assert "ATTRIBUTE" in names and sorted(names) == sorted(set(names))
 
 
 def _with_data_read(changes):
@@ -587,7 +673,7 @@ def test_genesis_runs_only_by_hand_from_main_in_its_environment():
     assert wf["permissions"] == {}
     assert set(wf["jobs"]) == {"plan", "apply"}
     for job in wf["jobs"].values():
-        assert job["environment"] == "bootstrap-genesis"
+        assert job["environment"] == wf["env"]["ENVIRONMENT"] == "terraform-apply"
         assert "id-token" not in job["permissions"]
     assert "refs/heads/main" in wf["jobs"]["plan"]["if"]
     assert wf["jobs"]["apply"]["env"]["NEED_APPROVALS"] == "2"
@@ -607,7 +693,7 @@ def test_the_token_is_only_in_the_env_of_the_steps_that_call_google():
             users += 1
             assert holds == ["GOOGLE_OAUTH_ACCESS_TOKEN"], step.get("name")
             assert "with" not in step
-    assert users == 7
+    assert users == 8
     assert text.count("secrets.GENESIS_ACCESS_TOKEN") == users
 
 
@@ -672,21 +758,21 @@ def test_genesis_refuses_once_the_marker_exists(tmp_path):
     assert _run(gate, tmp_path, {"ACTOR": "jtouleyrou"}).returncode == 1
 
 
-PREFLIGHT = "The eleven objects genesis grants on exist"
+PREFLIGHT = "The twelve objects genesis grants on exist"
 
 
 @pytest.mark.parametrize(("code", "rc"), [("200", 0), ("404", 1), ("403", 1), ("500", 1)])
-def test_genesis_refuses_unless_the_eleven_objects_it_grants_on_exist(tmp_path, code, rc):
+def test_genesis_refuses_unless_the_twelve_objects_it_grants_on_exist(tmp_path, code, rc):
     preflight = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
     r = _run(preflight, tmp_path, {"GOOGLE_OAUTH_ACCESS_TOKEN": FAKE_TOKEN}, curl_code=code)
     assert r.returncode == rc, r.stdout + r.stderr
-    assert r.stdout.count(f": {code}\n") == 11
+    assert r.stdout.count(f": {code}\n") == 12
     if rc:
         assert "missing or unreadable" in r.stdout and "Nothing was done" in r.stdout
     args = (tmp_path / "curl.args").read_text()
     urls = [a for a in args.splitlines() if a.startswith("https://")]
-    assert len(urls) == 11
-    assert sum("/serviceAccounts/registry-coffee-" in u for u in urls) == 7
+    assert len(urls) == 12
+    assert sum("/serviceAccounts/registry-coffee-" in u for u in urls) == 8
     assert sum("/storage/v1/b/coffee-data-tracker-" in u for u in urls) == 3
     assert sum("/repositories/registry-coffee" in u for u in urls) == 1
     assert FAKE_TOKEN not in args  # curl reads it from a header file, never its arguments
@@ -695,8 +781,8 @@ def test_genesis_refuses_unless_the_eleven_objects_it_grants_on_exist(tmp_path, 
 
 
 def test_the_preflight_names_what_genesis_grants_on():
-    """The eleven targets are the ones genesis's code grants on: the repository, granted_buckets, runtime_accounts and
-    play_accounts."""
+    """The twelve targets are the ones genesis's code grants on: the repository, granted_buckets, runtime_accounts,
+    play_accounts and the deploy account."""
     text = _steps(_wf("bootstrap-genesis.yml"), "plan")[PREFLIGHT]["run"]
     iam = _code(GENESIS / "iam.tf")
     for suffix in re.findall(r'"\$\{var\.project_id\}-([a-z-]+)"', re.search(r"granted_buckets = \{(.*?)\}", iam,
@@ -710,12 +796,55 @@ def test_the_preflight_names_what_genesis_grants_on():
     assert sorted(play_suffixes) == ["play-keygen", "play-sign"]
     for suffix in play_suffixes:
         assert f" {suffix} " in f" {text.split('for a in ')[1].split(';')[0]} ", suffix
+    assert " deploy " in text.split("for a in ")[1].split(";")[0]  # a member of deploy_acts_as_admin
     assert (
-        _steps(_wf("bootstrap-genesis.yml"), "apply")["The eleven objects genesis grants on still exist"][
+        _steps(_wf("bootstrap-genesis.yml"), "apply")["The twelve objects genesis grants on still exist"][
             "run"
         ]
         == text
     )
+
+
+SQL_REPORT = "Say whether the admin's database and its IAM user exist"
+
+
+@pytest.mark.parametrize(
+    ("code", "body", "says"),
+    [
+        ("200", {"items": [{"name": "admin"}, {"name": "registry-coffee-admin-run@coffee-data-tracker.iam"}]}, "exists"),
+        ("200", {"items": [{"name": "postgres"}]}, "missing: drop its import block"),
+        ("200", {}, "missing: drop its import block"),
+        ("403", {}, "unknown (the read answered 403)"),
+    ],
+    ids=["both", "neither", "empty", "denied"],
+)  # fmt: skip
+def test_genesis_says_whether_the_admins_database_and_user_exist_and_never_stops_on_it(
+    tmp_path, code, body, says
+):
+    step = _steps(_wf("bootstrap-genesis.yml"), "plan")[SQL_REPORT]["run"]
+    bindir = tmp_path / "sql"
+    bindir.mkdir()
+    (tmp_path / "body.json").write_text(json.dumps(body))
+    (tmp_path / "summary").write_text("")
+    (bindir / "curl").write_text(
+        '#!/usr/bin/env bash\nprintf "%s\\n" "$@" >> "$FAKE/args"\n'
+        'while [ $# -gt 0 ]; do [ "$1" != -o ] || cp "$FAKE/body.json" "$2"; shift; done\nprintf "%s" "$CODE"\n'
+    )
+    (bindir / "curl").chmod(0o755)
+    r = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step], capture_output=True, text=True, cwd=tmp_path,
+        env={"PATH": f"{bindir}:{os.environ['PATH']}", "FAKE": str(tmp_path), "CODE": code, "RUNNER_TEMP": str(tmp_path),
+             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "PROJECT": "coffee-data-tracker",
+             "GOOGLE_OAUTH_ACCESS_TOKEN": FAKE_TOKEN},
+    )  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr
+    lines = [ln for ln in (tmp_path / "summary").read_text().splitlines() if ln.startswith("- ")]
+    assert [ln.split(":")[0] for ln in lines] == ["- google_sql_database.admin", "- google_sql_user.admin"]
+    assert all(says in ln for ln in lines), lines
+    args = (tmp_path / "args").read_text()
+    assert "-X" not in args.split() and "POST" not in args  # reads only
+    assert FAKE_TOKEN not in args + r.stdout + r.stderr
+    assert not list(tmp_path.glob("*.hdr")) and not (tmp_path / "sql.json").exists()
 
 
 def test_genesis_refuses_a_plan_with_nothing_left_to_apply():
@@ -726,14 +855,15 @@ def test_genesis_refuses_a_plan_with_nothing_left_to_apply():
     assert "genesis is done" in plan
 
 
-def test_each_job_revokes_the_token_whatever_happens():
+def test_one_token_does_the_run_and_is_revoked_whatever_happens():
+    """The plan job keeps the token only when a plan now waits for approval 2; the apply job always revokes it."""
     wf = _wf("bootstrap-genesis.yml")
-    for job, name in (
-        ("plan", "Revoke the token (approval 2 needs a fresh one)"),
-        ("apply", "Revoke the token"),
+    for job, name, when in (
+        ("plan", "Revoke the token, unless the plan now waits for approval 2", "${{ !success() }}"),
+        ("apply", "Revoke the token", "always()"),
     ):
         steps = wf["jobs"][job]["steps"]
-        assert steps[-1]["name"] == name and steps[-1]["if"] == "always()", job
+        assert steps[-1]["name"] == name and steps[-1]["if"] == when, job
         assert "oauth2.googleapis.com/revoke" in steps[-1]["run"]
     assert wf["env"]["MIN_TOKEN_SECONDS"] == "1200"
 
@@ -764,7 +894,7 @@ def test_the_bootstrap_workflows_wait_for_genesis_and_use_their_own_accounts():
         assert "-refresh=false" in text  # the plan account reads only its state
         assert "--root bootstrap" in text
     apply = _wf("bootstrap-apply.yml")
-    assert apply["jobs"]["apply"]["environment"] == "bootstrap-apply"
+    assert apply["jobs"]["apply"]["environment"] == apply["env"]["ENVIRONMENT"] == "terraform-apply"
     assert (
         "apply_provider=$pool/github-tf-boot/providers/github"
         in (WORKFLOWS / "bootstrap-apply.yml").read_text()
