@@ -195,10 +195,13 @@ def test_a_build_killed_part_way_still_opens_its_issue(tmp_path, monkeypatch):
     ("status", "detected", "says"),
     [
         ({"cities_meet_floors": "fail", usage_build.DETECTOR: "fail"}, [("2026-11-16", "email", 1)],
-         "these checks failed: cities_meet_floors."),
-        ({usage_build.DETECTOR: "fail"}, [("2026-11-16", "email", 1)], None),  # the detector's own alert carries it
-        ({usage_build.DETECTOR: "pass"}, None, "the search-text detector couldn't run"),
-        ({}, [], "checks failed or didn't all run"),
+         "These report checks failed: cities_meet_floors."),
+        ({usage_build.DETECTOR: "fail"}, [("2026-11-16", "email", 1)], ""),  # the detector's own alert carries it
+        ({"cities_meet_floors": "fail", usage_build.DETECTOR: "error"}, None,  # both are said, not only the first
+         "The search-text detector couldn't run, so no search was checked. "
+         "These report checks failed: cities_meet_floors."),
+        ({}, [], "The report checks didn't all run."),
+        (None, [("2026-11-16", "email", 1)], "The report checks didn't all run."),  # dbt test killed: no results
     ],
 )  # fmt: skip
 def test_a_failed_check_is_named_and_an_unmeasured_detector_never_blames_the_models(
@@ -209,9 +212,10 @@ def test_a_failed_check_is_named_and_an_unmeasured_detector_never_blames_the_mod
         (tmp_path / usage_build.DB).write_bytes(b"")
         results = [
             {"unique_id": f"test.usage.{n}", "status": s, "message": "canary@example.com"}
-            for n, s in status.items()
+            for n, s in (status or {}).items()
         ]
-        (kw["target"] / "run_results.tests.json").write_text(json.dumps({"results": results}))
+        if status is not None:
+            (kw["target"] / "run_results.tests.json").write_text(json.dumps({"results": results}))
         return False
 
     def counted(*a):
@@ -222,8 +226,7 @@ def test_a_failed_check_is_named_and_an_unmeasured_detector_never_blames_the_mod
     monkeypatch.setattr(usage_build, "build", built)
     monkeypatch.setattr(usage_build, "detector_counts", counted)
     _events, build, *detector = _run_build(tmp_path, monkeypatch, "2026-11-24")
-    assert build["firing"] == (says is not None) and (says or "") in build["summary"]
-    assert "models failed" not in build["summary"] and "canary" not in json.dumps(build)
+    assert build["summary"] == says and build["firing"] == bool(says) and "canary" not in json.dumps(build)
     assert bool(detector) == (detected is not None)
 
 
@@ -231,12 +234,16 @@ def test_models_that_fail_open_the_build_alert_and_leave_the_detectors_issue_alo
     monkeypatch.setattr(usage_build, "build", lambda **kw: False)  # no database: dbt's models failed
     events, built = _run_build(tmp_path, monkeypatch, "2026-11-24")
     assert not events["firing"] and built["firing"] and "dbt's models failed" in built["summary"]
-    # built again: its issue closes
     gh = FakeGitHub()
     assert triage.sync([built], gh, now="2026-11-24") == [("opened", "prod:usage-build", 1)]
-    assert triage.sync([usage_build.build_alert(None)], gh, now="2026-12-01") == [
-        ("closed", "prod:usage-build", 1)
-    ]
+    # the next week the models build and a privacy check fails: the issue gets a comment, not a silent edit
+    passed = {"passed": False, "built": True, "found": []}
+    leak = usage_build.build_alert(usage_build.build_stages(**passed, bad=["no_city_with_query_or_roaster"]))
+    assert triage.fingerprint(leak) != triage.fingerprint(built)
+    triage.sync([leak], gh, now="2026-12-01")
+    # everything passes: it closes
+    fine = usage_build.build_alert(usage_build.build_stages(True, True, [], []))
+    assert triage.sync([fine], gh, now="2026-12-08") == [("closed", "prod:usage-build", 1)]
 
 
 def _triage_usage(path: Path) -> str:

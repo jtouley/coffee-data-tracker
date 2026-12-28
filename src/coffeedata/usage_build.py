@@ -163,19 +163,24 @@ def events_alert(state: dict[str, Any], today: str) -> dict:
 
 
 BUILD_KEY = "prod:usage-build"
+# build_alert's checks, in the order a build reaches them: one a stage, so a new cause changes the issue's fingerprint
+# (triage comments on it) and a later stage that wasn't reached is left out, not called ok.
+BUILT, DETECTED, CHECKED = "reports built", "search-text detector ran", "report checks passed"
 
 
 UNFINISHED = "The usage reports weren't built: the build stopped before it finished."
 
 
-def build_alert(failure: str | None) -> dict:
-    """The triage alert for the reports themselves: firing, with `failure` as the reason, when their tables weren't
-    built or weren't fully checked (build_outcome, build_failure, UNFINISHED; never an exception's own text)."""
+def build_alert(stages: dict[str, str | None]) -> dict:
+    """The triage alert for the reports themselves, from each stage reached and its failure (None: it passed): firing
+    with every failure in its summary when their tables weren't built or weren't fully checked (build_stages,
+    build_failure, UNFINISHED; never an exception's own text)."""
+    failures = [f for f in stages.values() if f]
     return {
         "key": BUILD_KEY, "kind": "prod", "title": "usage: the reports didn't build or pass their checks",
-        "severity": "warning", "firing": failure is not None, "summary": failure or "",
+        "severity": "warning", "firing": bool(failures), "summary": " ".join(failures),
         "source": "src/coffeedata/usage_build.py",
-        "checks": [{"name": "usage reports built and checked", "status": "warning" if failure else "ok"}],
+        "checks": [{"name": name, "status": "warning" if failure else "ok"} for name, failure in stages.items()],
         "steps": [
             "A pinned geo file is missing or isn't the locked one: run the usage-geo workflow (Actions, usage-geo, "
             "`main`), which uploads the files, then pin the lock it prints in a PR (docs/usage/README.md, \"The geo "
@@ -197,19 +202,22 @@ def build_failure(e: Exception) -> str:
     return f"The usage reports weren't built: the build stopped with {type(e).__name__}."
 
 
-def build_outcome(passed: bool, built: bool, found: list | None, failed: list[str]) -> str | None:
-    """build_alert's reason for a build that ran to its end, or None when nothing but the detector (an alert of its
-    own) found anything: whether dbt passed, whether the database exists, detector_counts (None: it couldn't run),
-    and failed_checks."""
+def build_stages(
+    passed: bool, built: bool, found: list | None, bad: list[str] | None
+) -> dict[str, str | None]:
+    """build_alert's stages for a build that ran to its end: whether dbt passed, whether the database exists,
+    detector_counts (None: it couldn't run) and failed_checks (None: no results to read). A match the detector found
+    is its own alert's, so its failure alone isn't one here."""
     if not built:
-        return "The usage reports weren't built: dbt's models failed."
-    if found is None:
-        return "The usage reports were built, but the search-text detector couldn't run, so no search was checked."
-    if failed:
-        return f"The usage reports were built, but these checks failed: {', '.join(failed)}."
-    if not passed and not any(n > 0 for _w, _p, n in found):
-        return "The usage reports were built, but their checks failed or didn't all run."
-    return None
+        return {BUILT: "The usage reports weren't built: dbt's models failed."}
+    others = [name for name in bad or [] if name != DETECTOR]
+    checked = None
+    if others:
+        checked = f"These report checks failed: {', '.join(others)}."
+    elif bad is None or (not passed and not bad):
+        checked = "The report checks didn't all run."
+    detected = "The search-text detector couldn't run, so no search was checked." if found is None else None
+    return {BUILT: None, DETECTED: detected, CHECKED: checked}
 
 
 def fetcher(root: str) -> Callable[[str, Path], None]:
@@ -373,15 +381,15 @@ def run_counts(target: Path) -> dict[str, dict[str, int]]:
     return counts
 
 
-def failed_checks(target: Path) -> list[str]:
-    """The names of the tests that failed or errored, the detector aside (its own alert carries it): names from this
-    repository's files, never a result's message."""
+def failed_checks(target: Path) -> list[str] | None:
+    """The names of the tests that failed or errored, or None when the test step left no results to read: names from
+    this repository's files, never a result's message."""
     try:
         results = json.loads((target / "run_results.tests.json").read_text())["results"]
     except (OSError, ValueError, KeyError):
-        return []
+        return None
     bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in ("fail", "error")]
-    return sorted({parts[2] for parts in bad if len(parts) > 2} - {DETECTOR})
+    return sorted({parts[2] if len(parts) > 2 else "unknown" for parts in bad})
 
 
 def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
@@ -433,5 +441,5 @@ def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
             found = detector_counts(db, target)
         except (duckdb.Error, ValueError):
             found = None
-    outcome = build_alert(build_outcome(passed, built, found, failed_checks(target)))
+    outcome = build_alert(build_stages(passed, built, found, failed_checks(target)))
     return outcome, None if found is None else detector_alert(found)

@@ -1599,7 +1599,7 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
         _print({"build": "not attempted: no event is stored", "events": events["summary"]})
         return True  # nothing failed here; the alert carries it
     # what a build killed part-way leaves behind
-    write_alerts(usage_build.build_alert(usage_build.UNFINISHED))
+    write_alerts(usage_build.build_alert({usage_build.BUILT: usage_build.UNFINISHED}))
     catalog = None
     if args.catalog:
         catalog = {t: str((args.catalog / f"{t}.parquet").resolve()) for t in ("dim_roaster", "dim_coffee")}
@@ -1608,7 +1608,7 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
             ok = usage_build.build(catalog=catalog, today=_today(), target=Path(target), log=args.log_file)
         except Exception as e:
             reason = usage_build.build_failure(e)
-            write_alerts(usage_build.build_alert(reason))
+            write_alerts(usage_build.build_alert({usage_build.BUILT: reason}))
             if isinstance(e, geo.GeoFileError):
                 raise SystemExit(f"usage-build: {reason}") from None
             raise
