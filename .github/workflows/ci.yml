@@ -112,8 +112,18 @@ jobs:
       - if: matrix.part != 'ingest'
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
-        name: the contracts and the dbt files generated from them are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/ dbt/macros/covenant/
+        name: the dbt files are what covenant writes from the contracts, in each of the three projects
+        run: |
+          uv run covenant generate --check
+          uv run covenant --config dbt_usage/covenant.yaml generate --check
+          uv run covenant --config dbt_importers/covenant.yaml generate --check
+      - if: matrix.part == 'dbt'
+        name: the usage wire schema and contracts/facts.json are what make contracts writes
+        run: make contracts && git diff --exit-code -- contracts/
+      # Here too, not only in the test job's own part `rest`: it would go together with that part.
+      - if: matrix.part == 'dbt'
+        name: the test job's parts leave no test out
+        run: uv run pytest -q tests/test_ci_parts.py
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:

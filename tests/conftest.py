@@ -134,8 +134,8 @@ def fixture_items(roasters):
 
 
 # The files whose dbt tests CI runs in its second dbt part (the `dbt_second` marker; the Makefile's PART). The other
-# dbt tests are the first part, so a new file is always in one of the two. By whole files, so a module's build is made
-# once; split so that both parts take about as long.
+# dbt tests are the first part, so a new file is always in one of the two. By whole files, split so that both parts
+# take about as long.
 DBT_SECOND = {"test_dq_rules.py", "test_quality.py"}
 
 
