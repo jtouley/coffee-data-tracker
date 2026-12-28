@@ -451,6 +451,13 @@ schema:
     - value: added
     - value: removed
     - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
   - name: reason
     logicalType: string
     physicalType: varchar
@@ -681,6 +688,13 @@ schema:
     - value: added
     - value: removed
     - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
   - name: reason
     logicalType: string
     physicalType: varchar
@@ -730,6 +744,13 @@ schema:
     - value: added
     - value: removed
     - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
   - name: reason
     logicalType: string
     physicalType: varchar

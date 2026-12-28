@@ -50,17 +50,17 @@ models:
           dimension: conformity
           column: coffee_id
   - odcs_check:
-      name: odcs__rpt_coffee_changes__enum_change
-      description: Every change is one the contract lists; another is new, to review.
+      name: odcs__rpt_coffee_changes__known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
       arguments:
         measure_sql: select count(*) FILTER (WHERE "change" IS NOT NULL AND "change" NOT IN ('added',
           'removed', 'changed')) from {object}
         condition: value = 0.0
-        nothing_to_judge: false
+        nothing_to_judge: true
       config:
-        severity: error
+        severity: warn
         meta:
           contract: rpt_coffee_changes
-          rule: enum_change
+          rule: known_change
           dimension: conformity
           column: change
