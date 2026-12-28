@@ -196,12 +196,11 @@ def server_pause(r: httpx.Response) -> float | None:
 def block_status(e: BaseException | None) -> int | None:
     """The block status (BLOCK_STATUSES) a failure carries, itself or in its causes: a FetchError's status, or the
     response of a wrapped HTTPStatusError. None for anything else."""
-    while e is not None:
-        if isinstance(e, FetchError) and e.status in BLOCK_STATUSES:
-            return e.status
-        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in BLOCK_STATUSES:
-            return e.response.status_code
-        e = e.__cause__
+    for c in causes(e):
+        if isinstance(c, FetchError) and c.status in BLOCK_STATUSES:
+            return c.status
+        if isinstance(c, httpx.HTTPStatusError) and c.response.status_code in BLOCK_STATUSES:
+            return c.response.status_code
     return None
 
 

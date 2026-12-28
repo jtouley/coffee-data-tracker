@@ -554,32 +554,97 @@ def test_a_timeout_among_hidden_products_keeps_every_position(mock):
     assert _read(store) == shown
 
 
-@pytest.mark.parametrize("failure", ["timeout", "500"])
-def test_a_page_that_fails_past_a_short_one_keeps_what_was_read(mock, failure):
-    """Those pages weren't asked for before: their failure stores a partial fetch, never an error with nothing."""
+FAILURES = {
+    "timeout": lambda q: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=q)),
+    "reset": lambda q: (_ for _ in ()).throw(httpx.ConnectError("reset", request=q)),
+    "500": lambda q: httpx.Response(500),
+    "404": lambda q: httpx.Response(404),
+    "html": lambda q: httpx.Response(200, text="<html>oops</html>"),
+    "not a list": lambda q: httpx.Response(200, json={"code": "oops"}),
+}
+
+
+@pytest.mark.parametrize("sized", [False, True])
+@pytest.mark.parametrize("failure", FAILURES)
+def test_a_page_that_fails_past_a_short_one_keeps_what_was_read(mock, failure, sized):
+    """Those pages weren't asked for before: their failure stores a partial fetch, never an error with nothing, and
+    products whose sizes have their own prices are still priced."""
     store = HidingStore(640, {*range(1, 19), 250, 640})
+    if sized:
+        for p in store.products:
+            p["prices"] |= {"price_range": {"min_amount": "1800", "max_amount": "6000"}}
+            p["variations"] = [{"id": 10_000 + p["id"]}]
 
     def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("type") == "variation":
+            rows = [{"id": 10_000 + int(i), "parent": int(i), "prices": {"price": "1800"}}
+                    for i in request.url.params["parent"].split(",")]  # fmt: skip
+            return httpx.Response(
+                200, json=rows, headers={"X-WP-Total": str(len(rows)), "X-WP-TotalPages": "1"}
+            )
         size, page = int(request.url.params["per_page"]), int(request.url.params["page"])
-        if (page - 1) * size < 300:
-            return store(request)
-        if failure == "timeout":
-            raise httpx.ReadTimeout("slow", request=request)
-        return httpx.Response(500)
+        return store(request) if (page - 1) * size < 300 else FAILURES[failure](request)
 
     mock.get(url__regex=rf"^{BASE}(\?.*)?$").mock(side_effect=answer)
     with PoliteClient(min_interval=0, retries=1) as c, pytest.raises(PartialCatalog, match="at page") as e:
         woocommerce.fetch(c, _r())
     assert set(_ids(e.value.items)) == {*range(1, 19), 250}
+    assert all(v.price_usd == 18.0 for i in e.value.items for v in i.variants)
 
 
-@pytest.mark.parametrize("status", [403, 429, 503])
-def test_a_refusal_past_a_short_page_is_still_a_refusal(mock, status):
+def test_a_bulk_page_that_fails_leaves_the_rest_to_each_sizes_own_lookup(mock):
+    sizes = list(range(1001, 1151))
+    parent = {"id": 1, "name": "Coffee", "slug": "c", "variations": [{"id": i} for i in sizes], "prices": {
+        "price": "1800", "price_range": {"min_amount": "1800", "max_amount": "6000"}}}  # fmt: skip
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path != httpx.URL(BASE).path:
+            return httpx.Response(
+                200, json={"id": int(request.url.path.split("/")[-1]), "prices": {"price": "1900"}}
+            )
+        if request.url.params.get("type") != "variation":
+            return httpx.Response(200, json=[parent], headers={"X-WP-Total": "1", "X-WP-TotalPages": "1"})
+        page = int(request.url.params["page"])
+        if page == 3:
+            return httpx.Response(500)
+        rows = [
+            {"id": i, "parent": 1, "prices": {"price": "1800"}}
+            for i in (sizes[:100] if page == 1 else sizes[100:120])
+        ]
+        return httpx.Response(200, json=rows, headers={"X-WP-Total": "250", "X-WP-TotalPages": "3"})
+
+    mock.get(url__startswith=BASE).mock(side_effect=answer)
+    with PoliteClient(min_interval=0, retries=1) as c:
+        [item] = woocommerce.fetch(c, _r())
+    assert [v.price_usd for v in item.variants] == [18.0] * 120 + [19.0] * 30
+
+
+def test_a_store_read_one_position_at_a_time_stops_after_100_barren_requests(mock):
+    """1 product listed, 5,000 counted, and a page count that fits no page size asked for."""
+    store = _serve(mock, HidingStore(5000, {1}, pages="60"))
+    assert _read(store) == {1}
+    assert len(store.asked) == 1 + woocommerce.MAX_BARREN_PAGES
+
+
+@pytest.mark.parametrize(
+    ("status", "headers"),
+    [
+        (401, {}),
+        (403, {}),
+        (429, {}),
+        (503, {}),
+        (502, {"Retry-After": "7200"}),
+        (403, {"cf-mitigated": "challenge"}),
+    ],
+)
+def test_a_refusal_past_a_short_page_is_still_a_refusal(mock, status, headers):
     """A block or a pause is never stored as a partial catalog: the store is deferred, as on any page."""
     store = HidingStore(640, {*range(1, 19), 250})
 
     def answer(request: httpx.Request) -> httpx.Response:
-        return store(request) if request.url.params["page"] == "1" else httpx.Response(status)
+        return (
+            store(request) if request.url.params["page"] == "1" else httpx.Response(status, headers=headers)
+        )
 
     mock.get(url__regex=rf"^{BASE}(\?.*)?$").mock(side_effect=answer)
     with PoliteClient(min_interval=0, retries=1) as c, pytest.raises(http.FetchError) as e:

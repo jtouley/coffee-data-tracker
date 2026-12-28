@@ -277,7 +277,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 - WooCommerce catalogs are read past products a store counts but doesn't list. Such a store answers a page short, and
   the crawler took that for the store's page size, or for the end, and never read its later coffees. When the
   store's headers count more, a short page no longer ends a listing until every counted position was asked for (or
-  1,000 in a row show nothing new). A page that fails past that point keeps what was read, as partial.
+  1,000 in a row, or 100 pages, show nothing new). A page that fails past that point keeps what was read, as partial.
 - The weekly usage check failed every week because the two IP-to-city files `config/geo.lock` pins were never uploaded,
   and its issue blamed the Hub token (#267, #251). A new workflow, `usage-geo.yml`, prepares and uploads them
   (`coffeedata geo-publish`, add only). A build that stops or fails a check now opens `prod:usage-build` with
