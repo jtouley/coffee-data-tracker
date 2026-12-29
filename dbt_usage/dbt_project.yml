@@ -56,6 +56,8 @@ vars:
   city_min_days: 10
   city_min_week_events: 20
   city_cell_min_events: 10
+  # DB-IP's filler (geo.FILLER_SLASH32S): an IPv6 row reaching across this many /32s or more.
+  geo_filler_slash32s: 16
   # Volume bands (warn only): a roaster's week above roaster_band_ratio x the median of its previous
   # band_weeks weeks (and above roaster_band_floor clicks), or the week's events outside 1/volume_band_ratio to
   # volume_band_ratio x the median of the previous band_weeks weeks once band_min_weeks of them exist.
@@ -69,12 +71,15 @@ models:
   coffeedata_usage:
     +materialized: table
     staging:
-      # Over raw and the geo files, which are there only while a build runs: dbt writes these into what reads them,
-      # so none leaves a table. stg_usage_events is one because every later model reads it, and stg_usage_catalog
-      # (a few thousand rows of the public release) because a contract promises it.
+      # Over raw, which is there only while a build runs: dbt writes these into what reads them, so none leaves a table
+      # and the address is stored nowhere. stg_usage_events is a table because every later model reads it, and
+      # stg_usage_catalog (a few thousand rows of the public release) and the geo files' two because contracts
+      # promise them.
       +materialized: ephemeral
       stg_usage_events: {+materialized: table}
       stg_usage_catalog: {+materialized: table}
+      stg_geo_ranges: {+materialized: table}
+      stg_geo_cities: {+materialized: table}
 
 data_tests:
   coffeedata_usage:
