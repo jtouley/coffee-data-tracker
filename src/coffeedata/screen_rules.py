@@ -1,10 +1,11 @@
 """The roaster screen's rules, shared by the job, dbt and the evaluation (docs/design/roaster-screen.md).
 
-- next_due: when a screened place is due again. The job's selection (screen.select) and dbt's
-  `screen_scores.next_due` both call it. It reads only what a screen recorded, never the clock.
 - product_signals, home_signals, features and tier: what a screen's products and home page say, and the tier that
   follows (suggested, review, dropped, not_screened). dbt calls them (int_screen_products.py, int_screen_home.py,
-  screen_scores.py), and the evaluation calls the same functions (eval/roaster_screen/screen_eval.py).
+  int_screen_tiers.py), and the evaluation calls the same functions (eval/roaster_screen/screen_eval.py).
+
+When a place is due again is no rule of this file: int_screen_due says it (contracts/models/registry.odcs.yaml), to the
+job's selection (screen.select) as to the build.
 
 The tier is PROVISIONAL and shown to nobody yet: eval/roaster_screen/README.md has what was measured and what wasn't.
 """
@@ -16,63 +17,14 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
 
 from . import bag_weight, classify, extract, products
 from .origins import COUNTRIES
 
-# Section 3.5 (the owner's D8). A transient failure says nothing about the site, so it is asked again soon, twice;
-# an answer about the site goes stale slowly; a refusal is the site saying no.
-RETRY_DAYS = 28
-RETRY_TRIES = 2
-RESCREEN_DAYS = 180
-REFUSED_DAYS = 365
-
-# The site, or its edge, refused us: robots.txt disallows the path or answered 401 or 403, or an edge challenged.
-REFUSED = ("robots_disallow", "robots_401_403", "challenge")
-
-
-# Screens that got no answer about the site through no fault of the site's own: a home page that timed out, a
-# request cap spent before the home page answered, or an error in our own code.
-NO_ANSWER_STATUSES = ("timeout", "budget_spent", "error")
-
-
-def transient(status: str | None, refusal: str | None) -> bool:
-    """A screen that got no answer about the site and may get one soon: its robots.txt didn't answer, the site
-    answered 429, 430 or a 5xx (pause_<code>: one that asked us to wait), or the screen itself got no answer
-    (NO_ANSWER_STATUSES)."""
-    status = status or ""
-    return (
-        status == "robots_unavailable"
-        or refusal in ("http_429", "http_430")
-        or status in ("http_429", "http_430")
-        or status.startswith(("http_5", "pause_"))
-        or status in NO_ANSWER_STATUSES
-    )
-
-
-def next_due(
-    screened_at: datetime, status: str | None, refusal: str | None, tier: str | None = None, tries: int = 1
-) -> date:
-    """The first day a place screened at `screened_at` may be screened again.
-
-    tries: how many screens in a row, this one included, were transient: the first waits RETRY_DAYS and the
-    second RESCREEN_DAYS, so a place is tried twice. tier: the screen's tier, when the caller
-    has one. Every answered tier (suggested, review, dropped) shares one window today, so the tier doesn't change
-    the answer; it is a parameter so a later window per tier changes this function and nothing else. A place the
-    owner has flagged is never due: selection leaves it out before asking."""
-    day = screened_at.date()
-    if refusal in REFUSED:
-        return day + timedelta(days=REFUSED_DAYS)
-    if transient(status, refusal):
-        return day + timedelta(days=RETRY_DAYS if tries < RETRY_TRIES else RESCREEN_DAYS)
-    return day + timedelta(days=RESCREEN_DAYS)
-
-
 # --- features and the tier (sections 4.1 and 4.2) --------------------------------------------------------------------
 #
 # Everything below is a pure function of what a screen recorded (stg_screens, stg_screen_products), the place's name
-# and the registry's roaster names. dbt calls it (int_screen_products.py, int_screen_home.py, screen_scores.py), and so
+# and the registry's roaster names. dbt calls it (int_screen_products.py, int_screen_home.py, int_screen_tiers.py), and so
 # does the evaluation (eval/roaster_screen/screen_eval.py), so the two can't disagree. Nothing here fetches anything.
 #
 # The thresholds are PROVISIONAL (eval/roaster_screen/README.md): tuned on the train set against #130's stored

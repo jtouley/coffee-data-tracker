@@ -120,7 +120,7 @@ its schedule or its request order.
 | Features to tier (pure functions) | `src/coffeedata/screen_rules.py` (new) | `products.decide` (`products.py:41`), `classify.is_wholesale` (`classify.py:125`), `extract.rules` (`extract.py:329`), `bag_weight.product_grams` (as `dbt/models/intermediate/int_variant_grams.py:19` calls it); #130's `ROAST_WORDS`, `SERVES_WORDS`, `brand_key`, `is_own`, `KnownRoasters` and `named_coffee`, with its review fixes (`3c8af60:src/coffeedata/screen.py:86-186`). Also `screen_rules.next_due`, the one re-screen function (section 3.5) |
 | Claude on the undecided | `src/coffeedata/screen_verdict.py` + `screen_definition.md` (new) | `verdict.py`'s shape: `pending` (`:170`), `submit` (`:192`), `collect` (`:250`), a definition versioned by its hash (`:36-38`), work derived rather than tracked |
 | Raw tables | `src/coffeedata/lake.py` `SCHEMAS` | `write_partition` (`lake.py:887`) |
-| dbt | `contracts/models/sources.odcs.yaml` (stg_screens, stg_screen_products, stg_screen_verdicts); `intermediate/int_screen_products.py`, `int_screen_features.sql`; `ops/screen_scores.py` (ops, not public) | `int_products.py`'s pattern: a dbt Python model calling `coffeedata` code |
+| dbt | `contracts/models/sources.odcs.yaml` (stg_screens, stg_screen_products, stg_screen_verdicts); `intermediate/int_screen_products.py`, `int_screen_features.sql`, `int_screen_tiers.py`; `ops/screen_scores.sql` (ops, not public) | `int_products.py`'s pattern: a dbt Python model calling `coffeedata` code |
 | Admin | `admin/sources.py`, `admin/controlplane.py`, a new migration, `part_sources.html` (the #131 stack) | `SourceList._make` (`admin/sources.py:120`), `flag_sources` (`admin/controlplane.py:443`), undo (`:501`) |
 | Job and schedule | `src/terraform/ingestion.tf` `local.ingest_jobs` and schedules (the owner applies) | the `probe` entry's shape (`ingestion.tf:114-117`) |
 | Evaluation | `eval/roaster_screen/` (new); `tests/test_roaster_screen_accuracy.py` (new) | #130's `eval/screen/`; `tests/evalfloor.floors` (`tests/evalfloor.py:101`); `eval/sealed/score_sealed.py`'s print-totals-only scoring |
@@ -134,7 +134,7 @@ A place is due when all of these hold:
   (`unreviewed`, or no flag, is due);
 - it is not opted out (main `src/coffeedata/registry.py:107`; `:109` on `admin-sources`);
 - it passes `registry.is_storefront_host` (main `registry.py:89`; `:91` on `admin-sources`);
-- `screen_rules.next_due` of its latest screen is on or before the run date (section 3.5).
+- the `next_due` of its latest screen (`int_screen_due`) is on or before the run date (section 3.5).
 
 Never-screened places go first. After that, the order is a salted hash of the domain, so a run cut off by its
 deadline carries on next time. The state comes from `--state`, or the job's own wave list (D5). Each place is
@@ -160,7 +160,8 @@ and their contract (`contracts/internal/screen.odcs.yaml`) marks them internal.
   `extract.rules(item)` (roast level, origin country, blend), the bag grams, and #130's `named_coffee` (coffee named
   in the title, type or tags).
 - `int_screen_features.sql`: one row per `screen_id` with the features in section 4.1.
-- `screen_scores.py`: one row per domain. It takes the latest screen (`arg_max` over `(screened_at, batch_id)`), the
+- `int_screen_tiers.py`: one row per `screen_id`, the tier from `screen_rules.tier(features)`.
+- `screen_scores.sql`: one row per domain. It takes the latest screen (`arg_max` over `(screened_at, batch_id)`), the
   tier from `screen_rules.tier(features)`, and the Claude verdict for that screen's `evidence_hash` under
   `var('screen_verdict_model')` and the definition version. Its columns:
   - `tier`
@@ -168,8 +169,8 @@ and their contract (`contracts/internal/screen.odcs.yaml`) marks them internal.
   - `reasons` (signal codes such as `own_vendor 8/9`, `origins 4`, `bags 340g,907g`, `serves:Stumptown`)
   - `rule_version`
   - `screened_at`
-  - `next_due`, from `screen_rules.next_due(screened_at, status, refusal, tier, tries)`: the same function the job's
-    selection calls, so the two can't drift; computed from `screened_at`, never from the clock
+  - `next_due`, from `int_screen_due`: the same SQL the job's selection runs, so the two can't drift; computed from
+    `screened_at`, never from the clock
 - **Idempotent.** The output is a pure function of the raw tables, the seeds, the vars and the code. There is no
   `now()`, the tie-breaks are deterministic, and nothing depends on an earlier build's tables. A rules change re-scores
   every past screen without a request.
@@ -265,7 +266,8 @@ Every refusal is a `screens` row: `status` and `refusal` say what the site said,
 | Suggested or review, with no owner action | 180 days (the evidence goes stale) |
 | Flagged by the owner | never: the flag wins |
 
-One function, `screen_rules.next_due`, holds this table. The job's selection and dbt's `next_due` both call it.
+One table, `int_screen_due` (`contracts/models/registry.odcs.yaml`), holds these rules. `screen_scores` shows its day and the
+job's selection runs the same SQL over the lake (`screen.next_due`).
 
 ## 4. The roaster-level classifier
 

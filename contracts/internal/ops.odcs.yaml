@@ -614,7 +614,7 @@ authoritativeDefinitions:
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/eval_prefilter_summary.sql
   type: implementation
   description: Producer
-- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/screen_scores.py
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/models/ops/screen_scores.sql
   type: implementation
   description: Producer
 - url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_raw_contracts.py

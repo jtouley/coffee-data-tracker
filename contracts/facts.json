@@ -17420,7 +17420,7 @@
       {
        "name": "verdict",
        "type": "VARCHAR",
-       "description": "Claude's decision on the latest screen, when the rules left it undecided and it was asked: roaster_online, not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier is the rules'.",
+       "description": "Claude's decision on the latest screen, when the rules left it undecided and it was asked: roaster_online, not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier is the rules'. Once the rules decide the place, an older decision is not shown.",
        "required": false,
        "unique": false,
        "references": [],
@@ -17466,7 +17466,7 @@
       {
        "name": "next_due",
        "type": "DATE",
-       "description": "The first day the place may be screened again, computed from screened_at and never the clock.",
+       "description": "365 days on after a refusal, the site saying no: robots.txt disallows the path or answered 401 or 403, or its edge challenged. 28 days on after one try without an answer, and 180 after the second, so a place is tried twice. 180 days on after an answer, whatever the tier.",
        "required": true,
        "unique": false,
        "references": [],
@@ -21425,6 +21425,208 @@
      ]
     },
     {
+     "name": "int_screen_answers",
+     "model": "int_screen_answers",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen: whether it got an answer about the site, and how many of the place's screens had one by then. int_screen_due counts the ones without an answer after it. The crawl's selection (screen.select) runs both over the lake.",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The place's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "screened_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the screen finished.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "batch_id",
+       "type": "VARCHAR",
+       "description": "The write batch: one per checkpoint of the job, shared with its screen_products file.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "status",
+       "type": "VARCHAR",
+       "description": "What the site answered, in the probe's words: ok, blocked (robots.txt disallows us, or an edge challenged), unreachable, robots_unavailable, http_<code>, or pause_<code> (a 5xx that asked us to wait); or the screen's own no-answer statuses: timeout, budget_spent, error.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "refusal",
+       "type": "VARCHAR",
+       "description": "How the site, or its edge, refused us, if it did: robots_disallow, robots_401_403, challenge, http_429 or http_430. Nothing more was fetched from the host after it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "robots_disallow"
+        },
+        {
+         "value": "robots_401_403"
+        },
+        {
+         "value": "challenge"
+        },
+        {
+         "value": "http_429"
+        },
+        {
+         "value": "http_430"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_transient",
+       "type": "BOOLEAN",
+       "description": "It got no answer about the site and may get one soon: robots.txt didn't answer, the site answered 429, 430 or a 5xx (pause_<code>: it asked us to wait), the home page timed out, the screen's request cap was spent before the home page answered, or our own code failed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "answers",
+       "type": "BIGINT",
+       "description": "How many of the place's screens had an answer about the site, up to this one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_screen_due",
+     "model": "int_screen_due",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen with the first day its place may be screened again, were it the last (docs/design/roaster-screen.md, section 3.5), and is_latest on each place's latest. screen_scores shows it and the job's selection (screen.select) goes by it. It reads what a screen recorded, never the clock. A place that the owner has flagged is never due: the selection leaves it out before asking.",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The place's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tries",
+       "type": "BIGINT",
+       "description": "The screens in a row without an answer that end at this one; 0 for one with an answer.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_due",
+       "type": "DATE",
+       "description": "365 days on after a refusal, the site saying no: robots.txt disallows the path or answered 401 or 403, or its edge challenged. 28 days on after one try without an answer, and 180 after the second, so a place is tried twice. 180 days on after an answer, whatever the tier.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_latest",
+       "type": "BOOLEAN",
+       "description": "The place's latest screen (newest screened_at, then batch_id, then screen_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_screen_features",
      "model": "int_screen_features",
      "export_of": null,
@@ -21794,6 +21996,81 @@
        "type": "BOOLEAN",
        "description": "The place's latest screen (newest screened_at, then batch_id, then screen_id).",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_screen_tiers",
+     "model": "int_screen_tiers",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen: the tier that coffeedata.screen_rules.tier gives its features. The rule stays in Python, where the evaluation compares it with other thresholds (eval/roaster_screen/screen_eval.py).",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tier",
+       "type": "VARCHAR",
+       "description": "The tier (screen_scores.tier).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reasons",
+       "type": "VARCHAR[]",
+       "description": "Signal codes behind the tier, such as named 8/9, own_vendor 8/8, origins 4 or serves:<phrase>.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "undecided",
+       "type": "BOOLEAN",
+       "description": "The rules leave it in review for want of evidence, not for a reseller doubt (screen_verdict.undecided).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rule_version",
+       "type": "VARCHAR",
+       "description": "The version of the rules that gave the tier.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],

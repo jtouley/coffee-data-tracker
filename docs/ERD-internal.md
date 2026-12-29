@@ -1145,8 +1145,17 @@ erDiagram
         date run_date PK
         varchar batch_id
     }
+    int_screen_answers {
+        varchar screen_id PK
+        varchar roaster_id
+        varchar batch_id
+    }
     int_screen_counts {
         varchar screen_id PK
+    }
+    int_screen_due {
+        varchar screen_id PK
+        varchar roaster_id
     }
     int_screen_features {
         varchar screen_id PK
@@ -1166,6 +1175,9 @@ erDiagram
         varchar product_id PK
     }
     int_screen_repeats {
+        varchar screen_id PK
+    }
+    int_screen_tiers {
         varchar screen_id PK
     }
     int_site_probes {
@@ -1337,12 +1349,15 @@ erDiagram
 | `int_run_records` | intermediate | 6 | One row per run and roaster that the lake holds a fetch of, and one per run and roaster that a manifest of the run lists. | unique_key: run_date, roaster_id, in_manifest | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_run_walk` | intermediate | 11 | One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged against. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_runs` | intermediate | 12 | One row per (roaster, run_date) that counts in history; re-runs of a week collapse here. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_screen_answers` | intermediate | 8 | One row per screen: whether it got an answer about the site, and how many of the place's screens had one by then. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_counts` | intermediate | 13 | One row per screen that saw a product: how many it saw, and how many of them the features of a screen are about. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_due` | intermediate | 5 | One row per screen with the first day its place may be screened again, were it the last (docs/design/roaster-screen.md, section 3.5), and is_latest on each place's latest. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_features` | intermediate | 29 | One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_home` | intermediate | 3 | One row per screen that read a home page: the first roastery wording and the first wording that the place serves another roaster's coffee (coffeedata.screen_rules.home_signals). | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_origins` | intermediate | 3 | One row per screen and origin country among its named coffees. | unique_key: screen_id, origin_country | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_repeats` | intermediate | 2 | One row per screen with an origin country that two or more of its named coffees share. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_tiers` | intermediate | 5 | One row per screen: the tier that coffeedata.screen_rules.tier gives its features. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_site_probes` | intermediate | 5 | One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable robots.txt stopped. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshot_variants` | intermediate | 13 | One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order. | unique_key: coffee_id, run_date, position | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshots` | intermediate | 18 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available. | unique_key: coffee_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -1404,6 +1419,9 @@ erDiagram
 | `int_run_walk.roaster_id` | yes |
 | `int_runs.batch_id` | no |
 | `int_runs.roaster_id` | yes |
+| `int_screen_answers.batch_id` | no |
+| `int_screen_answers.roaster_id` | no |
+| `int_screen_due.roaster_id` | no |
 | `int_screen_features.batch_id` | no |
 | `int_screen_features.roaster_id` | no |
 | `int_screen_origins.screen_id` | yes |

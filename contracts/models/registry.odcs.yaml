@@ -942,6 +942,105 @@ schema:
     required: true
     customProperties:
     - {property: measure, value: {count: rows}}
+- name: int_screen_answers
+  physicalName: int_screen_answers
+  physicalType: table
+  description: >-
+    One row per screen: whether it got an answer about the site, and how many of the place's screens had one by then.
+    int_screen_due counts the ones without an answer after it. The crawl's selection (screen.select) runs both over the lake.
+  customProperties:
+  - {property: source, value: stg_screens}
+  properties:
+  - name: screen_id
+    description: >-
+      The screen.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    description: >-
+      The place's normalized domain.
+    required: true
+  - name: screened_at
+  - name: batch_id
+  - name: status
+  - name: refusal
+  - name: is_transient
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It got no answer about the site and may get one soon: robots.txt didn't answer, the site answered 429, 430 or a
+      5xx (pause_<code>: it asked us to wait), the home page timed out, the screen's request cap was spent before the
+      home page answered, or our own code failed.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        status in ('robots_unavailable', 'http_429', 'http_430', 'timeout', 'budget_spent', 'error')
+        or starts_with(status, 'http_5') or starts_with(status, 'pause_') or refusal in ('http_429', 'http_430')
+    - {property: default, value: false}
+  - name: answers
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of the place's screens had an answer about the site, up to this one.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where not is_transient) over (partition by roaster_id order by screened_at, batch_id nulls first, screen_id)
+- name: int_screen_due
+  physicalName: int_screen_due
+  physicalType: table
+  description: >-
+    One row per screen with the first day its place may be screened again, were it the last (docs/design/roaster-screen.md,
+    section 3.5), and is_latest on each place's latest. screen_scores shows it and the job's selection
+    (screen.select) goes by it. It reads what a screen recorded, never the clock. A place that the owner has flagged is
+    never due: the selection leaves it out before asking.
+  customProperties:
+  - {property: source, value: int_screen_answers}
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+    required: true
+  - name: tries
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The screens in a row without an answer that end at this one; 0 for one with an answer.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where is_transient) over (partition by roaster_id, answers order by screened_at, batch_id nulls first, screen_id)
+  - name: next_due
+    logicalType: date
+    physicalType: date
+    description: >-
+      365 days on after a refusal, the site saying no: robots.txt disallows the path or answered 401 or 403, or its edge
+      challenged. 28 days on after one try without an answer, and 180 after the second, so a place is tried twice. 180
+      days on after an answer, whatever the tier.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        cast(screened_at at time zone 'UTC' as date) + case
+        when refusal in ('robots_disallow', 'robots_401_403', 'challenge') then 365 when tries = 1 then 28 else 180 end
+  - name: is_latest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The place's latest screen (newest screened_at, then batch_id, then screen_id).
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        row_number() over (partition by roaster_id order by screened_at desc, batch_id desc, screen_id desc) = 1
 - name: int_screen_features
   physicalName: int_screen_features
   physicalType: table
@@ -958,6 +1057,7 @@ schema:
       repeated: {model: int_screen_repeats, 'on': {screen_id: screen_id}}
       home: {model: int_screen_home, 'on': {screen_id: screen_id}}
       place: {model: stg_screen_places, 'on': {roaster_id: roaster_id}}
+      due: {model: int_screen_due, 'on': {screen_id: screen_id}}
   properties:
   - name: screen_id
     logicalType: string
@@ -1144,11 +1244,46 @@ schema:
     customProperties:
     - {property: from, value: place.locations}
   - name: is_latest
+    customProperties:
+    - {property: from, value: due.is_latest}
+- name: int_screen_tiers
+  physicalName: int_screen_tiers
+  physicalType: table
+  description: >-
+    One row per screen: the tier that coffeedata.screen_rules.tier gives its features. The rule stays in Python, where
+    the evaluation compares it with other thresholds (eval/roaster_screen/screen_eval.py).
+  properties:
+  - name: screen_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The screen.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: tier
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The tier (screen_scores.tier).
+    required: true
+  - name: reasons
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      Signal codes behind the tier, such as named 8/9, own_vendor 8/8, origins 4 or serves:<phrase>.
+    items: {logicalType: string}
+    required: true
+  - name: undecided
     logicalType: boolean
     physicalType: boolean
     description: >-
-      The place's latest screen (newest screened_at, then batch_id, then screen_id).
-    customProperties:
-    - property: expression
-      value: >-
-        row_number() over (partition by roaster_id order by screened_at desc, batch_id desc, screen_id desc) = 1
+      The rules leave it in review for want of evidence, not for a reseller doubt (screen_verdict.undecided).
+    required: true
+  - name: rule_version
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The version of the rules that gave the tier.
+    required: true

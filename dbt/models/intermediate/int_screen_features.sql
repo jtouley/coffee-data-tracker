@@ -28,9 +28,10 @@ select
     cast(j3."__j3_serves_phrase" as varchar) as "serves_phrase",
     cast(j4."__j4_tags" as varchar[]) as "place_tags",
     cast(j4."__j4_locations" as integer) as "locations",
-    cast((row_number() over (partition by roaster_id order by screened_at desc, batch_id desc, screen_id desc) = 1) as boolean) as "is_latest"
+    cast(j5."__j5_is_latest" as boolean) as "is_latest"
 from {{ ref('stg_screens') }} as src
 left join (select "screen_id" as "__key1", "products" as "__j1_products", "coffees" as "__j1_coffees", "named" as "__j1_named", "bagged" as "__j1_bagged", "bag_sizes" as "__j1_bag_sizes", "roasted" as "__j1_roasted", "origins" as "__j1_origins", "own_vendor" as "__j1_own_vendor", "other_roaster" as "__j1_other_roaster", "vendors" as "__j1_vendors", "wholesale" as "__j1_wholesale", "currencies" as "__j1_currencies" from {{ ref('int_screen_counts') }}) as j1 on src."screen_id" = j1."__key1"
 left join (select "screen_id" as "__key1", "origins" as "__j2_origins" from {{ ref('int_screen_repeats') }}) as j2 on src."screen_id" = j2."__key1"
 left join (select "screen_id" as "__key1", "roast_phrase" as "__j3_roast_phrase", "serves_phrase" as "__j3_serves_phrase" from {{ ref('int_screen_home') }}) as j3 on src."screen_id" = j3."__key1"
 left join (select "roaster_id" as "__key1", "tags" as "__j4_tags", "locations" as "__j4_locations" from {{ ref('stg_screen_places') }}) as j4 on src."roaster_id" = j4."__key1"
+left join (select "screen_id" as "__key1", "is_latest" as "__j5_is_latest" from {{ ref('int_screen_due') }}) as j5 on src."screen_id" = j5."__key1"

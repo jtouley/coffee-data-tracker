@@ -6,7 +6,9 @@ models:
     the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md,
     section 4.4). An ops table, never public. PROVISIONAL: the rules aren''t scored on a sealed test yet
     (eval/roaster_screen/README.md), and nothing shows the tier to the owner.'
-  config: {}
+  config:
+    contract:
+      enforced: true
   meta:
     contract: screen_scores
     contract_version: 1.2.0
@@ -47,7 +49,7 @@ models:
     data_type: varchar
     description: 'Claude''s decision on the latest screen, when the rules left it undecided and it was
       asked: roaster_online, not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier
-      is the rules''.'
+      is the rules''. Once the rules decide the place, an older decision is not shown.'
   - name: verdict_reason
     data_type: varchar
     description: Claude's one sentence of reason for verdict.
@@ -56,8 +58,9 @@ models:
     description: When the latest screen finished (UTC).
   - name: next_due
     data_type: date
-    description: The first day the place may be screened again, computed from screened_at and never the
-      clock.
+    description: '365 days on after a refusal, the site saying no: robots.txt disallows the path or answered
+      401 or 403, or its edge challenged. 28 days on after one try without an answer, and 180 after the
+      second, so a place is tried twice. 180 days on after an answer, whatever the tier.'
     data_tests:
     - not_null
   data_tests:
@@ -65,25 +68,6 @@ models:
       arguments:
         columns:
         - roaster_id
-  - odcs_check:
-      name: odcs__screen_scores__columns_and_types
-      description: It has the contract's columns and no other, each with its type.
-      arguments:
-        measure_sql: select count(*) from (values ('roaster_id', 'VARCHAR'), ('screen_id', 'VARCHAR'),
-          ('tier', 'VARCHAR'), ('decided_by', 'VARCHAR'), ('reasons', 'VARCHAR[]'), ('rule_version', 'VARCHAR'),
-          ('verdict_model', 'VARCHAR'), ('verdict', 'VARCHAR'), ('verdict_reason', 'VARCHAR'), ('screened_at',
-          'TIMESTAMP WITH TIME ZONE'), ('next_due', 'DATE')) as asked(name, kind) full join (select column_name,
-          column_type from (describe {object})) as held on held.column_name = asked.name where held.column_type
-          is distinct from asked.kind
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: error
-        meta:
-          contract: screen_scores
-          rule: columns_and_types
-          dimension: conformity
-          column: null
   - odcs_check:
       name: odcs__screen_scores__enum_tier
       description: Every tier is one the contract lists; another is new, to review.

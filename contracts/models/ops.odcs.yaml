@@ -1020,23 +1020,25 @@ schema:
     the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). An ops
     table, never public. PROVISIONAL: the rules aren''t scored on a sealed test yet (eval/roaster_screen/README.md), and
     nothing shows the tier to the owner.'
+  customProperties:
+  - {property: source, value: int_screen_features}
+  - property: joins
+    value:
+      of_rules: {model: int_screen_tiers, 'on': {screen_id: screen_id}}
+      due: {model: int_screen_due, 'on': {screen_id: screen_id}}
+      decision: {model: stg_screen_verdicts, 'on': {screen_id: screen_id}}
+  - {property: filter, value: is_latest}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: The place's normalized domain, as in candidates.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: screen_id
-    logicalType: string
-    physicalType: varchar
     description: The place's latest screen, which the tier is from.
     required: true
   - name: tier
-    logicalType: string
-    physicalType: varchar
     description: 'suggested (confidently a roaster selling its own coffee online), review (a person decides), dropped
       (confidently not: a dead site, a whole catalog with no coffee, or not priced in US dollars) or not_screened (the
       site refused, didn''t answer, or is on a platform the screen doesn''t read).'
@@ -1046,6 +1048,8 @@ schema:
     - value: review
     - value: dropped
     - value: not_screened
+    customProperties:
+    - {property: from, value: of_rules.tier}
   - name: decided_by
     logicalType: string
     physicalType: varchar
@@ -1054,43 +1058,44 @@ schema:
     enum:
     - value: rules
     - value: claude
+    customProperties:
+    - {property: expression, value: "'rules'"}
   - name: reasons
-    logicalType: array
-    physicalType: varchar[]
-    description: Signal codes behind the tier, such as named 8/9, own_vendor 8/8, origins 4 or serves:<phrase>.
-    items:
-      logicalType: string
+    customProperties:
+    - {property: from, value: of_rules.reasons}
   - name: rule_version
-    logicalType: string
-    physicalType: varchar
-    description: The version of the rules that gave the tier.
     required: true
+    customProperties:
+    - {property: from, value: of_rules.rule_version}
   - name: verdict_model
     logicalType: string
     physicalType: varchar
     description: The model whose decision is in verdict, when the latest screen has one; else null.
+    customProperties:
+    - {property: expression, value: case when of_rules.undecided then decision.model end}
   - name: verdict
     logicalType: string
     physicalType: varchar
     description: 'Claude''s decision on the latest screen, when the rules left it undecided and it was asked: roaster_online,
-      not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier is the rules''.'
+      not_roaster or unsure (screen_verdict.py). Shown, never applied: the tier is the rules''. Once the rules decide the place, an older decision is not shown.'
     enum:
     - value: roaster_online
     - value: not_roaster
     - value: unsure
+    customProperties:
+    - {property: expression, value: case when of_rules.undecided then decision.label end}
   - name: verdict_reason
     logicalType: string
     physicalType: varchar
     description: Claude's one sentence of reason for verdict.
+    customProperties:
+    - {property: expression, value: case when of_rules.undecided then decision.reason end}
   - name: screened_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
     description: When the latest screen finished (UTC).
   - name: next_due
-    logicalType: date
-    physicalType: date
-    description: The first day the place may be screened again, computed from screened_at and never the clock.
     required: true
+    customProperties:
+    - {property: from, value: due.next_due}
 # The crawl success SLO (#96): more than crawl_slo_target (99%) of the known roasters fetched ok, as one aggregate over
 # every connector, measured every run. A benchmark, never a gate: nothing here fails a build (the owner's decision,
 # 2026-11-02; the gate's floors are run_ok_rate and adapter_ok_rate). The definition, and which stored runs are scored, are

@@ -4043,10 +4043,9 @@ unit_tests:
       rows:
         - {screen_id: s1, origins: 1}
 
-  - name: screen_features_and_the_latest_screen
+  - name: screen_features_are_counted_over_named_coffees
     description: >-
-      A screen's features are counts and shares over its named coffees, and each place's latest screen is the newest
-      screened_at, then batch_id, then screen_id: two screens written in the same second always give the same answer.
+      A screen's features are counts and shares over its named coffees, 0 or an empty list where it read no product.
       tests/test_screen_rules.py holds coffeedata.screen_rules.features to the same numbers for screen s1.
     model: int_screen_features
     given:
@@ -4054,9 +4053,6 @@ unit_tests:
         rows:
           - {screen_id: s1, roaster_id: a.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: shopify, page_full: false, page_timeout: false}
           - {screen_id: s2, roaster_id: a.com, screened_at: "2027-06-02 07:30:00+00", batch_id: b2, status: ok, platform: shopify, page_full: false, page_timeout: false}
-          - {screen_id: s3, roaster_id: a.com, screened_at: "2027-06-02 07:30:00+00", batch_id: b3, status: blocked, refusal: challenge, platform: "", page_full: false, page_timeout: false}
-          - {screen_id: s5, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
-          - {screen_id: s4, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
       - input: ref('int_screen_counts')
         rows:
           - {screen_id: s1, products: 5, coffees: 4, named: 3, bagged: 2, roasted: 2, own_vendor: 2, other_roaster: 1, wholesale: 1, vendors: 2, origins: 2, bag_sizes: [340, 907], currencies: [CAD, USD]}
@@ -4069,13 +4065,38 @@ unit_tests:
       - input: ref('stg_screen_places')
         rows:
           - {roaster_id: a.com, name: Made Up, locations: 2}
+      - input: ref('int_screen_due')
+        rows:
+          - {screen_id: s1, is_latest: false}
+          - {screen_id: s2, is_latest: true}
     expect:
       rows:
         - {screen_id: s1, products: 5, coffees: 4, named: 3, coffee_share: 0.6, bag_sizes: [340, 907], origins: 2, origin_repeat: 1, own_vendor: 2, other_roaster: 1, vendors: 2, currencies: [CAD, USD], roast_phrase: we roast, locations: 2, is_latest: false}
-        - {screen_id: s2, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: 2, is_latest: false}
-        - {screen_id: s3, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: 2, is_latest: true}
-        - {screen_id: s4, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: null, is_latest: false}
-        - {screen_id: s5, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: null, is_latest: true}
+        - {screen_id: s2, products: 0, coffees: 0, named: 0, coffee_share: 0.0, bag_sizes: [], origins: 0, origin_repeat: 0, own_vendor: 0, other_roaster: 0, vendors: 0, currencies: [], roast_phrase: null, locations: 2, is_latest: true}
+
+  - name: the_latest_screen_and_the_day_it_is_due_again
+    description: >-
+      Each place's latest screen is the newest screened_at, then batch_id, then screen_id, so two screens written in the
+      same second always give the same answer. A place without an answer is tried again after 28 days, the second in a
+      row waits 180, and an answer between starts the count again. A refusal waits 365 days.
+    model: int_screen_due
+    given:
+      - input: ref('int_screen_answers')
+        rows:
+          - {screen_id: s1, roaster_id: a.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, is_transient: true, answers: 0}
+          - {screen_id: s2, roaster_id: a.com, screened_at: "2027-01-02 07:30:00+00", batch_id: b2, is_transient: true, answers: 0}
+          - {screen_id: s3, roaster_id: a.com, screened_at: "2027-07-02 07:30:00+00", batch_id: b3, is_transient: false, answers: 1}
+          - {screen_id: s4, roaster_id: a.com, screened_at: "2028-01-02 07:30:00+00", batch_id: b4, is_transient: true, answers: 1}
+          - {screen_id: s6, roaster_id: b.com, screened_at: "2026-12-02 23:30:00+00", batch_id: b1, refusal: challenge, is_transient: false, answers: 1}
+          - {screen_id: s5, roaster_id: b.com, screened_at: "2026-12-02 23:30:00+00", batch_id: b1, is_transient: false, answers: 2}
+    expect:
+      rows:
+        - {screen_id: s1, tries: 1, next_due: 2026-12-30, is_latest: false}
+        - {screen_id: s2, tries: 2, next_due: 2027-07-01, is_latest: false}
+        - {screen_id: s3, tries: 0, next_due: 2027-12-29, is_latest: false}
+        - {screen_id: s4, tries: 1, next_due: 2028-01-30, is_latest: true}
+        - {screen_id: s5, tries: 0, next_due: 2027-05-31, is_latest: false}
+        - {screen_id: s6, tries: 0, next_due: 2027-12-02, is_latest: true}
 
   - name: screen_feature_shares
     description: >-
@@ -4097,6 +4118,9 @@ unit_tests:
       - input: ref('stg_screen_places')
         rows:
           - {roaster_id: another.com, name: Another}
+      - input: ref('int_screen_due')
+        rows:
+          - {screen_id: s1, is_latest: false}
     expect:
       rows:
         - {screen_id: s1, named: 3, bag_share: 0.6666666666666666, roast_share: 0.6666666666666666, own_vendor_share: 0.6666666666666666, wholesale_share: 0.3333333333333333}

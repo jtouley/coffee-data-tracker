@@ -279,5 +279,5 @@ sql:
     - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}
     - {kind: by_hand, model: int_screen_products, what: package, reason: the coffee rule on what a screen read}
     - {kind: by_hand, model: int_variant_grams, what: package, reason: "reads a bag's weight out of its title and options"}
-    - {kind: by_hand, model: screen_scores, what: package, reason: "the screen's score, which the evaluation works out too"}
+    - {kind: by_hand, model: int_screen_tiers, what: package, reason: "the screen's score, which the evaluation works out too"}
     - {kind: form, model: macro is_preorder, what: type, reason: "a ship date inside a shop's own tag; one that is no date says nothing"}
