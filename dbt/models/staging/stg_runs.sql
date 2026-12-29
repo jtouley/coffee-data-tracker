@@ -7,34 +7,21 @@
 -- read as they were, instead of delisting them. Without partial runs it equals is_latest_run, and the
 -- prev/next_complete_run columns equal prev/next_run. A roaster whose counted runs are all partial has every run
 -- current: nothing it ever listed is delisted until a complete run lands.
--- No run is current once the roaster has gone unread_delist_weeks weeks in a row without a successful fetch: a store
--- that closed, moved or refuses us would otherwise stay listed, and in stock, for good. An empty week held out as
--- suspect is no fetch here; one that read some products is, though only a week that counts lists the roaster again. A week counts against it only when some roaster was read in it,
--- so a crawl that didn't run delists nobody, then or later. The roaster's history is kept.
+-- No run is current once unread_delist_weeks weeks have passed since the roaster's last week that counts and read some
+-- products: a store that closed, moved or refuses us would otherwise stay listed, and in stock, for good. A failed,
+-- held-out or rejected week doesn't count. A week with no successful fetch of any roaster isn't one of them, so a
+-- crawl that didn't run delists nobody, then or later. The roaster's history is kept, and its next week that counts
+-- lists it again.
 with weeks as (
-    select *, dense_rank() over (order by date_trunc('week', run_date)) as week_no,
-        not counted and coalesce(products, 1) = 0 as nothing_read
+    select *, dense_rank() over (order by date_trunc('week', run_date)) as week_no
     from {{ ref('stg_run_quality') }}
-),
-reads as (
-    select roaster_id, run_date, batch_id, fetched_at, partial, counted, week_no,
-        (select max(week_no) from weeks) as latest_week
-    from weeks where not nothing_read
-),
-gaps as (
-    select *,
-        -- the weeks without a read after this one: up to the roaster's next read, or to the latest week
-        coalesce(
-            lead(week_no) over (partition by roaster_id order by run_date) - 1, latest_week
-        ) - week_no as weeks_unread,
-        max(run_date) filter (where counted) over (partition by roaster_id) as last_counted
-    from reads
 ),
 lapses as (
     select *,
-        coalesce(max(weeks_unread) filter (where run_date >= last_counted) over (partition by roaster_id), 0)
-            >= {{ var('unread_delist_weeks') }} as lapsed
-    from gaps
+        max(week_no) over () - coalesce(max(week_no) filter (
+            where counted and not (coalesce(partial, false) and coalesce(products, 1) = 0)
+        ) over (partition by roaster_id), 0) >= {{ var('unread_delist_weeks') }} as lapsed
+    from weeks
 ),
 counted as (
     select roaster_id, run_date, batch_id, fetched_at, partial, lapsed from lapses where counted

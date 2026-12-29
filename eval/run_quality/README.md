@@ -22,8 +22,8 @@ measured count to the running total above.
 but a person's override ended that, so a store whose catalog shrank for good kept its old coffees listed and in stock;
 so did one whose fetches all fail. An empty read of a store with under 20 products was never held, so one bad read
 removed its coffees and the next relisted them. Now a short week counts once the drop has lasted
-`suspect_accept_weeks` (3) weeks; an empty one is held at any size and never counts by itself; and a store with
-nothing read for `unread_delist_weeks` (4) crawled weeks lists nothing, with no removal events.
+`suspect_accept_weeks` (3) weeks; an empty one is held at any size and never counts by itself; and a store
+with no week that counts for `unread_delist_weeks` (4) crawled weeks lists nothing, with no removal events.
 
 **Why an empty read is no read, not a new catalog.** At six of the eight stores with 20 or more products that
 now read empty, the crawl had moved to the generic adapter after a probe, which finds nothing there. The records
@@ -32,7 +32,8 @@ can't tell a closed store from one we can't read any more, so nothing may say it
 **The reference** is what the store did next, not a label: a spell of short (or unread) weeks either ended in a normal
 read, or lasted 4 weeks and hasn't ended, or is left out as too recent. It says a store didn't come back to us, not
 why. The error is a store-week listed wrongly: `kept`, the old listing stood in a spell that never ended; `taken off`,
-it ended in one that did.
+it ended in one that did. The replay times each rule alone: it doesn't model
+a spell that mixes short and unread weeks, or an override.
 
 **This isn't a full evaluation (CLAUDE.md steps 2 to 7).** Roasters are split by
 `sha256("run-quality-drops-1:<roaster_id>") % 10` (0-5 train, 6-7 validation, 8-9 test), but the test set isn't sealed:

@@ -5,7 +5,7 @@
 -- drop has lasted suspect_accept_weeks weeks: a drop of a week or two is often a bad read, and holding a lasting one
 -- for good kept coffees listed, at their old prices, that the store no longer had (eval/run_quality). An empty week
 -- never counts by itself: a store that closed, moved or can't be read by its adapter any more looks the same, and
--- nobody saw its coffees removed. stg_runs takes it as no read at all. Raw batches are never touched; this only
+-- nobody saw its coffees removed. stg_runs ends a listing no counted week has confirmed for a while. Raw batches are never touched; this only
 -- decides which batch counts. stg_run_quality reports the result.
 with recursive ok as (
     select roaster_id, run_date, batch_id, fetched_at, products, coffees, partial

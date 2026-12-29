@@ -255,7 +255,7 @@ customProperties:
         outcome: >-
           is_listed and in_stock held for good for a store that closed, moved or refuses us: a failed fetch, and a
           week held out as suspect, both leave the last catalog in place, and nothing ended that. A store with no
-          product read for four crawled weeks now lists nothing, with no removal events: whether it closed, moved or
+          accepted read of any product for four crawled weeks now lists nothing, with no removal events: whether it closed, moved or
           can't be read any more, nobody saw its coffees removed. A suspect week that read some products counts once
           the drop has lasted three weeks (before, only when a person accepted it). An empty catalog is suspect at
           any store size and never counts by itself, so a small store that reads empty once no longer has its

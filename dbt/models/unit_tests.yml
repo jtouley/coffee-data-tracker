@@ -185,30 +185,28 @@ unit_tests:
 
   - name: a_roaster_not_read_for_four_weeks_lists_nothing
     description: >-
-      Roaster a is read every week, 10-05 to 11-02 (nobody on 10-26, so that week counts against no one), then 11-09.
-      Roaster b's last read is 10-05: four weeks with a crawl and no read of it (unread_delist_weeks), so no run is
-      current. Roaster c's is 10-12: three such weeks, still current. Roaster d is read on 11-09 and held out
-      (counted: false) after three weeks without a read: its last counted run stays current. Roaster e is too, after
-      four weeks (its last counted run is a week earlier): it is still off the list. Roaster f is d, but its held-out
-      week read nothing, which is no fetch: off the list.
+      Roaster a is read every week from 09-28 to 11-09 but 10-26, when nobody is, so that week counts against no one.
+      Four weeks (unread_delist_weeks) after its last counted week, 10-05, roaster b has no current run; three weeks
+      after, c still has one. A held-out week changes neither: e is b and d is c, each with one on 11-09. Nor does a
+      partial week that read nothing (f, off the list like b).
     model: stg_runs
     given:
       - input: ref('stg_run_quality')
         rows:
-          - {roaster_id: a, run_date: 2026-09-28, partial: false, counted: true}
-          - {roaster_id: a, run_date: 2026-10-05, partial: false, counted: true}
-          - {roaster_id: a, run_date: 2026-10-12, partial: false, counted: true}
-          - {roaster_id: a, run_date: 2026-10-19, partial: false, counted: true}
-          - {roaster_id: a, run_date: 2026-11-02, partial: false, counted: true}
-          - {roaster_id: a, run_date: 2026-11-09, partial: false, counted: true}
-          - {roaster_id: b, run_date: 2026-10-05, partial: false, counted: true}
-          - {roaster_id: c, run_date: 2026-10-12, partial: false, counted: true}
-          - {roaster_id: d, run_date: 2026-10-05, partial: false, counted: true}
+          - {roaster_id: a, run_date: 2026-09-28, partial: false, counted: true, products: 9}
+          - {roaster_id: a, run_date: 2026-10-05, partial: false, counted: true, products: 9}
+          - {roaster_id: a, run_date: 2026-10-12, partial: false, counted: true, products: 9}
+          - {roaster_id: a, run_date: 2026-10-19, partial: false, counted: true, products: 9}
+          - {roaster_id: a, run_date: 2026-11-02, partial: false, counted: true, products: 9}
+          - {roaster_id: a, run_date: 2026-11-09, partial: false, counted: true, products: 9}
+          - {roaster_id: b, run_date: 2026-10-05, partial: false, counted: true, products: 9}
+          - {roaster_id: c, run_date: 2026-10-12, partial: false, counted: true, products: 9}
+          - {roaster_id: d, run_date: 2026-10-12, partial: false, counted: true, products: 9}
           - {roaster_id: d, run_date: 2026-11-09, partial: false, counted: false, products: 5}
+          - {roaster_id: e, run_date: 2026-10-05, partial: false, counted: true, products: 9}
+          - {roaster_id: e, run_date: 2026-11-09, partial: false, counted: false, products: 5}
           - {roaster_id: f, run_date: 2026-10-05, partial: false, counted: true, products: 9}
-          - {roaster_id: f, run_date: 2026-11-09, partial: false, counted: false, products: 0}
-          - {roaster_id: e, run_date: 2026-09-28, partial: false, counted: true}
-          - {roaster_id: e, run_date: 2026-11-09, partial: false, counted: false}
+          - {roaster_id: f, run_date: 2026-11-09, partial: true, counted: true, products: 0}
     expect:
       rows:
         - {roaster_id: a, run_date: 2026-09-28, is_latest_run: false, is_current: false}
@@ -219,9 +217,10 @@ unit_tests:
         - {roaster_id: a, run_date: 2026-11-09, is_latest_run: true, is_current: true}
         - {roaster_id: b, run_date: 2026-10-05, is_latest_run: true, is_current: false}
         - {roaster_id: c, run_date: 2026-10-12, is_latest_run: true, is_current: true}
-        - {roaster_id: d, run_date: 2026-10-05, is_latest_run: true, is_current: true}
-        - {roaster_id: e, run_date: 2026-09-28, is_latest_run: true, is_current: false}
-        - {roaster_id: f, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: d, run_date: 2026-10-12, is_latest_run: true, is_current: true}
+        - {roaster_id: e, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: f, run_date: 2026-10-05, is_latest_run: false, is_current: false}
+        - {roaster_id: f, run_date: 2026-11-09, is_latest_run: true, is_current: false}
 
   - name: fetch_coffees_are_recorded_else_counted
     description: >-

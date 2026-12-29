@@ -120,6 +120,13 @@ def test_reads_in_one_week_count_as_one_week_of_a_drop(lake, tmp_path):
     assert counted == [True, False, False, False]
 
 
+def test_a_store_whose_short_reads_never_agree_is_off_the_list_after_four_weeks(lake, tmp_path):
+    weeks = zip(("2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"),
+                (FULL, FULL[:12], FULL[:3], FULL[:12], FULL[:3]), strict=True)  # fmt: skip
+    con, counted = _counted(lake, tmp_path, *weeks)
+    assert counted == [True] + [False] * 4 and _listed(con) == 0
+
+
 def _listed(con, roaster=RID):
     q = "select count(*) filter (where is_listed) from dim_coffee where roaster_id = ?"
     return con.execute(q, [roaster]).fetchone()[0]

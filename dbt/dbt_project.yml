@@ -55,7 +55,8 @@ vars:
   suspect_drop_ratio: 0.5
   suspect_min_products: 20
   suspect_accept_weeks: 3
-  # A roaster that read no product for this many crawled weeks in a row has nothing listed (stg_runs.is_current).
+  # Once this many crawled weeks have passed since a roaster's last week that counts, nothing of it is listed
+  # (stg_runs.is_current).
   unread_delist_weeks: 4
   # The build fails if listed coffees, in-stock coffees or roasters move more than this from the last passing
   # build (`coffeedata build --accept-volume-change` lets one build through and makes it the new baseline).
