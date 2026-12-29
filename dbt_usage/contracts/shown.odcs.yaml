@@ -1,0 +1,771 @@
+# Written for covenant (contracts.md): the usage project's what a report may show.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-shown
+name: 'Usage: what a report may show'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: Each thing as a report may show it, and the steps of the two reports by place.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_landings_shown
+  physicalName: int_usage_landings_shown
+  physicalType: table
+  description: 'One row per landing: its source once that was seen on usage_min_days days in the window, and its medium
+    and campaign only when the whole combination was; otherwise ''(rare)'' (design section 3). The one place a source
+    is judged: every report that shows one takes it from here.'
+  customProperties:
+  - {property: source, value: int_usage_landings}
+  - property: joins
+    value:
+      seen:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: source
+          key_1: source_kind
+          key_2: source
+          key_3:
+            value: null
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+      combo:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: campaign
+          key_1: source_kind
+          key_2: source
+          key_3: utm_medium
+          key_4: utm_campaign
+          key_5:
+            value: null
+          week: week
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: source_kind
+  - name: whole_shown
+    logicalType: boolean
+    physicalType: boolean
+    description: Source, medium and campaign together were seen on enough days.
+    customProperties:
+    - {property: expression, value: seen.is_often_seen and combo.is_often_seen}
+  - name: source
+    logicalType: string
+    physicalType: varchar
+    description: The source, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when seen.is_often_seen then src.source else '(rare)' end}
+  - name: utm_medium
+    logicalType: string
+    physicalType: varchar
+    description: utm_medium, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when whole_shown then src.utm_medium else '(rare)' end}
+  - name: utm_campaign
+    logicalType: string
+    physicalType: varchar
+    description: utm_campaign, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when whole_shown then src.utm_campaign else '(rare)' end}
+- name: int_usage_filter_shown
+  physicalName: int_usage_filter_shown
+  physicalType: table
+  description: 'One row per result view: its filter combination once that was seen on usage_min_days days in the window,
+    else ''(rare)'' in every column.'
+  customProperties:
+  - {property: source, value: int_usage_filter_views}
+  - property: joins
+    value:
+      days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: filters
+          key_1: origin
+          key_2: process
+          key_3: state
+          key_4: in_stock
+          key_5: sort
+          week: week
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: origin
+    logicalType: string
+    physicalType: varchar
+    description: The origin filter, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.origin else '(rare)' end}
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: The process filter, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.process else '(rare)' end}
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: The state filter, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.state else '(rare)' end}
+  - name: in_stock
+    logicalType: string
+    physicalType: varchar
+    description: The in_stock filter, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.in_stock else '(rare)' end}
+  - name: sort
+    logicalType: string
+    physicalType: varchar
+    description: The sort filter, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.sort else '(rare)' end}
+  - name: zero_results
+- name: int_usage_searches_shown
+  physicalName: int_usage_searches_shown
+  physicalType: table
+  description: 'One row per search with text: the query once it was searched on enough days in the window, more of them
+    when a word of it isn''t in the release''s vocabulary, else ''(rare)'' (design section 3).'
+  customProperties:
+  - {property: source, value: int_usage_searches}
+  - property: joins
+    value:
+      days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: query
+          key_1: query_norm
+          key_2:
+            value: null
+          key_3:
+            value: null
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: query
+    logicalType: string
+    physicalType: varchar
+    description: The query, or '(rare)'.
+    customProperties:
+    - property: expression
+      value: case when passes_for(query_words_known, days.is_often_seen, days.is_very_often_seen) then query_norm else
+        '(rare)' end
+  - name: zero_results
+- name: int_usage_places_shown
+  physicalName: int_usage_places_shown
+  physicalType: table
+  description: 'One row per searched city or state: its name once searched on usage_min_days days in the window, else
+    ''(rare)''.'
+  customProperties:
+  - {property: source, value: int_usage_searched_places}
+  - property: joins
+    value:
+      days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: searched_place
+          key_1: place_type
+          key_2: place
+          key_3:
+            value: null
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+  properties:
+  - name: place_type
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: week
+  - name: place
+    logicalType: string
+    physicalType: varchar
+    description: The place, or '(rare)'.
+    customProperties:
+    - {property: expression, value: case when days.is_often_seen then src.place else '(rare)' end}
+- name: int_usage_contexts_shown
+  physicalName: int_usage_contexts_shown
+  physicalType: table
+  description: 'One row per click context: the value once it led to that roaster''s clicks on enough days (more for a
+    query with a word outside the vocabulary), else ''(rare)''.'
+  customProperties:
+  - {property: source, value: int_usage_click_contexts}
+  - {property: filter, value: context_value <> ''}
+  - property: joins
+    value:
+      days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: click_context
+          key_1: roaster_id
+          key_2: context_kind
+          key_3: context_value
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+  properties:
+  - name: context_kind
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: week
+  - name: roaster_id
+  - name: context_value
+    logicalType: string
+    physicalType: varchar
+    description: The value, or '(rare)'.
+    customProperties:
+    - property: expression
+      value: case when passes_for(known, days.is_often_seen, days.is_very_often_seen) then src.context_value else '(rare)'
+        end
+- name: int_usage_roaster_click_rows
+  physicalName: int_usage_roaster_click_rows
+  physicalType: table
+  description: One row per click-out to a roaster, with what the report shows of it. Never a city (design section 5).
+  customProperties:
+  - {property: source, value: int_usage_placed}
+  - property: matching
+    value:
+    - model: int_usage_clicks
+      'on':
+        event_id: event_id
+      rows: keep
+  - property: joins
+    value:
+      click:
+        model: int_usage_clicks
+        'on':
+          event_id: event_id
+      shown:
+        model: int_usage_landings_shown
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: roaster_id
+    customProperties:
+    - {property: from, value: click.roaster_id}
+  - name: surface
+  - name: device
+  - name: source
+    logicalType: string
+    physicalType: varchar
+    description: The source, '(rare)', or 'not recorded' for a click that wasn't its load's first event.
+    customProperties:
+    - property: expression
+      value: case when source_kind is null then 'not recorded' else shown.source end
+  - name: country
+  - name: region
+- name: int_usage_location_counts
+  physicalName: int_usage_location_counts
+  physicalType: table
+  description: 'One row per (week, country, region, city): its events and page views, bots left out.'
+  customProperties:
+  - {property: source, value: int_usage_placed}
+  - {property: grain, value: [week, country, region, city]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: Events.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: page_views
+    logicalType: integer
+    physicalType: bigint
+    description: Page views.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_page_view]}}
+- name: int_usage_location_judged
+  physicalName: int_usage_location_judged
+  physicalType: table
+  description: 'One row per (week, country, region, city): whether its page views or its other events are under city_cell_min_events.'
+  customProperties:
+  - {property: source, value: int_usage_location_counts}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: events
+  - name: page_views
+  - name: small
+    logicalType: boolean
+    physicalType: boolean
+    description: The split of the place's events would be a small cell.
+    customProperties:
+    - property: expression
+      value: page_views < $city_cell_min_events or events - page_views < $city_cell_min_events
+  - name: is_named_city
+    logicalType: boolean
+    physicalType: boolean
+    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
+    customProperties:
+    - {property: expression, value: is_named_city(city)}
+- name: int_usage_location_ranked
+  physicalName: int_usage_location_ranked
+  physicalType: table
+  description: 'One row per (week, country, region, city): how many places of the week are small, and the place''s turn
+    among those that are or aren''t: a place that isn''t a named city first, then the fewest page views.'
+  customProperties:
+  - {property: source, value: int_usage_location_judged}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: events
+  - name: page_views
+  - name: small
+  - name: small_places
+    logicalType: integer
+    physicalType: bigint
+    description: The week's places that are small.
+    customProperties:
+    - {property: expression, value: count(*) filter (where small) over (partition by week)}
+  - name: nth
+    logicalType: integer
+    physicalType: bigint
+    description: The place's turn.
+    customProperties:
+    - property: expression
+      value: row_number() over (partition by week, small order by is_named_city, page_views, events, country, region,
+        city)
+- name: int_usage_faceted
+  physicalName: int_usage_faceted
+  physicalType: table
+  description: 'One row per (facet, event): one facet at a time beside the place, never two at once (design section 5;
+    no_city_with_query_or_roaster). Never with search text, a roaster or coffee, rank or a campaign tag.'
+  customProperties:
+  - property: source
+    value:
+    - model: int_usage_placed
+      columns:
+        facet_value: surface
+      values:
+        facet: surface
+    - model: int_usage_placed
+      columns:
+        facet_value: device
+      values:
+        facet: device
+    - model: int_usage_placed_filters
+      columns:
+        facet_value: origin
+      values:
+        facet: origin
+    - model: int_usage_placed_filters
+      columns:
+        facet_value: process
+      values:
+        facet: process
+    - model: int_usage_placed_filters
+      columns:
+        facet_value: in_stock
+      values:
+        facet: in_stock
+    - model: int_usage_placed_filters
+      columns:
+        facet_value: sort
+      values:
+        facet: sort
+    - model: int_usage_placed_sources
+      columns:
+        facet_value: source
+      values:
+        facet: source
+  properties:
+  - name: facet
+    logicalType: string
+    physicalType: varchar
+    description: surface, device, origin, process, in_stock, sort or source.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    enum:
+    - value: surface
+    - value: device
+    - value: origin
+    - value: process
+    - value: in_stock
+    - value: sort
+    - value: source
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: week
+  - name: country
+  - name: region
+  - name: city
+  - name: facet_value
+    description: The facet's value.
+- name: int_usage_facet_cells
+  physicalName: int_usage_facet_cells
+  physicalType: table
+  description: 'One row per (week, country, region, city, facet, facet_value): its events.'
+  customProperties:
+  - {property: source, value: int_usage_faceted}
+  - {property: grain, value: [week, country, region, city, facet, facet_value]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: Events.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: is_big
+    logicalType: boolean
+    physicalType: boolean
+    description: city_cell_min_events events or more.
+    customProperties:
+    - {property: expression, value: events >= $city_cell_min_events}
+- name: int_usage_facet_values
+  physicalName: int_usage_facet_values
+  physicalType: table
+  description: 'One row per (week, facet, facet_value): whether the value is named. ''(other)'' is the same values at
+    every place: a value is named, for a week and facet, when at least as many places have city_cell_min_events or more
+    of it as have fewer; the rest are ''(other)'' everywhere.'
+  customProperties:
+  - {property: source, value: int_usage_facet_cells}
+  - {property: grain, value: [week, facet, facet_value]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: big_places
+    logicalType: integer
+    physicalType: bigint
+    description: Places with a cell of the floor or more.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_big]}}
+  - name: small_places
+    logicalType: integer
+    physicalType: bigint
+    description: Places with a smaller one.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [not is_big]}}
+  - name: named
+    logicalType: boolean
+    physicalType: boolean
+    description: The value keeps its name.
+    customProperties:
+    - {property: expression, value: big_places >= small_places}
+- name: int_usage_facet_labelled
+  physicalName: int_usage_facet_labelled
+  physicalType: table
+  description: One row per cell, under the name its value is published with.
+  customProperties:
+  - {property: source, value: int_usage_facet_cells}
+  - property: joins
+    value:
+      of_value:
+        model: int_usage_facet_values
+        'on':
+          week: week
+          facet: facet
+          facet_value: facet_value
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: cell_value
+    description: The value as counted.
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+    customProperties:
+    - {property: sourceField, value: facet_value}
+  - name: facet_value
+    logicalType: string
+    physicalType: varchar
+    description: The value, or '(other)'.
+    customProperties:
+    - {property: expression, value: case when of_value.named then src.facet_value else '(other)' end}
+  - name: events
+- name: int_usage_facet_merged
+  physicalName: int_usage_facet_merged
+  physicalType: table
+  description: 'One row per (week, country, region, city, facet, published value): its events.'
+  customProperties:
+  - {property: source, value: int_usage_facet_labelled}
+  - {property: grain, value: [week, country, region, city, facet, facet_value]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: Events.
+    customProperties:
+    - {property: measure, value: {sum: events}}
+- name: int_usage_facet_places
+  physicalName: int_usage_facet_places
+  physicalType: table
+  description: 'One row per (week, country, region, city, facet): its events, and whether a named or ''(other)'' cell
+    of it is under city_cell_min_events: the whole facet of the place is then held back for that week.'
+  customProperties:
+  - {property: source, value: int_usage_facet_merged}
+  - {property: grain, value: [week, country, region, city, facet]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: The place's events in the facet.
+    customProperties:
+    - {property: measure, value: {sum: events}}
+  - name: smallest
+    logicalType: integer
+    physicalType: bigint
+    description: Its smallest cell.
+    customProperties:
+    - {property: measure, value: {min: events}}
+  - name: small
+    logicalType: boolean
+    physicalType: boolean
+    description: A cell of it is under the floor.
+    customProperties:
+    - {property: expression, value: smallest < $city_cell_min_events}
+  - name: is_named_city
+    logicalType: boolean
+    physicalType: boolean
+    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
+    customProperties:
+    - {property: expression, value: is_named_city(city)}
+- name: int_usage_facet_places_ranked
+  physicalName: int_usage_facet_places_ranked
+  physicalType: table
+  description: 'One row per (week, country, region, city, facet): whether the place''s facet is published. When exactly
+    one place is held back for a week and facet, a second is held back too (complementary suppression): a place that isn''t
+    a named city when there is one, so the cities stay, else the place shown with the fewest events in that facet. What
+    is hidden is then whole places'' facets, at least two of them, over every value: the published totals give only sums
+    over two or more places, never one place''s cell.'
+  customProperties:
+  - {property: source, value: int_usage_facet_places}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: small
+  - name: small_places
+    logicalType: integer
+    physicalType: bigint
+    description: Places held back for the week and facet.
+    customProperties:
+    - {property: expression, value: 'count(*) filter (where small) over (partition by week, facet)'}
+  - name: nth
+    logicalType: integer
+    physicalType: bigint
+    description: The place's turn.
+    customProperties:
+    - property: expression
+      value: row_number() over (partition by week, facet, small order by is_named_city, events, country, region, city)
+  - name: is_kept
+    logicalType: boolean
+    physicalType: boolean
+    description: The facet of the place is published.
+    customProperties:
+    - {property: expression, value: 'not small and not second_held_back(small_places, nth)'}
