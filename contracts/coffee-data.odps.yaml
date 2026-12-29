@@ -152,6 +152,33 @@ inputPorts:
         value: >-
           The owner's decisions on whether a store's read of a week counts. They decide which reads the public tables
           are made from, and are not published.
+  - name: owner_decisions
+    version: 1.0.0
+    contractId: owner_decisions
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's decisions on whether a product is a coffee. They decide which products are published, and are not
+          published themselves.
+  - name: keyword_filters
+    version: 1.0.0
+    contractId: keyword_filters
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's words that say a product is no coffee. They decide which products are published, and are not
+          published themselves.
+  - name: roaster_list
+    version: 1.0.0
+    contractId: roaster_list
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The list of roasters kept in this repository (config/roasters.csv). The public tables take a roaster's name,
+          city and state from it where its sources are open, and leave out one that opted out.
 outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
@@ -356,8 +383,9 @@ customProperties:
       - topic: the lake's tables are named as inputs
         decided: "2026-12-28"
         outcome: >-
-          This product goes to 3.8.0, a minor version: its inputPorts name the nine private tables of the lake that
-          covenant finds under the public tables, each with what is taken from it. No column or row of them is newly
+          This product goes to 3.8.0, a minor version: its inputPorts name what covenant finds under the public
+          tables, each with what is taken from it: nine private tables of the lake, the owner's decisions and keyword
+          filters a build is handed, and the list of roasters in config/. No column or row of them is newly
           published. The public-catalog contract stays 3.7.0: no table, column, type, enum or value changed, so
           Snowflake needs no migrate.
 team:

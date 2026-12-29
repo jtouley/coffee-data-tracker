@@ -4,7 +4,8 @@ models:
 - name: stg_decisions
   description: 'The owner''s include and exclude decisions this build applies, one row per subject (coffee_id
     or input_hash): the effective decisions of the build''s snapshot (a draft''s, or the served build''s),
-    from var decisions_path. No snapshot, no rows. The build never reads the admin''s database.'
+    as it was handed them (raw owner_decisions). No snapshot, no rows. The build never reads the admin''s
+    database.'
   config:
     contract:
       enforced: true

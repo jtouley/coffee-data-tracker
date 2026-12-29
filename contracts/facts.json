@@ -681,6 +681,107 @@
    ]
   },
   {
+   "id": "coffee-data-internal-decisions",
+   "version": "1.0.0",
+   "path": "contracts/internal/decisions.odcs.yaml",
+   "name": "Coffee Data internal decisions contract",
+   "description": {
+    "purpose": "Internal contract between services: the admin's published snapshot, or a draft's (decisions.write_parquet) -> dbt (stg_decisions).",
+    "usage": "Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public catalog contract (contracts/public-catalog.odcs.yaml).",
+    "limitations": "A build that is handed no snapshot has no rows here. What the owner decided is private: it stands in no contract and in no public table."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "owner_decisions",
+     "model": "base_owner_decisions",
+     "export_of": null,
+     "layer": "raw",
+     "description": "The owner's include and exclude decisions a build applies, one row per subject, from the snapshot it was handed (docs/design/admin-registry.md, 2.4), whose digest coffeedata.decisions checked first.",
+     "key": [
+      "subject_kind",
+      "subject"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "audience": "internal",
+      "producer": "the build job (coffeedata build; decisions.write_parquet)",
+      "consumers": [
+       "dbt (stg_decisions)"
+      ],
+      "dbtVariable": "decisions_path"
+     },
+     "columns": [
+      {
+       "name": "decision_id",
+       "type": "VARCHAR",
+       "description": "The decision's own id.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "subject_kind",
+       "type": "VARCHAR",
+       "description": "What it is about: a product, or a product version.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "coffee_id"
+        },
+        {
+         "value": "input_hash"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "subject",
+       "type": "VARCHAR",
+       "description": "The id of what it is about.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "action",
+       "type": "VARCHAR",
+       "description": "What the owner decided.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "coffee-data-internal-discovery",
    "version": "1.2.0",
    "path": "contracts/internal/discovery.odcs.yaml",
@@ -3107,6 +3208,103 @@
    ]
   },
   {
+   "id": "coffee-data-internal-prefilter",
+   "version": "1.0.0",
+   "path": "contracts/internal/prefilter.odcs.yaml",
+   "name": "Coffee Data internal prefilter contract",
+   "description": {
+    "purpose": "Internal contract between services: the keyword filters of the admin's Filters page, in a snapshot (decisions.write_prefilter) -> dbt (stg_prefilter).",
+    "usage": "Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public catalog contract (contracts/public-catalog.odcs.yaml).",
+    "limitations": "A build that is handed no file has no rows here. The filters are the owner's and private: none stands in a contract or in a public table."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "keyword_filters",
+     "model": "base_keyword_filters",
+     "export_of": null,
+     "layer": "raw",
+     "description": "The owner's keyword filters (coffeedata.classify.KeywordFilter), one row per filter of the build's snapshot or of the served build's.",
+     "key": [
+      "field",
+      "phrase"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "audience": "internal",
+      "producer": "the build job (coffeedata build; decisions.write_prefilter)",
+      "consumers": [
+       "dbt (stg_prefilter)"
+      ],
+      "dbtVariable": "prefilter_path"
+     },
+     "columns": [
+      {
+       "name": "phrase",
+       "type": "VARCHAR",
+       "description": "The word or phrase, lower case with single spaces, matched literally and as whole words.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "field",
+       "type": "VARCHAR",
+       "description": "What it is matched against.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "title"
+        },
+        {
+         "value": "product_type"
+        },
+        {
+         "value": "tags"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "applies",
+       "type": "BOOLEAN",
+       "description": "In this build's snapshot, so int_products applies it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "baseline",
+       "type": "BOOLEAN",
+       "description": "In the served build's snapshot (what customers get now), so excluding by it isn't new.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "coffee-data-internal-raw",
    "version": "1.11.0",
    "path": "contracts/internal/raw.odcs.yaml",
@@ -4276,6 +4474,225 @@
        "type": "VARCHAR",
        "description": "The free-text reason the person gave.",
        "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "coffee-data-internal-roasters",
+   "version": "1.0.0",
+   "path": "contracts/internal/roasters.odcs.yaml",
+   "name": "Coffee Data internal roaster list contract",
+   "description": {
+    "purpose": "The seed list of roasters, kept in Git -> dbt (stg_roaster_seed) and the crawl's registry (registry.state_models).",
+    "usage": "Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public catalog contract (contracts/public-catalog.odcs.yaml).",
+    "limitations": "A CSV file, so each value is text here and stg_roaster_seed types it. Roasters that discovery adds are in the lake's registry instead."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "roaster_list",
+     "model": "base_roaster_list",
+     "export_of": null,
+     "layer": "raw",
+     "description": "The hand-kept and Overture-derived roasters the registry starts from, one row per roaster.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "audience": "internal",
+      "producer": "the owner, by pull request",
+      "consumers": [
+       "dbt (stg_roaster_seed)",
+       "the crawl (registry.state_models)"
+      ],
+      "dbtVariable": "config_dir"
+     },
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The roaster's name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "city",
+       "type": "VARCHAR",
+       "description": "Its city, where the list has one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "Its state, where the list has one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "sources",
+       "type": "VARCHAR",
+       "description": "Where the list knows it from (overture, curated), joined with +.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "locations",
+       "type": "VARCHAR",
+       "description": "Its store count.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "confidence",
+       "type": "VARCHAR",
+       "description": "The source's confidence in the place (Overture), if any.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tagged_roastery",
+       "type": "VARCHAR",
+       "description": "The source tags a place of it as a coffee roastery.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roast_in_name",
+       "type": "VARCHAR",
+       "description": "A place of it is a coffee place with roast in its name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "opted_out",
+       "type": "VARCHAR",
+       "description": "'true' for a roaster that asked not to be crawled.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "final_host",
+       "type": "VARCHAR",
+       "description": "The host the list recorded, if any.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "platform",
+       "type": "VARCHAR",
+       "description": "The platform the list recorded, if any.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_probed",
+       "type": "VARCHAR",
+       "description": "The day its host was last probed, if recorded.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "country",
+       "type": "VARCHAR",
+       "description": "ISO 3166-1 alpha-2 where the list states it: a store outside the US.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "alias_of",
+       "type": "VARCHAR",
+       "description": "Hand-checked: another roaster_id that serves the same store.",
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -23013,7 +23430,7 @@
      "model": "stg_decisions",
      "export_of": null,
      "layer": "staging",
-     "description": "The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. No snapshot, no rows. The build never reads the admin's database.",
+     "description": "The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), as it was handed them (raw owner_decisions). No snapshot, no rows. The build never reads the admin's database.",
      "key": [
       "subject_kind",
       "subject"
@@ -23271,7 +23688,7 @@
      "model": "stg_prefilter",
      "export_of": null,
      "layer": "staging",
-     "description": "The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter). From var prefilter_path, a Parquet file coffeedata.decisions wrote from the checked snapshots; no file, no rows. The build never reads the admin's database.",
+     "description": "The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter), as the build was handed them (raw keyword_filters). No file, no rows. The build never reads the admin's database.",
      "key": [
       "filter_key"
      ],

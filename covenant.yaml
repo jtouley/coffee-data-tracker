@@ -16,9 +16,11 @@ required:
   table: [description]
   rule: [description, dimension, severity]
 custom_properties:
-  # Of the internal contracts: who writes and reads a table, and where in the lake its files are.
+  # Of the internal contracts: who writes and reads a table, and where in the lake its files are, or which of dbt's
+  # variables names the file a build is handed.
   - audience
   - consumers
+  - dbtVariable
   - lakeGlob
   # Of a quality rule there that nothing runs: what holds it (tests/test_raw_contracts.py).
   - enforcedBy
@@ -187,9 +189,6 @@ sql:
     - {kind: by_hand, model: int_origin_parts, what: parsing, reason: takes a spelling of several origins apart}
     - {kind: by_hand, model: int_city_tidied, what: parsing, reason: "strips a city's state and country, one step after another"}
     - {kind: by_hand, model: int_escaped_tags, what: parsing, reason: decodes the HTML entities in a tag}
-    - {kind: by_hand, model: stg_roaster_seed, what: files, reason: the hand-kept list of roasters in config/roasters.csv}
-    - {kind: by_hand, model: stg_prefilter, what: files, reason: "the owner's filters, in a file the build is handed"}
-    - {kind: by_hand, model: stg_decisions, what: files, reason: "the owner's decisions, in a file the build is handed"}
     - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
     - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}
     - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}

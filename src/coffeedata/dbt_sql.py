@@ -22,7 +22,7 @@ DBT = ROOT / "dbt"
 # The project's own macro files a model run here may call. Plain SQL: none reads the graph or the database. Every macro
 # covenant ships (dbt/macros/covenant, copied there by `make contracts`) is known too, as the SQL it writes calls them:
 # one that a new version adds needs no line here.
-MACROS = ("roaster_alias", "clean_city", "sql_strings")
+MACROS = ("roaster_alias", "clean_city", "sql_strings", "lake")
 
 
 @functools.cache

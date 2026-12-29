@@ -133,6 +133,11 @@ order by s.roaster_id
 """
 
 
+def seed_list(path: Path) -> str:
+    """The seed list as a relation, each value as its text: raw roaster_list, as dbt's macro `lake` reads it."""
+    return dbt_sql.macros().handed_file(str(path))
+
+
 def state_models(
     lake: Lake, seed: Path, sources: list[str] | None = None, dropped: frozenset[str] | set[str] = frozenset()
 ) -> dbt_sql.Models:
@@ -152,9 +157,8 @@ def state_models(
         given.add("base_candidates")
     models = dbt_sql.Models(
         con,
-        lake.scan,
+        lambda table: seed_list(seed) if table == "roaster_list" else lake.scan(table),
         {
-            "roasters_csv": str(seed),
             "max_failures": MAX_FAILURES,
             "source_roasters": sources or [],
             "not_roasters": sorted(dropped),

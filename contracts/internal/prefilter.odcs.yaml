@@ -1,0 +1,81 @@
+# Internal ODCS contract: edit it here, then run `make contracts`, which writes dbt's base model and its tests from it.
+# The file is handed to a build by a dbt variable (dbt/macros/lake.sql); it is no table of the lake.
+# `covenant lint versions` says which version a change needs.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-internal-prefilter
+version: 1.0.0
+name: Coffee Data internal prefilter contract
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    Internal contract between services: the keyword filters of the admin's Filters page, in a snapshot
+    (decisions.write_prefilter) -> dbt (stg_prefilter).
+  usage: >-
+    Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public
+    catalog contract (contracts/public-catalog.odcs.yaml).
+  limitations: >-
+    A build that is handed no file has no rows here. The filters are the owner's and private: none stands in a contract or
+    in a public table.
+schema:
+- name: keyword_filters
+  physicalName: keyword_filters
+  physicalType: table
+  description: >-
+    The owner's keyword filters (coffeedata.classify.KeywordFilter), one row per filter of the build's snapshot or of
+    the served build's.
+  properties:
+  - name: phrase
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The word or phrase, lower case with single spaces, matched literally and as whole words.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: field
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What it is matched against.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    enum:
+    - value: title
+    - value: product_type
+    - value: tags
+  - name: applies
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      In this build's snapshot, so int_products applies it.
+  - name: baseline
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      In the served build's snapshot (what customers get now), so excluding by it isn't new.
+  customProperties:
+  - property: dbtVariable
+    value: prefilter_path
+authoritativeDefinitions:
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/decisions.py
+  type: implementation
+  description: Producer
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/macros/lake.sql
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_handed_files.py
+  type: implementation
+  description: Tests that a file that is missing or can't be read stops a build
+customProperties:
+- property: audience
+  value: internal
+- property: producer
+  value: the build job (coffeedata build; decisions.write_prefilter)
+- property: consumers
+  value:
+  - dbt (stg_prefilter)

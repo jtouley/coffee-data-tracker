@@ -104,7 +104,10 @@ purpose. A new pick gets a tie in that fixture.
 
 Raw is read through the `lake()`, `importer_raw()` and `usage_raw()` macros, and in the public project only by the
 generated base models. They read the folder covenant lays out for one build (`COVENANT_STAGED`: the local and the
-Hub's files, one folder per table), which a plain dbt source can't name.
+Hub's files, one folder per table), which a plain dbt source can't name. Three raw tables are no part of the lake: a
+build is handed each as one file, and the contract says by which variable (`dbtVariable`): `owner_decisions`,
+`keyword_filters` and `roaster_list` (`config/roasters.csv`). No variable, no rows; a file it names that is missing or
+can't be read stops the build (`tests/test_handed_files.py`).
 
 ### Generated from the contracts, or written by hand
 
@@ -148,7 +151,7 @@ dbt enforces against what DuckDB reads from a Parquet file written with `lake.SC
 Every raw table is also declared in a `sources:` block (description, columns from `lake.SCHEMAS` or the raw ODCS
 contract, `loaded_at_field` for freshness), so lineage and docs reach raw. Whether dbt-duckdb's
 `external_location` can express the multi-root read, and so replace the macros with `source()`, hasn't been
-tested. A config file read with `read_csv` (`config/roasters.csv`) is declared the same way, or becomes a seed.
+tested.
 The release served now is read through covenant only: a model contract says `source: {served: <table>, mayBeGone: <why>}`
 (`dec_previous_coffees`, `rpt_previous_*`), and `covenant_served` says of each such table and column whether it is
 there. With nothing served, or a copy that is gone, such a model has no rows and the build goes on.
@@ -307,7 +310,7 @@ Not yet met, each for a change of its own:
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_escaped_tags`, `int_escaped_tag_inputs`, `int_fetch_product_inputs`; over builds: `int_past_builds`, `int_build_marks`, `int_metric_bands`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values`; `stg_roaster_seed` reads `config/roasters.csv` undeclared |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_escaped_tags`, `int_escaped_tag_inputs`, `int_fetch_product_inputs`; over builds: `int_past_builds`, `int_build_marks`, `int_metric_bands`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
 | 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |

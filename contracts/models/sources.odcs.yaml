@@ -82,41 +82,22 @@ schema:
   physicalType: table
   description: >-
     The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the
-    effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. No
-    snapshot, no rows. The build never reads the admin's database.
+    effective decisions of the build's snapshot (a draft's, or the served build's), as it was handed them (raw
+    owner_decisions). No snapshot, no rows. The build never reads the admin's database.
+  customProperties:
+  - property: source
+    value: owner_decisions
   properties:
   - name: decision_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The decision's own id.
   - name: subject_kind
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      What it is about: a product, or a product version.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
-    enum:
-    - value: coffee_id
-    - value: input_hash
   - name: subject
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The id of what it is about.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: action
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      What the owner decided.
-    enum:
-    - value: include
-    - value: exclude
 # status: ok, error, unavailable (a closed, deactivated or password-protected store), or crashed (not fetched:
 # quarantined for the week after it was in flight in two attempts of its crawl that died). partial: an ok fetch that
 # read only part of the catalog (null in files from before raw contract 1.2.0: complete). challenge: a failed fetch an
@@ -230,34 +211,16 @@ schema:
   physicalType: table
   description: >-
     The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served
-    build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter). From var
-    prefilter_path, a Parquet file coffeedata.decisions wrote from the checked snapshots; no file, no rows. The build
-    never reads the admin's database.
+    build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter), as the build was
+    handed them (raw keyword_filters). No file, no rows. The build never reads the admin's database.
+  customProperties:
+  - property: source
+    value: keyword_filters
   properties:
   - name: phrase
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The word or phrase, lower case with single spaces, matched literally and as whole words.
   - name: field
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      What it is matched against.
-    enum:
-    - value: title
-    - value: product_type
-    - value: tags
   - name: applies
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      In this build's snapshot, so int_products applies it.
   - name: baseline
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      In the served build's snapshot (what customers get now), so excluding by it isn't new.
   - name: filter_key
     logicalType: string
     physicalType: varchar
@@ -267,6 +230,8 @@ schema:
     primaryKeyPosition: 1
     unique: true
     required: true
+    customProperties:
+    - {property: expression, value: "field || ':' || phrase"}
 - name: stg_registry_records
   physicalName: stg_registry_records
   physicalType: table
@@ -379,59 +344,68 @@ schema:
   description: >-
     One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters int_registry
     starts from, empty text read as null.
+  customProperties:
+  - property: source
+    value: roaster_list
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: name
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's name.
   - name: city
     logicalType: string
     physicalType: varchar
     description: >-
       Its city, where the list has one.
+    customProperties:
+    - {property: expression, value: "nullif(city, '')"}
   - name: state
     logicalType: string
     physicalType: varchar
     description: >-
       Its state, where the list has one.
+    customProperties:
+    - {property: expression, value: "nullif(state, '')"}
   - name: locations
     logicalType: integer
     physicalType: integer
     description: >-
       Its store count; 1 where the list states none.
+    customProperties:
+    - {property: expression, value: "cast(nullif(locations, '') as integer)"}
+    - {property: default, value: 1}
   - name: opted_out
     logicalType: boolean
     physicalType: boolean
     description: >-
       The roaster asked not to be crawled.
+    customProperties:
+    - {property: expression, value: "opted_out = 'true'"}
+    - {property: default, value: false}
   - name: seed_host
     logicalType: string
     physicalType: varchar
     description: >-
       The host the list recorded, if any.
+    customProperties:
+    - {property: expression, value: "nullif(final_host, '')"}
   - name: seed_platform
     logicalType: string
     physicalType: varchar
     description: >-
       The platform the list recorded, if any.
+    customProperties:
+    - {property: expression, value: "nullif(platform, '')"}
   - name: seed_probed
     logicalType: date
     physicalType: date
     description: >-
       When its host was last probed, if recorded.
+    customProperties:
+    - {property: expression, value: "cast(nullif(last_probed, '') as date)"}
   - name: sources
-    logicalType: string
-    physicalType: varchar
     description: >-
       Where the seed knows it from (overture, curated), joined with +.
   - name: is_open_source
@@ -439,16 +413,22 @@ schema:
     physicalType: boolean
     description: >-
       Known from Overture, the curated list or a manual add.
+    customProperties:
+    - {property: expression, value: "is_open_source(sources)"}
   - name: country
     logicalType: string
     physicalType: varchar
     description: >-
       ISO 3166-1 alpha-2 where the list states it: a store outside the US.
+    customProperties:
+    - {property: expression, value: "nullif(country, '')"}
   - name: alias_of
     logicalType: string
     physicalType: varchar
     description: >-
       Hand-checked: another roaster_id that serves the same store.
+    customProperties:
+    - {property: expression, value: "nullif(lower(trim(alias_of)), '')"}
 - name: stg_screen_places
   physicalName: stg_screen_places
   physicalType: table

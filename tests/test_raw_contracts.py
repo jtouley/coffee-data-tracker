@@ -63,9 +63,12 @@ def test_a_contract_says_whose_it_is_and_describes_every_column(name):
 @pytest.mark.parametrize("name", NAMES)
 def test_columns_are_in_the_lakes_order_and_name_its_files(name):
     """covenant compares the columns and types with lake.SCHEMAS, in any order. dbt's base models take the contract's
-    order, and lakeGlob says where a table's files are."""
+    order, and lakeGlob says where a table's files are. One that a build is handed as a file is no table of the lake
+    (tests/test_handed_files.py)."""
     for table, doc in _tables(name).items():
-        if doc["physicalType"] == "table":
+        handed = "dbtVariable" in {c["property"] for c in doc.get("customProperties") or []}
+        assert handed != (table in SCHEMAS or doc["physicalType"] != "table"), table
+        if doc["physicalType"] == "table" and not handed:
             assert list(contracted(name, table)) == SCHEMAS[table].names, table
             globs = [c["value"] for c in doc["customProperties"] if c["property"] == "lakeGlob"]
             assert globs == [(lake.GLOBS | lake.OPS_GLOBS)[table]], table

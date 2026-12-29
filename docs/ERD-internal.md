@@ -1081,11 +1081,11 @@ erDiagram
 | `stg_bags` | staging | 12 | One row per current bag: the latest record of each bag_id (finishing or correcting a bag is a new record), without deleted bags. | unique_key: bag_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_bodies` | staging | 2 | One row per description text (body_hash), which the lake keeps once per run that first saw it. | unique_key: body_hash | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_builds` | staging | 6 | One row per recorded build and whether it passed; the one definition of a passing build. | unique_key: build_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_decisions` | staging | 4 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), from var decisions_path. | unique_key: subject_kind, subject | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_decisions` | staging | 4 | The owner's include and exclude decisions this build applies, one row per subject (coffee_id or input_hash): the effective decisions of the build's snapshot (a draft's, or the served build's), as it was handed them (raw owner_decisions). | unique_key: subject_kind, subject | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_enrichments` | staging | 17 | One row per product and description (roaster_id, product_id, body_hash): its current extracted attributes from the append-only raw enrichments. | unique_key: roaster_id, product_id, body_hash | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_equipment` | staging | 14 | One row per piece of equipment (grinder, machine or basket): the latest record of each equipment_id. | unique_key: equipment_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_fetches` | staging | 12 | One row per fetch attempt (raw fetches, raw contract 1.2.0), ok or not. | unique_key: roaster_id, batch_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
-| `stg_prefilter` | staging | 5 | The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter). | unique_key: filter_key | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
+| `stg_prefilter` | staging | 5 | The owner's keyword filters (the admin's Filters page), one row per filter of this build's snapshot or of the served build's: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter), as the build was handed them (raw keyword_filters). | unique_key: filter_key | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_probes` | staging | 7 | One row per probe of a roaster's site (raw probes): whether it answered, the host it resolved to and the platform found there. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_registry_records` | staging | 9 | One row per record of the lake's raw registry: a roaster added by discovery (overture-&lt;release&gt;, osm) or by hand (manual), plus each place of the source list (candidates) the build's snapshot flags as a roaster that the registry doesn't list (var source_roasters), with is_open_source. | unique_key (warn, not a key): roaster_id, source, added_at, name, city, state, locations, opted_out; nullable: source, name, city, state, locations, opted_out | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
 | `stg_roaster_seed` | staging | 13 | One row per roaster in the seed list (config/roasters.csv): the curated and Overture-derived roasters int_registry starts from, empty text read as null. | unique_key: roaster_id | [contracts/models/sources.odcs.yaml](../contracts/models/sources.odcs.yaml) |
@@ -1277,6 +1277,15 @@ erDiagram
         integer status "nested"
         varchar body "nested"
     }
+    base_keyword_filters {
+        varchar phrase PK
+        varchar field PK
+    }
+    base_owner_decisions {
+        varchar decision_id
+        varchar subject_kind PK
+        varchar subject PK
+    }
     base_probes {
         varchar batch_id
         varchar roaster_id
@@ -1292,6 +1301,9 @@ erDiagram
     }
     base_registry {
         varchar roaster_id
+    }
+    base_roaster_list {
+        varchar roaster_id PK
     }
     base_run_manifests {
         varchar manifest_id
@@ -1356,8 +1368,11 @@ erDiagram
 | `base_enrichments` | base | 17 | Not stated in the model's description. | none tested | [contracts/internal/enrichment.odcs.yaml](../contracts/internal/enrichment.odcs.yaml) |
 | `base_equipment` | base | 14 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
 | `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `base_keyword_filters` | base | 4 | The owner's keyword filters (coffeedata.classify.KeywordFilter), one row per filter of the build's snapshot or of the served build's. | unique_key: field, phrase | [contracts/internal/prefilter.odcs.yaml](../contracts/internal/prefilter.odcs.yaml) |
+| `base_owner_decisions` | base | 4 | The owner's include and exclude decisions a build applies, one row per subject, from the snapshot it was handed (docs/design/admin-registry.md, 2.4), whose digest coffeedata.decisions checked first. | unique_key: subject_kind, subject | [contracts/internal/decisions.odcs.yaml](../contracts/internal/decisions.odcs.yaml) |
 | `base_probes` | base | 9 | Not stated in the model's description. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
 | `base_registry` | base | 11 | Roasters added to the registry by discovery (overture-&lt;release&gt;, osm) or by hand (manual), one row per record. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
+| `base_roaster_list` | base | 15 | The hand-kept and Overture-derived roasters the registry starts from, one row per roaster. | unique_key: roaster_id | [contracts/internal/roasters.odcs.yaml](../contracts/internal/roasters.odcs.yaml) |
 | `base_run_manifests` | base | 9 | What an ingest set out to fetch, written before its first request: one row per roaster. | none tested | [contracts/internal/manifest.odcs.yaml](../contracts/internal/manifest.odcs.yaml) |
 | `base_run_overrides` | base | 6 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
 | `base_screen_products` | base | 11 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
@@ -1386,6 +1401,7 @@ erDiagram
 | `base_equipment.user_id` | no |
 | `base_fetches.batch_id` | no |
 | `base_fetches.roaster_id` | no |
+| `base_owner_decisions.decision_id` | no |
 | `base_probes.batch_id` | no |
 | `base_probes.roaster_id` | no |
 | `base_registry.roaster_id` | no |

@@ -116,8 +116,12 @@ def project(lake: Lake, *, rules_only: bool = False) -> Project:
     return here
 
 
-def raw_tables(found: Project) -> list[str]:
-    return sorted(t.id for t in load_tables(found).values() if t.is_raw)
+def raw_tables(found: Project) -> tuple[list[str], list[str]]:
+    """The raw tables that are the lake's, and those that are one file a build is handed, by the variable that the
+    contract names."""
+    raw = sorted((t for t in load_tables(found).values() if t.is_raw), key=lambda t: t.id)
+    handed = [t.id for t in raw if t.custom("dbtVariable")]
+    return [t.id for t in raw if t.id not in handed], handed
 
 
 def _under(root: Path, glob: str) -> dict[str, Path]:
@@ -250,9 +254,10 @@ def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = F
     runs = at / "builds" / release.RUNS
     before = len(read_records(runs))
     draft = given.notes.get("draft")
-    staged = Staged(
-        lake_files(lake, raw_tables(found)), given.variables, given.paths, attached=given.attached
-    )
+    of_lake, handed = raw_tables(found)
+    files = lake_files(lake, of_lake)
+    files |= {t: {} for t in handed}  # covenant asks for each raw table by name
+    staged = Staged(files, given.variables, given.paths, attached=given.attached)
     try:
         made = run.build(
             found, at, rebuild=twice, staged=staged, notes=given.notes,

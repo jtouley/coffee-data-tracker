@@ -3,9 +3,9 @@ version: 2
 models:
 - name: stg_prefilter
   description: 'The owner''s keyword filters (the admin''s Filters page), one row per filter of this build''s
-    snapshot or of the served build''s: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter).
-    From var prefilter_path, a Parquet file coffeedata.decisions wrote from the checked snapshots; no
-    file, no rows. The build never reads the admin''s database.'
+    snapshot or of the served build''s: a field and a word or phrase matched as whole words (coffeedata.classify.KeywordFilter),
+    as the build was handed them (raw keyword_filters). No file, no rows. The build never reads the admin''s
+    database.'
   config:
     contract:
       enforced: true
