@@ -30,6 +30,8 @@ from .lake import SCHEMAS, Lake
 # customers, which covenant calls accept_shrink where that is more than a release may take by itself (_move).
 ACTIONS = {"serve": "serve", "accept_shrink": "serve", "serve_draft": "publish", "rollback": "rollback",
            "reexport": "reexport"}  # fmt: skip
+# The reason in covenant's log for a release that an image from before covenant served (build.ready).
+TAKEN_UP = "served by an image from before covenant"
 
 
 def files(event: Event, folder: Path) -> dict[str, Path]:
@@ -37,8 +39,11 @@ def files(event: Event, folder: Path) -> dict[str, Path]:
     record = _record(event.directory)
     if event.kind == "run":
         return _run(event, record, folder)
-    # The release in use when covenant began is already in serving_log, by the build that served it.
-    if "adopted" in record["notes"] and event.entry["action"] == "serve":
+    # What covenant only took over is already in serving_log, by the build that served it: the release in use when
+    # covenant began, and one that an image from before it served since.
+    if event.entry["action"] == "serve" and (
+        "adopted" in record["notes"] or event.entry["reason"] == TAKEN_UP
+    ):
         return {}
     return _move(event, record, folder)
 

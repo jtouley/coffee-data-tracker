@@ -17,7 +17,7 @@ import re
 import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -33,7 +33,7 @@ from covenant.lake.huggingface import HuggingFace
 from covenant.project import Project, Remote
 
 from . import lake as lakes
-from . import lineage, quality
+from . import lineage, quality, releases
 from .lake import GLOBS, Lake
 from .lake import builds_home as home
 
@@ -244,7 +244,26 @@ def ready(lake: Lake) -> str | None:
         if (before := next(may, None)) is not None:
             _take_in(lake, found, before)
         _take_in(lake, found, now, in_use=True)
+    _take_up(lake, found)
     return release.latest_id(builds)
+
+
+def _take_up(lake: Lake, found: Project) -> None:
+    """Have covenant go on from the release that customers get, where another served it. An image from before covenant
+    writes marts/ and serving_log and leaves covenant's own record as it was, so once this code is back the next build
+    would be compared with an older release, and `rollback` would pass over the newest. A release that covenant moved
+    to later than marts/release.parquet says is one that this machine has not pushed yet, and stays."""
+    at, now = home(lake), quality.served(lake) or {}
+    build_id, served_at = now.get("build_id"), now.get("served_at")
+    moves = [e for e in release.serving_log(at / "builds") if e["action"] in release.MOVES]
+    if not (build_id and served_at and moves) or build_id == release.latest_id(at / "builds"):
+        return
+    if served_at <= datetime.fromisoformat(moves[-1]["at"]):
+        return
+    _have(lake, found, build_id)
+    with run.one_at_a_time(at):
+        release.serve(at / "builds", build_id, reason=releases.TAKEN_UP)
+    log.info("%s is served, by an image from before covenant: covenant goes on from it", build_id)
 
 
 def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = False) -> Made:

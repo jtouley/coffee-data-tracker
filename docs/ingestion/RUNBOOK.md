@@ -97,7 +97,9 @@ echo "pin: ${PINNED:?not verified. STOP: pin nothing}"
 - everything skipped: ci was red on that commit, or main moved on while ci ran (then the newer commit's run builds
   the image: pull again).
 
-Don't pin an older commit's image to get past this without meaning to run that older code.
+Don't pin an older commit's image to get past this without meaning to run that older code. One from before covenant
+builds and serves as it did then; once a newer image is pinned again, its first job goes on from the release that the
+older one served last (`build.ready`), and of the others the older one served, `rollback` finds one only by `--to`.
 
 "No valid provenance": the image was pushed but signing failed, or it wasn't built by `deploy.yml` on main from
 that commit. **Re-run failed jobs** on the run builds, pushes and signs it again. Until the script prints an image,

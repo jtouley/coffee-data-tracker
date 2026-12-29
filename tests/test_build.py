@@ -3,11 +3,13 @@ the lake's files a build reads, the release that was served before covenant, goi
 push writes. A whole build with dbt is in test_quality.py, test_drafts.py and test_smoke_dbt.py."""
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from shutil import copyfile
 from types import SimpleNamespace
 
 import duckdb
 import pytest
+from covenant.build import release
 from covenant.build import run as covenant_run
 from covenant.files import read_records
 from covenant.lake.exports import Event
@@ -19,6 +21,7 @@ from .lakehelp import build_rows, product, run
 
 GATE = "test.coffeedata.verdicts_cover_catalog"
 W1, W2, W3 = "20261020T060000-aaaaaa", "20261027T060000-bbbbbb", "20261103T060000-cccccc"
+W4 = "20261110T060000-dddddd"
 
 
 @pytest.fixture(autouse=True)
@@ -52,15 +55,16 @@ def _before(
         )
 
 
-def _serve_before(lake, build_id: str) -> None:
+def _serve_before(lake, build_id: str, at: datetime | None = None) -> None:
     """It was served then: a row of serving_log and the pointer."""
-    at = datetime.strptime(build_id[:15], "%Y%m%dT%H%M%S").replace(tzinfo=UTC)
-    monday = date.fromordinal(at.date().toordinal() - 1)
+    made = datetime.strptime(build_id[:15], "%Y%m%dT%H%M%S").replace(tzinfo=UTC)
+    at, monday = at or made, date.fromordinal(made.date().toordinal() - 1)
     row = {"served_at": at, "action": "serve", "build_id": build_id, "run_date": monday, "reason": "weekly"}
-    lake.write("serving_log", f"serving_log/serve_id={build_id}.parquet", [row])
+    lake.write("serving_log", f"serving_log/serve_id={at:%Y%m%dT%H%M%S}-{build_id}.parquet", [row])
     (lake.root / "marts").mkdir(exist_ok=True)
     duckdb.sql(
-        f"copy (select '{build_id}' as build_id, '{monday}' as run_date, 'weekly' as reason) "
+        f"copy (select '{build_id}' as build_id, '{monday}' as run_date, timestamptz '{at.isoformat()}' as served_at, "
+        "'weekly' as reason) "
         f"to '{lake.root}/marts/release.parquet' (format parquet)"
     )
 
@@ -95,6 +99,91 @@ def test_the_release_served_before_covenant_is_taken_in_with_the_one_before_it(l
     con = duckdb.connect(str(build.served_tables(lake, lake.root.parent / "served.duckdb")), read_only=True)
     assert con.execute("select distinct release_build_id from public_coffee").fetchall() == [(W1,)]
     con.close()
+
+
+def _marts(lake) -> set[str]:
+    """The releases that the marts' rows are of."""
+    marts = [p for p in (lake.root / "marts").glob("*.parquet") if p.stem in quality.SERVED_MARTS]
+    assert len(marts) == len(quality.SERVED_MARTS)
+    return {b for p in marts for (b,) in duckdb.sql(f"select release_build_id from '{p}'").fetchall()}
+
+
+@pytest.fixture
+def back_again(lake):
+    """covenant served W2. An image from before it then built and served W3: the marts, their pointer and a row of
+    serving_log, and nothing in covenant's own folder."""
+    for b in (W1, W2):
+        _before(lake, b)
+        _serve_before(lake, b)
+    build.ready(lake)
+    build.rollback(lake, W1, "a move of covenant's own")
+    build.rollback(lake, W2, "and back")
+    build.push(lake)
+    assert _marts(lake) == {W2}
+    _before(lake, W3)
+    _serve_before(lake, W3, at=datetime.now(UTC) + timedelta(minutes=1))
+    for t in quality.SERVED_MARTS:
+        copyfile(quality.release_files(lake, W3)[t], lake.root / f"marts/{t}.parquet")
+    return lake
+
+
+def test_what_an_image_from_before_covenant_served_since_is_gone_on_from(back_again, monkeypatch):
+    lake, seen = back_again, []
+    builds, log = build.home(back_again) / "builds", _log(back_again)
+    assert release.latest_id(builds) == W2
+    assert build.ready(lake) == W3
+    assert build.ready(lake) == W3  # and once
+    assert [(e["from"], e["to"], e["reason"]) for e in release.serving_log(builds) if e["to"] == W3] == [
+        (W2, W3, releases.TAKEN_UP)
+    ]
+
+    # The next build is compared with it, and one that is held leaves customers' files as they were.
+    def held(found, at, **k):
+        seen.append(release.latest_id(at / "builds"))
+        release.hold(at / "builds", "build-1", "9 rows went")
+        raise covenant_run.BuildHeld("build-1", "9 rows went")
+
+    pointer = (lake.root / "marts/release.parquet").read_bytes()
+    made = _made(lake, monkeypatch, held)
+    assert (seen, made.served) == ([W3], False)
+    build.push(lake)
+    assert _marts(lake) == {W3} and (lake.root / "marts/release.parquet").read_bytes() == pointer
+    assert _log(lake) == log  # it served it, and says so already
+
+    # A later one is served: going back finds it, and the one before it after that.
+    _before(lake, W4)
+    build._take_in(lake, build.project(lake), W4)
+    release.serve(builds, W4, reason="passed its tests")
+    assert build.rollback(lake, None, "bad prices") == W3
+    build.push(lake)
+    assert _marts(lake) == {W3} and quality.served(lake)["build_id"] == W3
+    assert ("rollback", W3, W4, "bad prices") in _log(lake)
+    assert build.rollback(lake, None, "that too") == W2
+
+
+def test_an_image_from_before_covenant_may_go_back_to_a_release_covenant_knows(back_again):
+    """Its `rollback` is a move too, and to a release that is here already nothing is taken in."""
+    lake = back_again
+    _serve_before(lake, W1, at=datetime.now(UTC) + timedelta(minutes=2))
+    assert build.ready(lake) == W1
+    before = _log(lake)
+    build.push(lake)
+    assert _log(lake) == before and quality.served(lake)["build_id"] == W1
+
+
+def test_a_move_that_is_not_pushed_yet_stays(lake):
+    """marts/release.parquet still names the release before: covenant's move is the later one."""
+    for b in (W1, W2):
+        _before(lake, b)
+        _serve_before(lake, b)
+    build.ready(lake)
+    build.rollback(lake, W1, "bad prices")
+    assert quality.served(lake)["build_id"] == W2
+    said = release.serving_log(build.home(lake) / "builds")
+    assert build.ready(lake) == W1
+    build.push(lake)
+    assert build.ready(lake) == W1 and quality.served(lake)["build_id"] == W1
+    assert release.serving_log(build.home(lake) / "builds") == said
 
 
 def test_a_release_whose_verdicts_were_not_checked_is_not_gone_back_to(lake):
