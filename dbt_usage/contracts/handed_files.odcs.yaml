@@ -1,0 +1,67 @@
+# The files a usage build is handed beside the events (usage_build.build), one table each: the pinned geo files, what
+# the lock says of them, and the served release the clicks are checked against. No rows where there is no file.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-handed-files
+name: 'Usage: the files a build is handed'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What stands in the files, so that a build reads them by it and stops at another shape.
+  usage: 'Private: read by the usage project''s staging alone; never published.'
+  limitations: A file is checked against config/geo.lock before the build; these are its columns, not its hash.
+customProperties:
+- {property: audience, value: internal}
+- {property: producer, value: 'coffeedata geo-update (src/coffeedata/geo.py), and the main build''s release'}
+- {property: consumers, value: dbt_usage/contracts/ (staging)}
+schema:
+- name: geo_ranges
+  physicalName: geo_ranges
+  physicalType: table
+  description: The pinned DB-IP "IP to City Lite" file, as src/coffeedata/geo.py prepared it.
+  properties:
+  - {name: ip_start, logicalType: string, physicalType: varchar, description: "The range's first address, 32 hex digits (IPv4 IPv4-mapped)."}
+  - {name: ip_end, logicalType: string, physicalType: varchar, description: "The range's last address, same encoding."}
+  - {name: country, logicalType: string, physicalType: varchar, description: "ISO 3166-1 alpha-2; empty where DB-IP has none."}
+  - {name: region, logicalType: string, physicalType: varchar, description: Region (state) name.}
+  - {name: city, logicalType: string, physicalType: varchar, description: City name as DB-IP writes it.}
+- name: geo_cities
+  physicalName: geo_cities
+  physicalType: table
+  description: The pinned GeoNames file, places of 50,000 people or more, under every name DB-IP may use for them.
+  properties:
+  - {name: country, logicalType: string, physicalType: varchar, description: ISO 3166-1 alpha-2.}
+  - {name: region, logicalType: string, physicalType: varchar, description: Region (state) name.}
+  - {name: city, logicalType: string, physicalType: varchar, description: City name in lower case.}
+  - {name: population, logicalType: integer, physicalType: bigint, description: "GeoNames' population (the largest, when two share the name)."}
+- name: geo_lock
+  physicalName: geo_lock
+  physicalType: table
+  description: What config/geo.lock says of the two geo files.
+  properties:
+  - {name: geo_key, logicalType: string, physicalType: varchar, description: "The lock's key (dbip_city_lite, geonames_cities)."}
+  - {name: file, logicalType: string, physicalType: varchar, description: The locked file.}
+  - {name: release, logicalType: string, physicalType: varchar, description: Its release date.}
+  - {name: sha256, logicalType: string, physicalType: varchar, description: "Its sha256, checked before dbt ran."}
+- name: catalog_roasters
+  physicalName: catalog_roasters
+  physicalType: table
+  description: The served release's dim_roaster, the columns read here.
+  properties:
+  - {name: roaster_id, logicalType: string, physicalType: varchar, description: The roaster's id.}
+  - {name: roaster_name, logicalType: string, physicalType: varchar, description: Its name.}
+  - {name: city, logicalType: string, physicalType: varchar, description: Its city.}
+  - {name: state, logicalType: string, physicalType: varchar, description: Its state.}
+- name: catalog_coffees
+  physicalName: catalog_coffees
+  physicalType: table
+  description: The served release's dim_coffee, the columns read here.
+  properties:
+  - {name: coffee_id, logicalType: string, physicalType: varchar, description: The coffee's id.}
+  - {name: title, logicalType: string, physicalType: varchar, description: Its title.}
+  - {name: origin_country, logicalType: string, physicalType: varchar, description: Its country of origin.}
+  - {name: process, logicalType: string, physicalType: varchar, description: Its process.}

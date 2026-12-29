@@ -28,7 +28,7 @@ models:
     - not_null
   - name: population
     data_type: bigint
-    description: GeoNames population.
+    description: GeoNames' population (the largest, when two share the name).
   data_tests:
   - unique_key:
       arguments:

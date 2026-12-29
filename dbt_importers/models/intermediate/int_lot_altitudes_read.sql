@@ -5,7 +5,7 @@ select
     cast(src."row" as integer) as "row",
     cast(src."altitude_lo" as integer) as "altitude_lo",
     cast(src."altitude_hi" as integer) as "altitude_hi"
-from {{ ref('int_importer_marks') }} as src
+from {{ ref('int_importer_altitudes') }} as src
 union all by name
 select
     cast(src."week" as date) as "week",

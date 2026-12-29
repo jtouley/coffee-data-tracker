@@ -33,6 +33,8 @@ schema:
     primaryKeyPosition: 1
     required: true
   - name: ip_end
+    required: true
+    unique: true
   - name: filler
     logicalType: boolean
     physicalType: boolean
@@ -61,6 +63,27 @@ schema:
     customProperties:
     - property: expression
       value: case when filler then null else city_name(src.city) end
+  - name: country_run
+    logicalType: integer
+    physicalType: bigint
+    description: The same number for ranges in a row that name the same country, and another where one between them doesn't.
+    customProperties:
+    - property: expression
+      value: row_number() over (order by ip_start) - row_number() over (partition by filler, src.country order by ip_start)
+  - name: region_run
+    logicalType: integer
+    physicalType: bigint
+    description: The same number for ranges in a row that name the same country and region, and another where one between them doesn't.
+    customProperties:
+    - property: expression
+      value: row_number() over (order by ip_start) - row_number() over (partition by filler, src.country, src.region order by ip_start)
+  - name: city_run
+    logicalType: integer
+    physicalType: bigint
+    description: The same number for ranges in a row that name the same three, and another where one between them doesn't.
+    customProperties:
+    - property: expression
+      value: row_number() over (order by ip_start) - row_number() over (partition by filler, src.country, src.region, city_name(src.city) order by ip_start)
 - name: int_usage_location_agreed
   physicalName: int_usage_location_agreed
   physicalType: table

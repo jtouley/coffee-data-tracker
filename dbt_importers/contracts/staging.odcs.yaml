@@ -1,4 +1,4 @@
-# Written for covenant (contracts.md): each stored lot once (by hand: it reads raw), and its cells one a row.
+# Written for covenant (contracts.md): each stored lot once, read from the files, and its cells one a row.
 apiVersion: v3.2.0
 kind: DataContract
 id: importers-staging
@@ -22,6 +22,15 @@ schema:
   physicalType: table
   description: One row per stored lot (the importers dataset's raw layer, importer_raw), every stored week, read once
     even when a week is both staged and published. Its cells are the page's, word for word.
+  customProperties:
+  - property: source
+    value: importer_raw
+  - property: filter
+    value: importer is not null
+  - property: latest
+    value:
+      key: [week, importer, row]
+      order: [fetched_at]
   properties:
   - name: week
     description: The Monday of the week the page was fetched.
@@ -33,7 +42,6 @@ schema:
   - name: fetched_at
     logicalType: timestamp
     physicalType: TIMESTAMP WITH TIME ZONE
-    description: When the page was fetched (UTC).
   - name: importer
     description: 'cafe_imports, interamerican or royal_coffee. A new importer only warns: its lots are derived with every
       rule abstaining (int_importer_inputs gives it no inputs) until rules are written for it.'
@@ -53,11 +61,9 @@ schema:
   - name: source_url
     logicalType: string
     physicalType: VARCHAR
-    description: The page the lot was read from.
   - name: parser_version
     logicalType: string
     physicalType: VARCHAR
-    description: The version of the code that read the page.
   - name: row
     description: The lot's position on the page (Royal, in the listing) that week.
     primaryKey: true
@@ -68,7 +74,6 @@ schema:
   - name: url
     logicalType: string
     physicalType: VARCHAR
-    description: The lot's own page on the importer's site; null when its row links to none.
   - name: cells
     description: Every cell of the lot's row under the page's header (Royal, every kept field), verbatim.
     logicalType: array

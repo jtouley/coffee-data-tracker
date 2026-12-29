@@ -50,6 +50,13 @@ CEILING = {  # dupes: distinct pairs flagged (count); price: weighted share of f
 }
 
 
+# The tables the two warnings read between dim_coffee and themselves, each after the ones it reads.
+STEPS = (
+    "ops_title_keys", "ops_listed_titles", "ops_title_listings", "ops_roaster_titles", "ops_shared_titles",
+    "ops_priced_coffees", "ops_price_peers", "ops_price_centres", "ops_price_deviations", "ops_price_spreads",
+)  # fmt: skip
+
+
 @pytest.fixture(scope="module")
 def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     """The eval's redrawn samples (its data dir) and both warnings' rows, from the SQL dbt compiles over the
@@ -60,7 +67,7 @@ def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     db = tmp / "coffee.duckdb"
     r = subprocess.run(
         ["dbt", "compile", "--project-dir", "dbt", "--profiles-dir", "dbt", "--target-path", str(tmp / "target"),
-         "--log-path", str(tmp / "logs"), "--select", "near_duplicate_roasters price_per_100g_outliers"],
+         "--log-path", str(tmp / "logs"), "--select", " ".join(("near_duplicate_roasters", "price_per_100g_outliers", *STEPS))],
         cwd=ROOT, env=os.environ | {"COVENANT_WAREHOUSE": str(db)}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
@@ -75,6 +82,8 @@ def built(tmp_path_factory) -> tuple[Path, dict[str, set]]:
     # the eval's items code writes label evidence too, which reads the latest snapshot: none is needed here
     con.execute("create table int_snapshots (coffee_id varchar, run_date date, variants struct(title varchar, "
                 "price_usd double, grams integer, available boolean)[])")  # fmt: skip
+    for step in STEPS:
+        con.execute(f"create table {step} as {(compiled / 'models' / 'ops' / f'{step}.sql').read_text()}")
     flags = {
         "dupes": {f"{a}|{b}" for a, b in con.execute(
             f"select roaster_a, roaster_b from ({(compiled / 'tests' / 'near_duplicate_roasters.sql').read_text()})").fetchall()},

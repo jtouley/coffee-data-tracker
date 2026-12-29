@@ -20,7 +20,8 @@ select
     cast(j3."__j3_last_probed" as date) as "last_probed",
     cast(j4."__j4_run_date" as date) as "last_ok_run",
     cast(j2."__j2_last_fetch" as timestamp with time zone) as "last_fetch",
-    cast((case when opted_out then 'opted_out' when j2."__j2_recent_runs" >= {{ covenant_setting(var("max_failures"), "max_failures", "INTEGER") }} and j2."__j2_recent_failures" = j2."__j2_recent_runs" and (j3."__j3_probed_at" is null or j3."__j3_probed_at" < j2."__j2_last_fetch" or j3."__j3_probe_status" <> 'ok') then 'unreachable' when platform is null or starts_with(platform, 'http_') then 'unreachable' when j4."__j4_roaster_id" is null then 'pending' when j4."__j4_coffees" > 0 then 'active' when j4."__j4_products" > 0 then 'no_coffee' else 'no_catalog' end) as varchar) as "crawl_status"
+    cast((j2."__j2_recent_runs" >= {{ covenant_setting(var("max_failures"), "max_failures", "INTEGER") }} and j2."__j2_recent_failures" = j2."__j2_recent_runs" and (j3."__j3_probed_at" is null or j3."__j3_probed_at" < j2."__j2_last_fetch" or j3."__j3_probe_status" <> 'ok')) as boolean) as "only_fails_lately",
+    cast((case when opted_out then 'opted_out' when only_fails_lately then 'unreachable' when platform is null or starts_with(platform, 'http_') then 'unreachable' when j4."__j4_roaster_id" is null then 'pending' when j4."__j4_coffees" > 0 then 'active' when j4."__j4_products" > 0 then 'no_coffee' else 'no_catalog' end) as varchar) as "crawl_status"
 from {{ ref('int_registry') }} as src
 left join (select "roaster_id" as "__key1", "is_chain" as "__j1_is_chain" from {{ ref('dec_chain_overrides') }}) as j1 on src."roaster_id" = j1."__key1"
 left join (select "roaster_id" as "__key1", "first_catalog_run" as "__j2_first_catalog_run", "last_fetch" as "__j2_last_fetch", "recent_runs" as "__j2_recent_runs", "recent_failures" as "__j2_recent_failures" from {{ ref('int_roaster_fetch_history') }}) as j2 on src."roaster_id" = j2."__key1"

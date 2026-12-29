@@ -6,7 +6,7 @@ name: coffeedata_usage
 contracts: ["contracts/internal/usage.odcs.yaml", "dbt_usage/contracts/*.odcs.yaml"]
 arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
 dbt: dbt_usage
-raw: {dir: null, prefix: raw_, read: typed, macro: usage_raw}  # checked, with no table of its own: it would hold the masked address
+raw: {dir: null, prefix: raw_, read: typed}  # checked, with no table of its own: it would hold the masked address
 handwritten: allow
 enum_severity: error
 custom_properties: [audience, consumers, lakeGlob, producer]
@@ -20,7 +20,6 @@ layer_exceptions:
 build:
   private: true  # what dbt says can quote a search, so it stays in a file
   tests: after  # a failed check, the detector's above all, never stops a report from being built
-  unit_tests: false  # the tests run them (usage_build.build(unit_tests=True))
   command: coffeedata usage-build
 # The thresholds of the reports (design sections 3 and 5); their values stand under vars: in dbt_project.yml.
 settings:
@@ -43,14 +42,9 @@ rules:
   second_held_back: {arguments: [BIGINT, BIGINT], returns: BOOLEAN, macro: second_held_back, description: A second place to hold back beside a lone small one}
   is_filler_range: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER], returns: BOOLEAN, macro: is_filler_range, description: "Whether a DB-IP row is filler, which names no network's place"}
   city_name: {arguments: [VARCHAR], returns: VARCHAR, macro: city_name, description: A city's name without its neighbourhood}
-sql_functions: [strip_accents, to_json, concat, regexp_split_to_array]
+sql_functions: [concat_ws, strip_accents, to_json, concat, regexp_split_to_array]
 # What `covenant lint sql` lets through: the models that stay by hand. Each that is read later has a contract.
 sql:
   exceptions:
-    - {kind: by_hand, model: stg_usage_events, what: parsing, reason: "types the raw rows and keeps one copy of an event in an order over the whole row, the address among it; covenant would need a base model that names the address"}
     - {kind: by_hand, model: stg_usage_ip_prefixes, what: parsing, reason: "the same copy of an event as stg_usage_events, its address alone; covenant would need a base model that names the address"}
-    - {kind: by_hand, model: stg_geo_cities, what: files, reason: "reads a file a build is handed; a raw contract would need the base model of the events too"}
-    - {kind: by_hand, model: stg_geo_ranges, what: files, reason: "reads a file a build is handed; a raw contract would need the base model of the events too. Its filler rule is int_geo_ranges'"}
-    - {kind: by_hand, model: stg_usage_catalog, what: parsing, reason: "reads the two release files a build is handed; a raw contract would need the base model of the events too"}
-    - {kind: by_hand, model: ops_usage_build, what: parsing, reason: "rows from the variable geo_lock; handing it as a file would need the base model of the events too"}
-    - {kind: by_hand, model: int_usage_location_agreed, what: parsing, reason: "joins each block to the ranges it overlaps and keeps only what they agree on; a table between the two would list every place a visitor's block covers"}
+    - {kind: by_hand, model: int_usage_location_agreed, what: parsing, reason: "reads the address, so what it joins it to may stand in no table; a contract would need one for each of the two joins"}

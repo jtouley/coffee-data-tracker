@@ -1190,7 +1190,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=134 " in r.stdout
+    assert "PASS=155 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1653,6 +1653,12 @@ GUARD_BREAKS = {
 }
 
 
+# A guard that reads steps of its own reads tables: they are built again over the bad row, as a build would.
+GUARD_STEPS = {
+    "public_values_have_open_provenance": "ops_coffee_roasters ops_published_values ops_published_roasters",
+}
+
+
 def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path):
     """price_per_100g_in_range, sane_coffee_listings, unique_runs, public_tables_are_facts_only,
     variant_grams_are_valid, public_tables_have_no_chain, public_values_have_open_provenance, public_states_are_usps,
@@ -1676,6 +1682,9 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
         assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
         with duckdb.connect(str(db)) as con:
             con.execute(break_it)
+        if guard in GUARD_STEPS:
+            steps = run_dbt(lake, tmp_path, "run", "--select", GUARD_STEPS[guard])
+            assert steps.returncode == 0, (guard, steps.stdout[-2000:])
         bad = run_dbt(lake, tmp_path, "test", "--select", guard)
         assert bad.returncode != 0 and "ERROR=1 " in bad.stdout, (guard, bad.stdout[-2000:])
         shutil.copy(clean, db)

@@ -6,7 +6,8 @@ select
     cast((nullif(regexp_replace(trim(city_raw), '\s+', ' ', 'g'), '')) as varchar) as "city_spaced",
     cast((regexp_replace(city_spaced, '(?i),\s*(usa|us|u\.s\.a?\.?|united states( of america)?)$', '')) as varchar) as "city_without_country",
     cast((nullif(trim(case when j1."__j1_name" is null then city_without_country else regexp_replace(regexp_replace(city_without_country, '(,\s*|\s+)' || state || '\.?$', ''), '(?i)(,\s*|\s+)' || j1."__j1_name" || '$', '') end), '')) as varchar) as "city_without_state",
-    cast((case when city_without_state in (upper(city_without_state), lower(city_without_state)) then array_to_string(list_transform(string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])), ' ') else city_without_state end) as varchar) as "city_cased",
+    cast((city_without_state in (upper(city_without_state), lower(city_without_state))) as boolean) as "city_is_one_case",
+    cast((case when city_is_one_case then array_to_string(list_transform(string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])), ' ') else city_without_state end) as varchar) as "city_cased",
     cast((regexp_replace(city_cased, '(^| )(St|Ste) ', '\1\2. ', 'g')) as varchar) as "city_tidied",
     cast(({{ city_key("city_tidied") }}) as varchar) as "city_key"
 from {{ ref('int_registry_picked') }} as src

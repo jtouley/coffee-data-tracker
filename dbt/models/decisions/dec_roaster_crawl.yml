@@ -92,6 +92,10 @@ models:
   - name: last_fetch
     data_type: timestamp with time zone
     description: When it was last tried.
+  - name: only_fails_lately
+    data_type: boolean
+    description: Whether its last $max_failures runs or more all failed, with no ok probe since; empty
+      for one never fetched.
   - name: crawl_status
     data_type: varchar
     description: The status from history alone, before aliases (dim_roaster.status's values but alias).

@@ -34,9 +34,10 @@ Without it every word counts as unknown, so every query needs 5 days.
 | Layer | Model | Grain |
 |---|---|---|
 | staging | `stg_usage_events` | event (dedup by `event_id`), every raw column but the IP prefix |
-| staging | `stg_usage_ip_prefixes` | event: its prefix only (read only by `int_usage_location`) |
+| staging | `stg_usage_ip_prefixes` | event: its prefix only (read only by `int_usage_location_agreed`) |
 | staging | `stg_geo_ranges`, `stg_geo_cities` | the two locked geo files |
 | staging | `stg_usage_catalog` | the served release's roaster and coffee ids and their words |
+| staging | `ops_usage_build` | locked geo file: its release and sha256 |
 | intermediate | `int_usage_location` | event: the place every geo row in its prefix's block agrees on |
 | intermediate | `int_usage_vocabulary` | word |
 | intermediate | `int_usage_events` | event: normalized query, source, location, bot flag |
@@ -51,14 +52,13 @@ Without it every word counts as unknown, so every query needs 5 days.
 | marts | `mart_roaster_clicks_weekly` | week, roaster_id, surface, device, source, country, region |
 | marts | `mart_coffee_clicks_weekly` | week, coffee_id |
 | marts | `mart_click_context_weekly` | week, roaster_id, context_kind, context_value |
-| marts/ops | `ops_usage_build` | locked geo file |
 
 Between these, covenant writes a model for each step of a report's rule (`int_usage_*`), from the contracts in
 `dbt_usage/contracts/`: each names its grain. The models by hand are in `covenant.yaml` under `sql.exceptions`, each
 with its reason. Some steps hold searches as typed; they are in the private database only, as `stg_usage_events` is.
 
-The staging models but `stg_usage_events` and `stg_usage_catalog` are ephemeral: dbt writes them into what reads them,
-so none leaves a table (the prefix stays in raw alone).
+A build is handed its files, and `dbt_usage/contracts/handed_files.odcs.yaml` says what stands in those that are no
+events. `stg_usage_ip_prefixes` is ephemeral: dbt writes it into its one reader, so the prefix stays in raw alone.
 
 Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combination, source, medium, campaign or
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last
@@ -100,8 +100,8 @@ dbt: enforced contracts on the marts and on every model covenant writes, a grain
 lists of values on event, surface, device, sort and source (the collector's values), `usage_click_ids_known` (warn), `usage_events_are_fresh`
 (warn, 3 days), `report_rows_meet_threshold`, `cities_meet_floors`, `no_city_with_query_or_roaster`,
 `ip_prefix_only_in_location`, `search_text_looks_personal` (error, `store_failures` off), `usage_rows_without_event_id`
-(warn), two volume bands (warn), a dbt unit test of the location lookup (`models/unit_tests.yml`) and eleven cases over
-several models each (`tests/usage_rules.yml`, run by `tests/unit_chain.py`). The gates check by meaning:
+(warn), two volume bands (warn), and twelve cases over several models each, the location lookup among them
+(`tests/usage_rules.yml`, run by `tests/unit_chain.py`). The gates check by meaning:
 `no_city_with_query_or_roaster` lists every mart's columns (a renamed or new column fails until reviewed),
 `report_rows_meet_threshold` also checks the source beside a roaster's clicks and a city, and `cities_meet_floors`
 recomputes each facet's total to catch a hidden cell, and fails a week with exactly one place's page views held back

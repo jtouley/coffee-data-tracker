@@ -8,35 +8,11 @@ version: 2
 models:
   - name: stg_usage_ip_prefixes
     description: >
-      One row per event: its IP prefix as masked at collection (IPv4 /24, IPv6 /40). A view over raw read only by
-      int_usage_location; no other model or table holds the prefix (ip_prefix_only_in_location).
+      One row per event: its IP prefix as masked at collection (IPv4 /24, IPv6 /40). No table: dbt writes it into
+      int_usage_location_agreed, its only reader, and no model or table holds the prefix (ip_prefix_only_in_location).
     columns:
       - name: event_id
         description: The event, as in stg_usage_events.
         data_tests: [unique, not_null]
       - name: ip_prefix
         description: The masked address and its length, e.g. 203.0.113.0/24.
-
-  - name: stg_geo_ranges
-    description: One row per address range of the pinned DB-IP "IP to City Lite" file (config/geo.lock), prepared by coffeedata geo-update.
-    columns:
-      - name: ip_start
-        description: The range's first address, 32 hex digits (IPv4 as IPv4-mapped).
-        data_tests: [unique, not_null]
-      - name: ip_end
-        description: The range's last address, same encoding.
-      - name: country
-        description: ISO 3166-1 alpha-2 code; null where DB-IP has none.
-      - name: region
-        description: DB-IP's region (state) name.
-      - name: city
-        description: DB-IP's city name.
-
-  - name: stg_geo_cities
-    description: One row per (country, region, lowercased city name) of the pinned GeoNames file (config/geo.lock), places of 50,000 people or more.
-    data_tests:
-      - unique_key:
-          arguments: {columns: [country, region, city], may_be_empty: []}
-    columns:
-      - name: population
-        description: GeoNames' population for the place (the largest, when two share the name).

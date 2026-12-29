@@ -36,6 +36,9 @@ models:
     description: 'Whose attributes these are: llm (Claude''s) or rules.'
     data_tests:
     - not_null
+  - name: origin_read
+    data_type: varchar
+    description: The origin that enrichment_method read, blank ones too.
   - name: origin_country_raw
     data_type: varchar
     description: The origin as the text spells it; null when it gives none or a blank.

@@ -3,7 +3,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-importers
-version: 1.0.0
+version: 1.1.0
 name: Coffee Data internal importers contract
 status: active
 domain: coffee
@@ -23,6 +23,7 @@ schema:
   - name: week
     logicalType: date
     physicalType: date32[day]
+    required: true
     description: The Monday of the ISO week the page was fetched in; one snapshot per importer per week.
   - name: fetched_at
     logicalType: timestamp
@@ -46,6 +47,7 @@ schema:
   - name: row
     logicalType: integer
     physicalType: int32
+    required: true
     description: The lot's position on the page, from 0.
   - name: url
     logicalType: string
@@ -79,4 +81,4 @@ customProperties:
 - property: producer
   value: coffeedata importer-snapshot (importers.snapshot)
 - property: consumers
-  value: dbt_importers/models/staging/stg_importer_lots.sql
+  value: dbt_importers/contracts/staging.odcs.yaml (stg_importer_lots)

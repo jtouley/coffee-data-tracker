@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: int_usage_week_before
-  description: 'Each week beside itself and each of the band_weeks weeks before it that has events: what
-    a volume band compares with.'
+  description: 'One row per week and week it is put beside, which are itself and each of the band_weeks
+    weeks before it that has events: what a volume band compares with.'
   config:
     contract:
       enforced: true

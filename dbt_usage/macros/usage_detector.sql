@@ -21,8 +21,10 @@ list_bool_or(list_transform(
     list_transform(regexp_extract_all({{ text }}, '[0-9][0-9 -]{11,}[0-9]'), lambda m: regexp_replace(m, '[ -]', '', 'g')),
     lambda d: length(d) between 13 and 19
         and list_sum(list_transform(list_reverse(string_split(d, '')),
-            lambda x, i: if(i % 2 = 0,
-                            if(cast(x as integer) * 2 > 9, cast(x as integer) * 2 - 9, cast(x as integer) * 2),
-                            cast(x as integer)))) % 10 = 0
+            lambda x, i: case
+                when i % 2 = 1 then cast(x as integer)
+                when cast(x as integer) > 4 then cast(x as integer) * 2 - 9
+                else cast(x as integer) * 2
+            end)) % 10 = 0
 ))
 {%- endmacro %}

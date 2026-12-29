@@ -1,7 +1,7 @@
 """The vocabulary of the importer rules, for the private dbt project that derives each lot's values (dbt_importers/).
 
 The rules themselves are SQL models there (int_importer_rules: process, varieties, altitude, harvest months, grower,
-certifications; int_importer_name_rules: what an InterAmerican product name states), tested by dbt unit tests. Their
+certifications; int_importer_name_rules: what an InterAmerican product name states), tested by tests/importer_rules.yml. Their
 words and patterns live here and in the catalog's own vocabularies (extract.py, origins.py), so an importer lot and a
 roaster listing are described in the same terms; `vocabulary()` hands them all to dbt as one table
 (stg_importer_vocab.py), the way int_products.py calls the catalog's rules. Every build re-derives every stored

@@ -22,58 +22,49 @@ schema:
   physicalType: table
   description: One row per address range of the pinned DB-IP "IP to City Lite" file, as src/coffeedata/geo.py prepared
     it.
+  customProperties:
+  - {property: source, value: geo_ranges}
   properties:
   - name: ip_start
-    logicalType: string
-    physicalType: varchar
-    description: The range's first address, 32 hex digits (IPv4 IPv4-mapped).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: ip_end
-    logicalType: string
-    physicalType: varchar
-    description: Its last.
   - name: country
-    logicalType: string
-    physicalType: varchar
-    description: ISO 3166-1 alpha-2.
   - name: region
-    logicalType: string
-    physicalType: varchar
-    description: Region (state) name.
   - name: city
-    logicalType: string
-    physicalType: varchar
-    description: City name as DB-IP writes it.
 - name: stg_geo_cities
   physicalName: stg_geo_cities
   physicalType: table
   description: 'One row per (country, region, lowercased city name) of the pinned GeoNames file: places of 50,000 people
     or more.'
+  customProperties:
+  - {property: source, value: geo_cities}
   properties:
   - name: country
-    logicalType: string
-    physicalType: varchar
-    description: ISO 3166-1 alpha-2.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: region
-    logicalType: string
-    physicalType: varchar
-    description: Region (state) name.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: city
-    logicalType: string
-    physicalType: varchar
-    description: City name in lower case.
     primaryKey: true
     primaryKeyPosition: 3
     required: true
   - name: population
-    logicalType: integer
-    physicalType: bigint
-    description: GeoNames population.
+- name: ops_usage_build
+  physicalName: ops_usage_build
+  physicalType: table
+  description: One row per pinned geo file the build read (config/geo.lock), with its file, release and sha256.
+  customProperties:
+  - {property: source, value: geo_lock}
+  properties:
+  - name: geo_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: file
+  - name: release
+  - name: sha256

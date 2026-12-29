@@ -5,5 +5,8 @@ select
     cast(({{ is_filler_range("ip_start", "ip_end", "src.country", "src.region", "src.city", covenant_setting(var("geo_filler_slash32s"), "geo_filler_slash32s", "INTEGER")) }}) as boolean) as "filler",
     cast((case when filler then null else src.country end) as varchar) as "country",
     cast((case when filler then null else src.region end) as varchar) as "region",
-    cast((case when filler then null else ({{ city_name("src.city") }}) end) as varchar) as "city"
+    cast((case when filler then null else ({{ city_name("src.city") }}) end) as varchar) as "city",
+    cast((row_number() over (order by ip_start) - row_number() over (partition by filler, src.country order by ip_start)) as bigint) as "country_run",
+    cast((row_number() over (order by ip_start) - row_number() over (partition by filler, src.country, src.region order by ip_start)) as bigint) as "region_run",
+    cast((row_number() over (order by ip_start) - row_number() over (partition by filler, src.country, src.region, ({{ city_name("src.city") }}) order by ip_start)) as bigint) as "city_run"
 from {{ ref('stg_geo_ranges') }} as src

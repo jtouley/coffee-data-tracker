@@ -18,10 +18,10 @@ models:
     - not_null
   - name: ip_end
     data_type: varchar
-    description: Its last.
+    description: The range's last address, same encoding.
   - name: country
     data_type: varchar
-    description: ISO 3166-1 alpha-2.
+    description: ISO 3166-1 alpha-2; empty where DB-IP has none.
   - name: region
     data_type: varchar
     description: Region (state) name.

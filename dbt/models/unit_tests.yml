@@ -128,6 +128,32 @@ unit_tests:
         - {run_date: 2026-10-12, coffee_id: "r:S", event: new, price_usd: 12.0, previous_price_usd: null}
         - {run_date: 2026-10-19, coffee_id: "r:S", event: null, price_usd: 12.0, previous_price_usd: 12.0}
 
+  - name: a_bag_a_complete_run_no_longer_has_is_gone
+    description: >-
+      dec_removed_bags: a bag not seen again by the next complete run is gone as of that run (Q; R, though it came
+      back later), with its last price. Not one seen in the run after a partial one (P), nor one with no complete
+      run since (S).
+    model: dec_removed_bags
+    given:
+      - input: ref('dec_price_observations')
+        rows:
+          - {coffee_id: "r:P", variant_id: P, roaster_id: r, run_date: 2026-10-05, event: new, price_usd: 20.0, available: true, next_run: 2026-10-19, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:P", variant_id: P, roaster_id: r, run_date: 2026-10-19, event: null, price_usd: 20.0, previous_price_usd: 20.0, available: true, next_run: null, next_complete_run: null}
+          - {coffee_id: "r:Q", variant_id: Q, roaster_id: r, run_date: 2026-10-05, event: new, price_usd: 18.0, available: true, next_run: null, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-12, event: null, price_usd: 15.0, previous_price_usd: 15.0, available: true, next_run: 2026-10-26, next_complete_run: 2026-10-19}
+          - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-26, event: relisted, price_usd: 16.0, previous_price_usd: 15.0, available: true, next_run: null, next_complete_run: null}
+          - {coffee_id: "r:S", variant_id: S, roaster_id: r, run_date: 2026-10-26, event: new, price_usd: 12.0, available: true, next_run: null, next_complete_run: null}
+      - input: ref('int_runs')
+        rows:
+          - {roaster_id: r, run_date: 2026-10-05, fetched_at: "2026-10-05 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-12, fetched_at: "2026-10-12 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00"}
+          - {roaster_id: r, run_date: 2026-10-26, fetched_at: "2026-10-26 12:00:00+00"}
+    expect:
+      rows:
+        - {coffee_id: "r:Q", variant_id: Q, previous_price_run: 2026-10-05, roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00", previous_price_usd: 18.0}
+        - {coffee_id: "r:R", variant_id: R, previous_price_run: 2026-10-12, roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00", previous_price_usd: 15.0}
+
   - name: a_bag_gone_from_the_next_complete_run_is_removed
     description: >-
       fct_price_event: an observation's change is an event, one without a change is none. A bag not seen again by the
@@ -144,12 +170,10 @@ unit_tests:
           - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-12, event: null, price_usd: 15.0, previous_price_usd: 15.0, available: true, next_run: 2026-10-26, next_complete_run: 2026-10-19}
           - {coffee_id: "r:R", variant_id: R, roaster_id: r, run_date: 2026-10-26, event: relisted, price_usd: 16.0, previous_price_usd: 15.0, available: true, next_run: null, next_complete_run: null}
           - {coffee_id: "r:S", variant_id: S, roaster_id: r, run_date: 2026-10-26, event: new, price_usd: 12.0, available: true, next_run: null, next_complete_run: null}
-      - input: ref('int_runs')
+      - input: ref('dec_removed_bags')
         rows:
-          - {roaster_id: r, run_date: 2026-10-05, fetched_at: "2026-10-05 12:00:00+00"}
-          - {roaster_id: r, run_date: 2026-10-12, fetched_at: "2026-10-12 12:00:00+00"}
-          - {roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00"}
-          - {roaster_id: r, run_date: 2026-10-26, fetched_at: "2026-10-26 12:00:00+00"}
+          - {coffee_id: "r:Q", variant_id: Q, previous_price_run: 2026-10-05, roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00", previous_price_usd: 18.0}
+          - {coffee_id: "r:R", variant_id: R, previous_price_run: 2026-10-12, roaster_id: r, run_date: 2026-10-19, fetched_at: "2026-10-19 12:00:00+00", previous_price_usd: 15.0}
     expect:
       rows:
         - {run_date: 2026-10-05, coffee_id: "r:P", event: new, price_usd: 20.0, previous_price_usd: null, previous_price_run: null, available: true}
@@ -994,6 +1018,91 @@ unit_tests:
       rows:
         - {roaster_id: near.coffee, state: PA, place: Shavertown}
 
+  - name: a_run_in_numbers
+    description: >-
+      profile_run: the shares are of every roaster the run should have tried, catalog_ok of those with a catalog; a
+      quarantined one is counted apart.
+    model: profile_run
+    given:
+      - input: ref('run_completeness')
+        rows:
+          - {roaster_id: a.com, run_date: 2026-11-02, adapter: shopify, attempted: true, ok: true, has_catalog: true, catalog_ok: true, quarantined: false}
+          - {roaster_id: b.com, run_date: 2026-11-02, adapter: shopify, attempted: true, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: c.com, run_date: 2026-11-02, adapter: shopify, attempted: false, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: d.com, run_date: 2026-11-02, adapter: generic, attempted: false, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: e.com, run_date: 2026-11-02, adapter: generic, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}
+    expect:
+      rows:
+        - {expected: 5, attempted: 0.6, ok: 0.2, quarantined: 1, catalog_roasters: 4, catalog_ok: 0.25}
+
+  - name: a_run_of_nothing_is_all_zero
+    description: >-
+      profile_run: no roaster to try is 0 in every figure, never empty.
+    model: profile_run
+    given:
+      - input: ref('run_completeness')
+        rows: []
+    expect:
+      rows:
+        - {expected: 0, attempted: 0.0, ok: 0.0, quarantined: 0, catalog_roasters: 0, catalog_ok: 0.0}
+
+  - name: an_adapters_share_of_what_it_tried
+    description: >-
+      profile_adapters: of its roasters with a catalog, the share fetched with products, and that share of the ones
+      the run tried, empty when it tried none.
+    model: profile_adapters
+    given:
+      - input: ref('run_completeness')
+        rows:
+          - {roaster_id: a.com, run_date: 2026-11-02, adapter: shopify, attempted: true, ok: true, has_catalog: true, catalog_ok: true, quarantined: false}
+          - {roaster_id: b.com, run_date: 2026-11-02, adapter: shopify, attempted: true, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: c.com, run_date: 2026-11-02, adapter: shopify, attempted: false, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: d.com, run_date: 2026-11-02, adapter: generic, attempted: false, ok: false, has_catalog: true, catalog_ok: false, quarantined: false}
+          - {roaster_id: e.com, run_date: 2026-11-02, adapter: generic, attempted: true, ok: false, has_catalog: false, catalog_ok: false, quarantined: true}
+    expect:
+      rows:
+        - {adapter: generic, roasters: 1, ok: 0.0, attempted_ok: null}
+        - {adapter: shopify, roasters: 3, ok: 0.3333333333333333, attempted_ok: 0.5}
+
+  - name: the_same_stores_catalogs_beside_the_fetch_before
+    description: >-
+      profile_same_store: this run's products over the fetch before's, store by store summed up; for priced ones
+      only over the stores that had any then and are known now, and empty when none is.
+    model: profile_same_store
+    given:
+      - input: ref('profile_same_stores')
+        rows:
+          - {roaster_id: a, adapter: shopify, products: 90, priced: 0, previous_products: 100, previous_priced: 100}
+          - {roaster_id: b, adapter: shopify, products: 10, priced: null, previous_products: 100, previous_priced: 50}
+          - {roaster_id: c, adapter: shopify, products: 10, priced: 5, previous_products: 50, previous_priced: 0}
+          - {roaster_id: d, adapter: generic, products: 3, priced: 3, previous_products: 4, previous_priced: 0}
+    expect:
+      rows:
+        - {adapter: generic, products: 0.75, priced: null}
+        - {adapter: shopify, products: 0.44, priced: 0.0}
+
+  - name: what_the_runs_before_showed_of_a_roaster
+    description: >-
+      int_earlier_runs: the adapter of the latest earlier run that names one, and whether any of them was ok or
+      brought products. The run being built says nothing here, so a roaster first fetched in it has no row.
+    model: int_earlier_runs
+    given:
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {roaster_id: moved.com, run_date: 2026-10-12, adapter: woocommerce, ok: true, catalog_ok: true}
+          - {roaster_id: moved.com, run_date: 2026-10-19, adapter: shopify, ok: true, catalog_ok: false}
+          - {roaster_id: moved.com, run_date: 2026-10-26, adapter: null, ok: false, catalog_ok: false}
+          - {roaster_id: moved.com, run_date: 2026-11-02, adapter: generic, ok: true, catalog_ok: true}
+          - {roaster_id: empty.com, run_date: 2026-10-26, adapter: generic, ok: false, catalog_ok: false}
+          - {roaster_id: new.com, run_date: 2026-11-02, adapter: shopify, ok: true, catalog_ok: true}
+    expect:
+      rows:
+        - {roaster_id: empty.com, adapter: generic, any_ok: false, any_products: false}
+        - {roaster_id: moved.com, adapter: shopify, any_ok: true, any_products: true}
+
   - name: unavailable_stores_have_no_catalog_this_run
     description: >-
       run_completeness.has_catalog, its first branch: a store found closed this run (unavailable) is left out of the
@@ -1007,9 +1116,10 @@ unit_tests:
           - {roaster_id: closed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: true, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
           - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, adapter: shopify, first_at: "2026-10-26 09:00:00+00"}
           - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, adapter: shopify, first_at: "2026-11-02 09:00:00+00"}
-      - input: ref('int_build_run')
+      - input: ref('int_earlier_runs')
         rows:
-          - {run_date: 2026-11-02}
+          - {roaster_id: closed.com, adapter: shopify, any_ok: true, any_products: true}
+          - {roaster_id: failed.com, adapter: shopify, any_ok: true, any_products: true}
       - input: ref('dec_expected_roasters')
         rows:
           - {run_date: 2026-11-02, roaster_id: closed.com, expected_from: reconstructed}
@@ -1033,9 +1143,10 @@ unit_tests:
           - {roaster_id: pill.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, quarantined: true, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
           - {roaster_id: failed.com, run_date: 2026-10-26, ok: true, catalog_ok: true, products: 12, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-10-26 09:00:00+00"}
           - {roaster_id: failed.com, run_date: 2026-11-02, ok: false, catalog_ok: false, products: null, unavailable: false, quarantined: false, adapter: generic, first_at: "2026-11-02 09:00:00+00"}
-      - input: ref('int_build_run')
+      - input: ref('int_earlier_runs')
         rows:
-          - {run_date: 2026-11-02}
+          - {roaster_id: failed.com, adapter: generic, any_ok: true, any_products: true}
+          - {roaster_id: pill.com, adapter: generic, any_ok: true, any_products: true}
       - input: ref('dec_expected_roasters')
         rows:
           - {run_date: 2026-11-02, roaster_id: pill.com, expected_from: reconstructed}
@@ -1206,16 +1317,33 @@ unit_tests:
       the best shot doesn't have is null, not another shot's.
     model: mart_dial_in
     given:
-      - input: ref('fct_shot')
+      - input: ref('dial_in_shots')
         rows:
-          - {shot_id: a, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-20 07:00:00+00", rating: 4, grinder_setting: null, time_s: 28.0}
-          - {shot_id: b, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-21 07:00:00+00", rating: 3, grinder_setting: 9.0, time_s: 27.0}
-          - {shot_id: c, user_id: u1, coffee_freetext: Rated, brewed_at: "2026-10-22 07:00:00+00", rating: null, grinder_setting: 8.0, time_s: 26.0}
-          - {shot_id: d, user_id: u1, coffee_freetext: Unrated, brewed_at: "2026-10-20 07:00:00+00", rating: null, grinder_setting: 7.0, time_s: 25.0}
+          - {grain: coffee, shot_id: a, user_id: u1, key: "freetext:rated", shot_label: Rated, brewed_at: "2026-10-20 07:00:00+00", rating: 4, grinder_setting: null, time_s: 28.0}
+          - {grain: coffee, shot_id: b, user_id: u1, key: "freetext:rated", shot_label: Rated, brewed_at: "2026-10-21 07:00:00+00", rating: 3, grinder_setting: 9.0, time_s: 27.0}
+          - {grain: coffee, shot_id: c, user_id: u1, key: "freetext:rated", shot_label: Rated, brewed_at: "2026-10-22 07:00:00+00", rating: null, grinder_setting: 8.0, time_s: 26.0}
+          - {grain: coffee, shot_id: d, user_id: u1, key: "freetext:unrated", shot_label: Unrated, brewed_at: "2026-10-20 07:00:00+00", rating: null, grinder_setting: 7.0, time_s: 25.0}
+      - input: ref('dial_in_recipes')
+        rows:
+          - {user_id: u1, grinder_id: null, grain: coffee, key: "freetext:rated", label: Rated, shots: 3, avg_rating: 3.5, avg_ratio: null, last_brewed_at: "2026-10-22 07:00:00+00"}
+          - {user_id: u1, grinder_id: null, grain: coffee, key: "freetext:unrated", label: Unrated, shots: 1, avg_rating: null, avg_ratio: null, last_brewed_at: "2026-10-20 07:00:00+00"}
     expect:
       rows:
         - {key: "freetext:rated", shots: 3, best_rating: 4, best_grind: null, best_time_s: 28.0}
         - {key: "freetext:unrated", shots: 1, best_rating: null, best_grind: 7.0, best_time_s: 25.0}
+
+  - name: a_bags_best_shot_is_its_highest_rated
+    description: >-
+      bag_best_shot: the highest rated, not a later one without a rating.
+    model: bag_best_shot
+    given:
+      - input: ref('fct_shot')
+        rows:
+          - {shot_id: s1, user_id: u, bag_id: b1, rating: 4, brewed_at: "2026-10-20 07:00:00+00"}
+          - {shot_id: s2, user_id: u, bag_id: b1, rating: null, brewed_at: "2026-10-21 07:00:00+00"}
+    expect:
+      rows:
+        - {user_id: u, bag_id: b1, shot_id: s1, rating: 4}
 
   - name: an_unrated_shot_is_no_bags_best
     description: "mart_bag: the best shot is the highest rated, not a later one without a rating."
@@ -1224,17 +1352,58 @@ unit_tests:
       - input: ref('stg_bags')
         rows:
           - {bag_id: b1, user_id: u}
-      - input: ref('fct_shot')
+      - input: ref('bag_coffees')
         rows:
-          - {shot_id: s1, user_id: u, bag_id: b1, rating: 4, brewed_at: "2026-10-20 07:00:00+00"}
-          - {shot_id: s2, user_id: u, bag_id: b1, rating: null, brewed_at: "2026-10-21 07:00:00+00"}
+          - {bag_id: b1, user_id: u}
+      - input: ref('bag_shots')
+        rows:
+          - {user_id: u, bag_id: b1, shot_count: 2, shots_in_window: 0, avg_rating: 4.0}
+      - input: ref('bag_best_shot')
+        rows:
+          - {user_id: u, bag_id: b1, shot_id: s1, rating: 4}
       - input: ref('dim_coffee')
-        rows: []
-      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
         - {bag_id: b1, shot_count: 2, best_shot_id: s1, best_rating: 4}
+
+  - name: a_recipe_is_called_as_its_newest_shot_spells_it
+    description: >-
+      dial_in_recipes: the shots of one user, grinder and subject are one group, without a grinder too, and its
+      label is the newest shot's spelling.
+    model: dial_in_recipes
+    given:
+      - input: ref('dial_in_shots')
+        rows:
+          - {grain: coffee, shot_id: a, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-20 07:00:00+00", rating: 5, grinder_setting: 10.0, dose_g: 18.0, yield_g: 36.0, time_s: 28.0}
+          - {grain: coffee, shot_id: b, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 12.0, dose_g: 18.5, yield_g: 37.0, time_s: 29.0}
+          - {grain: coffee, shot_id: c, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 11.0, dose_g: 19.0, yield_g: 38.0, time_s: 30.0}
+          - {grain: coffee, shot_id: d, user_id: u1, key: "freetext:house espresso", shot_label: House espresso, brewed_at: "2026-10-22 07:00:00+00", rating: 3, grinder_setting: 14.0, dose_g: 18.0, yield_g: 40.0, time_s: 25.0}
+    expect:
+      rows:
+        - {user_id: u1, grinder_id: null, grain: coffee, key: "freetext:house espresso", label: House espresso, shots: 4, avg_rating: 4.5, last_brewed_at: "2026-10-22 07:00:00+00"}
+
+  - name: a_catalog_shot_counts_for_its_coffee_and_its_origin
+    description: >-
+      dial_in_shots: a shot counts for its coffee, by coffee_id or by the typed name in lower case, or for no
+      subject when it names none; one of a catalog coffee counts for its origin and process too, with ? for an
+      unknown part.
+    model: dial_in_shots
+    given:
+      - input: ref('fct_shot')
+        rows:
+          - {shot_id: a, user_id: u1, brewed_at: "2026-10-20 07:00:00+00", coffee_id: "r:1", coffee_title: Kenya AA, origin_country: Kenya, process: washed}
+          - {shot_id: b, user_id: u1, brewed_at: "2026-10-20 07:00:00+00", coffee_id: "r:2", coffee_title: House, origin_country: null, process: null}
+          - {shot_id: c, user_id: u1, brewed_at: "2026-10-20 07:00:00+00", coffee_freetext: House Blend}
+          - {shot_id: d, user_id: u1, brewed_at: "2026-10-20 07:00:00+00"}
+    expect:
+      rows:
+        - {grain: coffee, shot_id: a, user_id: u1, key: "r:1", shot_label: Kenya AA}
+        - {grain: coffee, shot_id: b, user_id: u1, key: "r:2", shot_label: House}
+        - {grain: coffee, shot_id: c, user_id: u1, key: "freetext:house blend", shot_label: House Blend}
+        - {grain: coffee, shot_id: d, user_id: u1, key: null, shot_label: null}
+        - {grain: origin_process, shot_id: a, user_id: u1, key: "Kenya / washed", shot_label: "Kenya / washed"}
+        - {grain: origin_process, shot_id: b, user_id: u1, key: "? / ?", shot_label: "? / ?"}
 
   - name: dial_in_best_recipe_is_one_shot_whatever_the_order
     description: >-
@@ -1244,12 +1413,15 @@ unit_tests:
       latest shot's spelling of the coffee (the key is lower-cased).
     model: mart_dial_in
     given:
-      - input: ref('fct_shot')
+      - input: ref('dial_in_shots')
         rows:
-          - {shot_id: a, user_id: u1, coffee_freetext: House Espresso, brewed_at: "2026-10-20 07:00:00+00", rating: 5, grinder_setting: 10.0, dose_g: 18.0, yield_g: 36.0, time_s: 28.0}
-          - {shot_id: c, user_id: u1, coffee_freetext: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 11.0, dose_g: 19.0, yield_g: 38.0, time_s: 30.0}
-          - {shot_id: b, user_id: u1, coffee_freetext: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 12.0, dose_g: 18.5, yield_g: 37.0, time_s: 29.0}
-          - {shot_id: d, user_id: u1, coffee_freetext: House espresso, brewed_at: "2026-10-22 07:00:00+00", rating: 3, grinder_setting: 14.0, dose_g: 18.0, yield_g: 40.0, time_s: 25.0}
+          - {grain: coffee, shot_id: a, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-20 07:00:00+00", rating: 5, grinder_setting: 10.0, dose_g: 18.0, yield_g: 36.0, time_s: 28.0}
+          - {grain: coffee, shot_id: b, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 12.0, dose_g: 18.5, yield_g: 37.0, time_s: 29.0}
+          - {grain: coffee, shot_id: c, user_id: u1, key: "freetext:house espresso", shot_label: House Espresso, brewed_at: "2026-10-21 07:00:00+00", rating: 5, grinder_setting: 11.0, dose_g: 19.0, yield_g: 38.0, time_s: 30.0}
+          - {grain: coffee, shot_id: d, user_id: u1, key: "freetext:house espresso", shot_label: House espresso, brewed_at: "2026-10-22 07:00:00+00", rating: 3, grinder_setting: 14.0, dose_g: 18.0, yield_g: 40.0, time_s: 25.0}
+      - input: ref('dial_in_recipes')
+        rows:
+          - {user_id: u1, grinder_id: null, grain: coffee, key: "freetext:house espresso", label: House espresso, shots: 4, avg_rating: 4.5, avg_ratio: null, last_brewed_at: "2026-10-22 07:00:00+00"}
     expect:
       rows:
         - {grain: coffee, key: "freetext:house espresso", label: House espresso, shots: 4, best_rating: 5, best_grind: 11.0, best_dose_g: 19.0, best_yield_g: 38.0, best_time_s: 30.0}
@@ -1411,11 +1583,10 @@ unit_tests:
         - {direction: excluded, coffee_id: "r:D", prefilter: "keyword:title:apron", claude: no_verdict, is_coffee_after: false}
         - {direction: restored, coffee_id: "r:E", prefilter: "keyword:title:linen", claude: no_verdict, is_coffee_after: true}
 
-  - name: eval_prefilter_summary_counts_each_direction
+  - name: both_directions_have_a_row_whatever_moves
     description: >-
-      Plain counts per direction, both directions always present: Claude's three calls add up to the products, and
-      back_in_catalog counts the restored products that come back as coffee.
-    model: eval_prefilter_summary
+      eval_prefilter_moves: the products that move, and for each direction a row without one.
+    model: eval_prefilter_moves
     given:
       - input: ref('eval_prefilter')
         rows:
@@ -1424,6 +1595,34 @@ unit_tests:
           - {direction: excluded, coffee_id: C, claude: no_verdict, is_coffee_after: false}
           - {direction: restored, coffee_id: E, claude: no_verdict, is_coffee_after: true}
           - {direction: restored, coffee_id: F, claude: not_coffee, is_coffee_after: false}
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+    expect:
+      rows:
+        - {direction: excluded, coffee_id: A, claude: not_coffee, is_coffee_after: false}
+        - {direction: excluded, coffee_id: B, claude: coffee, is_coffee_after: false}
+        - {direction: excluded, coffee_id: C, claude: no_verdict, is_coffee_after: false}
+        - {direction: excluded, coffee_id: null, claude: null, is_coffee_after: null}
+        - {direction: restored, coffee_id: E, claude: no_verdict, is_coffee_after: true}
+        - {direction: restored, coffee_id: F, claude: not_coffee, is_coffee_after: false}
+        - {direction: restored, coffee_id: null, claude: null, is_coffee_after: null}
+
+  - name: eval_prefilter_summary_counts_each_direction
+    description: >-
+      Plain counts per direction, both directions always present: Claude's three calls add up to the products, and
+      back_in_catalog counts the restored products that come back as coffee.
+    model: eval_prefilter_summary
+    given:
+      - input: ref('eval_prefilter_moves')
+        rows:
+          - {direction: excluded, coffee_id: A, claude: not_coffee, is_coffee_after: false}
+          - {direction: excluded, coffee_id: B, claude: coffee, is_coffee_after: false}
+          - {direction: excluded, coffee_id: C, claude: no_verdict, is_coffee_after: false}
+          - {direction: excluded, coffee_id: null, claude: null, is_coffee_after: null}
+          - {direction: restored, coffee_id: E, claude: no_verdict, is_coffee_after: true}
+          - {direction: restored, coffee_id: F, claude: not_coffee, is_coffee_after: false}
+          - {direction: restored, coffee_id: null, claude: null, is_coffee_after: null}
     expect:
       rows:
         - {direction: excluded, products: 3, claude_coffee: 1, claude_not_coffee: 1, no_verdict: 1, back_in_catalog: 0}
@@ -1435,10 +1634,12 @@ unit_tests:
       are no_verdict (the owner reviews each before an over-50 Publish).
     model: eval_prefilter_summary
     given:
-      - input: ref('eval_prefilter')
+      - input: ref('eval_prefilter_moves')
         rows:
           - {direction: excluded, coffee_id: A, claude: no_verdict, is_coffee_after: false}
           - {direction: excluded, coffee_id: B, claude: no_verdict, is_coffee_after: false}
+          - {direction: excluded, coffee_id: null, claude: null, is_coffee_after: null}
+          - {direction: restored, coffee_id: null, claude: null, is_coffee_after: null}
     expect:
       rows:
         - {direction: excluded, products: 2, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 2, back_in_catalog: 0}
@@ -1448,8 +1649,10 @@ unit_tests:
     description: A build whose filters move nothing still has both rows, all zero.
     model: eval_prefilter_summary
     given:
-      - input: ref('eval_prefilter')
-        rows: []
+      - input: ref('eval_prefilter_moves')
+        rows:
+          - {direction: excluded, coffee_id: null, claude: null, is_coffee_after: null}
+          - {direction: restored, coffee_id: null, claude: null, is_coffee_after: null}
     expect:
       rows:
         - {direction: excluded, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
@@ -2299,14 +2502,13 @@ unit_tests:
     description: "public_market_weekly: the median of 4.80 and 4.81 is 4.805, so 4.81."
     model: public_market_weekly
     given:
-      - input: ref('public_coffee')
+      - input: ref('dec_market_coffees')
         rows:
-          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.80, last_seen: 2026-10-19}
-          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.81, last_seen: 2026-10-19}
-      - input: ref('dim_coffee')
+          - {coffee_id: "a:1", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.8, is_single_origin: true}
+          - {coffee_id: "b:1", roaster_id: b, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 4.81, is_single_origin: true}
+      - input: ref('dec_public_newest_run')
         rows:
-          - {coffee_id: "a:1", is_single_origin: true}
-          - {coffee_id: "b:1", is_single_origin: true}
+          - {run_date: 2026-10-19}
     expect:
       rows:
         - {origin_country: Kenya, process: washed, coffees: 2, median_price_per_100g: 4.81}
@@ -2477,50 +2679,63 @@ unit_tests:
         - {coffee_id: "r:F2", flavor_categories: "['citrus', 'floral']"}
 
 
+  - name: the_newest_run_of_a_public_coffee
+    description: >-
+      dec_public_newest_run: over every public coffee, also those public_market_weekly doesn't count (a:7,
+      delisted), and no other (chain:1).
+    model: dec_public_newest_run
+    given:
+      - input: ref('dec_market_coffees')
+        rows:
+          - {coffee_id: "a:1", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "k:1", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:2", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:3", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:4", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:5", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:6", last_seen: 2026-10-19, is_public: true}
+          - {coffee_id: "a:7", last_seen: 2026-10-26, is_public: true}
+          - {coffee_id: "chain:1", last_seen: 2026-11-02, is_public: false}
+    expect:
+      rows:
+        - {run_date: 2026-10-26}
+
   - name: market_weekly_cells_leave_out_archived_blends_and_unknown_origins
     description: >-
-      public_market_weekly counts the public coffees that are current retail single origins (dim_coffee's
-      is_single_origin); a missing process is its own cell, 'unknown'. A chain's coffees never reach it: public_coffee holds
-      public roasters' coffees only, and public_roaster leaves chains out (public_roaster_leaves_out_chains;
+      public_market_weekly counts the public coffees (dec_market_coffees.is_public) that are current retail single
+      origins (is_single_origin); one with no process is in a cell of its own, 'unknown'. A chain's coffees never
+      reach it: is_public is false for them (what_makes_a_coffee_public;
       tests/test_dbt.py::test_public_market_weekly_leaves_out_chains end to end).
     model: public_market_weekly
     given:
-      - input: ref('public_coffee')
+      - input: ref('dec_market_coffees')
         rows:
-          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, is_listed: true, catalog_status: available, is_wholesale: false, is_blend: false, in_stock: true, price_per_100g: 6.0, last_seen: 2026-10-19}
-          - {coffee_id: "k:1", roaster_id: k, origin_country: Kenya, process: washed, is_listed: true, catalog_status: sold_out, is_wholesale: false, is_blend: false, in_stock: false, price_per_100g: 8.0, last_seen: 2026-10-19}
-          - {coffee_id: "a:2", roaster_id: a, origin_country: Kenya, process: null, is_listed: true, catalog_status: available, is_wholesale: false, is_blend: false, in_stock: true, price_per_100g: 5.0, last_seen: 2026-10-19}
-          - {coffee_id: "a:3", roaster_id: a, origin_country: Kenya, process: washed, is_listed: true, catalog_status: archived, is_wholesale: false, is_blend: false, in_stock: false, price_per_100g: 9.0, last_seen: 2026-10-19}
-          - {coffee_id: "a:4", roaster_id: a, origin_country: Kenya, process: washed, is_listed: true, catalog_status: available, is_wholesale: false, is_blend: true, in_stock: true, price_per_100g: 9.0, last_seen: 2026-10-19}
-          - {coffee_id: "a:5", roaster_id: a, origin_country: Kenya, process: washed, is_listed: true, catalog_status: available, is_wholesale: true, is_blend: false, in_stock: true, price_per_100g: null, last_seen: 2026-10-19}
-          - {coffee_id: "a:6", roaster_id: a, origin_country: null, process: washed, is_listed: true, catalog_status: available, is_wholesale: false, is_blend: false, in_stock: true, price_per_100g: 9.0, last_seen: 2026-10-19}
-          - {coffee_id: "a:7", roaster_id: a, origin_country: Kenya, process: washed, is_listed: false, catalog_status: delisted, is_wholesale: false, is_blend: false, in_stock: false, price_per_100g: 9.0, last_seen: 2026-10-26}
-      - input: ref('dim_coffee')  # which of them are current retail single origins (dim_coffee.is_single_origin)
+          - {coffee_id: "a:1", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 6.0, is_single_origin: true}
+          - {coffee_id: "k:1", roaster_id: k, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: false, price_per_100g: 8.0, is_single_origin: true}
+          - {coffee_id: "a:2", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: unknown, in_stock: true, price_per_100g: 5.0, is_single_origin: true}
+          - {coffee_id: "a:3", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: false, price_per_100g: 9.0, is_single_origin: false}
+          - {coffee_id: "a:4", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 9.0, is_single_origin: false}
+          - {coffee_id: "a:5", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: null, is_single_origin: false}
+          - {coffee_id: "a:6", roaster_id: a, last_seen: 2026-10-19, is_public: true, origin_country: null, process: washed, in_stock: true, price_per_100g: 9.0, is_single_origin: false}
+          - {coffee_id: "a:7", roaster_id: a, last_seen: 2026-10-26, is_public: true, origin_country: Kenya, process: washed, in_stock: false, price_per_100g: 9.0, is_single_origin: false}
+          - {coffee_id: "chain:1", roaster_id: chain, last_seen: 2026-11-02, is_public: false, origin_country: Kenya, process: washed, in_stock: true, price_per_100g: 1.0, is_single_origin: true}
+      - input: ref('dec_public_newest_run')
         rows:
-          - {coffee_id: "a:1", is_single_origin: true}
-          - {coffee_id: "k:1", is_single_origin: true}
-          - {coffee_id: "a:2", is_single_origin: true}
-          - {coffee_id: "a:3", is_single_origin: false}
-          - {coffee_id: "a:4", is_single_origin: false}
-          - {coffee_id: "a:5", is_single_origin: false}
-          - {coffee_id: "a:6", is_single_origin: false}
-          - {coffee_id: "a:7", is_single_origin: false}
+          - {run_date: 2026-10-26}
     expect:
       rows:
         - {as_of_run: 2026-10-26, origin_country: Kenya, process: washed, coffees: 2, roasters: 2, in_stock: 1, median_price_per_100g: 7.0}
         - {as_of_run: 2026-10-26, origin_country: Kenya, process: unknown, coffees: 1, roasters: 1, in_stock: 1, median_price_per_100g: 5.0}
 
-  - name: mart_market_is_us_retail_single_origins_without_chains
+  - name: only_the_markets_coffees_have_notes_here
     description: >-
-      mart_market counts dim_coffee's is_us_market coffees (US roasters that aren't chains, no wholesale or blends, an
-      origin); a missing process is 'unknown'. top_notes_for_origin: the origin's five most frequent notes
-      over those coffees, ties by note, across all its processes.
-    model: mart_market
+      dec_market_notes: each tasting note of a coffee mart_market counts (is_us_market), in the coffee's order.
+    model: dec_market_notes
     given:
-      - input: ref('dim_coffee')
+      - input: ref('dec_market_coffees')
         rows:
           - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: true, in_stock: true, price_per_100g: 6.0, tasting_notes: "['blackcurrant', 'tomato', 'grapefruit']"}
-          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: null, is_us_market: true, in_stock: false, price_per_100g: 8.0, tasting_notes: "['blackcurrant', 'tomato', 'cola', 'honey', 'lime', 'rhubarb']"}
+          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: unknown, is_us_market: true, in_stock: false, price_per_100g: 8.0, tasting_notes: "['blackcurrant', 'tomato', 'cola', 'honey', 'lime', 'rhubarb']"}
           - {coffee_id: "k:1", roaster_id: k, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['chain note']"}
           - {coffee_id: "c:1", roaster_id: c, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['canada note']"}
           - {coffee_id: "a:2", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: null, tasting_notes: "['wholesale note']"}
@@ -2528,8 +2743,151 @@ unit_tests:
           - {coffee_id: "a:4", roaster_id: a, origin_country: null, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['no origin']"}
     expect:
       rows:
+        - {coffee_id: "a:1", note_no: 1, origin_country: Kenya, note: blackcurrant}
+        - {coffee_id: "a:1", note_no: 2, origin_country: Kenya, note: tomato}
+        - {coffee_id: "a:1", note_no: 3, origin_country: Kenya, note: grapefruit}
+        - {coffee_id: "b:1", note_no: 1, origin_country: Kenya, note: blackcurrant}
+        - {coffee_id: "b:1", note_no: 2, origin_country: Kenya, note: tomato}
+        - {coffee_id: "b:1", note_no: 3, origin_country: Kenya, note: cola}
+        - {coffee_id: "b:1", note_no: 4, origin_country: Kenya, note: honey}
+        - {coffee_id: "b:1", note_no: 5, origin_country: Kenya, note: lime}
+        - {coffee_id: "b:1", note_no: 6, origin_country: Kenya, note: rhubarb}
+
+  - name: a_note_counts_once_per_coffee_that_names_it
+    description: >-
+      dec_market_note_counts: over all of the origin's coffees, whatever their process.
+    model: dec_market_note_counts
+    given:
+      - input: ref('dec_market_notes')
+        rows:
+          - {coffee_id: "a:1", note_no: 1, origin_country: Kenya, note: blackcurrant}
+          - {coffee_id: "a:1", note_no: 2, origin_country: Kenya, note: tomato}
+          - {coffee_id: "a:1", note_no: 3, origin_country: Kenya, note: grapefruit}
+          - {coffee_id: "b:1", note_no: 1, origin_country: Kenya, note: blackcurrant}
+          - {coffee_id: "b:1", note_no: 2, origin_country: Kenya, note: tomato}
+          - {coffee_id: "b:1", note_no: 3, origin_country: Kenya, note: cola}
+          - {coffee_id: "b:1", note_no: 4, origin_country: Kenya, note: honey}
+          - {coffee_id: "b:1", note_no: 5, origin_country: Kenya, note: lime}
+          - {coffee_id: "b:1", note_no: 6, origin_country: Kenya, note: rhubarb}
+    expect:
+      rows:
+        - {origin_country: Kenya, note: blackcurrant, coffees: 2}
+        - {origin_country: Kenya, note: cola, coffees: 1}
+        - {origin_country: Kenya, note: grapefruit, coffees: 1}
+        - {origin_country: Kenya, note: honey, coffees: 1}
+        - {origin_country: Kenya, note: lime, coffees: 1}
+        - {origin_country: Kenya, note: rhubarb, coffees: 1}
+        - {origin_country: Kenya, note: tomato, coffees: 2}
+
+  - name: an_origins_notes_are_its_five_commonest
+    description: >-
+      dec_market_top_notes: the most named first, equal ones by name.
+    model: dec_market_top_notes
+    given:
+      - input: ref('dec_market_note_counts')
+        rows:
+          - {origin_country: Kenya, note: blackcurrant, coffees: 2}
+          - {origin_country: Kenya, note: cola, coffees: 1}
+          - {origin_country: Kenya, note: grapefruit, coffees: 1}
+          - {origin_country: Kenya, note: honey, coffees: 1}
+          - {origin_country: Kenya, note: lime, coffees: 1}
+          - {origin_country: Kenya, note: rhubarb, coffees: 1}
+          - {origin_country: Kenya, note: tomato, coffees: 2}
+    expect:
+      rows:
+        - {origin_country: Kenya, notes: "['blackcurrant', 'tomato', 'cola', 'grapefruit', 'honey']"}
+
+  - name: mart_market_is_us_retail_single_origins_without_chains
+    description: >-
+      mart_market counts dec_market_coffees' is_us_market coffees (US roasters that aren't chains, no wholesale or
+      blends, an origin); one with no process is 'unknown'. top_notes_for_origin: the origin's five most frequent
+      notes over those coffees, ties by note, across all its processes.
+    model: mart_market
+    given:
+      - input: ref('dec_market_coffees')
+        rows:
+          - {coffee_id: "a:1", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: true, in_stock: true, price_per_100g: 6.0, tasting_notes: "['blackcurrant', 'tomato', 'grapefruit']"}
+          - {coffee_id: "b:1", roaster_id: b, origin_country: Kenya, process: unknown, is_us_market: true, in_stock: false, price_per_100g: 8.0, tasting_notes: "['blackcurrant', 'tomato', 'cola', 'honey', 'lime', 'rhubarb']"}
+          - {coffee_id: "k:1", roaster_id: k, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['chain note']"}
+          - {coffee_id: "c:1", roaster_id: c, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['canada note']"}
+          - {coffee_id: "a:2", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: null, tasting_notes: "['wholesale note']"}
+          - {coffee_id: "a:3", roaster_id: a, origin_country: Kenya, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['blend note']"}
+          - {coffee_id: "a:4", roaster_id: a, origin_country: null, process: washed, is_us_market: false, in_stock: true, price_per_100g: 9.0, tasting_notes: "['no origin']"}
+      - input: ref('dec_market_top_notes')
+        rows:
+          - {origin_country: Kenya, notes: "['blackcurrant', 'tomato', 'cola', 'grapefruit', 'honey']"}
+    expect:
+      rows:
         - {origin_country: Kenya, process: washed, coffees: 1, roasters: 1, in_stock: 1, median_price_per_100g: 6.0, top_notes_for_origin: "['blackcurrant', 'tomato', 'cola', 'grapefruit', 'honey']"}
         - {origin_country: Kenya, process: unknown, coffees: 1, roasters: 1, in_stock: 0, median_price_per_100g: 8.0, top_notes_for_origin: "['blackcurrant', 'tomato', 'cola', 'grapefruit', 'honey']"}
+
+  - name: a_shot_takes_its_bags_coffee_when_it_has_none
+    description: >-
+      shot_details: a shot's own coffee, typed name and roast date count, each else its bag's, but never those of
+      another person's bag. The roaster is the part of the coffee_id before the colon.
+    model: shot_details
+    given:
+      - input: ref('stg_shots')
+        rows:
+          - {shot_id: own, user_id: u, bag_id: b1, coffee_id: "a.com:1", coffee_freetext: Own, roast_date: 2026-10-03}
+          - {shot_id: bag, user_id: u, bag_id: b1}
+          - {shot_id: theirs, user_id: u, bag_id: b2}
+          - {shot_id: none, user_id: u}
+      - input: ref('stg_bags')
+        rows:
+          - {bag_id: b1, user_id: u, coffee_id: "old.com:7", coffee_freetext: From the bag, roast_date: 2026-10-01}
+          - {bag_id: b2, user_id: someone, coffee_id: "a.com:1", coffee_freetext: Not theirs, roast_date: 2026-10-02}
+    expect:
+      rows:
+        - {shot_id: bag, user_id: u, logged_coffee_id: "old.com:7", logged_roaster_id: old.com, coffee_freetext: From the bag, roast_date: 2026-10-01}
+        - {shot_id: none, user_id: u, logged_coffee_id: null, logged_roaster_id: null, coffee_freetext: null, roast_date: null}
+        - {shot_id: own, user_id: u, logged_coffee_id: "a.com:1", logged_roaster_id: a.com, coffee_freetext: Own, roast_date: 2026-10-03}
+        - {shot_id: theirs, user_id: u, logged_coffee_id: null, logged_roaster_id: null, coffee_freetext: null, roast_date: null}
+
+  - name: a_shot_of_an_aliass_coffee_is_of_its_stores
+    description: >-
+      shot_coffees: a coffee_id under a roaster_id that is an alias becomes the one of its store, with the same
+      product id. One of a roaster the registry doesn't know stays as it is.
+    model: shot_coffees
+    given:
+      - input: ref('shot_details')
+        rows:
+          - {shot_id: s0, user_id: u, logged_coffee_id: "old.com:7", logged_roaster_id: old.com}
+          - {shot_id: s1, user_id: u, logged_coffee_id: "new.com:7", logged_roaster_id: new.com}
+          - {shot_id: s2, user_id: u, logged_coffee_id: "gone.com:7", logged_roaster_id: gone.com}
+          - {shot_id: s3, user_id: u}
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: old.com, canonical_roaster_id: new.com}
+          - {roaster_id: new.com, canonical_roaster_id: new.com}
+    expect:
+      rows:
+        - {shot_id: s0, coffee_id: "new.com:7"}
+        - {shot_id: s1, coffee_id: "new.com:7"}
+        - {shot_id: s2, coffee_id: "gone.com:7"}
+        - {shot_id: s3, coffee_id: null}
+
+  - name: a_bag_of_an_aliass_coffee_is_of_its_stores
+    description: >-
+      bag_coffees: as shot_coffees.
+    model: bag_coffees
+    given:
+      - input: ref('bag_details')
+        rows:
+          - {bag_id: b0, user_id: u, logged_coffee_id: "old.com:7", logged_roaster_id: old.com}
+          - {bag_id: b1, user_id: u, logged_coffee_id: "new.com:7", logged_roaster_id: new.com}
+          - {bag_id: b2, user_id: u, logged_coffee_id: "gone.com:7", logged_roaster_id: gone.com}
+          - {bag_id: b3, user_id: u}
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: old.com, canonical_roaster_id: new.com}
+          - {roaster_id: new.com, canonical_roaster_id: new.com}
+    expect:
+      rows:
+        - {bag_id: b0, coffee_id: "new.com:7"}
+        - {bag_id: b1, coffee_id: "new.com:7"}
+        - {bag_id: b2, coffee_id: "gone.com:7"}
+        - {bag_id: b3, coffee_id: null}
 
   - name: extraction_time_bucket_boundaries
     description: >-
@@ -2544,13 +2902,16 @@ unit_tests:
           - {shot_id: s3, user_id: u, time_s: 32.0, dose_g: 18.0, yield_g: 45.0}
           - {shot_id: s4, user_id: u, time_s: 32.1, dose_g: 18.0, yield_g: 27.0}
           - {shot_id: s5, user_id: u, time_s: null, dose_g: 18.0, yield_g: null}
-      - input: ref('stg_bags')
-        rows: []
+      - input: ref('shot_coffees')
+        rows:
+          - {shot_id: s1, user_id: u}
+          - {shot_id: s2, user_id: u}
+          - {shot_id: s3, user_id: u}
+          - {shot_id: s4, user_id: u}
+          - {shot_id: s5, user_id: u}
       - input: ref('dim_equipment')
         rows: []
       - input: ref('dim_coffee')
-        rows: []
-      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -2560,25 +2921,42 @@ unit_tests:
         - {shot_id: s4, extraction_time_bucket: slow, brew_ratio: 1.5}
         - {shot_id: s5, extraction_time_bucket: slow, brew_ratio: null}
 
-  - name: shots_in_window_counts_target_shots_per_bag
+  - name: a_bags_shots_are_summed_up
     description: >-
-      mart_bag.shots_in_window: a bag's shots whose extraction_time_bucket is target (fct_shot: 25-32 s); shots
-      with no bag aren't counted. (A bag with no shots gets null, not 0: a_bag_with_no_shots_has_none_in_window, a
-      suspected bug.)
-    model: mart_bag
+      bag_shots: a bag's shots, and of them the ones in the target time (fct_shot: 25-32 s); shots with no bag
+      aren't counted.
+    model: bag_shots
     given:
-      - input: ref('stg_bags')
-        rows:
-          - {bag_id: b1, user_id: u}
       - input: ref('fct_shot')
         rows:
           - {shot_id: s1, user_id: u, bag_id: b1, extraction_time_bucket: target, time_s: 28.0, rating: 4}
           - {shot_id: s2, user_id: u, bag_id: b1, extraction_time_bucket: fast, time_s: 20.0, rating: 2}
           - {shot_id: s3, user_id: u, bag_id: b1, extraction_time_bucket: target, time_s: 32.0, rating: 3}
           - {shot_id: s4, user_id: u, bag_id: null, extraction_time_bucket: target, time_s: 30.0, rating: 5}
+    expect:
+      rows:
+        - {user_id: u, bag_id: b1, shot_count: 3, shots_in_window: 2, avg_rating: 3.0}
+
+  - name: shots_in_window_counts_target_shots_per_bag
+    description: >-
+      mart_bag.shots_in_window: a bag's shots whose extraction_time_bucket is target (fct_shot: 25-32 s); shots with
+      no bag aren't counted (bag_shots). (A bag with no shots gets null, not 0:
+      a_bag_with_no_shots_has_none_in_window, a suspected bug.)
+    model: mart_bag
+    given:
+      - input: ref('stg_bags')
+        rows:
+          - {bag_id: b1, user_id: u}
+      - input: ref('bag_coffees')
+        rows:
+          - {bag_id: b1, user_id: u}
+      - input: ref('bag_shots')
+        rows:
+          - {user_id: u, bag_id: b1, shot_count: 3, shots_in_window: 2, avg_rating: 3.0}
+      - input: ref('bag_best_shot')
+        rows:
+          - {user_id: u, bag_id: b1, shot_id: s1, rating: 4}
       - input: ref('dim_coffee')
-        rows: []
-      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -2622,6 +3000,9 @@ unit_tests:
         rows: []
       - input: ref('dec_roaster_state')
         rows: []
+      - input: ref('dec_market_coffees')
+        rows:
+          - {coffee_id: "r:A", link: null, is_public: false, is_current: true, is_retail_current: true, is_single_origin: false, is_buyable: false, is_us_market: false}
     expect:
       rows:
         - {coffee_id: "r:A", title: House, url: null, weeks_listed: 2, flavor_categories: "[]", bag_sizes_g: null, origin_region: null, is_current: true, is_retail_current: true, is_single_origin: false, is_buyable: false, is_us_market: false}
@@ -2659,11 +3040,14 @@ unit_tests:
       - input: ref('stg_bags')
         rows:
           - {bag_id: b2, user_id: u}
-      - input: ref('fct_shot')
+      - input: ref('bag_coffees')
+        rows:
+          - {bag_id: b2, user_id: u}
+      - input: ref('bag_shots')
+        rows: []
+      - input: ref('bag_best_shot')
         rows: []
       - input: ref('dim_coffee')
-        rows: []
-      - input: ref('dec_roaster_state')
         rows: []
     expect:
       rows:
@@ -2745,11 +3129,50 @@ unit_tests:
       rows: []
 
 
+  - name: a_public_roaster_is_publishable_not_opted_out_and_no_chain
+    description: >-
+      dec_roaster_state.is_public is the one place that decides "public": a chain is left out however publishable it
+      is otherwise, next to the opted-out, OSM-only and non-US roasters (is_publishable). Every public table follows
+      it.
+    model: dec_roaster_state
+    given:
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: indie.com, is_chain: false, opted_out: false, is_publishable: true, crawl_status: active}
+          - {roaster_id: chain.com, is_chain: true, opted_out: false, is_publishable: true, crawl_status: active}
+          - {roaster_id: optedout.com, is_chain: false, opted_out: true, is_publishable: true, crawl_status: opted_out}
+          - {roaster_id: osmonly.com, is_chain: false, opted_out: false, is_publishable: false, crawl_status: active}
+      - input: ref('dec_host_groups')
+        rows: []
+    expect:
+      rows:
+        - {roaster_id: chain.com, is_public: false}
+        - {roaster_id: indie.com, is_public: true}
+        - {roaster_id: optedout.com, is_public: false}
+        - {roaster_id: osmonly.com, is_public: false}
+
+  - name: a_roasters_coffees_are_counted_once
+    description: >-
+      dec_roaster_coffees: listed is the current catalog without wholesale twins, in stock what can be bought of it,
+      and archived the back catalog, wholesale left out.
+    model: dec_roaster_coffees
+    given:
+      - input: ref('dec_market_coffees')
+        rows:
+          - {coffee_id: "r:0", roaster_id: r, catalog_status: available, is_wholesale: false, is_retail_current: true, is_buyable: true}
+          - {coffee_id: "r:1", roaster_id: r, catalog_status: sold_out, is_wholesale: false, is_retail_current: true, is_buyable: false}
+          - {coffee_id: "r:2", roaster_id: r, catalog_status: available, is_wholesale: true, is_retail_current: false, is_buyable: false}
+          - {coffee_id: "r:3", roaster_id: r, catalog_status: archived, is_wholesale: false, is_retail_current: false, is_buyable: false}
+          - {coffee_id: "r:4", roaster_id: r, catalog_status: archived, is_wholesale: true, is_retail_current: false, is_buyable: false}
+          - {coffee_id: "r:5", roaster_id: r, catalog_status: delisted, is_wholesale: false, is_retail_current: false, is_buyable: false}
+    expect:
+      rows:
+        - {roaster_id: r, coffees_listed: 2, coffees_in_stock: 1, coffees_archived: 1}
+
   - name: public_roaster_leaves_out_chains
     description: >-
-      public_roaster is the one place that decides "public": a chain (dim_roaster.is_chain) is left out however
-      publishable it is otherwise, next to the opted-out, OSM-only and non-US roasters it already left out. Every
-      other public table follows it.
+      public_roaster holds the public roasters (dec_roaster_state.is_public) with a coffee: a chain, an opted-out
+      and an OSM-only one are left out.
     model: public_roaster
     given:
       - input: ref('dim_roaster')
@@ -2758,6 +3181,12 @@ unit_tests:
           - {roaster_id: chain.com, roaster_name: Chain, is_chain: true, opted_out: false, sources: curated+overture, country: US, is_publishable: true}
           - {roaster_id: optedout.com, roaster_name: Opted, is_chain: false, opted_out: true, sources: overture, country: US, is_publishable: true}
           - {roaster_id: osmonly.com, roaster_name: OSM, is_chain: false, opted_out: false, sources: osm, country: US, is_publishable: false}
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: indie.com, is_public: true}
+          - {roaster_id: chain.com, is_public: false}
+          - {roaster_id: optedout.com, is_public: false}
+          - {roaster_id: osmonly.com, is_public: false}
       - input: ref('dim_coffee')
         rows:
           - {roaster_id: indie.com}
@@ -2768,20 +3197,80 @@ unit_tests:
       rows:
         - {roaster_id: indie.com, roaster_name: Indie}
 
-  - name: public_coffee_follows_public_roaster
+  - name: what_makes_a_coffee_public
     description: >-
-      public_coffee holds the public roasters' coffees only (it matches public_roaster), so a coffee of a roaster
-      public_roaster leaves out (a chain here) is not published. It tests that the table follows its parent, which
-      decides chains (public_roaster_leaves_out_chains); it holds on main too.
+      dec_market_coffees: a coffee with a link that is plain http(s), of a public roaster
+      (dec_roaster_state.is_public); a roaster in no registry is none. A US single origin of a chain is in no market
+      either.
+    model: dec_market_coffees
+    given:
+      - input: ref('int_latest_records')
+        rows:
+          - {coffee_id: "ok.com:1", roaster_id: ok.com, url: "https://ok.com/p/1"}
+          - {coffee_id: "nolink.com:1", roaster_id: nolink.com, url: null}
+          - {coffee_id: "js.com:1", roaster_id: js.com, url: "javascript:alert(1)"}
+          - {coffee_id: "chain.com:1", roaster_id: chain.com, url: "https://chain.com/p/1"}
+          - {coffee_id: "unknown.com:1", roaster_id: unknown.com, url: "https://unknown.com/p/1"}
+      - input: ref('dec_catalog')
+        rows:
+          - {coffee_id: "ok.com:1"}
+          - {coffee_id: "nolink.com:1"}
+          - {coffee_id: "js.com:1"}
+          - {coffee_id: "chain.com:1"}
+          - {coffee_id: "unknown.com:1"}
+      - input: ref('int_coffee_attributes')
+        rows:
+          - {coffee_id: "ok.com:1", process: washed, is_wholesale: false, is_blend: false}
+          - {coffee_id: "nolink.com:1", process: null, is_wholesale: false, is_blend: false}
+          - {coffee_id: "js.com:1", process: null, is_wholesale: false, is_blend: false}
+          - {coffee_id: "chain.com:1", process: null, is_wholesale: false, is_blend: false}
+          - {coffee_id: "unknown.com:1", process: null, is_wholesale: false, is_blend: false}
+      - input: ref('dec_coffee_origins')
+        rows:
+          - {coffee_id: "ok.com:1", origin_country: Kenya, origin_country_code: KE}
+          - {coffee_id: "nolink.com:1", origin_country: Kenya, origin_country_code: KE}
+          - {coffee_id: "js.com:1", origin_country: Kenya, origin_country_code: KE}
+          - {coffee_id: "chain.com:1", origin_country: Kenya, origin_country_code: KE}
+          - {coffee_id: "unknown.com:1", origin_country: Kenya, origin_country_code: KE}
+      - input: ref('int_coffee_prices')
+        rows: []
+      - input: ref('dec_coffee_history')
+        rows: []
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: ok.com, country: US, is_chain: false, is_public: true}
+          - {roaster_id: nolink.com, country: US, is_chain: false, is_public: true}
+          - {roaster_id: js.com, country: US, is_chain: false, is_public: true}
+          - {roaster_id: chain.com, country: US, is_chain: true, is_public: false}
+      - input: ref('int_coffee_stock')
+        rows:
+          - {coffee_id: "ok.com:1", is_listed: true, in_stock: true, catalog_status: available}
+          - {coffee_id: "nolink.com:1", is_listed: true, in_stock: true, catalog_status: available}
+          - {coffee_id: "js.com:1", is_listed: true, in_stock: true, catalog_status: available}
+          - {coffee_id: "chain.com:1", is_listed: true, in_stock: true, catalog_status: available}
+          - {coffee_id: "unknown.com:1", is_listed: true, in_stock: true, catalog_status: available}
+    expect:
+      rows:
+        - {coffee_id: "chain.com:1", link: "https://chain.com/p/1", is_public: false, process: unknown, is_single_origin: true, is_us_market: false}
+        - {coffee_id: "js.com:1", link: null, is_public: false, process: unknown, is_single_origin: true, is_us_market: true}
+        - {coffee_id: "nolink.com:1", link: null, is_public: false, process: unknown, is_single_origin: true, is_us_market: true}
+        - {coffee_id: "ok.com:1", link: "https://ok.com/p/1", is_public: true, process: washed, is_single_origin: true, is_us_market: true}
+        - {coffee_id: "unknown.com:1", link: "https://unknown.com/p/1", is_public: false, process: unknown, is_single_origin: true, is_us_market: false}
+
+  - name: public_coffee_holds_the_public_coffees_only
+    description: >-
+      public_coffee: the coffees that are public (dec_market_coffees.is_public, what_makes_a_coffee_public), so one
+      of a roaster public_roaster leaves out (a chain here) is not published.
     model: public_coffee
     given:
       - input: ref('dim_coffee')
         rows:
           - {coffee_id: "indie.com:1", roaster_id: indie.com, roaster_name: Indie, title: Kenya, url: "https://indie.com/p/1", is_chain: false}
           - {coffee_id: "chain.com:1", roaster_id: chain.com, title: Kenya, url: "https://chain.com/p/1", is_chain: true}
-      - input: ref('public_roaster')
+      - input: ref('dec_market_coffees')
         rows:
-          - {roaster_id: indie.com}
+          - {coffee_id: "indie.com:1", is_public: true}
+          - {coffee_id: "chain.com:1", is_public: false}
     expect:
       rows:
         - {coffee_id: "indie.com:1", roaster_id: indie.com, roaster_name: Indie, coffee_name: Kenya}

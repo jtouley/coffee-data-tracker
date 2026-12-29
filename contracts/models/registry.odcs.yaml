@@ -366,6 +366,14 @@ schema:
         nullif(trim(case when of_state.name is null then city_without_country else
         regexp_replace(regexp_replace(city_without_country, '(,\s*|\s+)' || state || '\.?$', ''),
         '(?i)(,\s*|\s+)' || of_state.name || '$', '') end), '')
+  - name: city_is_one_case
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether city_without_state is all in capitals or all in lower case.
+    customProperties:
+    - property: expression
+      value: city_without_state in (upper(city_without_state), lower(city_without_state))
   - name: city_cased
     logicalType: string
     physicalType: varchar
@@ -374,7 +382,7 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        case when city_without_state in (upper(city_without_state), lower(city_without_state)) then
+        case when city_is_one_case then
         array_to_string(list_transform(string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])), ' ')
         else city_without_state end
   - name: city_tidied

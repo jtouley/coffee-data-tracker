@@ -48,6 +48,32 @@ cast(to_json({{ parts }}) as varchar)
 nullif(regexp_replace({{ city }}, '\s*\(.*\)\s*$', ''), '')
 {%- endmacro %}
 
+{#- An address's 128 bits as 32 lowercase hex digits, the order the geo range table sorts in; IPv4 is IPv4-mapped
+    (::ffff:a.b.c.d), as src/coffeedata/geo.py writes the table. `addr` is an address without its /length. Null for
+    text that isn't an address. -#}
+{% macro ip_to_hex(addr) -%}
+{%- set byte = '(0?[0-9]{1,2}|1[0-9]{2}|2[0-4][0-9]|25[0-5])' -%}
+case
+    when regexp_full_match({{ addr }}, '({{ byte }}\.){3}{{ byte }}')
+        then '00000000000000000000ffff'
+             || array_to_string(list_transform(string_split({{ addr }}, '.'),
+                                               lambda x: lpad(lower(to_hex(cast(x as integer))), 2, '0')), '')
+    when regexp_full_match({{ addr }}, '[0-9A-Fa-f:]+') and len(string_split({{ addr }}, '::')) <= 2
+        then list_transform([
+            case when contains({{ addr }}, '::') then list_concat(
+                list_filter(string_split(split_part({{ addr }}, '::', 1), ':'), lambda g: g <> ''),
+                list_transform(range(greatest(0, 8
+                    - len(list_filter(string_split(split_part({{ addr }}, '::', 1), ':'), lambda g: g <> ''))
+                    - len(list_filter(string_split(split_part({{ addr }}, '::', 2), ':'), lambda g: g <> '')))), lambda x: '0'),
+                list_filter(string_split(split_part({{ addr }}, '::', 2), ':'), lambda g: g <> ''))
+            else string_split({{ addr }}, ':') end
+        ], lambda gs: case
+            when len(gs) = 8 and list_bool_and(list_transform(gs, lambda g: length(g) between 1 and 4))
+                then array_to_string(list_transform(gs, lambda g: lpad(lower(g), 4, '0')), '')
+        end)[1]
+end
+{%- endmacro %}
+
 {#- A stored IP prefix's block (IPv4 /24, IPv6 /40) as its first and last address, 32 hex digits. The length counts in
     the 128-bit space (IPv4 is IPv4-mapped: /24 is /120), rounded down to a whole hex digit, so a length that isn't one
     widens the block (more rows, never fewer). Null for text that is no address with a length. -#}
@@ -56,7 +82,8 @@ nullif(split_part(trim({{ prefix }}), '/', 1), '')
 {%- endmacro %}
 
 {% macro prefix_length(prefix) -%}
-try_cast(nullif(split_part(trim({{ prefix }}), '/', 2), '') as integer)
+(case when regexp_full_match(split_part(trim({{ prefix }}), '/', 2), '[0-9]{1,3}')
+    then cast(split_part(trim({{ prefix }}), '/', 2) as integer) end)
 {%- endmacro %}
 
 {% macro block_start(prefix) -%}
@@ -64,13 +91,8 @@ try_cast(nullif(split_part(trim({{ prefix }}), '/', 2), '') as integer)
 {%- endmacro %}
 
 {% macro block_end(prefix) -%}
-(left({{ block_start(prefix) }}, least(32, greatest(0, ({{ prefix_length(prefix) }}
-    + if(contains({{ prefix_address(prefix) }}, '.'), 96, 0)) // 4)))
- || repeat('f', 32 - least(32, greatest(0, ({{ prefix_length(prefix) }}
-    + if(contains({{ prefix_address(prefix) }}, '.'), 96, 0)) // 4))))
-{%- endmacro %}
-
-{#- A level of a place that every row of a group names, and names alike; else null. -#}
-{% macro agreed(column) -%}
-(case when count(distinct coalesce({{ column }}, '')) = 1 and bool_and({{ column }} is not null) then min({{ column }}) end)
+{%- set digits -%}
+least(32, ({{ prefix_length(prefix) }} + case when contains({{ prefix_address(prefix) }}, '.') then 96 else 0 end) // 4)
+{%- endset -%}
+(left({{ block_start(prefix) }}, {{ digits }}) || repeat('f', 32 - {{ digits }}))
 {%- endmacro %}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import itertools
 import json
 import re
 import shutil
@@ -16,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+import jinja2
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -33,7 +35,7 @@ CANARY_IP_PREFIX = "203.0.113.0/24"  # where the collector would have masked 203
 CANARY_TOWN = "Canary Gulch"  # an invented town in the test geo file, too small for the city table
 CANARY_EMAIL = "canary@example.com"
 # Models dbt writes into what reads them: they leave no table and have no result of their own.
-EPHEMERAL = {"stg_geo_cities", "stg_geo_ranges", "stg_usage_ip_prefixes"}
+EPHEMERAL = {"stg_usage_ip_prefixes"}
 HARVEST_SEARCHES = ("gesha 2023 2024", "2022 2023 2024 2025", "kenya aa 2024", "decaf 1/2 lb 12 oz 2025")
 
 # The synthetic geo database: ranges as (first, last, country, region, city), and the city table.
@@ -420,20 +422,23 @@ def test_the_usage_build_on_synthetic_raw(checkout):
 def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.CompletedProcess:
     lock = geo.read_lock(checkout / "geo.lock")
     local = geo.locate(lock, checkout / usage_build.GEO_CACHE)
-    variables = usage_build.dbt_vars(
-        str(checkout / "usage"), lock, local, write_catalog(checkout), "2026-11-02"
-    )
     project = str(usage_build.PROJECT)
     env = {k: v for k, v in __import__("os").environ.items() if k != "COFFEEDATA_DB"}
     env["COVENANT_WAREHOUSE"] = usage_build.DB
     # the raw files, laid out as covenant does for a build
-    env["COVENANT_STAGED"] = str(checkout / "staged")
-    (checkout / "staged").mkdir(exist_ok=True)
-    if not (checkout / "staged/usage_events").exists():
-        (checkout / "staged/usage_events").symlink_to(checkout / "usage/events")
+    staged = checkout / "staged"
+    env["COVENANT_STAGED"] = str(staged)
+    if not staged.exists():
+        staged.mkdir()
+        (staged / "usage_events").symlink_to(checkout / "usage/events")
+        files = usage_build.handed(lock, local, write_catalog(checkout), checkout / "given")
+        for table, named in files.items():
+            (staged / table).mkdir()
+            for name, path in named.items():
+                (staged / table / name).symlink_to(path)
     return subprocess.run(
         ["dbt", "test", "--select", select, "--project-dir", project, "--profiles-dir", project,
-         "--target-path", str(target), "--vars", json.dumps(variables)],
+         "--target-path", str(target), "--vars", json.dumps({"today": "2026-11-02"})],
         cwd=checkout, env=env, capture_output=True, text=True,
     )  # fmt: skip
 
@@ -450,12 +455,22 @@ GUARD_BREAKS = {
     # a campaign tag shown below its days
     "report_rows_meet_threshold#campaign": "insert into mart_usage_sources_weekly values "
     "(date '2026-09-07', 'campaign', 'newsletter', 'email', 'secret-test', 1)",
+    # a place, a filter combination and a click's query that nothing in the window carries
+    "report_rows_meet_threshold#place": "insert into mart_usage_places_weekly values "
+    "(date '2026-09-07', 'city', 'nowhere', 1)",
+    "report_rows_meet_threshold#combo": "insert into mart_usage_filter_combos_weekly values "
+    "(date '2026-09-07', 'Kenya', 'any', 'any', 'yes', 'desc', 1, 0)",
+    "report_rows_meet_threshold#context": "insert into mart_click_context_weekly values "
+    "(date '2026-09-07', 'r.denver', 'query', 'xyzzy blend', 1)",
     # a town under 50,000 named
     "cities_meet_floors": f"update mart_usage_locations_weekly set city = '{CANARY_TOWN}' "
     "where city = 'other, Colorado'",
     # a big city below the day floor (Boulder: 8 days)
     "cities_meet_floors#days": "insert into mart_usage_locations_weekly values "
     "(date '2026-10-26', 'US', 'Colorado', 'Boulder', 25, 25)",
+    # the same city by a facet alone
+    "cities_meet_floors#facet_days": "insert into mart_usage_city_facets_weekly values "
+    "(date '2026-10-26', 'US', 'Colorado', 'Boulder', 'surface', 'landing', 25)",
     # a city x facet cell under 10 events
     "cities_meet_floors#cell": "insert into mart_usage_city_facets_weekly values "
     "(date '2026-09-07', 'US', 'Colorado', 'Denver', 'device', 'tablet', 3)",
@@ -493,6 +508,10 @@ GUARD_BREAKS = {
     # '(other)' holding a value another place names (Denver's devices as one '(other)' while desktop is named)
     "cities_meet_floors#other_differs": "insert into mart_usage_city_facets_weekly values "
     "(date '2026-09-14', 'US', 'Colorado', 'Denver', 'device', '(other)', 25)",
+    # the same of a source: the direct visits named in the rest of Colorado and in Denver's '(other)'
+    "cities_meet_floors#other_source": "insert into mart_usage_city_facets_weekly values "
+    "(date '2026-09-14', 'US', 'Colorado', 'other, Colorado', 'source', 'direct', 25), "
+    "(date '2026-09-14', 'US', 'Colorado', 'Denver', 'source', '(other)', 25)",
     # the prefix leaking into a mart
     "ip_prefix_only_in_location": "alter table mart_usage_locations_weekly add column ip_prefix varchar",
 }
@@ -503,10 +522,11 @@ def test_each_threshold_and_city_rule_fails_on_a_bad_row(checkout):
     db, _ok, target, _log = _build(checkout)
     clean = checkout / "clean.duckdb"
     shutil.copy(db, clean)
+    for guard in {case.split("#")[0] for case in GUARD_BREAKS}:
+        good = _dbt_test(checkout, target, guard)
+        assert good.returncode == 0 and "ERROR=0 " in good.stdout, (guard, good.stdout[-2000:])
     for case, break_it in GUARD_BREAKS.items():
         guard = case.split("#")[0]
-        good = _dbt_test(checkout, target, guard)
-        assert good.returncode == 0 and "ERROR=0 " in good.stdout, (case, good.stdout[-2000:])
         with duckdb.connect(str(db)) as con:
             con.execute(break_it)
         bad = _dbt_test(checkout, target, guard)
@@ -714,10 +734,9 @@ def test_usage_models_never_reach_a_public_model_export_or_share(tmp_path):
     main_text = json.dumps(main).lower()
     for word in (
         "coffee-usage",
-        "usage_stored",
-        "geo_db",
+        "geo_ranges",
+        "geo_lock",
         "dbt_usage",
-        "usage_raw",
         "stg_usage",
         "int_usage",
     ):
@@ -798,20 +817,52 @@ def test_the_private_build_refuses_a_public_database_or_folder(checkout, monkeyp
 
 
 def test_only_the_location_model_reads_the_ip_prefix():
-    """No model's SQL but the staging view over raw and int_usage_location names the prefix (design section 4); the
-    dbt test ip_prefix_only_in_location checks the built columns."""
+    """No model's SQL but stg_usage_ip_prefixes and int_usage_location_agreed names the prefix (design section 4); the
+    dbt test ip_prefix_only_in_location checks the built columns. stg_usage_events reads the same files: covenant
+    casts each of their columns in the query it reads them by, so the prefix stands there and nowhere after it."""
     readers = set()
     for f in (usage_build.PROJECT / "models").rglob("*.sql"):
-        if re.search(r"\bip_prefix\b", f.read_text()):
+        sql = f.read_text()
+        if f.stem == "stg_usage_events":
+            sql, reads = re.subn(
+                r"\(\n    select\n.*?covenant_files\('usage_events'.*?\) as src\n", "", sql, flags=re.S
+            )
+            assert reads == 1 and "src.*" not in sql and "select *" not in sql
+        if re.search(r"\bip_prefix\b", sql):
             readers.add(f.stem)
-    assert readers == {"stg_usage_ip_prefixes", "int_usage_location"}
+    assert readers == {"stg_usage_ip_prefixes", "int_usage_location_agreed"}
     for f in (usage_build.PROJECT / "macros").rglob("*.sql"):
         text = f.read_text()
-        if re.search(r"\bip_prefix\b", text):
-            assert f.name in ("usage_raw.sql", "usage_events.sql"), f
-    location = (usage_build.PROJECT / "models/intermediate/int_usage_location.sql").read_text()
-    final = location.rsplit("select e.event_id", 1)[1].split("from", 1)[0]
-    assert "ip_prefix" not in final and "start_hex" not in final  # the model's output never carries it
+        assert not re.search(r"\bip_prefix\b", text), f
+    agreed = (usage_build.PROJECT / "models/intermediate/int_usage_location_agreed.sql").read_text()
+    shown = agreed.split("\nselect\n", 1)[1].split("\nfrom ", 1)[0]
+    assert "prefix" not in shown and "block" not in shown  # the model's output never carries it
+
+
+def test_the_lookup_and_the_measurement_agree_on_filler():
+    """dbt_usage/macros/usage_rules.sql's is_filler_range is geo.is_filler, over the ranges at either side of it."""
+    macros = (usage_build.PROJECT / "macros/usage_rules.sql").read_text()
+    call = "{{ is_filler_range('s', 'e', 'c', 'r', 't', slash32s) }}"
+    project = yaml.safe_load((usage_build.PROJECT / "dbt_project.yml").read_text())
+    rule = (
+        jinja2.Environment()
+        .from_string(macros + call)
+        .render(slash32s=project["vars"]["geo_filler_slash32s"])
+    )
+    murten, real = ("CH", "Fribourg", "Murten/Morat"), ("NL", "North Holland", "Amsterdam")
+    ranges = [("2c10::", "fbff:ffff::"), ("3000::", "3000:f:ffff:ffff:ffff:ffff:ffff:ffff"),
+              ("3000::", "3000:e:ffff:ffff:ffff:ffff:ffff:ffff"), ("3000::", "3000:10::"), ("2a0d:1000::", "2a0d:1000::ff"),
+              ("198.18.0.0", "198.18.0.255"), ("0.0.0.0", "255.255.255.255")]  # fmt: skip
+    for (start, end), place in itertools.product(ranges, (murten, real, (None, None, None))):
+        s, e = geo.to_hex(start), geo.to_hex(end)
+        said = duckdb.sql(
+            f"select {rule} from (select ? as s, ? as e, ? as c, ? as r, ? as t)", params=[s, e, *place]
+        )
+        assert bool(said.fetchall()[0][0]) == geo.is_filler(int(s, 16), int(e, 16), *place), (
+            start,
+            end,
+            place,
+        )
 
 
 def test_no_model_reads_the_wall_clock_or_randomness():
@@ -880,12 +931,16 @@ def test_the_coded_values_are_the_collectors():
     for key, var in (("event", "usage_events"), ("surface", "usage_surfaces"), ("device", "usage_devices"),
                      ("sort", "usage_sorts"), ("source", "usage_sources_kinds")):  # fmt: skip
         assert tuple(project[var]) == tuple(values[key]), key
-    # the staging contract checks the same lists: a contract writes its values out
-    contracts = yaml.safe_load((usage_build.PROJECT / "contracts/inputs_staging.odcs.yaml").read_text())
-    columns = next(t for t in contracts["schema"] if t["name"] == "stg_usage_events")["properties"]
-    listed = {c["name"]: tuple(e["value"] for e in c.get("enum", [])) for c in columns}
+    # the build checks the same lists on stg_usage_events, which takes them from the collector's own contract
+    model = yaml.safe_load((usage_build.PROJECT / "models/staging/stg_usage_events.yml").read_text())[
+        "models"
+    ][0]
+    checks = [t["odcs_check"] for t in model["data_tests"] if "odcs_check" in t]
+    rules = {c["config"]["meta"]["rule"]: c for c in checks}
     for key in ("event", "surface", "device", "sort", "source"):
-        assert listed[key] == tuple(values[key]), key
+        rule = rules[f"enum_{key}"]
+        assert rule["config"]["severity"] == "error", key
+        assert tuple(re.findall(r"'([^']*)'", rule["arguments"]["measure_sql"])) == tuple(values[key]), key
     assert lake.GLOBS["usage_events"] == usage_build.EVENTS_GLOB
 
 
@@ -924,35 +979,29 @@ def test_a_row_without_an_event_id_is_counted_by_its_check_and_by_no_report(chec
 
 
 @needs_dbt
-def test_the_dbt_unit_tests_pass(checkout):
-    """dbt_usage/models/unit_tests.yml (the location lookup) and tests/usage_rules.yml (the source and query rules, the
-    city floors and the query thresholds, over several models each; unit_chain.py), over hand-written rows."""
+def test_the_rules_over_several_models_hold(checkout):
+    """tests/usage_rules.yml (the location lookup, the source and query rules, the city floors and the query thresholds,
+    over several models each; unit_chain.py), over hand-written rows."""
     data = checkout / "usage"
     write_dataset(data, synthetic_events())
     write_geo(data, checkout / "geo.lock")
-    target = checkout / "target"
-    usage_build.build(str(data), lock_path=checkout / "geo.lock", target=target, log=checkout / "dbt.log",
-                      unit_tests=True)  # fmt: skip
-    results = json.loads((target / "run_results.tests.json").read_text())["results"]
-    units = {
-        r["unique_id"].split(".")[-1]: r["status"] for r in results if r["unique_id"].startswith("unit_test.")
-    }
-    assert len(units) == 1 and set(units.values()) == {"pass"}, units
-
+    usage_build.build(
+        str(data), lock_path=checkout / "geo.lock", target=checkout / "target", log=checkout / "dbt.log"
+    )
     cases = yaml.safe_load((REPO / "tests/usage_rules.yml").read_text())["unit_tests"]
-    assert len(cases) == 11 and len({c["name"] for c in cases}) == 11
+    assert len(cases) == 12 and len({c["name"] for c in cases}) == 12
     manifests: dict[str, dict] = {}
     for case in cases:
         variables = (case.get("overrides") or {}).get("vars") or {}
         key = json.dumps(variables, sort_keys=True)
         if key not in manifests:
             work = checkout / f"compiled{len(manifests)}"
-            manifests[key] = unit_chain.compiled(usage_build.PROJECT, work, variables)
+            manifests[key] = unit_chain.compiled(usage_build.PROJECT, work, variables, staged=work / "staged")
         unit_chain.run_case(case, manifests[key], checkout / usage_build.DB)
 
 
 def test_consensus_takes_the_level_every_row_agrees_on():
-    """geo.py's measurement and changed_events follow int_usage_location's rule (the dbt unit test pins the SQL)."""
+    """geo.py's measurement and changed_events follow int_usage_location's rule (tests/usage_rules.yml pins the SQL)."""
     h = lambda ip: int(geo.to_hex(ip), 16)  # noqa: E731
     rows = sorted([
         (h("198.51.100.0"), h("198.51.100.127"), "US", "Colorado", "Denver (Five Points)"),
@@ -983,7 +1032,7 @@ def test_consensus_takes_the_level_every_row_agrees_on():
 
 def test_dbip_filler_is_unknown_and_coverage_is_weighed_by_real_rows():
     """DB-IP's filler (an IPv6 row across 16 or more /32s, or one at its default place, Murten) names no place: the
-    lookup reads it as unknown (int_usage_location's unit test pins the SQL), and the IPv6 coverage is the share of
+    lookup reads it as unknown (tests/usage_rules.yml pins the SQL), and the IPv6 coverage is the share of
     real rows, so one filler row covering most of the space no longer reads as 99% city."""
     h = lambda ip: int(geo.to_hex(ip), 16)  # noqa: E731
     assert geo.is_filler(

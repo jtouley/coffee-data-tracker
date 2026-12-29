@@ -1,8 +1,8 @@
-# Written for covenant (contracts.md): the usage project's what sql by hand reads from the files.
+# Written for covenant (contracts.md): the usage project's events and the release's names, read from the files.
 apiVersion: v3.2.0
 kind: DataContract
 id: usage-inputs-staging
-name: 'Usage: what SQL by hand reads from the files'
+name: 'Usage: what is read from the files'
 version: 1.0.0
 status: active
 domain: coffee
@@ -21,6 +21,10 @@ schema:
   physicalType: table
   description: One row per event the collector stored (raw, design section 0), deduplicated by event_id, with every raw
     column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_ip_prefixes).
+  customProperties:
+  - {property: source, value: usage_events}
+  - {property: filter, value: event_id is not null}
+  - {property: latest, value: {key: [event_id], order: [received_at, bot]}}
   properties:
   - name: event_id
     logicalType: string
@@ -33,37 +37,30 @@ schema:
     logicalType: timestamp
     physicalType: timestamp
     description: Server time the collector received the event, to the hour, UTC.
+    customProperties:
+    - {property: expression, value: cast(src.received_at as timestamp)}
     required: true
   - name: received_date
     logicalType: date
     physicalType: date
     description: received_at's UTC date; thresholds count distinct days of it.
+    customProperties:
+    - {property: expression, value: cast(cast(src.received_at as timestamp) as date)}
   - name: week
     logicalType: date
     physicalType: date
     description: The Monday (UTC) of received_at's week; every report is weekly.
+    customProperties:
+    - {property: expression, value: "cast(date_trunc('week', cast(src.received_at as timestamp)) as date)"}
   - name: event
     logicalType: string
     physicalType: varchar
     description: page_view, search, filter_state or click_out (design section 2).
     required: true
-    enum:
-    - value: page_view
-    - value: search
-    - value: filter_state
-    - value: click_out
   - name: surface
     logicalType: string
     physicalType: varchar
     description: Where the event was sent from (landing, catalog, privacy, terms, bot; app_search, app_coffee).
-    enum:
-    - value: landing
-    - value: catalog
-    - value: privacy
-    - value: terms
-    - value: bot
-    - value: app_search
-    - value: app_coffee
   - name: release
     logicalType: string
     physicalType: varchar
@@ -72,9 +69,6 @@ schema:
     logicalType: string
     physicalType: varchar
     description: phone or desktop, from the viewport.
-    enum:
-    - value: phone
-    - value: desktop
   - name: query
     logicalType: string
     physicalType: varchar
@@ -107,10 +101,6 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The catalog's Sort select (roaster, asc, desc); null when left at its default.
-    enum:
-    - value: roaster
-    - value: asc
-    - value: desc
   - name: results_n
     logicalType: integer
     physicalType: integer
@@ -135,11 +125,6 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The traffic source the collector parsed on a load's first event; null on its later events.
-    enum:
-    - value: utm
-    - value: referrer
-    - value: direct
-    - value: internal
   - name: referrer_domain
     logicalType: string
     physicalType: varchar
@@ -160,12 +145,23 @@ schema:
     logicalType: boolean
     physicalType: boolean
     description: The collector's bot flag (known bot user agent or navigator.webdriver); the marts leave these out.
+    customProperties:
+    - {property: default, value: false}
     required: true
 - name: stg_usage_catalog
   physicalName: stg_usage_catalog
   physicalType: table
   description: One row per (kind, id) of the served release the build was given (kind roaster or coffee), with the text
     its vocabulary comes from.
+  customProperties:
+  - property: source
+    value:
+    - model: catalog_roasters
+      columns: {id: roaster_id}
+      values: {kind: roaster, words_text: {expression: "concat_ws(' ', roaster_name, city, state)"}}
+    - model: catalog_coffees
+      columns: {id: coffee_id}
+      values: {kind: coffee, words_text: {expression: "concat_ws(' ', title, origin_country, process)"}}
   properties:
   - name: kind
     logicalType: string
@@ -175,8 +171,6 @@ schema:
     primaryKeyPosition: 1
     required: true
   - name: id
-    logicalType: string
-    physicalType: varchar
     description: The roaster's or coffee's id.
     primaryKey: true
     primaryKeyPosition: 2

@@ -36,9 +36,19 @@ nullif(list_sort(list_distinct(list_filter(
  or lower({{ strip("coalesce(" ~ origin ~ ", '')") }}) = 'java')
 {%- endmacro %}
 
+{#- A text that is a number an integer holds, rounded to a whole one: ASCII digits, a decimal point, a sign and ASCII
+    spaces around them allowed. Null for any other text. The pattern decides before anything is cast, so no cast here
+    can fail. -#}
+{% macro whole_number(text) -%}
+(case
+    when not regexp_full_match({{ text }}, '[\t-\r ]*[+-]?(?:0*[0-9]{1,10}(?:\.[0-9]*)?|\.[0-9]+)[\t-\r ]*') then null
+    when cast({{ text }} as bigint) between -2147483648 and 2147483647 then cast({{ text }} as integer)
+end)
+{%- endmacro %}
+
 {#- A figure of metres with its thousands separators taken out; null for text that is none. -#}
 {% macro metres(text) -%}
-try_cast(replace(replace({{ text }}, ',', ''), '.', '') as integer)
+{{ whole_number("replace(replace(" ~ text ~ ", ',', ''), '.', '')") }}
 {%- endmacro %}
 
 {#- Whether two ends of an altitude are one that coffee grows at, the lower first. -#}
@@ -213,7 +223,7 @@ nullif(list_transform(
 
 {#- A figure of metres with its thousands commas taken out, as Royal's labels write it. -#}
 {% macro comma_metres(text) -%}
-try_cast(replace({{ text }}, ',', '') as integer)
+{{ whole_number("replace(" ~ text ~ ", ',', '')") }}
 {%- endmacro %}
 
 {#- The processes the title and the process tags name between them, once. -#}

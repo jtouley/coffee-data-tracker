@@ -298,6 +298,16 @@ schema:
     physicalType: timestamp with time zone
     customProperties:
     - {property: from, value: history.last_fetch}
+  - name: only_fails_lately
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether its last $max_failures runs or more all failed, with no ok probe since; empty for one never fetched.
+    customProperties:
+    - property: expression
+      value: >-
+        history.recent_runs >= $max_failures and history.recent_failures = history.recent_runs and (site.probed_at is
+        null or site.probed_at < history.last_fetch or site.probe_status <> 'ok')
   - name: crawl_status
     logicalType: string
     physicalType: varchar
@@ -313,11 +323,9 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        case when opted_out then 'opted_out' when history.recent_runs >= $max_failures and history.recent_failures =
-        history.recent_runs and (site.probed_at is null or site.probed_at < history.last_fetch or site.probe_status <>
-        'ok') then 'unreachable' when platform is null or starts_with(platform, 'http_') then 'unreachable' when
-        ok_fetch.roaster_id is null then 'pending' when ok_fetch.coffees > 0 then 'active' when ok_fetch.products > 0
-        then 'no_coffee' else 'no_catalog' end
+        case when opted_out then 'opted_out' when only_fails_lately then 'unreachable' when platform is null or
+        starts_with(platform, 'http_') then 'unreachable' when ok_fetch.roaster_id is null then 'pending' when
+        ok_fetch.coffees > 0 then 'active' when ok_fetch.products > 0 then 'no_coffee' else 'no_catalog' end
 - name: dec_run_record
   physicalName: dec_run_record
   physicalType: table
@@ -406,7 +414,8 @@ schema:
       The run (int_build_run).
     primaryKey: true
     primaryKeyPosition: 1
-    required: true
+    customProperties:
+    - {property: keyMayBeEmpty, value: a lake without a run has none}
   - name: roaster_id
     description: >-
       The roaster.

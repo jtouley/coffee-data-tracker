@@ -135,6 +135,13 @@ schema:
     required: true
     customProperties:
     - {property: expression, value: case when llm.roaster_id is null then 'rules' else 'llm' end}
+  - name: origin_read
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The origin that enrichment_method read, blank ones too.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.origin_country else llm.origin_country end}
   - name: origin_country_raw
     logicalType: string
     physicalType: varchar
@@ -142,9 +149,7 @@ schema:
       The origin as the text spells it; null when it gives none or a blank.
     customProperties:
     - property: expression
-      value: >-
-        case when trim(case enrichment_method when 'rules' then product.origin_country else llm.origin_country end) <>
-        '' then case enrichment_method when 'rules' then product.origin_country else llm.origin_country end end
+      value: case when trim(origin_read) <> '' then origin_read end
   - name: origin_region
     logicalType: string
     physicalType: varchar

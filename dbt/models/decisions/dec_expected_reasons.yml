@@ -14,8 +14,6 @@ models:
   - name: run_date
     data_type: date
     description: The run (int_build_run).
-    data_tests:
-    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster.
@@ -33,3 +31,5 @@ models:
         - run_date
         - roaster_id
         - reason
+        may_be_empty:
+        - run_date

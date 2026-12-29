@@ -28,6 +28,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
+
 from . import geo
 from .importers import MAIN_DB, PUBLIC_FOLDERS, SERVED_DB
 
@@ -278,26 +281,26 @@ def private_db() -> Path:
     return db
 
 
-def dbt_vars(
-    root: str, lock: dict, local: dict[str, Path], catalog: dict[str, str] | None = None, today: str = ""
-) -> dict:
-    """The build's vars: whether any raw event is stored, the verified geo files and the lock, the served release's
-    tables (optional) and the day of the build (for the freshness warning only)."""
-    return {
-        "usage_stored": bool(sources(root)),
-        "geo_db": str(local[geo.DBIP].resolve()),
-        "geo_cities": str(local[geo.CITIES].resolve()),
-        "geo_lock": {
-            k: {f: lock[k][f] for f in ("file", "release", "sha256")} for k in (geo.DBIP, geo.CITIES)
-        },
-        "catalog_roasters": (catalog or {}).get("dim_roaster", ""),
-        "catalog_coffees": (catalog or {}).get("dim_coffee", ""),
-        "today": today,
+def handed(lock: dict, local: dict[str, Path], catalog: dict[str, str], folder: Path) -> dict[str, dict]:
+    """The files of a build beside the events, by the table each is read as (dbt_usage/contracts/handed_files.odcs.yaml):
+    the verified geo files, what the lock says of them (written into `folder`), and the served release's two tables,
+    without a file where no release is given."""
+    said = [
+        {"geo_key": k} | {f: lock[k][f] for f in ("file", "release", "sha256")}
+        for k in (geo.DBIP, geo.CITIES)
+    ]
+    folder.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(said), folder / "geo_lock.parquet")
+    named = {
+        "geo_ranges": local[geo.DBIP],
+        "geo_cities": local[geo.CITIES],
+        "geo_lock": folder / "geo_lock.parquet",
+        "catalog_roasters": catalog.get("dim_roaster"),
+        "catalog_coffees": catalog.get("dim_coffee"),
     }
-
-
-# The vars that name a file of this machine: covenant hashes each, so a build says which it read.
-FILE_VARS = ("geo_db", "geo_cities", "catalog_roasters", "catalog_coffees")
+    return {
+        table: {f"{table}.parquet": Path(path).resolve()} if path else {} for table, path in named.items()
+    }
 
 
 def build(
@@ -307,7 +310,6 @@ def build(
     today: str = "",
     target: Path | None = None,
     log: Path | None = None,
-    unit_tests: bool = False,
 ) -> bool:
     """Verify the locked geo files, then have covenant build dbt_usage/ (private_build.py) into DB (replaced: derived,
     always rebuilt from raw). Refuses a database holding anything but this project's tables. Models are built first
@@ -343,12 +345,9 @@ def build(
         files = private_build.fetched(root, EVENTS_GLOB, builds)
     else:
         files = private_build.under(Path(root), EVENTS_GLOB)
-    given: dict[str, Any] = dbt_vars(root, lock, local, catalog, today) | {"usage_stored": bool(files)}
-    paths = {name: Path(given.pop(name)) for name in FILE_VARS if given[name]}
-    private = private_build.Private(DBT_PROJECT, db, builds, {"usage_events": files}, given, paths)
-    return private_build.build(
-        private, target=target, log=log or ROOT / DBT_LOG, unit_tests=unit_tests
-    ).passed
+    given = {"usage_events": files} | handed(lock, local, catalog or {}, builds / "given")
+    private = private_build.Private(DBT_PROJECT, db, builds, given, {"today": today})
+    return private_build.build(private, target=target, log=log or ROOT / DBT_LOG).passed
 
 
 def run_counts(target: Path) -> dict[str, dict[str, int]]:

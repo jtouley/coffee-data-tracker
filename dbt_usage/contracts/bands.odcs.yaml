@@ -44,8 +44,8 @@ schema:
 - name: int_usage_week_before
   physicalName: int_usage_week_before
   physicalType: table
-  description: 'Each week beside itself and each of the band_weeks weeks before it that has events: what a volume band
-    compares with.'
+  description: 'One row per week and week it is put beside, which are itself and each of the band_weeks weeks before it
+    that has events: what a volume band compares with.'
   customProperties:
   - property: source
     value: int_usage_week_events
@@ -106,7 +106,8 @@ schema:
 - name: int_usage_roaster_week_before
   physicalName: int_usage_roaster_week_before
   physicalType: table
-  description: Each roaster's week beside itself and each of its weeks among the band_weeks before it.
+  description: One row per roaster, week and week it is put beside, which are itself and each of the roaster's weeks
+    among the band_weeks before it.
   customProperties:
   - property: source
     value: int_usage_roaster_weeks

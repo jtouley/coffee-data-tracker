@@ -10,15 +10,12 @@ with last_build as (
     {% else %}
     select build_id from {{ ref('int_past_builds') }} order by built_at desc, build_id desc limit 1
     {% endif %}
-),
-previous as (
-    select unique_id as metric, value
-    from {{ ref('base_builds') }} join last_build using (build_id)
-    where kind = 'metric'
 )
 select p.metric, previous.value as previous_value, p.value as current_value
 from {{ ref('mart_build_profile') }} p
-join previous using (metric)
-where p.metric in ('listed_coffees', 'in_stock_coffees', 'roasters_with_coffee')
+inner join {{ ref('base_builds') }} previous on previous.unique_id = p.metric
+inner join last_build l on l.build_id = previous.build_id
+where previous.kind = 'metric'
+  and p.metric in ('listed_coffees', 'in_stock_coffees', 'roasters_with_coffee')
   and previous.value > 0
   and abs(p.value - previous.value) / previous.value > {{ var('volume_tolerance') }}

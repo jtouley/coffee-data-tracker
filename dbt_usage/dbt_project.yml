@@ -22,17 +22,6 @@ on-run-start:
   - "{{ refuse_unless_private_target() }}"
 
 vars:
-  # Whether any raw event is stored (usage_build.build); the files are the ones covenant gives the build.
-  usage_stored: false
-  # The locked geo files, verified against config/geo.lock by usage_build before dbt runs (empty: no location).
-  geo_db: ""
-  geo_cities: ""
-  # The lock's entries, recorded in ops_usage_build ({key: {file, release, sha256}}).
-  geo_lock: {}
-  # The served release's dim_roaster and dim_coffee (parquet paths): the ids clicks are checked against and the
-  # vocabulary a query's words are checked against. Empty: no ids to check, and every word counts as unknown.
-  catalog_roasters: ""
-  catalog_coffees: ""
   # The day of the build, for the freshness warning (empty: no check). Never the wall clock inside a model.
   today: ""
   # The coded columns' values: the collector's (lake.USAGE_VALUES, contract usage 1.0.0). A new one is added there
@@ -71,15 +60,9 @@ models:
   coffeedata_usage:
     +materialized: table
     staging:
-      # Over raw, which is there only while a build runs: dbt writes these into what reads them, so none leaves a table
-      # and the address is stored nowhere. stg_usage_events is a table because every later model reads it, and
-      # stg_usage_catalog (a few thousand rows of the public release) and the geo files' two because contracts
-      # promise them.
-      +materialized: ephemeral
-      stg_usage_events: {+materialized: table}
-      stg_usage_catalog: {+materialized: table}
-      stg_geo_ranges: {+materialized: table}
-      stg_geo_cities: {+materialized: table}
+      # Over raw, which is there only while a build runs, so each is a table; but dbt writes stg_usage_ip_prefixes into
+      # what reads it, so the address is stored nowhere.
+      stg_usage_ip_prefixes: {+materialized: ephemeral}
 
 data_tests:
   coffeedata_usage:

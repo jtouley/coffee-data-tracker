@@ -6546,6 +6546,980 @@
    ]
   },
   {
+   "id": "coffee-data-check-steps",
+   "version": "1.0.0",
+   "path": "contracts/models/check-steps.odcs.yaml",
+   "name": "Coffee Data check steps",
+   "description": {
+    "purpose": "What three gate tests work out before they judge a build.",
+    "usage": "Internal: read by those tests and by the steps after each other. No table here is served or public.",
+    "limitations": "A step of a check; its rows are made anew by each build. The columns may change with the tests that read them."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "ops_title_keys",
+     "model": "ops_title_keys",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per listed, non-wholesale coffee (dim_coffee.is_retail_current) with a title: the title in lower case with anything but a-z0-9 as one space.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "title_key",
+       "type": "VARCHAR",
+       "description": "The title in the form two roasters' titles are compared in.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_listed_titles",
+     "model": "ops_listed_titles",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per roaster and title among the listed, non-wholesale coffees (ops_title_keys); a title with nothing left is left out.",
+     "key": [
+      "roaster_id",
+      "title_key"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "title_key",
+       "type": "VARCHAR",
+       "description": "The title in the form two roasters' titles are compared in.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_title_listings",
+     "model": "ops_title_listings",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per title of ops_listed_titles: how many roasters list it.",
+     "key": [
+      "title_key"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "title_key",
+       "type": "VARCHAR",
+       "description": "The title in the form two roasters' titles are compared in.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "Roasters that list it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_roaster_titles",
+     "model": "ops_roaster_titles",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per roaster of ops_listed_titles: how many titles it lists.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "titles",
+       "type": "BIGINT",
+       "description": "Titles it lists.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_shared_titles",
+     "model": "ops_shared_titles",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per title and pair of roasters that both list it, roaster_a before roaster_b.",
+     "key": [
+      "title_key",
+      "roaster_a",
+      "roaster_b"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "title_key",
+       "type": "VARCHAR",
+       "description": "The title in the form two roasters' titles are compared in.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_a",
+       "type": "VARCHAR",
+       "description": "The one of the two whose id sorts first.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_b",
+       "type": "VARCHAR",
+       "description": "The other one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "Roasters that list the title (ops_title_listings).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_priced_coffees",
+     "model": "ops_priced_coffees",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per listed, non-wholesale coffee with a price per 100 g.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "Origin country as its ISO 3166-1 English short name (int_origin_country), from Claude's extraction where there is one, else the rules. Null when the listing gives no single country: not stated, a blend's or a multi-origin offer's list, a continent, or a place two countries share.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "process",
+       "type": "VARCHAR",
+       "description": "washed, natural, honey, anaerobic or other.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "price_per_100g",
+       "type": "DOUBLE",
+       "description": "The lowest plausible retail price per 100 g of an available bag, from USD prices only, rounded to a cent; half a cent goes up (macro price_per_100g).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lp",
+       "type": "DOUBLE",
+       "description": "ln(price_per_100g), what is compared.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_price_peers",
+     "model": "ops_price_peers",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per priced coffee and group of coffees it can be compared with: its origin and process, its origin (any process), and all of them. A coffee without an origin, or without a process, is in no group of that kind.",
+     "key": [
+      "level",
+      "peer_country",
+      "peer_process",
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The kind of group: origin_process, origin or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_country",
+       "type": "VARCHAR",
+       "description": "The group's origin country; empty for all coffees.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_process",
+       "type": "VARCHAR",
+       "description": "The group's process; empty unless the group is of one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "lp",
+       "type": "DOUBLE",
+       "description": "ln(price_per_100g), what is compared.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_price_centres",
+     "model": "ops_price_centres",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per group of ops_price_peers: the median of ln(price per 100 g) over its coffees.",
+     "key": [
+      "level",
+      "peer_country",
+      "peer_process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The kind of group: origin_process, origin or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_country",
+       "type": "VARCHAR",
+       "description": "The group's origin country; empty for all coffees.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_process",
+       "type": "VARCHAR",
+       "description": "The group's process; empty unless the group is of one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "m",
+       "type": "DOUBLE",
+       "description": "The median.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_price_deviations",
+     "model": "ops_price_deviations",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per row of ops_price_peers: how far the coffee is from its group's median.",
+     "key": [
+      "level",
+      "peer_country",
+      "peer_process",
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The kind of group: origin_process, origin or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_country",
+       "type": "VARCHAR",
+       "description": "The group's origin country; empty for all coffees.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_process",
+       "type": "VARCHAR",
+       "description": "The group's process; empty unless the group is of one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "m",
+       "type": "DOUBLE",
+       "description": "The median.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "deviation",
+       "type": "DOUBLE",
+       "description": "The distance of ln(price per 100 g) from the group's median.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_price_spreads",
+     "model": "ops_price_spreads",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per group of ops_price_peers: its coffees, their median and their median absolute deviation from it.",
+     "key": [
+      "level",
+      "peer_country",
+      "peer_process"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "level",
+       "type": "VARCHAR",
+       "description": "The kind of group: origin_process, origin or all.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_country",
+       "type": "VARCHAR",
+       "description": "The group's origin country; empty for all coffees.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "peer_process",
+       "type": "VARCHAR",
+       "description": "The group's process; empty unless the group is of one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "n",
+       "type": "BIGINT",
+       "description": "Coffees in the group.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "m",
+       "type": "DOUBLE",
+       "description": "The group's median of ln(price per 100 g).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "mad",
+       "type": "DOUBLE",
+       "description": "The median of the coffees' distances from that median.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_coffee_roasters",
+     "model": "ops_coffee_roasters",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per roaster id, name and state that public_coffee publishes together.",
+     "key": [
+      "roaster_id",
+      "roaster_name",
+      "roaster_state"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_name",
+       "type": "VARCHAR",
+       "description": "Roaster name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_state",
+       "type": "VARCHAR",
+       "description": "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_published_values",
+     "model": "ops_published_values",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per public table and roaster id, name, city and state it publishes, as published.",
+     "key": [
+      "public_table",
+      "roaster_id",
+      "name",
+      "published_city",
+      "published_state"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "public_table",
+       "type": "VARCHAR",
+       "description": "The table that publishes it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The published name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_city",
+       "type": "VARCHAR",
+       "description": "The published city; public_coffee publishes none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_state",
+       "type": "VARCHAR",
+       "description": "The published state.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "ops_published_roasters",
+     "model": "ops_published_roasters",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per public table and roaster id, name, city and state it publishes. name, city and state are what an open source has to have given: a published city or state that is int_registry's cleaned one is the value it was cleaned from (city_raw, state_raw).",
+     "key": [
+      "public_table",
+      "roaster_id",
+      "name",
+      "published_city",
+      "published_state"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "public_table",
+       "type": "VARCHAR",
+       "description": "The table that publishes it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The published name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_city",
+       "type": "VARCHAR",
+       "description": "The published city; public_coffee publishes none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "published_state",
+       "type": "VARCHAR",
+       "description": "The published state.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "city",
+       "type": "VARCHAR",
+       "description": "The city an open source has to have given.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "The state an open source has to have given.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "coffee-data-coffees",
    "version": "1.0.0",
    "path": "contracts/models/coffees.odcs.yaml",
@@ -6829,6 +7803,18 @@
        "type": "VARCHAR",
        "description": "Whose attributes these are: llm (Claude's) or rules.",
        "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_read",
+       "type": "VARCHAR",
+       "description": "The origin that enrichment_method read, blank ones too.",
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -8921,6 +9907,18 @@
        "custom": {}
       },
       {
+       "name": "only_fails_lately",
+       "type": "BOOLEAN",
+       "description": "Whether its last $max_failures runs or more all failed, with no ok probe since; empty for one never fetched.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
        "name": "crawl_status",
        "type": "VARCHAR",
        "description": "The status from history alone, before aliases (dim_roaster.status's values but alias).",
@@ -9062,7 +10060,7 @@
        "name": "run_date",
        "type": "DATE",
        "description": "The run (int_build_run).",
-       "required": true,
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -14411,6 +15409,167 @@
    ]
   },
   {
+   "id": "coffee-data-open-records",
+   "version": "1.0.0",
+   "path": "contracts/models/open-records.odcs.yaml",
+   "name": "Coffee Data open records",
+   "description": {
+    "purpose": "The names, cities and states that open sources gave for each roaster.",
+    "usage": "Internal: read by the gate test public_values_have_open_provenance. No table here is served or public.",
+    "limitations": "A step of a check; its rows are made anew by each build."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "int_open_registry",
+     "model": "int_open_registry",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster id, name, city and state that a lake registry record of an open source gave together (stg_registry_records.is_open_source).",
+     "key": [
+      "roaster_id",
+      "name",
+      "city",
+      "state"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The name it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "city",
+       "type": "VARCHAR",
+       "description": "The city it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "The state it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_open_records",
+     "model": "int_open_records",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster id, name, city and state that an open source gave together, and where it stands: the lake's registry records (int_open_registry) or the seed list when its sources are open.",
+     "key": [
+      "given_by",
+      "roaster_id",
+      "name",
+      "city",
+      "state"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "given_by",
+       "type": "VARCHAR",
+       "description": "registry or seed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "name",
+       "type": "VARCHAR",
+       "description": "The name it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "city",
+       "type": "VARCHAR",
+       "description": "The city it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "state",
+       "type": "VARCHAR",
+       "description": "The state it gave.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "coffee-data-ops",
    "version": "1.1.0",
    "path": "contracts/models/ops.odcs.yaml",
@@ -19226,6 +20385,18 @@
        "name": "city_without_state",
        "type": "VARCHAR",
        "description": "city_without_country without the roaster's own state at its end.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "city_is_one_case",
+       "type": "BOOLEAN",
+       "description": "Whether city_without_state is all in capitals or all in lower case.",
        "required": false,
        "unique": false,
        "references": [],

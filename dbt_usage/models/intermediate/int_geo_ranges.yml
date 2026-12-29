@@ -19,7 +19,10 @@ models:
     - not_null
   - name: ip_end
     data_type: varchar
-    description: Its last.
+    description: The range's last address, same encoding.
+    data_tests:
+    - not_null
+    - unique
   - name: filler
     data_type: boolean
     description: A filler row.
@@ -32,6 +35,18 @@ models:
   - name: city
     data_type: varchar
     description: City name without its neighbourhood.
+  - name: country_run
+    data_type: bigint
+    description: The same number for ranges in a row that name the same country, and another where one
+      between them doesn't.
+  - name: region_run
+    data_type: bigint
+    description: The same number for ranges in a row that name the same country and region, and another
+      where one between them doesn't.
+  - name: city_run
+    data_type: bigint
+    description: The same number for ranges in a row that name the same three, and another where one between
+      them doesn't.
   data_tests:
   - unique_key:
       arguments:

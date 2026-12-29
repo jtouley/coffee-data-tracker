@@ -102,8 +102,8 @@ purpose. A new pick gets a tie in that fixture.
 
 ## 4. Reading raw
 
-Raw is read through the `lake()`, `importer_raw()` and `usage_raw()` macros, and in the public project only by the
-generated base models. They read the folder covenant lays out for one build (`COVENANT_STAGED`: the local and the
+In the public project raw is read through the `lake()` macro, and only by the generated base models; in the private
+projects the staging contracts read the files themselves, by the raw contract. They read the folder covenant lays out for one build (`COVENANT_STAGED`: the local and the
 Hub's files, one folder per table), which a plain dbt source can't name. Three raw tables are no part of the lake: a
 build is handed each as one file, and the contract says by which variable (`dbtVariable`): `owner_decisions`,
 `keyword_filters` and `roaster_list` (`config/roasters.csv`). No variable, no rows; a file it names that is missing or

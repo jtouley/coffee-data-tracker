@@ -6,7 +6,7 @@ name: coffeedata_importers
 contracts: ["dbt_importers/contracts/*.odcs.yaml"]
 arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
 dbt: dbt_importers
-raw: {dir: null, read: typed, macro: importer_raw}  # checked, with no table of its own: stg_importer_lots reads it
+raw: {dir: null, read: typed}  # checked, with no table of its own: stg_importer_lots reads it
 handwritten: allow
 enum_severity: error
 required:
@@ -66,6 +66,5 @@ sql_functions: [concat_ws, list, string_split, string_split_regex, regexp_extrac
 # What `covenant lint sql` lets through: the models that stay by hand. Each has a contract.
 sql:
   exceptions:
-    - {kind: by_hand, model: stg_importer_lots, what: parsing, reason: "reads raw, which has no model of its own: one would be a view over files that are gone after a build, or the lots stored twice"}
     - {kind: by_hand, model: int_importer_stated, what: package, reason: "reads each lot's stated fields with importers.stated, the code the weekly snapshot checks a page with"}
     - {kind: by_hand, model: stg_importer_vocab, what: package, reason: "the words and patterns of importer_rules.vocabulary(), one copy of each"}

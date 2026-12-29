@@ -17,6 +17,37 @@ customProperties:
 - property: layer
   value: intermediate
 schema:
+- name: int_importer_altitudes
+  physicalName: int_importer_altitudes
+  physicalType: table
+  description: 'The altitude figures of each lot whose text states one, from int_importer_marks. That table has a row
+    for every lot, Royal''s with no figure (its text is read in int_royal_marks), so Royal''s lots are only Royal''s
+    in int_lot_altitudes_read.'
+  customProperties:
+  - property: source
+    value: int_importer_marks
+  - property: filter
+    value: altitude_lo is not null
+  properties:
+  - name: week
+    description: The lot's week.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    description: Its importer.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    description: Its row.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: altitude_lo
+    description: The lower figure, metres.
+  - name: altitude_hi
+    description: The higher figure, metres.
 - name: int_lot_altitudes_read
   physicalName: int_lot_altitudes_read
   physicalType: table
@@ -24,7 +55,7 @@ schema:
   customProperties:
   - property: source
     value:
-    - model: int_importer_marks
+    - model: int_importer_altitudes
     - model: int_royal_marks
   properties:
   - name: week

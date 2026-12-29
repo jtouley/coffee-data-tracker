@@ -12,7 +12,7 @@ Two reference files, prepared once by `coffeedata geo-update` and then never cha
 
 `config/geo.lock` names each file, its release date and its sha256 (and the source download's). The usage build
 copies the locked files from the usage dataset (or finds them in its cache), checks each sha256 before dbt runs, and
-passes the paths to dbt; dbt reads exactly those files. Same raw plus same lock gives the same output.
+hands them to the build; dbt reads exactly those files. Same raw plus same lock gives the same output.
 
 Preparing is not deriving: it reshapes a reference download into a lookup table. Every location an event gets is
 derived in dbt (int_usage_location), after raw.
@@ -36,9 +36,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 LOCK = Path(__file__).resolve().parents[2] / "config" / "geo.lock"
-# The two files' keys in the lock, and what dbt calls them (var('geo_db'), var('geo_cities')).
+# The two files' keys in the lock.
 DBIP, CITIES = "dbip_city_lite", "geonames_cities"
-DBT_VARS = {DBIP: "geo_db", CITIES: "geo_cities"}
 # Places this size or larger are kept in the city table: the marts never name a smaller one (design section 5).
 MIN_POPULATION = 50_000
 V4_MAPPED = 0xFFFF << 32  # ::ffff:0:0/96

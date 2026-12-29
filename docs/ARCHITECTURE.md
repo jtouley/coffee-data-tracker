@@ -75,7 +75,7 @@ week, each lot word for word (every cell of its row and its URL), as the roaster
 text. No prices, page HTML or images. The stated fields and our normalized values are derived from raw by a private
 dbt project of its own, `dbt_importers/` (`coffeedata importer-build`): staging unnests each lot's cells, and
 intermediate models apply the rules (SQL over the vocabulary in `importer_rules.py`, `extract.py` and `origins.py`,
-handed to dbt by a Python model; dbt unit tests in `dbt_importers/models/unit_tests.yml`) into `importer_offers`. It
+handed to dbt by a Python model; unit cases in `tests/importer_rules.yml`) into `importer_offers`. It
 builds into its own database file, only ever the checkout's `build/importers.duckdb`, which the main build, the release, the site, the
 exports, the contracts and the MCP server never open (`tests/test_importers.py`). covenant makes the build, as a
 project of its own (`dbt_importers/covenant.yaml`, `src/coffeedata/private_build.py`), as it does the usage reports'

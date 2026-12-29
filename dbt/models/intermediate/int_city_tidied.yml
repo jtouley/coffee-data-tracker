@@ -33,6 +33,9 @@ models:
   - name: city_without_state
     data_type: varchar
     description: city_without_country without the roaster's own state at its end.
+  - name: city_is_one_case
+    data_type: boolean
+    description: Whether city_without_state is all in capitals or all in lower case.
   - name: city_cased
     data_type: varchar
     description: city_without_state, in title case when it was all in capitals or all in lower case.

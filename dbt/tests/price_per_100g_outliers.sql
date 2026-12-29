@@ -10,24 +10,9 @@
 -- z <= -price_outlier_low_z (mostly a bag size read too large: "1/2 lb" as 907 g, a 5 lb price on a 12 oz bag, or
 -- not coffee) or z >= price_outlier_high_z (mostly several bags priced as one, pesos or rand read as dollars, or
 -- merchandise). Real rare lots sit between 4 and 6 more often than above, hence the asymmetric bounds.
-with p as (
-    select coffee_id, roaster_id, origin_country, process, price_per_100g, ln(price_per_100g) as lp
-    from {{ ref('dim_coffee') }}
-    where is_retail_current and price_per_100g is not null
-),
--- Each level's centre and spread over all of its coffees.
-op as (
-    select origin_country, process, count(*) as n, median(lp) as m from p
-    where origin_country is not null and process is not null group by all
-),
-op_mad as (
-    select g.*, median(abs(p.lp - g.m)) as mad from op g join p using (origin_country, process) group by all
-),
-o as (select origin_country, count(*) as n, median(lp) as m from p where origin_country is not null group by all),
-o_mad as (select g.*, median(abs(p.lp - g.m)) as mad from o g join p using (origin_country) group by all),
-a as (select median(lp) as m from p),
-a_mad as (select a.m, median(abs(p.lp - a.m)) as mad from p, a group by a.m),
-scored as (
+-- ops_price_spreads has each group's centre and spread over all of its coffees
+-- (contracts/models/check-steps.odcs.yaml).
+with scored as (
     select p.coffee_id, p.roaster_id, p.origin_country, p.process, p.price_per_100g,
            -- A group too small, or whose prices are mostly one value (MAD 0, so z can't be computed), falls back
            -- to the wider group instead of never flagging.
@@ -37,10 +22,11 @@ scored as (
            case when g2.n >= {{ var('price_outlier_min_group') }} and g2.mad > 0 then (p.lp - g2.m) / (1.4826 * g2.mad)
                 when g1.n >= {{ var('price_outlier_min_group') }} and g1.mad > 0 then (p.lp - g1.m) / (1.4826 * g1.mad)
                 else (p.lp - g0.m) / nullif(1.4826 * g0.mad, 0) end as z
-    from p
-    left join op_mad g2 using (origin_country, process)
-    left join o_mad g1 using (origin_country)
-    cross join a_mad g0
+    from {{ ref('ops_priced_coffees') }} p
+    left join {{ ref('ops_price_spreads') }} g2
+        on g2.level = 'origin_process' and g2.peer_country = p.origin_country and g2.peer_process = p.process
+    left join {{ ref('ops_price_spreads') }} g1 on g1.level = 'origin' and g1.peer_country = p.origin_country
+    left join {{ ref('ops_price_spreads') }} g0 on g0.level = 'all'
 )
 select coffee_id, roaster_id, origin_country, process, price_per_100g, compared_with, round(z, 2) as z
 from scored
