@@ -4,10 +4,14 @@ models:
 - name: stg_importer_vocab
   description: The rules' words and patterns, from importer_rules.vocabulary() and the catalog's extract.py
     and origins.py (kind, term, value, value2, ord). One copy of each vocabulary, read by every rule here.
-  config: {}
+  config:
+    contract:
+      enforced: true
+    schema: seeds
+    materialized: table
   meta:
     contract: stg_importer_vocab
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: kind
     data_type: varchar
@@ -34,20 +38,3 @@ models:
         columns:
         - kind
         - term
-  - odcs_check:
-      name: odcs__stg_importer_vocab__columns_and_types
-      description: It has the contract's columns and no other, each with its type.
-      arguments:
-        measure_sql: select count(*) from (values ('kind', 'VARCHAR'), ('term', 'VARCHAR'), ('value',
-          'VARCHAR'), ('value2', 'VARCHAR'), ('ord', 'BIGINT')) as asked(name, kind) full join (select
-          column_name, column_type from (describe {object})) as held on held.column_name = asked.name
-          where held.column_type is distinct from asked.kind
-        condition: value = 0.0
-        nothing_to_judge: false
-      config:
-        severity: error
-        meta:
-          contract: stg_importer_vocab
-          rule: columns_and_types
-          dimension: conformity
-          column: null

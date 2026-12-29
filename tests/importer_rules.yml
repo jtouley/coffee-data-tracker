@@ -1,6 +1,6 @@
 # Importer rule cases whose rule goes over several models, so dbt's own unit tests, which give a model its direct
 # inputs only, can't run them: tests/unit_chain.py does (tests/test_importers.py), over the same rows as dbt would take.
-# The rules' vocabulary is the real one (stg_importer_vocab, built from importer_rules, extract.py and origins.py),
+# The rules' vocabulary is the real one (stg_importer_vocab, the list written from importer_rules, extract.py and origins.py),
 # never a copy. Product names are trimmed from real lots' names or made up; Royal's are invented.
 unit_tests:
   - name: interamerican_name_states_origin_region_process_grade_and_screen
@@ -14,7 +14,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('int_importer_inputs')
         rows:
           - {week: 2026-11-09, row: 1, importer: interamerican, rule_name: Brazil Oberon 17/18 Natural}
@@ -82,7 +82,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('stg_importer_cells')
         rows:
           - {week: 2026-11-09, row: 1, importer: royal_coffee, column_name: tags, cell_text: "Region: Huila\nOrganic"}
@@ -107,7 +107,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('int_importer_inputs')
         rows:
           - {week: 2026-11-09, importer: cafe_imports, row: 1, rule_stated_process: Natural, rule_name: "Karana - Carbonic Maceration - Anaerobic - Natural"}
@@ -150,7 +150,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('int_importer_inputs')
         rows:
           - {week: 2026-11-09, importer: cafe_imports, row: 1, rule_name: "Natural - Fazenda Santa Lucia - Yellow Bourbon (GrainPro)", rule_text: "grown at 1,700-1,900 masl"}
@@ -195,7 +195,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('int_importer_inputs')
         rows:
           - {week: 2026-11-09, importer: cafe_imports, row: 1, rule_name: "Natural - Fazenda Santa Lucia - Yellow Bourbon (GrainPro)", rule_cert_text: "nft,norg"}
@@ -240,7 +240,7 @@ unit_tests:
     given:
       - input: ref('stg_importer_vocab')
         format: sql
-        rows: select * from main.stg_importer_vocab
+        rows: select * from main_seeds.stg_importer_vocab
       - input: ref('stg_importer_cells')
         rows:
           - {week: 2026-11-09, row: 1, importer: royal_coffee, column_name: title, cell_text: "Colombia Huila Washed - Lot 70412 - Harborview Warehouse"}

@@ -77,7 +77,7 @@ def _order(case: dict, models: dict, given: dict) -> list[str]:
 def run_case(case: dict, manifest: dict, built: Path, database: str = "usage") -> None:
     """Fail unless the case's model, built from its given rows, holds its expected rows: the columns `expect` names,
     as a multiset. `built` is a database of the project's own build, for the columns and types of each table, and
-    where a `format: sql` fixture's `main.<model>` is read from."""
+    where a `format: sql` fixture's `<schema>.<model>` is read from."""
     models = _models(manifest)
     given = {re.fullmatch(r"ref\('(\w+)'\)", g["input"])[1]: g for g in case["given"]}
     assert len(given) == len(case["given"]), f"{case['name']}: a model is given twice"
@@ -86,18 +86,22 @@ def run_case(case: dict, manifest: dict, built: Path, database: str = "usage") -
     order = _order(case, models, given)
     nodes = [n for n in manifest["nodes"].values() if n["resource_type"] == "model"]
     inlined = {n["name"] for n in nodes if n["config"]["materialized"] == "ephemeral"}
+    # a covenant seed stands in a schema of its own, as the compiled SQL names it
+    at = {n["name"]: f'{n["schema"]}."{n["name"]}"' for n in nodes}
     inlined_sql = {c["id"].split(".")[-1]: c["sql"] for n in nodes for c in n["extra_ctes"]}
     with duckdb.connect() as con:
         con.execute("set TimeZone = 'UTC'")
         con.execute(f"attach ':memory:' as {database}")
         con.execute(f"attach '{built}' as built (read_only)")
+        for schema in {n["schema"] for n in nodes} - {"main"}:
+            con.execute(f"create schema {database}.{schema}")
         for name, fixture in given.items():
             if name in inlined:  # it left no table to copy, so its rows are SQL with every column
                 con.execute(f"create table {database}.main.{name} as {fixture['rows']}")
                 continue
-            con.execute(f"create table {database}.main.{name} as select * from built.main.{name} limit 0")
+            con.execute(f"create table {database}.{at[name]} as select * from built.{at[name]} limit 0")
             con.execute("use built")
-            _insert(con, f"{database}.main.{name}", fixture)
+            _insert(con, f"{database}.{at[name]}", fixture)
             con.execute("use memory")
         for name in order:
             sql = models[name][0]

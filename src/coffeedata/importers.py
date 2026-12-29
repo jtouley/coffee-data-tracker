@@ -765,8 +765,12 @@ def build(lake: Lake, target: Path | None = None, unit_tests: bool = False, log:
     check passed."""
     import duckdb
 
-    from . import private_build
+    from . import importer_rules, private_build
 
+    if importer_rules.VOCABULARY_CSV.read_text(encoding="utf-8") != importer_rules.render_vocabulary():
+        raise ValueError(
+            f"{importer_rules.VOCABULARY_CSV.name} is behind importer_rules.py: run make contracts"
+        )
     db = private_db()
     if db.exists():
         with duckdb.connect(str(db), read_only=True) as con:

@@ -291,6 +291,35 @@ def test_the_rules_whitespace_is_pythons():
     assert rules.re2(r"^\s*(a)[\s,]\S") == rf"^[{rules.WS}]*(a)[{rules.WS},][^{rules.WS}]"
 
 
+def test_the_vocabulary_the_build_reads_is_the_packages():
+    """`make contracts` writes the list from importer_rules.vocabulary(). It is held to it twice: the file is what the
+    package writes, and read as a build reads it, it is the package's rows, each value with its type. A word a list
+    can't hold is refused when it is written."""
+    from covenant import seeds
+    from covenant.project import Project
+
+    assert rules.VOCABULARY_CSV.read_text(encoding="utf-8") == rules.render_vocabulary(), "run make contracts"
+    root = Path(__file__).parent.parent
+    project = Project.load(root, config=root / "dbt_importers/covenant.yaml")
+    assert seeds.rows(project, "stg_importer_vocab") == rules.vocabulary()
+
+
+def test_a_build_refuses_a_list_that_is_behind_the_package(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "RULES_VERSION", "4")
+    with pytest.raises(
+        ValueError, match="importer_vocab.csv is behind importer_rules.py: run make contracts"
+    ):
+        importers.build(_local(tmp_path))
+
+
+@pytest.mark.parametrize("value", ["", " washed", "washed "])
+def test_a_word_a_list_would_change_is_refused(monkeypatch, value):
+    row = {"kind": "country", "term": "x", "value": value, "value2": None, "ord": None}
+    monkeypatch.setattr(rules, "vocabulary", lambda: [row])
+    with pytest.raises(ValueError, match="a list can't hold"):
+        rules.render_vocabulary()
+
+
 NOT_FT_ORG = (None, ["fair_trade", "organic"])
 
 

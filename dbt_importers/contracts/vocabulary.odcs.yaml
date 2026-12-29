@@ -1,9 +1,10 @@
-# Written for covenant (contracts.md): stg_importer_vocab.py makes it from the package's lists.
+# The list is written from the package (`make contracts`: python -m coffeedata.importer_rules --write), never by hand;
+# tests/test_importers.py fails while it is behind.
 apiVersion: v3.2.0
 kind: DataContract
 id: importers-vocabulary
 name: 'Importers: the rules'' words and patterns'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -12,16 +13,15 @@ tags:
 description:
   purpose: One copy of each vocabulary.
   usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
-  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
-customProperties:
-- property: layer
-  value: staging
+  limitations: Written from importer_rules.vocabulary(), so a change is made there. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
 schema:
 - name: stg_importer_vocab
   physicalName: stg_importer_vocab
   physicalType: table
   description: The rules' words and patterns, from importer_rules.vocabulary() and the catalog's extract.py and origins.py
     (kind, term, value, value2, ord). One copy of each vocabulary, read by every rule here.
+  customProperties:
+  - {property: seed, value: importer_vocab.csv}
   properties:
   - name: kind
     logicalType: string

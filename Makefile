@@ -58,8 +58,9 @@ fmt:
 	uv run ruff check --fix src app admin tests
 	uv run ruff format src app admin tests
 
-contracts:  ## after a change to a contract or dbt/staging.yml: rewrite the usage wire schema, dbt's generated models and tests, and contracts/facts.json; then `make erd` if a model changed
+contracts:  ## after a change to a contract, dbt/staging.yml or an importer rule's words: rewrite the usage wire schema, the importers' word list, dbt's generated models and tests, and contracts/facts.json; then `make erd` if a model changed
 	uv run python -m app.usage_events --write
+	uv run python -m coffeedata.importer_rules --write
 	uv run covenant generate
 	uv run covenant --config dbt_usage/covenant.yaml generate
 	uv run covenant --config dbt_importers/covenant.yaml generate

@@ -158,7 +158,7 @@ you pass `--public`).
 | `make build` / `make site` | `coffeedata build` / `site` | dbt build and mart export / the static site (runs `build` first) |
 | `make publish` | `coffeedata publish` | Upload staged files to a remote lake |
 | `make mcp` | `coffeedata mcp` | Run the MCP server over stdio |
-| `make contracts` | `python -m app.usage_events --write`, `covenant generate` for `dbt/` and the two private projects | After a change to a contract: rewrite dbt's models and tests, `contracts/facts.json` and the usage wire schema from it |
+| `make contracts` | `python -m app.usage_events --write`, `python -m coffeedata.importer_rules --write`, `covenant generate` for `dbt/` and the two private projects | After a change to a contract or an importer rule's words: rewrite dbt's models and tests, `contracts/facts.json`, the usage wire schema and the importers' word list |
 | `make erd` | the fixture dbt build, `dbt docs generate`, then `scripts/erd.py --write` | Regenerate docs/ERD.md and docs/ERD-internal.md: dbterd over the build's manifest and catalog, with keys and prose from scripts/erd.py |
 
 The CLI also has `build-diff`, `build-hashes`, `override`, `export-public --to <dir|hf://|s3://|gs://>`, `load-snowflake` (`make install` includes the
