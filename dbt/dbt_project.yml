@@ -53,6 +53,9 @@ vars:
   # 4 weeks (when that median is at least suspect_min_products) is held out of history until accepted.
   suspect_drop_ratio: 0.5
   suspect_min_products: 20
+  # Once this many crawled weeks in a row read none of a roaster's products, nothing of it is listed, until a week that
+  # counts (stg_runs.is_current).
+  unread_delist_weeks: 4
   # The build fails if listed coffees, in-stock coffees or roasters move more than this from the last passing
   # build (`coffeedata build --accept-volume-change` lets one build through and makes it the new baseline).
   volume_tolerance: 0.2

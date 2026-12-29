@@ -274,6 +274,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- Coffees of a store we can no longer read stayed listed and in stock at their old prices. A store with no product read
+  for 4 crawled weeks (`unread_delist_weeks`) now lists nothing, with no removal events. public-catalog contract 3.5.0;
+  measured in `eval/run_quality`.
 - A store the monthly probe moved to the generic crawl because its catalog API didn't answer that once no longer reads
   as empty. When the generic crawl finds nothing, the WooCommerce or Square Online connector that last read the
   store's products is asked in the same visit.
