@@ -50,6 +50,7 @@ admin_enabled = true
 # over both, for that one plan only.
 # An image built before 302b4191 (#353) has no AlreadyStarted check: pin one only with max_retries back at 0 on the four
 # crawl jobs that leave from a static IP (ingestion.tf's Retries comment), or a retry re-asks stores that refused.
-# Pinned: deploy.yml run 51861516608 on main at 302b4191 (#353), ingest-image job's push; its attest step signed this
-# digest (attestation 86917543: deploy.yml, refs/heads/main, commit 302b4191).
-ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:e213c009236dbaf5adc56eddca8ccceb3e594d2f841370e53618490c08218cc3"
+# Pinned: deploy.yml run 52431280871 on main at 8aedd003 (#374), ingest-image job's push; its attest step signed this
+# digest (attestation 88154157: deploy.yml, refs/heads/main, commit 8aedd003). To go back: the image before it, built
+# from 302b4191 (#353), is ingest@sha256:e213c009236dbaf5adc56eddca8ccceb3e594d2f841370e53618490c08218cc3.
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:9a0f0b9ba9172981a8ae437cd659221b19e8db0fed765e832f38f90f44d4d98d"
