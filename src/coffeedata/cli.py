@@ -1488,24 +1488,24 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
         return True  # nothing failed here; the alert carries it
     # what a build killed part-way leaves behind
     write_alerts(usage_build.build_alert({usage_build.BUILT: usage_build.UNFINISHED}))
-    catalog = None
-    if args.catalog:
-        catalog = {t: str((args.catalog / f"{t}.parquet").resolve()) for t in ("dim_roaster", "dim_coffee")}
-    with tempfile.TemporaryDirectory() as target:
+    with tempfile.TemporaryDirectory() as target, tempfile.TemporaryDirectory() as release:
+        catalog, stage = usage_build.catalog_of(args.catalog, args.served, Path(release))
         try:
             ok = usage_build.build(catalog=catalog, today=_today(), target=Path(target), log=args.log_file)
         except Exception as e:
             reason = usage_build.build_failure(e)
-            write_alerts(usage_build.build_alert({usage_build.BUILT: reason}))
+            write_alerts(usage_build.build_alert(stage | {usage_build.BUILT: reason}))
             if isinstance(e, geo.GeoFileError):
                 raise SystemExit(f"usage-build: {reason}") from None
             raise
         counts = usage_build.run_counts(Path(target))
-        outcome, detector = usage_build.judge(ok, usage_build.ROOT / usage_build.DB, Path(target))
+        outcome, detector = usage_build.judge(ok, usage_build.ROOT / usage_build.DB, Path(target), stage)
+        warned = usage_build.warned(Path(target))
     write_alerts(outcome, *([detector] if detector else []))
     _print({
         "build": "passed" if ok else "failed", "dbt": counts,
         "reports": outcome["summary"] or "built",
+        "warnings": warned,
         "detector": detector["summary"] if detector else "not run",
         "events": events["summary"] or f"newest stored day {stored['newest']}",
     })  # fmt: skip
@@ -1948,8 +1948,14 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         help="where dbt's output goes (default build/usage-dbt.log; never the console)",
     )
-    ub.add_argument(
+    given = ub.add_mutually_exclusive_group()
+    given.add_argument(
         "--catalog", type=Path, help="a folder with the served release's dim_roaster/dim_coffee.parquet"
+    )
+    given.add_argument(
+        "--served",
+        action="store_true",
+        help="read those two from $COFFEEDATA_LAKE's served release (read only)",
     )
     ub.add_argument(
         "--alerts-out", type=Path, help="write the triage alerts JSON here (stored events, the detector)"

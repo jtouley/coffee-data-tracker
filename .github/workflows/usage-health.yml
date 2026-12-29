@@ -3,8 +3,9 @@
 # by hand, and a collector that had stored nothing since it was switched on showed nowhere.
 #
 # - It only reads the private usage dataset (file names first; then, if any event is stored, the events and the
-#   pinned geo files for the build) and only alerts. The private database (build/usage.duckdb) and dbt's log stay on
-#   the runner: neither is uploaded, and the job prints counts only (usage_build.py).
+#   pinned geo files for the build) and the served release's two catalog tables, and only alerts. The private
+#   database (build/usage.duckdb) and dbt's log stay on the runner: neither is uploaded, and the job prints counts
+#   and the names of checks only (usage_build.py).
 # - main's code only, as prod-health: the Hub token (HF_READ_TOKEN, else HF_TOKEN) is given to the one step that
 #   reads, in a job with contents: read. The alert job has GITHUB_TOKEN with issues: write, never the Hub token.
 # - This repository is public: the `usage-health` artifact, the log and the issues carry statuses, a day and counts
@@ -42,9 +43,10 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_READ_TOKEN || secrets.HF_TOKEN }}
           # the dataset the collector writes (src/terraform/usage.tf)
           COFFEEDATA_USAGE: ${{ vars.USAGE_URL || format('hf://datasets/{0}/coffee-usage', github.repository_owner) }}
+          COFFEEDATA_LAKE: ${{ vars.LAKE_URL }}  # its served release: the ids that clicks are checked against
         run: |
           mkdir -p "$RUNNER_TEMP/usage"
-          uv run coffeedata usage-build --alerts-out "$RUNNER_TEMP/usage/alerts.json"
+          uv run coffeedata usage-build --served --alerts-out "$RUNNER_TEMP/usage/alerts.json"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:

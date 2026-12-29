@@ -166,6 +166,7 @@ def events_alert(state: dict[str, Any], today: str) -> dict:
 
 
 BUILD_KEY = "prod:usage-build"
+CATALOG = "served catalog read"
 # build_alert's checks, in the order a build reaches them: one a stage, so a new cause changes the issue's fingerprint
 # (triage comments on it) and a later stage that wasn't reached is left out, not called ok.
 BUILT, DETECTED, CHECKED = "reports built", "search-text detector ran", "report checks passed"
@@ -191,6 +192,7 @@ def build_alert(stages: dict[str, str | None]) -> dict:
             "dbt's models or a check failed: its output stays on the runner, so reproduce on a private copy of the "
             "usage dataset (`COFFEEDATA_USAGE=<folder> uv run coffeedata usage-build`) and read build/usage-dbt.log. "
             "Never paste it anywhere public.",
+            "The served release couldn't be read: check the LAKE_URL variable, then re-run the check.",
             "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes when the reports build and "
             "every check passes.",
         ],
@@ -281,6 +283,49 @@ def private_db() -> Path:
     return db
 
 
+# What the reports read of the served release (dbt_usage/contracts/handed_files.odcs.yaml).
+CATALOG_COLUMNS = {
+    "dim_roaster": ("roaster_id", "roaster_name", "city", "state"),
+    "dim_coffee": ("coffee_id", "title", "origin_country", "process"),
+}
+
+
+def served_catalog(folder: Path) -> tuple[dict[str, str], str | None]:
+    """The two catalog tables of the release customers get now, copied from $COFFEEDATA_LAKE (read only) into
+    `folder`, and why there are none, in words safe for a public issue. A catalog that can't be read stops no
+    build: the search-text detector must still run."""
+    from . import quality
+    from .lake import Lake
+
+    folder.mkdir(parents=True, exist_ok=True)
+    missed = "so no click was checked against the catalog and every word of a search counted as unknown."
+    try:
+        lake = Lake(read_only=True)
+        release = quality.served(lake)
+        if release is None:
+            return {}, f"The lake serves no release, {missed}"
+        files, con = quality.release_files(lake, release["build_id"]), lake.connect()
+        for table, columns in CATALOG_COLUMNS.items():
+            con.execute(
+                f"copy (select {', '.join(columns)} from read_parquet(?, hive_partitioning = false)) "
+                f"to '{str(folder / f'{table}.parquet').replace("'", "''")}' (format parquet)",
+                [files[table]],
+            )
+    except Exception as e:  # noqa: BLE001 - duckdb's, the Hub's and the network's errors; a message can hold a URL
+        return {}, f"The served release couldn't be read ({type(e).__name__}), {missed}"
+    return {table: str((folder / f"{table}.parquet").resolve()) for table in CATALOG_COLUMNS}, None
+
+
+def catalog_of(
+    given: Path | None, served: bool, folder: Path
+) -> tuple[dict[str, str], dict[str, str | None]]:
+    """The catalog a build is given, a folder's or the served release's, and the served one's stage of build_alert."""
+    if served:
+        catalog, problem = served_catalog(folder)
+        return catalog, {CATALOG: problem}
+    return {t: str((given / f"{t}.parquet").resolve()) for t in CATALOG_COLUMNS} if given else {}, {}
+
+
 def handed(lock: dict, local: dict[str, Path], catalog: dict[str, str], folder: Path) -> dict[str, dict]:
     """The files of a build beside the events, by the table each is read as (dbt_usage/contracts/handed_files.odcs.yaml):
     the verified geo files, what the lock says of them (written into `folder`), and the served release's two tables,
@@ -366,15 +411,20 @@ def run_counts(target: Path) -> dict[str, dict[str, int]]:
     return counts
 
 
-def failed_checks(target: Path) -> list[str] | None:
-    """The names of the tests that failed or errored, or None when the test step left no results to read: names from
-    this repository's files, never a result's message."""
+def failed_checks(target: Path, statuses: tuple[str, ...] = ("fail", "error")) -> list[str] | None:
+    """The names of the tests that failed or errored (or ended in another of `statuses`), or None when the test step
+    left no results to read: names from this repository's files, never a result's message."""
     try:
         results = json.loads((target / "run_results.tests.json").read_text())["results"]
     except (OSError, ValueError, KeyError):
         return None
-    bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in ("fail", "error")]
+    bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in statuses]
     return sorted({parts[2] if len(parts) > 2 else "unknown" for parts in bad})
+
+
+def warned(target: Path) -> str:
+    """The names of the checks that warned, for the command's output."""
+    return ", ".join(failed_checks(target, ("warn",)) or []) or "none"
 
 
 def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
@@ -418,8 +468,11 @@ def detector_alert(counts: list[tuple[str, str, int]]) -> dict:
     }
 
 
-def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
-    """A finished build's two alerts, build_alert's and the detector's: the second is None when it couldn't run."""
+def judge(
+    passed: bool, db: Path, target: Path, catalog: dict[str, str | None] | None = None
+) -> tuple[dict, dict | None]:
+    """A finished build's two alerts, build_alert's and the detector's: the second is None when it couldn't run.
+    `catalog`: the stage of the served catalog, when this build was to read it."""
     import duckdb
 
     built, found = db.exists(), None
@@ -428,5 +481,5 @@ def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
             found = detector_counts(db, target)
         except (duckdb.Error, ValueError):
             found = None
-    outcome = build_alert(build_stages(passed, built, found, failed_checks(target)))
+    outcome = build_alert((catalog or {}) | build_stages(passed, built, found, failed_checks(target)))
     return outcome, None if found is None else detector_alert(found)

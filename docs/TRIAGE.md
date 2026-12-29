@@ -263,7 +263,9 @@ had stored nothing since it was switched on showed only as a log line.
 - **`prod:usage-build`** says the reports weren't built, or which of their checks failed. The checks include the privacy
   ones (thresholds, no city beside a query), so read a named check's file in `dbt_usage/tests/` first. A pinned geo file missing from the dataset, or not
   the locked one: run the `usage-geo` workflow, then pin its lock (docs/usage/README.md, "The geo database"). The
-  events are still judged, and the detector's issue is left as it is.
+  events are still judged, and the detector's issue is left as it is. It also says when the served release's catalog
+  couldn't be read: the reports were built, but no click was checked against it. Check the `LAKE_URL` variable, then
+  run the workflow again.
 - **With no event stored, the reports are not built** (there is nothing to build from) and both other issues are
   left as they are.
 - **`prod:usage-search-text`** is the build's detector, as before; only its schedule is new.

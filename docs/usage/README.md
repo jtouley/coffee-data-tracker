@@ -6,7 +6,7 @@ private usage dataset and in `build/usage.duckdb`, which no public job opens.
 
 ## How it builds
 
-`coffeedata usage-build [--log-file F] [--catalog DIR] [--alerts-out F]` (`src/coffeedata/usage_build.py`):
+`coffeedata usage-build [--log-file F] [--served | --catalog DIR] [--alerts-out F]` (`src/coffeedata/usage_build.py`):
 
 1. Reads `config/geo.lock`, finds each locked file in `build/geo/` or copies it there from the usage dataset
    (`$COFFEEDATA_USAGE`, a local folder or `hf://datasets/jtouley/coffee-usage`, read only), and checks its sha256.
@@ -25,9 +25,11 @@ With `--alerts-out` it first reads the dataset's event file names for the newest
 nothing to build from. `.github/workflows/usage-health.yml` runs it each Tuesday and opens the triage issues
 (docs/TRIAGE.md): until then nothing ran this command on a schedule.
 
-`--catalog` names a folder with the served release's `dim_roaster.parquet` and `dim_coffee.parquet`: the ids clicks
-are checked against (`usage_click_ids_known`, warn) and the vocabulary a query's words are checked against.
-Without it every word counts as unknown, so every query needs 5 days.
+`--served` reads the served release's `dim_roaster` and `dim_coffee` from the lake (`$COFFEEDATA_LAKE`, read only):
+the ids clicks are checked against (`usage_click_ids_known`, warn; the command prints the names of the checks that
+warned) and the vocabulary a query's words are checked against. The weekly run passes it. If they can't be read, the
+reports are still built and `prod:usage-build` says so. `--catalog` names a folder with the two files instead.
+Without either, no click is checked and every word counts as unknown, so every query needs 5 days.
 
 ## Models
 
