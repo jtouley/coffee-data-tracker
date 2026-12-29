@@ -860,10 +860,16 @@ schema:
   - {property: filter, value: fetched.status = 'ok' and fetched.coffees is null}
   properties:
   - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
     required: true
   - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
     required: true
   - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
     required: true
   - name: fetched_at
   - name: input_hash
@@ -1532,8 +1538,28 @@ schema:
     One row per tag of a product in one of the lake's records, as the store sent it.
   customProperties:
   - {property: source, value: snapshots}
-  - {property: elements, value: {of: tags, element: raw_tag}}
+  - {property: elements, value: {of: tags, element: raw_tag, position: place}}
   properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: place
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its place in the product's list, from 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
   - name: raw_tag
     logicalType: string
     physicalType: varchar
@@ -1803,6 +1829,8 @@ schema:
     description: >-
       Each filter, in the order of its key; an empty list when there is none.
     items: {logicalType: object}
+    primaryKey: true
+    primaryKeyPosition: 1
     required: true
     customProperties:
     - property: expression
@@ -2052,10 +2080,17 @@ schema:
       decode_tags_with(src.tags, of_tags.tag_map) is distinct from src.tags
   properties:
   - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
     required: true
   - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
   - name: run_date
   - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
     required: true
   - name: input_hash
     logicalType: string

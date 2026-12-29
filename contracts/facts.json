@@ -22036,7 +22036,11 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per record of the lake (a product a store listed, as a batch read it) from an ok fetch whose crawl recorded no coffee count (stg_fetches.coffees is null: an ELT crawl loads without classifying), its tags as the store sent them.",
-     "key": [],
+     "key": [
+      "roaster_id",
+      "batch_id",
+      "product_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -23435,11 +23439,64 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per tag of a product in one of the lake's records, as the store sent it.",
-     "key": [],
+     "key": [
+      "roaster_id",
+      "batch_id",
+      "product_id",
+      "place"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
      "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "batch_id",
+       "type": "VARCHAR",
+       "description": "The write batch: one per checkpoint of a job, shared by a fetch's row and its snapshots.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "product_id",
+       "type": "VARCHAR",
+       "description": "The store's product id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place",
+       "type": "BIGINT",
+       "description": "Its place in the product's list, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
       {
        "name": "raw_tag",
        "type": "VARCHAR",
@@ -23956,7 +24013,9 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row, always: the owner's keyword filters (stg_prefilter) as one list.",
-     "key": [],
+     "key": [
+      "filters"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -24629,7 +24688,11 @@
      "export_of": null,
      "layer": "intermediate",
      "description": "One row per record of the lake whose tags change when decoded, with both forms.",
-     "key": [],
+     "key": [
+      "roaster_id",
+      "batch_id",
+      "product_id"
+     ],
      "references": [],
      "only_warns": [],
      "custom": {},
@@ -24650,7 +24713,7 @@
        "name": "batch_id",
        "type": "VARCHAR",
        "description": "The write batch: one per checkpoint of a job, shared by a fetch's row and its snapshots.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],

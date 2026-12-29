@@ -18,6 +18,8 @@ models:
   - name: batch_id
     data_type: varchar
     description: 'The write batch: one per checkpoint of a job, shared by a fetch''s row and its snapshots.'
+    data_tests:
+    - not_null
   - name: run_date
     data_type: date
     description: The weekly run (the Monday of its ISO week).
@@ -49,3 +51,10 @@ models:
   - name: grams
     data_type: integer[]
     description: Each option's stored grams, in order.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - roaster_id
+        - batch_id
+        - product_id

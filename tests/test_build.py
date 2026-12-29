@@ -70,9 +70,10 @@ def _serve_before(lake, build_id: str, at: datetime | None = None) -> None:
 
 
 def _log(lake) -> list[tuple]:
+    """By the build too: covenant writes a move's time to the second, and two of a test fall into one."""
     return (
         lake.connect()
-        .execute(f"select action, build_id, previous_build_id, reason from {lake.scan('serving_log')} order by served_at")
+        .execute(f"select action, build_id, previous_build_id, reason from {lake.scan('serving_log')} order by served_at, build_id")
         .fetchall()
     )  # fmt: skip
 
