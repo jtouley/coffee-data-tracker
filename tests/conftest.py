@@ -98,6 +98,7 @@ def pytest_configure(config):
     has the columns its contract requires, so a fixture row no writer would write fails at the write, not only in a
     dbt build's not_null test. Installed once, before any fixture of any scope runs."""
     config.addinivalue_line("markers", "dbt_second: in a file of DBT_SECOND, CI's second dbt part")
+    config.addinivalue_line("markers", "dbt_third: in a file of DBT_THIRD, CI's third dbt part")
     Lake.write = _checked_write  # type: ignore[method-assign]
 
 
@@ -133,18 +134,32 @@ def fixture_items(roasters):
     return recorded_items(roasters)
 
 
-# The files whose dbt tests CI runs in its second dbt part (the `dbt_second` marker; the Makefile's PART). The other
-# dbt tests are the first part, so a new file is always in one of the two. By whole files, split so that both parts
-# take about as long.
-DBT_SECOND = {"test_dq_rules.py", "test_quality.py"}
+# The files whose dbt tests CI runs in its second and third dbt part (the `dbt_second` and `dbt_third` markers; the
+# Makefile's PART). The other dbt tests are the first part, so a new file is always in one of the three. By whole
+# files, split so that the parts take about as long.
+DBT_SECOND = {"test_quality.py"}
+DBT_THIRD = {
+    "test_admin_browser.py",
+    "test_chain.py",
+    "test_connectors.py",
+    "test_crawl_slo.py",
+    "test_dq_rules.py",
+    "test_drafts.py",
+    "test_flags.py",
+    "test_reproducible.py",
+    "test_verdict.py",
+}
 
 
 def pytest_collection_modifyitems(items):
     """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
-    `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`."""
+    `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`, of one in DBT_THIRD
+    `dbt_third`."""
     for item in items:
         if item.path.name in DBT_SECOND:
             item.add_marker(pytest.mark.dbt_second)
+        if item.path.name in DBT_THIRD:
+            item.add_marker(pytest.mark.dbt_third)
         if "dbt_installed" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.dbt)
 

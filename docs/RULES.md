@@ -14,8 +14,8 @@ bag-weight rule #136 added afterwards.
 - **Floor:** F = a labeled eval with an asserting floor (table below); M = measured with no floor, and why; – = no
   labeled eval exists for the rule.
 - **Runs in CI** (`.github/workflows/ci.yml`):
-  - Y: the test job (`make test-only`: `make test`'s pytest, with lint in its own job). It runs in three parts at
-    once: the tests that build with dbt, in two halves, and the rest.
+  - Y: the test job (`make test-only`: `make test`'s pytest, with lint in its own job). It runs in four parts at
+    once: the tests that build with dbt, in three parts, and the rest.
   - Y(dbt): the test job, building with dbt. The job sets `REQUIRE_DBT=1`, and the dbt-backed tests honour it
     (`tests/lakehelp.py::needs_dbt`), so a missing dbt fails them rather than skipping them.
   - Y(evals): the eval-floors workflow (`.github/workflows/eval-floors.yml`; every push to main, weekly, by hand),
@@ -97,7 +97,7 @@ expected failure. The dbt ones are unit tests tagged `suspected_bug`, which `tes
 | 7 | `verdict.parse`: only a known label | src/coffeedata/verdict.py:159 | Verdict stored or dropped | test_verdict.py::test_parse_takes_only_a_known_label | – | Y |
 | 8 | Verdict gate (`min_verdict_share` 0.85, require_verdicts) | dbt/tests/verdicts_cover_catalog.sql | Build fails when too few verdicts | test_verdict.py::test_the_verdict_gate_fails_… | – | Y(dbt) |
 | 9 | `int_fetch_coffees` / `registry.connect_for_state`: rules-only coffee count per ok fetch | dbt/models/intermediate/int_crawl_rule_coffees.py, int_fetch_coffees.sql; src/coffeedata/registry.py:245 | Roaster `active` vs `no_coffee` | test_dbt.py::test_roaster_status_reads_the_recorded_coffee_count_else_counts_it | – | Y(dbt) |
-| 10 | Python and dbt tag readers agree | dbt/tests/python_readers_agree_on_tags.sql | Build error when decoding flips a rule | test_dbt.py::test_the_build_fails_when_raw_and_decoded_tags_decide_differently | – | Y(dbt) |
+| 10 | Python and dbt tag readers agree | contracts/models/runs.odcs.yaml (int_tag_decoding_parity's rowCount rule) | Build error when decoding flips a rule | test_dbt.py::test_the_build_fails_when_raw_and_decoded_tags_decide_differently | – | Y(dbt) |
 | 11 | HTML-entity decoding of tags in dbt | dbt/macros/html_entities.sql:22 | Tags the rules read | test_html_entities.py; dbt unit `snapshot_tags_are_decoded` | – | Y |
 | 12 | `CatalogItem._unescape_title` (unescape up to 3 times, strip markup) | src/coffeedata/models.py:86 | clean_title | test_models.py::test_double_escaped…, test_markup… | – | Y |
 | **Bag weight and price** | | | | | | |
@@ -181,12 +181,12 @@ expected failure. The dbt ones are unit tests tagged `suspected_bug`, which `tes
 | 84 | `shots.match_coffee` / `_confident` (80 and 5 clear; candidates 50) | src/coffeedata/shots.py:194 | Bag and shot links | test_bags.py (≈ 12 match tests); test_shots.py | F match (right 1,621 / 1,632 of 2,000; confidently wrong at most 2 / 3) | Cases Y; floor Y(evals) |
 | 85 | `suggest_next` (target ratio and time) | src/coffeedata/shots.py:418 | Advice | test_shots.py::test_suggest_next, test_balanced_but_slow… | – | Y |
 | **Contract quality rules (dbt tests named in the contracts)** | | | | | | |
-| 86 | public_tables_invariants, public_tables_are_one_release, run_manifest_mode_values | dbt/tests/*.sql | Release integrity | test_quality.py (made to fail) | – | Y(dbt) |
+| 86 | public_tables_invariants, public_tables_are_one_release, run_manifests.mode's enum (contract) | contracts, dbt/tests/*.sql | Release integrity | test_quality.py (made to fail) | – | Y(dbt) |
 | 87 | public_tables_are_facts_only | dbt/tests/public_tables_are_facts_only.sql | Column guardrail | test_dbt.py::test_each_pass_path_guard_fails_on_the_row_it_guards_against (an exposed `tags` column) | – | Y(dbt) |
 | 88 | coverage claims (claim_tolerance 0.15; unknown metric fails) | dbt/tests/coverage_claims_*.sql; src/coffeedata/quality.py:372 | Marketing claims | test_quality.py (4 tests) | – | Y(dbt) |
 | 89 | Raw contract rules (ingest, enrichment and control rows follow the contract; its columns and types are lake.SCHEMAS') | contracts/internal/*.odcs.yaml | Schema | test_raw_contracts.py, `covenant check` | – | Y |
 | 90 | DQ warnings: near_duplicate_roasters, price_per_100g_outliers (z 3/6, group ≥ 30), public_tables_reconcile, release_changes_explained | dbt/tests/*.sql | Warnings | test_dq_rules.py (made to fire) | F dq #12 near_duplicate_roasters (precision and recall 1.0, 0 distinct flagged) and #7 price_per_100g_outliers (weighted precision 0.857 / 0.957, recall 0.325 / 0.594, false-flag share at most 0.042 / 0.031); #4 not floored, see Floors | Y(dbt); floor Y(evals) |
-| 91 | price_per_100g_in_range, sane_coffee_listings, unique_runs, public_price_event_roaster_is_its_coffees | dbt/tests/*.sql | Error-severity guards | test_dbt.py::test_each_pass_path_guard_fails_on_the_row_it_guards_against (each made to fail); test_dq_rules.py (the event roaster, made to fail) | – | Y(dbt) |
+| 91 | dim_coffee.price_per_100g's bounds (contract), sane_coffee_listings, int_runs' primary key (contract), public_price_event's composite key to public_coffee | contracts, dbt/tests/*.sql | Error-severity guards | test_dbt.py::test_each_pass_path_guard_fails_on_the_row_it_guards_against (each made to fail); test_dq_rules.py (the event roaster, made to fail) | – | Y(dbt) |
 | **Discovery filters** | | | | | | |
 | 92 | Overture SQL filter: US bboxes, `country = 'US'`, website present, coffee_roastery or "roast" + coffee | src/coffeedata/discover.py:144 | Which places enter the registry | test_discover_probe_jobs.py::test_overture_filter_keeps_us_roasteries_with_a_storefront (the scan's SQL over a local file: boxes, country, website, tag, alternates, name and category, storefront hosts, one row per domain) | – | Y |
 | 93 | OSM `craft=coffee_roaster` + storefront host; outage after 3 states | src/coffeedata/discover.py:223 | Registry additions | test_discover_probe_jobs.py::test_osm_keeps_storefront_websites_once; outage and budget in test_discover_probe_jobs.py | – | Y |

@@ -76,13 +76,14 @@ UNIT_TESTS = uv run pytest -q -n auto --durations=20 -m
 test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest-xdist worker per CPU; `make smoke` runs the rest
 	$(UNIT_TESTS) "not smoke"
 
-test-only:  ## `make test` without the lint first; PART=dbt-1, dbt-2 or rest for one of the three parts CI runs at once (PART=dbt: both dbt parts)
+test-only:  ## `make test` without the lint first; PART=dbt-1, dbt-2, dbt-3 or rest for one of the four parts CI runs at once (PART=dbt: all dbt parts)
 	$(UNIT_TESTS) "$(PART_$(or $(PART),all))"
 
 PART_all = not smoke
 PART_dbt = dbt and not smoke
-PART_dbt-1 = dbt and not dbt_second and not smoke
+PART_dbt-1 = dbt and not dbt_second and not dbt_third and not smoke
 PART_dbt-2 = dbt and dbt_second and not smoke
+PART_dbt-3 = dbt and dbt_third and not dbt_second and not smoke
 PART_rest = not dbt and not smoke
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
