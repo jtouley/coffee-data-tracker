@@ -18,7 +18,8 @@ them (and earlier weeks); snapshots and bodies are what the build classifies.
 The list (`repull`): per roaster, the rows a named gate rule counts as not ok, less partial fetches, and nothing
 else (RULES): `failed` (no ok fetch) and `empty` (an ok fetch with no products, for a roaster known to have a
 catalog), the rows run_ok_rate counts against the run (run_completeness has_catalog, attempted, not catalog_ok) less
-the partial ones (below); `suspect`, a failing row of suspect_runs_need_review for the checked week. Each entry
+the partial ones (below); `suspect`, a failing row of suspect_runs_need_review for the checked week. An empty
+fetch of a store whose last counted week had products is both, and listed once. Each entry
 records its rules by name (`rules`). Anything the rules can't tell is left alone (CLAUDE.md: abstain).
 
 Main's fetch states, each mapped on purpose (run_completeness carries them):
