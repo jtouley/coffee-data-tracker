@@ -19,16 +19,49 @@ description:
 customProperties:
 - {property: layer, value: decisions}
 schema:
+- name: dec_on_shared_hosts
+  physicalName: dec_on_shared_hosts
+  physicalType: table
+  description: >-
+    One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is.
+  customProperties:
+  - {property: source, value: dec_roaster_crawl}
+  - {property: pairs, value: {shared: {model: shared_hosts, 'on': {}}}}
+  - property: filter
+    value: >-
+      host_key = shared.host or ends_with(host_key, '.' || shared.host)
+      or id_key = shared.host or ends_with(id_key, '.' || shared.host)
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: host
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - {property: from, value: shared.host}
 - name: dec_host_groups
   physicalName: dec_host_groups
   physicalType: table
   description: >-
-    One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by
-    (the rule and its order stand in the model).
+    One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes
+    by. The order of the choice: an opted-out id (an opt-out covers the whole store, so its other domains become
+    aliases, never crawled or published); a publishable one, so an OSM-only id never hides a publishable store; the
+    one whose catalog was read first, which only ever moves earlier, so a domain found later never takes a published
+    store over; the id equal to the key; one whose first label is the key's (unionroasters.co for
+    unionroasters.com); a curated one; the earliest added (empty: from the seed alone, so the oldest); the first by
+    name. Grouping never reads the crawl status, so a store that is down or parked for a run keeps its aliases: a
+    group changes only when a later successful probe resolves a member to another host, or by hand (alias_of,
+    opted_out, sources). A roaster whose store was named by hand (alias_of) joins it in dec_roaster_state; a dropped
+    one (int_registry_picked) is never here.
+  customProperties:
+  - {property: source, value: dec_roaster_crawl}
+  - {property: filter, value: alias_of is null}
+  - {property: matching, value: [{model: dec_on_shared_hosts, 'on': {roaster_id: roaster_id}, rows: drop}]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster (dec_roaster_crawl).
     primaryKey: true
@@ -36,10 +69,6 @@ schema:
     unique: true
     required: true
   - name: host_key
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Its host as one store's key (macro host_key).
     required: true
   - name: store_roaster_id
     logicalType: string
@@ -47,6 +76,13 @@ schema:
     description: >-
       The one id its host's store is crawled and published under.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        first_value(roaster_id) over (partition by host_key order by opted_out desc, is_publishable desc,
+        first_catalog_run asc nulls last, roaster_id = host_key desc,
+        split_part(roaster_id, '.', 1) = split_part(host_key, '.', 1) desc,
+        regexp_matches(coalesce(sources, ''), '(^|\+)curated') desc, first_added asc nulls first, roaster_id asc)
 # Current roaster state: dec_roaster_crawl, with each roaster's store (canonical_roaster_id). One store, one roaster_id:
 # the ids whose resolved hosts are one (dec_host_groups), and a roaster whose alias_of names another, by hand, joins
 # that one's store (an alias_of target that is itself an alias of its host group never makes a chain). The crawl runs
@@ -273,23 +309,126 @@ schema:
         'ok') then 'unreachable' when platform is null or starts_with(platform, 'http_') then 'unreachable' when
         ok_fetch.roaster_id is null then 'pending' when ok_fetch.coffees > 0 then 'active' when ok_fetch.products > 0
         then 'no_coffee' else 'no_catalog' end
-- name: dec_expected_roasters
-  physicalName: dec_expected_roasters
+- name: dec_run_record
+  physicalName: dec_run_record
   physicalType: table
   description: >-
-    One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and
-    every roaster it tried. run_completeness says how the run left each.
+    One row: the run this build is of (int_build_run) and what the lake holds of it (int_stored_runs).
+  customProperties:
+  - {property: source, value: int_build_run}
+  - {property: grain, value: []}
+  - property: joins
+    value:
+      stored: {model: int_stored_runs, 'on': {run_date: run_date}}
   properties:
   - name: run_date
     logicalType: date
     physicalType: date
     description: >-
-      The run (int_build_run).
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: measure, value: {max: run_date}}
+    - {property: keyMayBeEmpty, value: a build with no run in the lake and none named has no date}
+  - name: has_full_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of its ingests set out to fetch every roaster.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        bool_or(stored.has_full_manifest)
+    - {property: default, value: false}
+  - name: first_attempt_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: >-
+      When its first fetch was; null when the lake holds none.
+    customProperties:
+    - property: expression
+      value: >-
+        min(stored.first_attempt_at)
+- name: dec_reconstructed_roasters
+  physicalName: dec_reconstructed_roasters
+  physicalType: table
+  description: >-
+    One row per roaster that a run without a full manifest should have fetched: ingestable now, and known before the run started.
+  customProperties:
+  - {property: source, value: dec_roaster_state}
+  - property: joins
+    value:
+      run: {model: dec_run_record, 'on': {}}
+      known: {model: int_registry, 'on': {roaster_id: roaster_id}}
+  - property: filter
+    value: >-
+      status in ('pending', 'active', 'no_coffee', 'no_catalog') and not run.has_full_manifest
+      and (known.first_added is null or run.first_attempt_at is null or known.first_added < run.first_attempt_at)
+  properties:
   - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    customProperties:
+    - {property: from, value: run.run_date}
+- name: dec_expected_reasons
+  physicalName: dec_expected_reasons
+  physicalType: table
+  description: >-
+    One row per roaster and reason to expect it in the run: a manifest lists it, it was fetched, or it is reconstructed.
+  customProperties:
+  - property: source
+    value:
+    - model: int_run_manifest_roasters
+      values: {reason: manifest}
+      matching: [{model: int_build_run, 'on': {run_date: run_date}, rows: keep}]
+    - model: int_roaster_runs
+      values: {reason: fetched}
+      matching: [{model: int_build_run, 'on': {run_date: run_date}, rows: keep}]
+    - model: dec_reconstructed_roasters
+      values: {reason: reconstructed}
+  properties:
+  - name: run_date
+    description: >-
+      The run (int_build_run).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: reason
     logicalType: string
     physicalType: varchar
     description: >-
-      The roaster.
+      Why it is expected.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+- name: dec_expected_roasters
+  physicalName: dec_expected_roasters
+  physicalType: table
+  description: >-
+    One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and
+    every roaster it tried. run_completeness says how the run left each. A run with no full manifest (one from
+    before manifests, or only --sample, --only or --retry-failed ingests) has its set reconstructed. Any other
+    manifest only adds to the set, never shrinks it, so a partial ingest can't make a run look complete.
+  customProperties:
+  - {property: source, value: dec_expected_reasons}
+  - {property: grain, value: [run_date, roaster_id]}
+  - property: joins
+    value:
+      run: {model: dec_run_record, 'on': {}}
+  properties:
+  - name: run_date
+  - name: roaster_id
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -303,36 +442,93 @@ schema:
     enum:
     - value: manifest
     - value: reconstructed
+    customProperties:
+    - property: expression
+      value: >-
+        case when bool_or(run.has_full_manifest) then 'manifest' else 'reconstructed' end
+- name: dec_origin_region_forms
+  physicalName: dec_origin_region_forms
+  physicalType: table
+  description: >-
+    One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by.
+  customProperties:
+  - {property: source, value: dec_origin_region_spellings}
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: a region may be captured where the text names no country}
+  - name: origin_region
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region_key
+    required: true
+  - name: coffees
+    required: true
+  - name: accented
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its accented (non-ASCII) letters.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        length(regexp_replace(origin_region, '[\x00-\x7F]', '', 'g'))
+  - name: miscapitalised
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its words that are not capitalised as a place name is.
+    required: true
+    customProperties:
+    - {property: expression, value: origin_region_miscapitalised(origin_region)}
+  - name: capitals
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its capital letters.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        length(regexp_replace(origin_region, '[^\p{Lu}]', '', 'g'))
 - name: dec_origin_regions
   physicalName: dec_origin_regions
   physicalType: table
   description: >-
     One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in
-    int_products and stg_enrichments.
+    int_products and stg_enrichments. Spellings that differ in case, spacing, hyphens or accents are one region
+    (macro origin_region_key). It is the one with the most accented letters, since an accent is information an
+    unaccented form lost (Tarrazú, not Tarrazu), so a form once seen keeps winning; then the one most of the coffees
+    carry; then the one whose words are capitalised as a place name is; then the one with fewer capitals; then the
+    first in byte order. Never across countries: a coffee with no country groups only with others that have none.
+  customProperties:
+  - {property: source, value: dec_origin_region_forms}
+  - {property: latest, value: {key: [origin_country, region_key], order: [accented desc, coffees desc, miscapitalised, capitals, origin_region]}}
   properties:
   - name: region_country
-    logicalType: string
-    physicalType: varchar
     description: >-
       The country; null for regions named without one.
     primaryKey: true
     primaryKeyPosition: 1
     customProperties:
+    - {property: sourceField, value: origin_country}
     - {property: keyMayBeEmpty, value: a region may be captured where the text names no country}
   - name: region_key
-    logicalType: string
-    physicalType: varchar
     description: >-
       What the region's spellings share (macro origin_region_key).
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: region_shown
-    logicalType: string
-    physicalType: varchar
     description: >-
       The spelling shown.
     required: true
+    customProperties:
+    - {property: sourceField, value: origin_region}
 # One row per origin country and spelling of a region of it among the catalog's coffees, with how many carry it.
 - name: dec_origin_region_spellings
   physicalName: dec_origin_region_spellings
@@ -791,29 +987,84 @@ schema:
       Worth a flag: public now, or called coffee by the classifier or by the decision that holds.
     customProperties:
     - {property: expression, value: was_public or product.is_coffee or decided.is_coffee}
+- name: dec_candidate_bodies
+  physicalName: dec_candidate_bodies
+  physicalType: table
+  description: >-
+    One row per product of the catalog (dec_catalog_candidates) with a description: the texts of it that rule shared_body compares.
+  customProperties:
+  - {property: source, value: dec_catalog_candidates}
+  - property: joins
+    value:
+      described: {model: int_product_inputs, 'on': {input_hash: input_hash}}
+  - {property: filter, value: described.body_text is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: relevant
+  - name: texts
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The whole of it and each paragraph, once each, in lower case with its spaces collapsed, in byte order.
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        list_sort(list_distinct(list_transform(list_append(string_split(described.body_text, chr(10)), described.body_text),
+        lambda x: lower(regexp_replace(trim(x), '\s+', ' ', 'g')))))
+- name: dec_candidate_passages
+  physicalName: dec_candidate_passages
+  physicalType: table
+  description: >-
+    One row per product and text of its description, however short.
+  customProperties:
+  - {property: source, value: dec_candidate_bodies}
+  - {property: elements, value: {of: texts, element: body_text, position: text_no}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: text_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its place among the product's texts in byte order, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+  - name: relevant
+  - name: body_text
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The text, in lower case with its spaces collapsed.
+    required: true
 - name: dec_candidate_texts
   physicalName: dec_candidate_texts
   physicalType: table
   description: >-
     One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph,
     lowercased with its spaces collapsed, of at least params.min_chars characters.
+  customProperties:
+  - {property: source, value: dec_candidate_passages}
+  - {property: filter, value: length(body_text) >= $shared_body_min_chars}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (dec_catalog_candidates).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       Its roaster.
   - name: relevant
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The flags are about it (dec_catalog_candidates.relevant); a text it doesn't share with such a product raises none.
   - name: text_hash
@@ -824,11 +1075,15 @@ schema:
     primaryKey: true
     primaryKeyPosition: 2
     required: true
+    customProperties:
+    - {property: expression, value: md5(body_text)}
   - name: excerpt
     logicalType: string
     physicalType: varchar
     description: >-
       The text's first 300 characters, for the flag to show.
+    customProperties:
+    - {property: expression, value: "left(body_text, 300)"}
 # One row per roaster and description text that min_products or more of its products carry, coffee or not (rule
 # shared_body): pasted text.
 - name: dec_shared_texts
@@ -923,82 +1178,135 @@ schema:
       What the evidence comes down to, so that a dismissed flag returns only for a new reason.
     customProperties:
     - {property: expression, value: 'direction || '':'' || coalesce(''verdict:'' || verdict_label, reason)'}
+- name: dec_shared_bodies
+  physicalName: dec_shared_bodies
+  physicalType: table
+  description: >-
+    One row per relevant product and text of its description that enough of its store's products hold (dec_shared_texts).
+  customProperties:
+  - {property: source, value: dec_candidate_texts}
+  - property: joins
+    value:
+      shared: {model: dec_shared_texts, 'on': {roaster_id: roaster_id, text_hash: text_hash}}
+  - {property: filter, value: relevant and shared.products is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: text_hash
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+  - name: products
+    required: true
+    customProperties:
+    - {property: from, value: shared.products}
+  - name: excerpt
+    customProperties:
+    - {property: from, value: shared.excerpt}
 - name: flag_shared_body
   physicalName: flag_shared_body
   physicalType: table
   description: >-
     One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's
-    products (rule shared_body, family catalog). evidence_key is the shared text's hash.
+    products (rule shared_body, family catalog). evidence_key is the shared text's hash. It is pasted text, such as
+    a sample pack's paragraph on each coffee it holds. The products counted are the latest records, coffee or not.
+  customProperties:
+  - {property: source, value: dec_shared_bodies}
+  - {property: latest, value: {key: [coffee_id], order: [products desc, text_hash]}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product (dec_catalog_candidates).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Its roaster.
   - name: direction
     logicalType: string
     physicalType: varchar
     description: >-
       Always empty: this flag has one direction.
+    customProperties:
+    - {property: expression, value: "''"}
   - name: evidence
     logicalType: object
     physicalType: json
     description: >-
       How many products share the text, and its start.
+    customProperties:
+    - property: expression
+      value: >-
+        to_json({ 'products': products, 'text': excerpt })
   - name: evidence_key
-    logicalType: string
-    physicalType: varchar
     description: >-
       The shared text's hash, so that a dismissed flag returns only for another text.
+    customProperties:
+    - {property: sourceField, value: text_hash}
 - name: flag_non_coffee_type
   physicalName: flag_non_coffee_type
   physicalType: table
   description: >-
     One row per product whose store product type names a kind in params.types (rule non_coffee_type, family listing).
+  customProperties:
+  - {property: source, value: dec_catalog_candidates}
+  - {property: filter, value: "relevant and named_type(product_type, $non_coffee_types) is not null"}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      <roaster domain>:<store product id> (int_snapshots.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
   - name: direction
     logicalType: string
     physicalType: varchar
     description: >-
       Always empty: this flag has one direction.
+    customProperties:
+    - {property: expression, value: "''"}
   - name: evidence_key
     logicalType: string
     physicalType: varchar
     description: >-
       The word matched, so that a dismissed flag returns only for another one.
+    customProperties:
+    - property: expression
+      value: >-
+        named_type(product_type, $non_coffee_types)
   - name: evidence
     logicalType: object
     physicalType: json
     description: >-
       The product type and the word it matched.
+    customProperties:
+    - property: expression
+      value: >-
+        to_json({ 'product_type': product_type, 'matched': evidence_key })
 - name: dec_flags
   physicalName: dec_flags
   physicalType: table
   description: >-
     One row per flag of this build (rule x product), over every rule of var rules.
+  customProperties:
+  - property: source
+    value:
+    - model: flag_verdict_flip
+      values:
+        rule: verdict_flip
+        family: {expression: $verdict_flip_family}
+        polarity: {expression: "case direction when 'added' then $verdict_flip_added when 'removed' then $verdict_flip_removed end"}
+    - model: flag_shared_body
+      values:
+        rule: shared_body
+        family: {expression: $shared_body_family}
+        polarity: {expression: $shared_body_polarity}
+    - model: flag_non_coffee_type
+      values:
+        rule: non_coffee_type
+        family: {expression: $non_coffee_type_family}
+        polarity: {expression: $non_coffee_type_polarity}
   properties:
   - name: rule
     logicalType: string
@@ -1020,33 +1328,118 @@ schema:
       What the flag says of a removal: supports, doubts or restore (var rules).
     required: true
   - name: direction
-    logicalType: string
-    physicalType: varchar
     description: >-
       The rule's direction: removed or added for verdict_flip, empty for the others.
+    enum:
+    - value: added
+    - value: removed
+    - value: ''
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The flagged product.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain.
   - name: evidence
-    logicalType: object
-    physicalType: json
     description: >-
       What the rule saw, as JSON.
   - name: evidence_key
+    description: >-
+      What the flag rests on, without the product's identity: a store's products with the same evidence group.
+- name: dec_flagged_products
+  physicalName: dec_flagged_products
+  physicalType: table
+  description: >-
+    One row per product the rules flagged (dec_flags): its flags summed up by polarity.
+  customProperties:
+  - {property: source, value: dec_flags}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
     logicalType: string
     physicalType: varchar
     description: >-
-      What the flag rests on, without the product's identity: a store's products with the same evidence group.
+      The store it is of.
+    customProperties:
+    - {property: measure, value: {min: roaster_id}}
+  - name: supports_families
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many families of rules support taking it off.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(distinct family) filter (where polarity = 'supports')
+  - name: supports
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags support taking it off.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where polarity = 'supports')
+  - name: doubts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags doubt that.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where polarity = 'doubts')
+  - name: restores
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many flags ask to put it back.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where polarity = 'restore')
+  - name: evidence_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Of the store and all its flags' evidence, without the product's identity: a store's products with the same evidence are one group, so one live check of the store speaks for the group, and never for another store.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        md5(min(roaster_id) || '|' || string_agg(rule || ':' || direction || ':' || coalesce(evidence_key, ''), '|'
+        order by rule, direction, evidence_key))
+- name: dec_newest_runs
+  physicalName: dec_newest_runs
+  physicalType: table
+  description: >-
+    One row per roaster: its newest run (int_roaster_runs).
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - {property: filter, value: runs_back = 1}
+  - {property: latest, value: {key: [roaster_id], order: [run_date desc]}}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    required: true
+  - name: ok
+    required: true
+  - name: partial
+    required: true
 - name: dec_catalog_decided
   physicalName: dec_catalog_decided
   physicalType: table
@@ -1054,59 +1447,38 @@ schema:
     One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready
     as far as the build can tell (ready_flags). It changes nothing public. Tested by ready_removals_have_no_doubts
     (error).
+  customProperties:
+  - {property: source, value: dec_flagged_products}
+  - {property: matching, value: [{model: dec_catalog_candidates, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      product: {model: dec_catalog_candidates, 'on': {coffee_id: coffee_id}}
+      newest: {model: dec_newest_runs, 'on': {roaster_id: roaster_id}}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The flagged product.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster's normalized domain.
   - name: decision
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The owner's: include or exclude, for the coffee or, failing that, for its version. Null: none.
+    customProperties:
+    - {property: from, value: product.decision}
   - name: classifier_is_coffee
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       What the classifier says of the version now.
+    customProperties:
+    - {property: from, value: product.is_coffee}
   - name: was_public
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      The served release's public tables hold it.
+    customProperties:
+    - {property: from, value: product.was_public}
   - name: supports_families
-    logicalType: integer
-    physicalType: bigint
-    description: >-
-      How many families of rules support taking it off.
   - name: supports
-    logicalType: integer
-    physicalType: bigint
-    description: >-
-      How many flags support taking it off.
   - name: doubts
-    logicalType: integer
-    physicalType: bigint
-    description: >-
-      How many flags doubt that.
   - name: restores
-    logicalType: integer
-    physicalType: bigint
-    description: >-
-      How many flags ask to put it back.
   - name: evidence_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       Of all its flags' evidence: a dismissal holds until it changes.
   - name: coverage_problem
@@ -1114,12 +1486,22 @@ schema:
     physicalType: boolean
     description: >-
       The roaster's newest run failed or read only part of its catalog.
+    customProperties:
+    - property: expression
+      value: >-
+        not newest.ok or newest.partial
+    - {property: default, value: false}
   - name: ready_flags
     logicalType: boolean
     physicalType: boolean
     description: >-
       The flags alone call it ready: enough support, no doubt, and no coverage problem where the var says that blocks.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        case when $ready_distinct_families then supports_families else supports end >= $ready_supports_min and doubts = 0
+        and not (list_contains($ready_blocked_by, 'coverage') and coverage_problem)
 # One row per coffee in the catalog: what dim_coffee holds, and what every mart, price event and public table can point
 # at. Two things decide it. The latest record counts as coffee (dec_product_versions): a product the classifier or the
 # owner no longer considers coffee drops out entirely, with its history. Its roaster_id is its store's own: an alias's

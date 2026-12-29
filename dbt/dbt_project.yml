@@ -160,8 +160,8 @@ vars:
   rules:
     rules:
       verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
-      shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
-      non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts]}, polarity: {"": supports}}
+      shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {all: doubts}}
+      non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts]}, polarity: {all: supports}}
     readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
 
 models:
@@ -222,6 +222,16 @@ models:
     decisions:
       # What the owner decides about a roaster or a product; more than one mart reads each.
       +materialized: table
+      # Read once.
+      dec_candidate_bodies: {+materialized: view}
+      dec_candidate_passages: {+materialized: view}
+      dec_expected_reasons: {+materialized: view}
+      dec_flagged_products: {+materialized: view}
+      dec_newest_runs: {+materialized: view}
+      dec_on_shared_hosts: {+materialized: view}
+      dec_origin_region_forms: {+materialized: view}
+      dec_reconstructed_roasters: {+materialized: view}
+      dec_shared_bodies: {+materialized: view}
       # The crawl success SLO, built after the gate: it measures, and never holds back a release.
       dec_crawl_slo_roasters: {+tags: [report_only]}
       dec_slo_counted: {+tags: [report_only]}
@@ -254,4 +264,5 @@ models:
       mart_crawl_slo: {+tags: [report_only]}
       mart_crawl_slo_profile: {+tags: [report_only]}
       mart_flags: {+tags: [report_only]}
+      product_decisions: {+tags: [report_only]}
       release_changes: {+tags: [report_only]}

@@ -3,7 +3,12 @@ version: 2
 models:
 - name: dec_origin_regions
   description: 'One row per origin country and region: the one spelling the catalog shows for it. The
-    captured spelling stays in int_products and stg_enrichments.'
+    captured spelling stays in int_products and stg_enrichments. Spellings that differ in case, spacing,
+    hyphens or accents are one region (macro origin_region_key). It is the one with the most accented
+    letters, since an accent is information an unaccented form lost (Tarrazú, not Tarrazu), so a form
+    once seen keeps winning; then the one most of the coffees carry; then the one whose words are capitalised
+    as a place name is; then the one with fewer capitals; then the first in byte order. Never across countries:
+    a coffee with no country groups only with others that have none.'
   config:
     contract:
       enforced: true

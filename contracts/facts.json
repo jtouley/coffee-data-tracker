@@ -8143,11 +8143,51 @@
    ],
    "tables": [
     {
+     "name": "dec_on_shared_hosts",
+     "model": "dec_on_shared_hosts",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is.",
+     "key": [
+      "roaster_id",
+      "host"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster (int_registry).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "host",
+       "type": "VARCHAR",
+       "description": "The host; it covers its subdomains.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_host_groups",
      "model": "dec_host_groups",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by (the rule and its order stand in the model).",
+     "description": "One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by. The order of the choice: an opted-out id (an opt-out covers the whole store, so its other domains become aliases, never crawled or published); a publishable one, so an OSM-only id never hides a publishable store; the one whose catalog was read first, which only ever moves earlier, so a domain found later never takes a published store over; the id equal to the key; one whose first label is the key's (unionroasters.co for unionroasters.com); a curated one; the earliest added (empty: from the seed alone, so the oldest); the first by name. Grouping never reads the crawl status, so a store that is down or parked for a run keeps its aliases: a group changes only when a later successful probe resolves a member to another host, or by hand (alias_of, opted_out, sources). A roaster whose store was named by hand (alias_of) joins it in dec_roaster_state; a dropped one (int_registry_picked) is never here.",
      "key": [
       "roaster_id"
      ],
@@ -8839,11 +8879,154 @@
      ]
     },
     {
+     "name": "dec_run_record",
+     "model": "dec_run_record",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row: the run this build is of (int_build_run) and what the lake holds of it (int_stored_runs).",
+     "key": [
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run.",
+       "required": false,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "has_full_manifest",
+       "type": "BOOLEAN",
+       "description": "One of its ingests set out to fetch every roaster.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_attempt_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When its first fetch was; null when the lake holds none.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_reconstructed_roasters",
+     "model": "dec_reconstructed_roasters",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster that a run without a full manifest should have fetched: ingestable now, and known before the run started.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_expected_reasons",
+     "model": "dec_expected_reasons",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster and reason to expect it in the run: a manifest lists it, it was fetched, or it is reconstructed.",
+     "key": [
+      "run_date",
+      "roaster_id",
+      "reason"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run (int_build_run).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "reason",
+       "type": "VARCHAR",
+       "description": "Why it is expected.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_expected_roasters",
      "model": "dec_expected_roasters",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and every roaster it tried. run_completeness says how the run left each.",
+     "description": "One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and every roaster it tried. run_completeness says how the run left each. A run with no full manifest (one from before manifests, or only --sample, --only or --retry-failed ingests) has its set reconstructed. Any other manifest only adds to the set, never shrinks it, so a partial ingest can't make a run look complete.",
      "key": [
       "roaster_id"
      ],
@@ -8897,11 +9080,111 @@
      ]
     },
     {
+     "name": "dec_origin_region_forms",
+     "model": "dec_origin_region_forms",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by.",
+     "key": [
+      "origin_country",
+      "origin_region"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country (int_coffee_origins); null for coffees that name a region and no one country.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_region",
+       "type": "VARCHAR",
+       "description": "The region as spelled.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "region_key",
+       "type": "VARCHAR",
+       "description": "What spellings of one region share (macro origin_region_key).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees",
+       "type": "BIGINT",
+       "description": "How many coffees spell it so.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "accented",
+       "type": "BIGINT",
+       "description": "Its accented (non-ASCII) letters.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "miscapitalised",
+       "type": "BIGINT",
+       "description": "Its words that are not capitalised as a place name is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "capitals",
+       "type": "BIGINT",
+       "description": "Its capital letters.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_origin_regions",
      "model": "dec_origin_regions",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in int_products and stg_enrichments.",
+     "description": "One row per origin country and region: the one spelling the catalog shows for it. The captured spelling stays in int_products and stg_enrichments. Spellings that differ in case, spacing, hyphens or accents are one region (macro origin_region_key). It is the one with the most accented letters, since an accent is information an unaccented form lost (Tarrazú, not Tarrazu), so a form once seen keeps winning; then the one most of the coffees carry; then the one whose words are capitalised as a place name is; then the one with fewer capitals; then the first in byte order. Never across countries: a coffee with no country groups only with others that have none.",
      "key": [
       "region_country",
       "region_key"
@@ -9829,6 +10112,145 @@
      ]
     },
     {
+     "name": "dec_candidate_bodies",
+     "model": "dec_candidate_bodies",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per product of the catalog (dec_catalog_candidates) with a description: the texts of it that rule shared_body compares.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "relevant",
+       "type": "BOOLEAN",
+       "description": "Worth a flag: public now, or called coffee by the classifier or by the decision that holds.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "texts",
+       "type": "VARCHAR[]",
+       "description": "The whole of it and each paragraph, once each, in lower case with its spaces collapsed, in byte order.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_candidate_passages",
+     "model": "dec_candidate_passages",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per product and text of its description, however short.",
+     "key": [
+      "coffee_id",
+      "text_no"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "text_no",
+       "type": "BIGINT",
+       "description": "Its place among the product's texts in byte order, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "relevant",
+       "type": "BOOLEAN",
+       "description": "Worth a flag: public now, or called coffee by the classifier or by the decision that holds.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "body_text",
+       "type": "VARCHAR",
+       "description": "The text, in lower case with its spaces collapsed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_candidate_texts",
      "model": "dec_candidate_texts",
      "export_of": null,
@@ -10063,11 +10485,87 @@
      ]
     },
     {
+     "name": "dec_shared_bodies",
+     "model": "dec_shared_bodies",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per relevant product and text of its description that enough of its store's products hold (dec_shared_texts).",
+     "key": [
+      "coffee_id",
+      "text_hash"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The product (dec_catalog_candidates).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "text_hash",
+       "type": "VARCHAR",
+       "description": "The text's md5.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "Its roaster.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "products",
+       "type": "BIGINT",
+       "description": "How many of the roaster's products carry it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "excerpt",
+       "type": "VARCHAR",
+       "description": "Its first 300 characters.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "flag_shared_body",
      "model": "flag_shared_body",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's products (rule shared_body, family catalog). evidence_key is the shared text's hash.",
+     "description": "One row per product whose description, or a paragraph of it, is on params.min_products or more of the roaster's products (rule shared_body, family catalog). evidence_key is the shared text's hash. It is pasted text, such as a sample pack's paragraph on each coffee it holds. The products counted are the latest records, coffee or not.",
      "key": [
       "coffee_id"
      ],
@@ -10269,7 +10767,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "added"
+        },
+        {
+         "value": "removed"
+        },
+        {
+         "value": ""
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -10325,6 +10833,168 @@
      ]
     },
     {
+     "name": "dec_flagged_products",
+     "model": "dec_flagged_products",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per product the rules flagged (dec_flags): its flags summed up by polarity.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The flagged product.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The store it is of.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "supports_families",
+       "type": "BIGINT",
+       "description": "How many families of rules support taking it off.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "supports",
+       "type": "BIGINT",
+       "description": "How many flags support taking it off.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "doubts",
+       "type": "BIGINT",
+       "description": "How many flags doubt that.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "restores",
+       "type": "BIGINT",
+       "description": "How many flags ask to put it back.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "evidence_hash",
+       "type": "VARCHAR",
+       "description": "Of the store and all its flags' evidence, without the product's identity: a store's products with the same evidence are one group, so one live check of the store speaks for the group, and never for another store.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_newest_runs",
+     "model": "dec_newest_runs",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster: its newest run (int_roaster_runs).",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The weekly run's date (the Monday of its week).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "BOOLEAN",
+       "description": "Any attempt in the run was ok.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "partial",
+       "type": "BOOLEAN",
+       "description": "The run's ok attempts all read only part of the catalog (stg_fetches.partial), none of it whole. Still ok for the ok rates when it brought back products.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dec_catalog_decided",
      "model": "dec_catalog_decided",
      "export_of": null,
@@ -10368,7 +11038,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -13436,7 +14113,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "unsure"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -13444,7 +14131,7 @@
       {
        "name": "reason",
        "type": "VARCHAR",
-       "description": "Why (int_products.reason).",
+       "description": "Why: decision:include or decision:exclude where the owner's decision says so, else int_products.reason (verdict:<label>, or the rule that decided).",
        "required": true,
        "unique": false,
        "references": [],
@@ -13585,7 +14272,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "added"
+        },
+        {
+         "value": "removed"
+        },
+        {
+         "value": ""
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -13693,7 +14390,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -20265,7 +20969,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "include"
+        },
+        {
+         "value": "exclude"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}

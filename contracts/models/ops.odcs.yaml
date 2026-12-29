@@ -100,88 +100,77 @@ schema:
     never served, exported or published.
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: <roaster domain>:<store product id> (dim_coffee's key, for the ones that are coffee).
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: The roaster's normalized domain.
   - name: product_id
-    logicalType: string
-    physicalType: varchar
-    description: The store's product id.
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: The title as the store sent it (latest record).
   - name: product_type
-    logicalType: string
-    physicalType: varchar
     description: The store's product type (latest record).
   - name: url
-    logicalType: string
-    physicalType: varchar
     description: The product's page on the store, as sent.
   - name: first_seen
-    logicalType: date
-    physicalType: date
     description: The first run with a record of it.
+    customProperties:
+    - {property: sourceField, value: first_record}
   - name: last_seen
-    logicalType: date
-    physicalType: date
     description: The run of its latest record, which the decision is about.
+    customProperties:
+    - {property: sourceField, value: run_date}
   - name: is_listed
-    logicalType: boolean
-    physicalType: boolean
     description: Its latest record is from the roaster's current run (int_runs.is_current).
+    customProperties:
+    - {property: from, value: int_runs.is_current}
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: The product version the decision is about (int_products).
   - name: is_coffee
-    logicalType: boolean
-    physicalType: boolean
     description: The build counts it as coffee (dim_coffee holds it).
     required: true
+    customProperties:
+    - {property: from, value: decided.is_coffee}
   - name: classified_by
-    logicalType: string
-    physicalType: varchar
-    description: claude (a stored verdict decided) or rules.
-    enum:
-    - value: claude
-    - value: rules
+    customProperties:
+    - {property: from, value: product.classified_by}
   - name: verdict_model
-    logicalType: string
-    physicalType: varchar
-    description: The verdict's model when classified_by = claude, else null.
+    customProperties:
+    - {property: from, value: product.verdict_model}
   - name: verdict_label
     logicalType: string
     physicalType: varchar
     description: Claude's stored label for the version (coffee, not_coffee or unsure), whether or not it decided; null
       without one. An unsure or an outright exclusion leaves the decision to the rules.
+    customProperties:
+    - {property: from, value: verdict.label}
   - name: reason
     logicalType: string
     physicalType: varchar
-    description: Why (int_products.reason).
+    description: >-
+      Why: decision:include or decision:exclude where the owner's decision says so, else int_products.reason
+      (verdict:<label>, or the rule that decided).
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce('decision:' || decided.decision, product.reason)
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
     description: 'The store''s tags on its latest record, decoded (int_snapshots.tags): what a keyword filter on tags
       is matched against in the admin''s preview.'
-    items:
-      logicalType: string
   - name: unfiltered_is_coffee
-    logicalType: boolean
-    physicalType: boolean
     description: 'int_products.unfiltered_is_coffee for the latest version, before any decision: whether a product a keyword
       filter excludes would be coffee without it (the admin''s removal preview).'
+    customProperties:
+    - {property: from, value: product.unfiltered_is_coffee}
   customProperties:
+  - {property: source, value: int_latest_records}
+  - property: joins
+    value:
+      decided: {model: dec_product_versions, 'on': {coffee_id: coffee_id, input_hash: input_hash}}
+      product: {model: int_products, 'on': {input_hash: input_hash}}
+      verdict: {model: stg_verdicts, 'on': {input_hash: input_hash}}
   - property: reportOnly
     value: the owner's review reads it, and no served table does
 - name: mart_build_profile

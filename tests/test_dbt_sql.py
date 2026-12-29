@@ -94,3 +94,25 @@ def test_the_macros_that_covenant_ships_are_known_without_a_list(tmp_path, monke
     models.again("out")
     with pytest.raises(ValueError, match=r"the setting \$n is 2.5"):
         models.make("out")
+
+
+def test_an_origin_name_that_is_no_choice_stops_the_model():
+    """var origin_names picks the name an origin is shown by, ISO's or a common one. Any other value is an error with
+    the var's name, never an origin without a name."""
+
+    def shown(names: str) -> list[tuple]:
+        con = duckdb.connect()
+        con.execute(
+            "create table int_origin_codes as select 'Tanzania' as raw_value, 'country' as kind, 'TZ' as alpha2, "
+            "'TZA' as alpha3, 'Tanzania, United Republic of' as iso_short_name, null as region"
+        )
+        con.execute("create table origin_display_name as select 'TZ' as alpha2, 'Tanzania' as display_name")
+        models = dbt_sql.Models(
+            con, str, {"origin_names": names}, {"int_origin_codes", "origin_display_name"}
+        )
+        return con.execute(f"select display_name from {models.make('int_origin_country')}").fetchall()
+
+    assert shown("common") == [("Tanzania",)]
+    assert shown("iso") == [("Tanzania, United Republic of",)]
+    with pytest.raises(duckdb.Error, match="var origin_names is neither iso nor common"):
+        shown("ISO")

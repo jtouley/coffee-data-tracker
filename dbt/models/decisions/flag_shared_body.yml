@@ -4,7 +4,8 @@ models:
 - name: flag_shared_body
   description: One row per product whose description, or a paragraph of it, is on params.min_products
     or more of the roaster's products (rule shared_body, family catalog). evidence_key is the shared text's
-    hash.
+    hash. It is pasted text, such as a sample pack's paragraph on each coffee it holds. The products counted
+    are the latest records, coffee or not.
   config:
     contract:
       enforced: true
