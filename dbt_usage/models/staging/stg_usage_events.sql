@@ -30,14 +30,14 @@ select distinct
 from (
     select
         cast("event_id" as varchar) as "event_id",
-        cast("received_at" as timestamp with time zone) as "received_at",
+        case when "received_at" is null or (case when typeof("received_at") = 'VARCHAR' then true else cast_to_type([cast("received_at" as timestamp with time zone)], ["received_at"]) = ["received_at"] end) then cast("received_at" as timestamp with time zone) else error('received_at: the file holds a value that is no TIMESTAMP WITH TIME ZONE') end as "received_at",
         cast("event" as varchar) as "event",
         cast("surface" as varchar) as "surface",
         cast("release" as varchar) as "release",
         cast("device" as varchar) as "device",
         cast("query" as varchar) as "query",
-        cast("cities" as varchar[]) as "cities",
-        cast("states" as varchar[]) as "states",
+        case when "cities" is null or (case when typeof("cities") = 'VARCHAR' then true else cast_to_type([cast("cities" as varchar[])], ["cities"]) = ["cities"] end) then cast("cities" as varchar[]) else error('cities: the file holds a value that is no VARCHAR[]') end as "cities",
+        case when "states" is null or (case when typeof("states") = 'VARCHAR' then true else cast_to_type([cast("states" as varchar[])], ["states"]) = ["states"] end) then cast("states" as varchar[]) else error('states: the file holds a value that is no VARCHAR[]') end as "states",
         cast("origin" as varchar) as "origin",
         cast("process" as varchar) as "process",
         cast("state" as varchar) as "state",

@@ -939,7 +939,8 @@ def test_an_interrupted_builds_work_tables_never_stop_the_next(tmp_path):
     # the raw files, laid out as covenant does for a build
     (tmp_path / "staged").mkdir()
     (tmp_path / "staged/importer_raw").symlink_to(lake.root / "raw")
-    env = {**os.environ, "COVENANT_WAREHOUSE": importers.DB, "COVENANT_STAGED": str(tmp_path / "staged")}
+    given = unit_chain.staged(tmp_path / "staged", Path(project))
+    env = {**os.environ, "COVENANT_WAREHOUSE": importers.DB, **given}
     for tables, ok in ((("importer_offers__dbt_tmp",), True), (("dim_coffee__dbt_tmp",), False)):
         leave(*tables)
         r = subprocess.run(
@@ -997,7 +998,7 @@ def test_the_rules_unit_cases_hold(tmp_path):
         key = json.dumps(variables, sort_keys=True)
         if key not in manifests:
             work = tmp_path / f"compiled{len(manifests)}"
-            manifests[key] = unit_chain.compiled(project, work, variables, database="importers", staged=work)
+            manifests[key] = unit_chain.compiled(project, work, variables, database="importers")
         unit_chain.run_case(case, manifests[key], tmp_path / importers.DB, database="importers")
 
 
@@ -1019,8 +1020,8 @@ def test_the_private_project_itself_refuses_any_other_database(tmp_path, monkeyp
         ["dbt", "run", "--project-dir", project, "--profiles-dir", project,
          "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l")],
         cwd=tmp_path, capture_output=True, text=True,
-        # the folder of raw files too, as covenant sets it: without it dbt stops before the guard, at parsing
-        env={**os.environ, "COVENANT_WAREHOUSE": target, "COVENANT_STAGED": str(tmp_path / "staged")},
+        # the raw files too, as covenant names them: without them dbt could stop before the guard
+        env={**os.environ, "COVENANT_WAREHOUSE": target, **unit_chain.staged(tmp_path / "staged", Path(project))},
     )  # fmt: skip
     assert r.returncode != 0 and "builds only into build/importers.duckdb" in r.stdout, r.stdout[-2000:]
     path = tmp_path / target

@@ -541,24 +541,24 @@ schema:
   - property: source
     value:
     - model: profile_catalog
-      columns: {value: listed}
       values:
+        value: {expression: cast(listed as double)}
         metric: listed_coffees
     - model: profile_catalog
-      columns: {value: in_stock}
       values:
+        value: {expression: cast(in_stock as double)}
         metric: in_stock_coffees
     - model: profile_catalog
-      columns: {value: roasters}
       values:
+        value: {expression: cast(roasters as double)}
         metric: roasters_with_coffee
     - model: profile_suspects
-      columns: {value: suspects}
       values:
+        value: {expression: cast(suspects as double)}
         metric: suspect_runs_latest_week
     - model: profile_run
-      columns: {value: expected}
       values:
+        value: {expression: cast(expected as double)}
         metric: run_roasters_expected
     - model: profile_run
       columns: {value: attempted}
@@ -569,20 +569,20 @@ schema:
       values:
         metric: run_ok_share
     - model: profile_run
-      columns: {value: quarantined}
       values:
+        value: {expression: cast(quarantined as double)}
         metric: run_quarantined
     - model: profile_run
-      columns: {value: catalog_roasters}
       values:
+        value: {expression: cast(catalog_roasters as double)}
         metric: run_catalog_roasters
     - model: profile_run
       columns: {value: catalog_ok}
       values:
         metric: run_catalog_ok_share
     - model: profile_adapters
-      columns: {value: roasters}
       values:
+        value: {expression: cast(roasters as double)}
         metric: {expression: "'adapter_roasters:' || adapter"}
     - model: profile_adapters
       columns: {value: ok}
@@ -627,8 +627,8 @@ schema:
         metric: accepted_volume_change
         value: {expression: case when $accept_volume_change then 1 else 0 end}
     - model: profile_accepts
-      columns: {value: overrides}
       values:
+        value: {expression: cast(overrides as double)}
         metric: accepted_overrides
   properties:
   - name: metric
@@ -644,8 +644,6 @@ schema:
     unique: true
     required: true
   - name: value
-    logicalType: number
-    physicalType: double
     description: 'The metric''s value: a count, or a share from 0 to 1.'
 - name: mart_flags
   physicalName: mart_flags

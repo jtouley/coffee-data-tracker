@@ -37,6 +37,38 @@ erDiagram
 
 ```mermaid
 erDiagram
+    bag_best_shot {
+        varchar user_id PK
+        varchar bag_id PK
+        varchar shot_id
+    }
+    bag_coffees {
+        varchar bag_id PK
+        varchar user_id
+        varchar coffee_id
+    }
+    bag_details {
+        varchar bag_id PK
+        varchar user_id
+        varchar logged_coffee_id
+        varchar logged_roaster_id
+    }
+    bag_shots {
+        varchar user_id PK
+        varchar bag_id PK
+    }
+    dial_in_recipes {
+        varchar user_id PK
+        varchar grinder_id PK "nullable"
+        varchar grain PK
+        varchar key PK "nullable"
+    }
+    dial_in_shots {
+        varchar grain PK
+        varchar shot_id PK
+        varchar user_id
+        varchar grinder_id
+    }
     mart_bag {
         varchar user_id
         varchar bag_id PK
@@ -49,22 +81,65 @@ erDiagram
         varchar grain PK
         varchar key PK "nullable"
     }
+    shot_coffees {
+        varchar shot_id PK
+        varchar user_id
+        varchar grinder_id
+        varchar coffee_id
+    }
+    shot_details {
+        varchar shot_id PK
+        varchar user_id
+        varchar grinder_id
+        varchar logged_coffee_id
+        varchar logged_roaster_id
+    }
 ```
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
+| `bag_best_shot` | personal | 4 | One row per user and bag with a shot: its best shot, the highest rated (an unrated one only when none has a rating), then the latest brewed, then by shot_id. | unique_key: user_id, bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `bag_coffees` | personal | 3 | One row per bag with its coffee under the one roaster_id its store goes by. | unique_key: bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `bag_details` | personal | 4 | One row per bag with the roaster in the coffee_id it was logged with. | unique_key: bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `bag_shots` | personal | 8 | One row per user and bag with a shot: what all its shots say together. | unique_key: user_id, bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `dial_in_recipes` | personal | 9 | One row per user, grinder and recipe subject: what all its shots say together. | unique_key: user_id, grinder_id, grain, key; nullable: grinder_id, key | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `dial_in_shots` | personal | 14 | One row per shot and grain it counts in: its coffee, and for a catalog coffee also its origin and process. | unique_key: grain, shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `mart_bag` | personal | 20 | One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. | unique_key: bag_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `mart_dial_in` | personal | 15 | One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. | unique_key: user_id, grinder_id, grain, key; nullable: grinder_id, key | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `shot_coffees` | personal | 6 | One row per current shot with its coffee under the one roaster_id its store goes by. | unique_key: shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `shot_details` | personal | 7 | One row per current shot with the coffee and roast date it goes by: its own, else its bag's. | unique_key: shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 
 `*_id` columns without a relationships test:
 
 | Column | Part of the entity's key |
 |---|---|
+| `bag_best_shot.bag_id` | yes |
+| `bag_best_shot.shot_id` | no |
+| `bag_best_shot.user_id` | yes |
+| `bag_coffees.coffee_id` | no |
+| `bag_coffees.user_id` | no |
+| `bag_details.logged_coffee_id` | no |
+| `bag_details.logged_roaster_id` | no |
+| `bag_details.user_id` | no |
+| `bag_shots.bag_id` | yes |
+| `bag_shots.user_id` | yes |
+| `dial_in_recipes.grinder_id` | yes |
+| `dial_in_recipes.user_id` | yes |
+| `dial_in_shots.grinder_id` | no |
+| `dial_in_shots.shot_id` | yes |
+| `dial_in_shots.user_id` | no |
 | `mart_bag.best_shot_id` | no |
 | `mart_bag.coffee_id` | no |
 | `mart_bag.user_id` | no |
 | `mart_dial_in.grinder_id` | yes |
 | `mart_dial_in.user_id` | yes |
+| `shot_coffees.coffee_id` | no |
+| `shot_coffees.grinder_id` | no |
+| `shot_coffees.user_id` | no |
+| `shot_details.grinder_id` | no |
+| `shot_details.logged_coffee_id` | no |
+| `shot_details.logged_roaster_id` | no |
+| `shot_details.user_id` | no |
 
 ## ops
 
@@ -73,6 +148,10 @@ erDiagram
     eval_prefilter {
         varchar coffee_id PK
         varchar roaster_id
+    }
+    eval_prefilter_moves {
+        varchar direction PK
+        varchar coffee_id PK "nullable"
     }
     eval_prefilter_summary {
         varchar direction PK
@@ -89,11 +168,91 @@ erDiagram
         varchar coffee_id PK
         varchar roaster_id
     }
+    ops_coffee_roasters {
+        varchar roaster_id PK
+        varchar roaster_name PK "nullable"
+        varchar roaster_state PK "nullable"
+    }
+    ops_listed_titles {
+        varchar roaster_id PK "nullable"
+        varchar title_key PK
+    }
+    ops_price_centres {
+        varchar level PK
+        varchar peer_country PK "nullable"
+        varchar peer_process PK "nullable"
+    }
+    ops_price_deviations {
+        varchar level PK
+        varchar peer_country PK "nullable"
+        varchar peer_process PK "nullable"
+        varchar coffee_id PK
+    }
+    ops_price_peers {
+        varchar level PK
+        varchar peer_country PK "nullable"
+        varchar peer_process PK "nullable"
+        varchar coffee_id PK
+    }
+    ops_price_spreads {
+        varchar level PK
+        varchar peer_country PK "nullable"
+        varchar peer_process PK "nullable"
+    }
+    ops_priced_coffees {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    ops_published_roasters {
+        varchar public_table PK
+        varchar roaster_id PK
+        varchar name PK "nullable"
+        varchar published_city PK "nullable"
+        varchar published_state PK "nullable"
+    }
+    ops_published_values {
+        varchar public_table PK
+        varchar roaster_id PK
+        varchar name PK "nullable"
+        varchar published_city PK "nullable"
+        varchar published_state PK "nullable"
+    }
+    ops_roaster_titles {
+        varchar roaster_id PK "nullable"
+    }
+    ops_shared_titles {
+        varchar title_key PK
+        varchar roaster_a PK
+        varchar roaster_b PK
+    }
+    ops_title_keys {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    ops_title_listings {
+        varchar title_key PK
+    }
     product_decisions {
         varchar coffee_id PK
         varchar roaster_id
         varchar product_id
     }
+    profile_accepts
+    profile_adapters {
+        varchar adapter PK
+    }
+    profile_catalog
+    profile_newest_run {
+        date run_date PK "nullable"
+    }
+    profile_run
+    profile_same_store {
+        varchar adapter PK
+    }
+    profile_same_stores {
+        varchar roaster_id PK
+    }
+    profile_suspects
     release_changes {
         varchar table_name PK
         varchar item PK
@@ -111,12 +270,34 @@ erDiagram
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
 | `eval_prefilter` | ops | 10 | What a keyword filter change does to today's catalog, one row per listed product it moves: a census of the draft build, not a sample (eval/prefilter/README.md). | unique_key: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `eval_prefilter_moves` | ops | 4 | One row per product that eval_prefilter lists, and one without a product per direction, so that both are always counted. | unique_key: direction, coffee_id; nullable: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `eval_prefilter_summary` | ops | 6 | eval_prefilter's plain counts, one row per direction (excluded, restored), always both. | unique_key: direction | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `mart_build_profile` | ops | 2 | One row per metric: this build's catalog and run in numbers. | unique_key: metric | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `mart_crawl_slo` | ops | 18 | One row per scored run (dec_crawl_slo_roasters) and platform: 'all' is the crawl success SLO, the share of known roasters fetched ok, and each connector shows where a miss comes from. | unique_key (warn, not a key): run_date, platform | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `mart_crawl_slo_profile` | ops | 2 | One row per crawl success SLO metric of the run being built (mart_crawl_slo's is_build_run rows), named as mart_build_profile names its own; `coffeedata build` records them in the lake's builds table beside mart_build_profile's, for the production health check. | unique_key (warn, not a key): metric | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `mart_flags` | ops | 29 | One row per flag (rule x product) of this build, with the product's summary (ready_flags, evidence_hash, public_rows). | unique_key: rule, coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `ops_coffee_roasters` | ops | 3 | One row per roaster id, name and state that public_coffee publishes together. | unique_key: roaster_id, roaster_name, roaster_state; nullable: roaster_name, roaster_state | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_listed_titles` | ops | 2 | One row per roaster and title among the listed, non-wholesale coffees (ops_title_keys); a title with nothing left is left out. | unique_key: roaster_id, title_key; nullable: roaster_id | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_price_centres` | ops | 4 | One row per group of ops_price_peers: the median of ln(price per 100 g) over its coffees. | unique_key: level, peer_country, peer_process; nullable: peer_country, peer_process | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_price_deviations` | ops | 6 | One row per row of ops_price_peers: how far the coffee is from its group's median. | unique_key: level, peer_country, peer_process, coffee_id; nullable: peer_country, peer_process | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_price_peers` | ops | 5 | One row per priced coffee and group of coffees it can be compared with: its origin and process, its origin (any process), and all of them. | unique_key: level, peer_country, peer_process, coffee_id; nullable: peer_country, peer_process | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_price_spreads` | ops | 6 | One row per group of ops_price_peers: its coffees, their median and their median absolute deviation from it. | unique_key: level, peer_country, peer_process; nullable: peer_country, peer_process | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_priced_coffees` | ops | 6 | One row per listed, non-wholesale coffee with a price per 100 g. | unique_key: coffee_id | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_published_roasters` | ops | 7 | One row per public table and roaster id, name, city and state it publishes. | unique_key: public_table, roaster_id, name, published_city, published_state; nullable: name, published_city, published_state | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_published_values` | ops | 5 | One row per public table and roaster id, name, city and state it publishes, as published. | unique_key: public_table, roaster_id, name, published_city, published_state; nullable: name, published_city, published_state | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_roaster_titles` | ops | 2 | One row per roaster of ops_listed_titles: how many titles it lists. | unique_key: roaster_id; nullable: roaster_id | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_shared_titles` | ops | 4 | One row per title and pair of roasters that both list it, roaster_a before roaster_b. | unique_key: title_key, roaster_a, roaster_b | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_title_keys` | ops | 3 | One row per listed, non-wholesale coffee (dim_coffee.is_retail_current) with a title: the title in lower case with anything but a-z0-9 as one space. | unique_key: coffee_id | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
+| `ops_title_listings` | ops | 2 | One row per title of ops_listed_titles: how many roasters list it. | unique_key: title_key | [contracts/models/check-steps.odcs.yaml](../contracts/models/check-steps.odcs.yaml) |
 | `product_decisions` | ops | 17 | Not stated in the model's description. | unique_key: coffee_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_accepts` | ops | 1 | Not stated in the model's description. | none tested | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_adapters` | ops | 4 | One row per adapter: how the run went over its roasters that have a catalog. | unique_key: adapter | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_catalog` | ops | 8 | Not stated in the model's description. | none tested | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_newest_run` | ops | 1 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_run` | ops | 6 | Not stated in the model's description. | none tested | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_same_store` | ops | 3 | One row per adapter: this run's catalogs beside the ones its roasters' previous fetches brought. | unique_key: adapter | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_same_stores` | ops | 6 | One row per roaster this run read a catalog of that an earlier run had read one of too (int_catalog_reads). | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
+| `profile_suspects` | ops | 1 | Not stated in the model's description. | none tested | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `release_changes` | ops | 4 | One row per row this build's public tables add, remove or change against the release customers get now (as they were when this build began), with the reason the build can show for it, and one per comparison that couldn't be made in full. | unique_key: table_name, item, change | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `run_completeness` | ops | 13 | One row per roaster the latest (or as_of_run) run should have tried, and whether it did. | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
 | `screen_scores` | ops | 11 | One row per screened discovery candidate: the roaster screen's tier for its latest screen, the reasons, the rule version, and the first day it may be screened again (docs/design/roaster-screen.md, section 4.4). | unique_key: roaster_id | [contracts/models/ops.odcs.yaml](../contracts/models/ops.odcs.yaml) |
@@ -126,8 +307,17 @@ erDiagram
 | Column | Part of the entity's key |
 |---|---|
 | `eval_prefilter.roaster_id` | no |
+| `eval_prefilter_moves.coffee_id` | yes |
 | `mart_flags.coffee_id` | yes |
 | `mart_flags.roaster_id` | no |
+| `ops_coffee_roasters.roaster_id` | yes |
+| `ops_listed_titles.roaster_id` | yes |
+| `ops_price_deviations.coffee_id` | yes |
+| `ops_price_peers.coffee_id` | yes |
+| `ops_priced_coffees.roaster_id` | no |
+| `ops_published_roasters.roaster_id` | yes |
+| `ops_published_values.roaster_id` | yes |
+| `ops_title_keys.roaster_id` | no |
 | `product_decisions.product_id` | no |
 | `product_decisions.roaster_id` | no |
 | `screen_scores.screen_id` | no |
@@ -378,7 +568,7 @@ erDiagram
         varchar roaster_id
     }
     dec_expected_reasons {
-        date run_date PK
+        date run_date PK "nullable"
         varchar roaster_id PK
         varchar reason PK
     }
@@ -397,6 +587,21 @@ erDiagram
     dec_host_groups {
         varchar roaster_id PK
         varchar store_roaster_id
+    }
+    dec_market_coffees {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    dec_market_note_counts {
+        varchar origin_country PK
+        varchar note PK
+    }
+    dec_market_notes {
+        varchar coffee_id PK
+        bigint note_no PK
+    }
+    dec_market_top_notes {
+        varchar origin_country PK
     }
     dec_newest_runs {
         varchar roaster_id PK
@@ -437,7 +642,20 @@ erDiagram
         varchar coffee_id PK
         varchar input_hash PK
     }
+    dec_public_newest_run {
+        date run_date PK "nullable"
+    }
     dec_reconstructed_roasters {
+        varchar roaster_id PK
+    }
+    dec_removed_bags {
+        varchar coffee_id PK
+        varchar variant_id PK
+        date previous_price_run PK
+        bigint position PK
+        varchar roaster_id
+    }
+    dec_roaster_coffees {
         varchar roaster_id PK
     }
     dec_roaster_crawl {
@@ -521,11 +739,15 @@ erDiagram
 | `dec_coffee_history` | decisions | 4 | One row per product that ever counted as coffee: since when, until when and in how many weekly runs. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_coffee_origins` | decisions | 5 | One row per coffee of the catalog with a stated origin: its country, and its region in the one spelling the catalog shows for it. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_crawl_slo_roasters` | decisions | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_expected_reasons` | decisions | 3 | One row per roaster and reason to expect it in the run: a manifest lists it, it was fetched, or it is reconstructed. | unique_key: run_date, roaster_id, reason | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_expected_reasons` | decisions | 3 | One row per roaster and reason to expect it in the run: a manifest lists it, it was fetched, or it is reconstructed. | unique_key: run_date, roaster_id, reason; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_expected_roasters` | decisions | 3 | One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and every roaster it tried. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_flagged_products` | decisions | 7 | One row per product the rules flagged (dec_flags): its flags summed up by polarity. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_flags` | decisions | 8 | One row per flag of this build (rule x product), over every rule of var rules. | unique_key: rule, coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_market_coffees` | decisions | 18 | One row per coffee of the catalog (dec_catalog) of a roaster: what the counts of the market and of each roaster go by. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_market_note_counts` | decisions | 3 | One row per origin and tasting note: how many of the origin's coffees name it, whatever their process. | unique_key: origin_country, note | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_market_notes` | decisions | 4 | One row per coffee that mart_market counts and tasting note it names. | unique_key: coffee_id, note_no | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_market_top_notes` | decisions | 2 | One row per origin: its five commonest tasting notes. | unique_key: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_newest_runs` | decisions | 4 | One row per roaster: its newest run (int_roaster_runs). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_on_shared_hosts` | decisions | 2 | One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is. | unique_key: roaster_id, host | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_forms` | decisions | 7 | One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -536,9 +758,12 @@ erDiagram
 | `dec_previous_seen` | decisions | 1 | Not stated in the model's description. | unique_key: last_seen; nullable: last_seen | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_price_observations` | decisions | 17 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_public_newest_run` | decisions | 1 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_reconstructed_roasters` | decisions | 2 | One row per roaster that a run without a full manifest should have fetched: ingestable now, and known before the run started. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_roaster_state` | decisions | 22 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_removed_bags` | decisions | 8 | One row per bag size and run whose roaster's next complete fetch no longer had it. | unique_key: coffee_id, variant_id, previous_price_run, position | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_roaster_coffees` | decisions | 4 | One row per roaster with a coffee in the catalog: how many it lists, has in stock and has archived. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_roaster_crawl` | decisions | 22 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_roaster_state` | decisions | 23 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_run_record` | decisions | 3 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_bodies` | decisions | 5 | One row per relevant product and text of its description that enough of its store's products hold (dec_shared_texts). | unique_key: coffee_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_texts` | decisions | 5 | One row per roaster and text that params.min_products or more of its products carry (rule shared_body). | unique_key: roaster_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -574,11 +799,16 @@ erDiagram
 | `dec_flags.coffee_id` | yes |
 | `dec_flags.roaster_id` | no |
 | `dec_host_groups.store_roaster_id` | no |
+| `dec_market_coffees.roaster_id` | no |
+| `dec_market_notes.coffee_id` | yes |
 | `dec_on_shared_hosts.roaster_id` | yes |
 | `dec_price_observations.coffee_id` | yes |
 | `dec_price_observations.roaster_id` | no |
 | `dec_price_observations.variant_id` | yes |
 | `dec_product_versions.coffee_id` | yes |
+| `dec_removed_bags.coffee_id` | yes |
+| `dec_removed_bags.roaster_id` | no |
+| `dec_removed_bags.variant_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
 | `dec_shared_bodies.coffee_id` | yes |
 | `dec_shared_bodies.roaster_id` | no |
@@ -684,6 +914,9 @@ erDiagram
         varchar batch_id PK
         varchar product_id PK
     }
+    int_earlier_runs {
+        varchar roaster_id PK
+    }
     int_escaped_tag_inputs {
         varchar roaster_id PK
         varchar product_id PK
@@ -753,6 +986,19 @@ erDiagram
     }
     int_metric_bands {
         varchar metric PK
+    }
+    int_open_records {
+        varchar given_by PK
+        varchar roaster_id PK
+        varchar name PK "nullable"
+        varchar city PK "nullable"
+        varchar state PK "nullable"
+    }
+    int_open_registry {
+        varchar roaster_id PK
+        varchar name PK "nullable"
+        varchar city PK "nullable"
+        varchar state PK "nullable"
     }
     int_origin_captured {
         varchar input_hash PK "nullable"
@@ -1051,8 +1297,8 @@ erDiagram
 | `int_city_candidates` | intermediate | 3 | One row per roaster whose city has no exact place (int_city_exact) and place in its state that is like it (var city_fuzzy_min); none unless the var is set. | unique_key: roaster_id, state, place | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_city_exact` | intermediate | 3 | One row per roaster whose city, tidied, is a Gazetteer place of its state by key. | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_city_fuzzy` | intermediate | 3 | One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it isn't set). | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
-| `int_city_tidied` | intermediate | 9 | One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or state, one-case text, St), and the key it is looked up by among the Gazetteer's places. | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
-| `int_coffee_attributes` | intermediate | 18 | One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where it read the description and else the rules'. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
+| `int_city_tidied` | intermediate | 10 | One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or state, one-case text, St), and the key it is looked up by among the Gazetteer's places. | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_coffee_attributes` | intermediate | 19 | One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where it read the description and else the rules'. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_flavors` | intermediate | 2 | One row per product with at least one tasting note in the flavor_lexicon seed: the categories its notes fall in. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_notes` | intermediate | 4 | One row per tasting note of a product that the flavor wheel knows (the flavor_lexicon seed). | unique_key: coffee_id, note_no | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_coffee_origins` | intermediate | 6 | One row per product that names an origin country or region: the country as ISO 3166-1 (int_origin_country) and the region as captured. | unique_key: coffee_id | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
@@ -1067,6 +1313,7 @@ erDiagram
 | `int_crawled_runs` | intermediate | 3 | One row per adapter and run in which it read any store. | unique_key: adapter, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_crawled_weeks` | intermediate | 2 | One row per adapter and week in which it read any store. | unique_key: adapter, week | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_decoded_records` | intermediate | 11 | One row per record of the lake whose tags change when decoded, with both forms. | unique_key: roaster_id, batch_id, product_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_earlier_runs` | intermediate | 4 | One row per roaster with a fetch before the run this build is of: what those runs showed of it. | unique_key: roaster_id | [contracts/models/build-history.odcs.yaml](../contracts/models/build-history.odcs.yaml) |
 | `int_escaped_tag_inputs` | intermediate | 9 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_escaped_tags` | intermediate | 2 | One row per distinct tag in the lake that holds a '&', with its HTML character references decoded (macros/html_entities.sql). | unique_key: raw_tag | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | unique_key: roaster_id, batch_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -1081,6 +1328,8 @@ erDiagram
 | `int_llm_enrichments` | intermediate | 14 | One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. | unique_key: roaster_id, product_id, body_hash | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_manifest_listings` | intermediate | 9 | One row per roaster and manifest of a run that lists it (stg_run_manifests, whose own key only warns): what that manifest gives, and the place it has among the run's manifests. | unique_key: run_date, roaster_id, manifest_id, started_at; nullable: manifest_id, started_at | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_metric_bands` | intermediate | 4 | One row per metric the bands' history recorded, with its middle and its spread there. | unique_key: metric | [contracts/models/build-history.odcs.yaml](../contracts/models/build-history.odcs.yaml) |
+| `int_open_records` | intermediate | 5 | One row per roaster id, name, city and state that an open source gave together, and where it stands: the lake's registry records (int_open_registry) or the seed list when its sources are open. | unique_key: given_by, roaster_id, name, city, state; nullable: name, city, state | [contracts/models/open-records.odcs.yaml](../contracts/models/open-records.odcs.yaml) |
+| `int_open_registry` | intermediate | 4 | One row per roaster id, name, city and state that a lake registry record of an open source gave together (stg_registry_records.is_open_source). | unique_key: roaster_id, name, city, state; nullable: name, city, state | [contracts/models/open-records.odcs.yaml](../contracts/models/open-records.odcs.yaml) |
 | `int_origin_captured` | intermediate | 5 | One row per origin that the rules read of a product version (int_products) or that Claude extracted (int_llm_enrichments), as captured. | unique_key: input_hash, roaster_id, product_id, body_hash; nullable: input_hash, roaster_id, product_id, body_hash | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_codes` | intermediate | 6 | One row per origin spelling: the origin_country_iso seed's reading of the whole of it, else its reading as a list (int_origin_lists). | unique_key: raw_value | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique_key: raw_value | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
@@ -1176,6 +1425,8 @@ erDiagram
 | `int_llm_enrichments.roaster_id` | yes |
 | `int_manifest_listings.manifest_id` | yes |
 | `int_manifest_listings.roaster_id` | yes |
+| `int_open_records.roaster_id` | yes |
+| `int_open_registry.roaster_id` | yes |
 | `int_origin_captured.product_id` | yes |
 | `int_origin_captured.roaster_id` | yes |
 | `int_priced_products.roaster_id` | yes |

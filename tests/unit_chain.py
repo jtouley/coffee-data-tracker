@@ -12,20 +12,27 @@ from pathlib import Path
 import duckdb
 
 
-def compiled(
-    project: Path, work: Path, variables: dict, database: str = "usage", staged: Path | None = None
-) -> dict:
+def staged(folder: Path, project: Path) -> dict[str, str]:
+    """What covenant tells dbt of a build's raw files: their folder, and how many of them each table has."""
+    read = {
+        t
+        for f in project.glob("models/**/*.sql")
+        for t in re.findall(r"covenant_files\('(\w+)'", f.read_text())
+    }
+    counts = {table: len([*(folder / table).glob("**/*.parquet")]) for table in sorted(read)}
+    return {"COVENANT_STAGED": str(folder), "COVENANT_STAGED_FILES": json.dumps(counts)}
+
+
+def compiled(project: Path, work: Path, variables: dict, database: str = "usage") -> dict:
     """The project's manifest with every model's SQL compiled under `variables`. The relations in it are named
     <database>.main.<model>, after the file it is compiled for: an empty build/<database>.duckdb of `work`,
-    the path the project accepts (macros/private_target.sql). `database` is the project's own: usage or importers.
-    `staged` is the folder of raw files for a project whose staging SQL asks for one; it may hold none."""
+    the path the project accepts (macros/private_target.sql). `database` is the project's own: usage or importers."""
     (work / "build").mkdir(parents=True, exist_ok=True)
     run = [sys.executable, "-m", "dbt.cli.main", "compile", "--project-dir", str(project), "--profiles-dir",
            str(project), "--target-path", str(work), "--log-path", str(work), "--no-partial-parse",
            "--no-send-anonymous-usage-stats", "--vars", json.dumps(variables)]  # fmt: skip
     env = {"PATH": "/usr/bin:/bin", "COVENANT_WAREHOUSE": f"build/{database}.duckdb"}
-    if staged is not None:
-        env["COVENANT_STAGED"] = str(staged)
+    env |= staged(work / "staged", project)  # no files: the SQL is compiled, and run on given rows
     subprocess.run(run, cwd=work, env=env, check=True, capture_output=True)
     return json.loads((work / "manifest.json").read_text())
 

@@ -11,13 +11,13 @@ select distinct
 from (
     select
         case when "week" is null or (cast("week" as date) = "week" and cast("week" as date) = cast("week" as timestamp)) then cast("week" as date) else error('week: the file holds a value that is no DATE') end as "week",
-        cast("fetched_at" as timestamp with time zone) as "fetched_at",
+        case when "fetched_at" is null or (case when typeof("fetched_at") = 'VARCHAR' then true else cast_to_type([cast("fetched_at" as timestamp with time zone)], ["fetched_at"]) = ["fetched_at"] end) then cast("fetched_at" as timestamp with time zone) else error('fetched_at: the file holds a value that is no TIMESTAMP WITH TIME ZONE') end as "fetched_at",
         cast("importer" as varchar) as "importer",
         cast("source_url" as varchar) as "source_url",
         cast("parser_version" as varchar) as "parser_version",
         case when "row" is null or (cast("row" as integer) = "row" and cast("row" as integer) = cast("row" as double)) then cast("row" as integer) else error('row: the file holds a value that is no INTEGER') end as "row",
         cast("url" as varchar) as "url",
-        cast("cells" as struct("column" varchar, "text" varchar)[]) as "cells"
+        case when "cells" is null or (case when typeof("cells") = 'VARCHAR' then true else cast_to_type([cast("cells" as struct("column" varchar, "text" varchar)[])], ["cells"]) = ["cells"] end) then cast("cells" as struct("column" varchar, "text" varchar)[]) else error('cells: the file holds a value that is no STRUCT("column" VARCHAR, "text" VARCHAR)[]') end as "cells"
     from {{ covenant_files('importer_raw', {'week': 'DATE', 'fetched_at': 'TIMESTAMP WITH TIME ZONE', 'importer': 'VARCHAR', 'source_url': 'VARCHAR', 'parser_version': 'VARCHAR', 'row': 'INTEGER', 'url': 'VARCHAR', 'cells': 'STRUCT("column" VARCHAR, "text" VARCHAR)[]'}) }}
 ) as src
 where importer is not null

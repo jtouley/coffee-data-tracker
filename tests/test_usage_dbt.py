@@ -427,7 +427,6 @@ def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.Completed
     env["COVENANT_WAREHOUSE"] = usage_build.DB
     # the raw files, laid out as covenant does for a build
     staged = checkout / "staged"
-    env["COVENANT_STAGED"] = str(staged)
     if not staged.exists():
         staged.mkdir()
         (staged / "usage_events").symlink_to(checkout / "usage/events")
@@ -436,6 +435,7 @@ def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.Completed
             (staged / table).mkdir()
             for name, path in named.items():
                 (staged / table / name).symlink_to(path)
+    env |= unit_chain.staged(staged, usage_build.PROJECT)
     return subprocess.run(
         ["dbt", "test", "--select", select, "--project-dir", project, "--profiles-dir", project,
          "--target-path", str(target), "--vars", json.dumps({"today": "2026-11-02"})],
@@ -996,7 +996,7 @@ def test_the_rules_over_several_models_hold(checkout):
         key = json.dumps(variables, sort_keys=True)
         if key not in manifests:
             work = checkout / f"compiled{len(manifests)}"
-            manifests[key] = unit_chain.compiled(usage_build.PROJECT, work, variables, staged=work / "staged")
+            manifests[key] = unit_chain.compiled(usage_build.PROJECT, work, variables)
         unit_chain.run_case(case, manifests[key], checkout / usage_build.DB)
 
 
