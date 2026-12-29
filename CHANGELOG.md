@@ -18,6 +18,10 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- The app's script is type-checked (`tests/test_app_types.py`): TypeScript reads `app/static/app.js` as it is
+  served, plain JavaScript with JSDoc types and no build step (`app/tsconfig.json`), and emits nothing. Its 89
+  errors are fixed with JSDoc casts; what runs is unchanged. The checker is pinned beside Playwright in
+  `tests/browser/package.json`, so CI's `npm ci` installs it and `make test` runs it. Strict mode is not on yet.
 - A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
   revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
   health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the

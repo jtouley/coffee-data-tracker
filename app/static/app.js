@@ -9,7 +9,7 @@ document.cookie = `tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions
 // person who made it, and only that person's entries are sent, so one phone shared by two people never sends a
 // shot under the wrong account.
 
-const ME = document.querySelector('meta[name="user"]')?.content ?? null;
+const ME = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="user"]'))?.content ?? null;
 
 // Cached Today and Log pages contain a specific bag. Never reuse them after a selection changes.
 async function clearBagPages() {
@@ -30,7 +30,7 @@ function rememberBag(id, at = Date.now()) {
 // Choosing a bag is remembered on this phone only once the server has accepted it: a failed /use (offline, a bag
 // finished elsewhere) leaves the old value, and the server's selection is what Log shot uses either way.
 document.addEventListener("click", async (event) => {
-  const link = event.target.closest("[data-select-bag]");
+  const link = /** @type {HTMLAnchorElement | null} */ (/** @type {Element | null} */ (event.target).closest("[data-select-bag]"));
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   let r = null;
@@ -121,6 +121,7 @@ async function deliverOnce(entry) {
   const reason = Array.isArray(detail) ? detail.join(" ") : detail || r.statusText;
   if (RETRY.has(r.status) || r.status >= 500) {
     // 403 is the origin check, which a proxy can trip by mistake: kept, and the person is told why.
+    /** @type {Error & { wait?: number | null }} */
     const err = r.status === 403 ? new Held("The server refused this for now. It’s kept on this phone and sent again later.") : new Error(reason);
     err.wait = retryAfter(r);
     throw err;
@@ -184,7 +185,7 @@ const SYNCED = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="tru
 async function showSync() {
   const all = await mine();
   const n = all.filter((e) => !e.failed).length;
-  for (const el of document.querySelectorAll("[data-sync]")) {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-sync]"))) {
     if (n) el.textContent = `${n} waiting to sync`;
     else if ("quiet" in el.dataset) el.textContent = ""; // where nothing was waiting, nothing to say
     else el.innerHTML = SYNCED;
@@ -196,7 +197,7 @@ async function showSync() {
 const KIND = { shot: "A shot", retract: "Undoing a shot", restore: "Bringing a shot back", bag: "A bag", photo: "A bag photo", equipment: "Equipment" };
 
 function showFailed(failed) {
-  const box = document.querySelector("[data-failed]");
+  const box = /** @type {HTMLElement | null} */ (document.querySelector("[data-failed]"));
   if (!box) return;
   box.hidden = !failed.length;
   const list = box.querySelector("ul");
@@ -228,7 +229,7 @@ const tick = (ms = 8) => navigator.vibrate?.(ms);
 // as <meta name="usage">), never the app, without credentials, so no request carries the session cookie; no user
 // id, nothing stored; nothing without a collector or with Global Privacy Control or Do Not Track on. Fire and
 // forget: a failure is dropped and nothing waits for it.
-const USAGE_URL = document.querySelector('meta[name="usage"]')?.content || null;
+const USAGE_URL = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="usage"]'))?.content || null;
 function count(fields) {
   if (!USAGE_URL || navigator.globalPrivacyControl === true || [navigator.doNotTrack, window.doNotTrack].includes("1")) return;
   const event = { event_id: uuid(), release: null, device: matchMedia("(max-width: 600px)").matches ? "phone" : "desktop",
@@ -276,12 +277,12 @@ function go(url, notice) {
 // moved to another bag, from a screen further on), load it again, so it shows the change, and the notice with it.
 function stale(persisted) {
   try {
-    const back = persisted || performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+    const back = persisted || /** @type {PerformanceNavigationTiming | undefined} */ (performance.getEntriesByType("navigation")[0])?.type === "back_forward";
     if (!back) return false;
     if (!navigator.onLine) return false; // offline, a reload would only find "No connection": keep what's shown
     if (sessionStorage.getItem("notice")) return true;
     const at = Number(localStorage.getItem("wrote-at"));
-    const made = Number(document.querySelector('meta[name="rendered"]')?.content) * 1000;
+    const made = Number(/** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="rendered"]'))?.content) * 1000;
     // Both in whole seconds, and a server's Date header can lag its clock by a second (uvicorn's is set once a
     // second), so a page made up to 2 s after the write is loaded again too: one reload too many, never one too few.
     return Boolean(at && made && at + 2000 >= made);
@@ -292,7 +293,7 @@ function stale(persisted) {
 addEventListener("pageshow", (e) => { if (e.persisted && stale(true)) location.reload(); });
 
 function notify(text) {
-  const el = document.querySelector("[data-notice]");
+  const el = /** @type {HTMLElement | null} */ (document.querySelector("[data-notice]"));
   if (!el) return;
   // Shown empty, then filled a moment later: a live region that appears with its text already in it (or changes
   // as the page loads) is often not read out.
@@ -330,7 +331,8 @@ function pressed(group) {
 
 function logShot(form) {
   const p = JSON.parse(document.getElementById("prefill").textContent);
-  const $ = (id) => document.getElementById(id);
+  /** @param {string} id the form's number fields and its notes */
+  const $ = (id) => /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (document.getElementById(id));
   const num = (el) => (el.value.trim() === "" ? null : parseFloat(el.value.replace(",", ".")));
   const sized = CSS.supports("field-sizing", "content");
   const fit = (el) => { if (!sized) el.style.width = `${Math.max(el.value.length, 2)}ch`; };
@@ -516,7 +518,7 @@ function logShot(form) {
 
   // Saved with no connection: what was saved, described from the form alone (no server logic copied here).
   function offlineSaved(b) {
-    const view = document.querySelector("[data-offline-saved]");
+    const view = /** @type {HTMLElement | null} */ (document.querySelector("[data-offline-saved]"));
     const o = (k) => view.querySelector(`[data-o="${k}"]`);
     const now = new Date();
     o("title").textContent = `Saved ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} · ${view.dataset.name}`;
@@ -529,7 +531,7 @@ function logShot(form) {
     tag.className = `taste ${b.taste || "none"}`;
     tag.textContent = b.taste ? `${b.taste[0].toUpperCase()}${b.taste.slice(1)}` : "No taste";
     form.hidden = true;
-    for (const el of document.querySelectorAll("[data-online-only]")) el.hidden = true;
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-online-only]"))) el.hidden = true;
     view.hidden = false;
     view.querySelector("h1").focus({ preventScroll: true });
     scrollTo(0, 0);
@@ -541,7 +543,7 @@ function logShot(form) {
       o("summary").replaceChildren(link);
     }, { once: true });
     // A correction has no Undo, offline as online: undoing it once it synced would retract the shot (#20-4).
-    const strip = view.querySelector("[data-unqueue]");
+    const strip = /** @type {HTMLElement | null} */ (view.querySelector("[data-unqueue]"));
     if (p.correct) strip.hidden = true;
     else unqueue(strip, b.shot_id);
   }
@@ -628,7 +630,7 @@ function unqueue(strip, id) {
 function roastDays(iso) {
   const today = new Date();
   today.setHours(12, 0, 0, 0);
-  return Math.round((today - new Date(`${iso}T12:00:00`)) / 86400000);
+  return Math.round((today.getTime() - new Date(`${iso}T12:00:00`).getTime()) / 86400000);
 }
 
 // A roast date typed with the wrong year is easy to miss ("day 3665"): one in the future or over a year ago isn't
@@ -771,10 +773,10 @@ function bagEdit(form) {
 
 // New bag: a photo of the label, read by the server (Claude reads, Python matches), or the coffee typed.
 function newBag(root) {
-  const form = document.getElementById("bag");
-  const input = document.getElementById("photo");
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById("bag"));
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById("photo"));
   const steps = root.querySelectorAll("[data-step]");
-  const retakeTop = document.querySelector("[data-retake]");
+  const retakeTop = /** @type {HTMLElement | null} */ (document.querySelector("[data-retake]"));
   const step = (name) => {
     for (const s of steps) s.hidden = s.dataset.step !== name;
     if (retakeTop) retakeTop.hidden = !["match", "pick"].includes(name);
@@ -1216,7 +1218,7 @@ function liveRules(form) {
     const lengthRule = input === user ? "u.length" : "p.length";
     const lengthMet = input.value !== "" && !ids.has(lengthRule);
     const loud = strict.has(input);
-    for (const li of document.querySelectorAll(`#${input.id}-rules li`)) {
+    for (const li of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(`#${input.id}-rules li`))) {
       const rule = li.dataset.rule;
       // While the "@" line shows, the characters rule it breaks shows as failed too.
       const now = loud || (rule === "u.chars" && ids.has("u.email"));
@@ -1264,7 +1266,7 @@ function liveRules(form) {
 // The bag page's filling cup in a busy button, before its label; gone again when it's done.
 function busyCup(b, on) {
   b.querySelector(":scope > .cup")?.remove();
-  const cup = on && document.getElementById("busy-cup")?.content.firstElementChild;
+  const cup = on && /** @type {HTMLTemplateElement | null} */ (document.getElementById("busy-cup"))?.content.firstElementChild;
   if (cup) b.prepend(cup.cloneNode(true));
 }
 
@@ -1459,7 +1461,7 @@ function joinCode(form) {
 function inAppBanner(box) {
   const button = box.querySelector("[data-copy-link]");
   button.addEventListener("click", async () => {
-    const code = document.getElementById("code")?.value.trim();
+    const code = /** @type {HTMLInputElement | null} */ (document.getElementById("code"))?.value.trim();
     const link = `${location.origin}${location.pathname}${code ? `#${code}` : ""}`;
     if (await copyText(link)) {
       button.textContent = "Copied";
@@ -1500,12 +1502,12 @@ function noteCounter(input) {
 }
 
 function invites() {
-  const box = document.querySelector("[data-codebox]");
-  const primary = document.querySelector("[data-new-invite]");
-  const another = document.querySelector("[data-another]");
+  const box = /** @type {HTMLElement | null} */ (document.querySelector("[data-codebox]"));
+  const primary = /** @type {HTMLElement | null} */ (document.querySelector("[data-new-invite]"));
+  const another = /** @type {HTMLElement | null} */ (document.querySelector("[data-another]"));
   const intro = document.querySelector("[data-code-intro]");
   const status = document.querySelector("main [data-status]");
-  const note = document.querySelector("[data-new-note]");
+  const note = /** @type {HTMLElement | null} */ (document.querySelector("[data-new-note]"));
   const main = document.querySelector("main");
   const tooLong = () => RULES.rules["i.label"].message;
   const show = (r, name) => {
@@ -1515,7 +1517,7 @@ function invites() {
     const [a, b] = box.querySelectorAll("[data-code] span");
     a.textContent = `${groups[0]}-${groups[1]}`; // two groups per line, never broken inside one
     b.textContent = `${groups[2]}-${groups[3]}`;
-    const label = box.querySelector("[data-code-label]");
+    const label = /** @type {HTMLElement | null} */ (box.querySelector("[data-code-label]"));
     label.textContent = join ? (r.for_label ? `Invite for ${r.for_label}` : "Invite code") : `Reset link for ${name}`;
     box.querySelector("[data-code-note]").textContent = join
       ? `${location.host}/join · until ${r.expires}. Shown only once: send it before you leave this screen.`
@@ -1598,35 +1600,35 @@ function invites() {
     note.hidden = false;
     confirmTap(another, () => makeOne(another));
   };
-  for (const b of document.querySelectorAll("[data-reset]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-reset]"))) {
     b.onclick = () => confirmTap(b, () => act(b, "Making a reset link…", "/api/invites", { kind: "reset", for_user_id: b.dataset.reset }, (r) => show(r, b.dataset.name)));
   }
-  for (const b of document.querySelectorAll("[data-renew]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-renew]"))) {
     b.onclick = () => act(b, "Making a new link…", `/api/invites/${b.dataset.renew}/renew`, {}, (r) => {
-      b.previousElementSibling.hidden = true;
-      b.nextElementSibling.hidden = true;
+      /** @type {HTMLElement | null} */ (b.previousElementSibling).hidden = true;
+      /** @type {HTMLElement | null} */ (b.nextElementSibling).hidden = true;
       b.hidden = true;
       show(r);
     });
   }
-  for (const b of document.querySelectorAll("[data-revoke]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-revoke]"))) {
     b.onclick = () => act(b, "Revoking…", `/api/invites/${b.dataset.revoke}/revoke`, {}, () => go(location.pathname, "Invite revoked"));
   }
-  for (const b of document.querySelectorAll("[data-remove-email]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-remove-email]"))) {
     b.onclick = () => confirmTap(b, () => act(b, "Removing…", `/api/people/${b.dataset.removeEmail}/email/remove`, {},
       () => go(location.pathname, `${b.dataset.name}’s email removed`)));
   }
-  for (const b of document.querySelectorAll("[data-person]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-person]"))) {
     const off = b.dataset.disabled === "true";
     b.onclick = () => confirmTap(b, () => act(b, off ? "Turning off…" : "Turning on…", `/api/people/${b.dataset.person}`, { disabled: off },
       () => go(location.pathname, off ? `${b.dataset.name}’s account is turned off` : `${b.dataset.name}’s account is back on`)));
   }
   // Edit note, in place: Save (empty clears it) or Cancel.
-  for (const row of document.querySelectorAll("[data-invite]")) {
-    const edit = row.querySelector("[data-note-edit]");
-    const open = row.querySelector("[data-edit-note]");
+  for (const row of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-invite]"))) {
+    const edit = /** @type {HTMLElement | null} */ (row.querySelector("[data-note-edit]"));
+    const open = /** @type {HTMLElement | null} */ (row.querySelector("[data-edit-note]"));
     const field = edit.querySelector("input");
-    const shown = row.querySelector("[data-label]");
+    const shown = /** @type {HTMLElement | null} */ (row.querySelector("[data-label]"));
     field.name = "for_label";
     noteCounter(field);
     const close = () => {
@@ -1642,12 +1644,12 @@ function invites() {
       open.setAttribute("aria-expanded", "true");
       field.focus();
     };
-    edit.querySelector("[data-cancel-note]").onclick = () => {
+    /** @type {HTMLElement | null} */ (edit.querySelector("[data-cancel-note]")).onclick = () => {
       field.value = shown.dataset.saved ?? (shown.textContent === "Invite" ? "" : shown.textContent);
       field.dispatchEvent(new Event("input"));
       close();
     };
-    const save = edit.querySelector("[data-save-note]");
+    const save = /** @type {HTMLElement | null} */ (edit.querySelector("[data-save-note]"));
     save.onclick = () => {
       setError(edit, "for_label");
       const label = noteText(field);
@@ -1671,8 +1673,8 @@ function invites() {
 // Retract: no confirmation; the shot goes at once and an undo strip stays for 5 s (DESIGN, "Undo").
 function retractShot(b) {
   const id = b.dataset.retract;
-  const actions = document.querySelector("[data-actions]");
-  const strip = document.querySelector("[data-restore]");
+  const actions = /** @type {HTMLElement | null} */ (document.querySelector("[data-actions]"));
+  const strip = /** @type {HTMLElement | null} */ (document.querySelector("[data-restore]"));
   let timer = null;
   let gone = "Shot retracted";
   const leave = () => { timer = setTimeout(() => go(b.dataset.back, gone), 5000); };
@@ -1758,6 +1760,7 @@ async function post(url, body, { timeout = 130000 } = {}) {
   const detail = (await r.json().catch(() => ({}))).detail;
   const list = Array.isArray(detail) ? detail : [];
   const words = typeof detail === "string" ? detail : list.map((d) => (typeof d === "string" ? d : d?.message)).filter(Boolean).join(" ");
+  /** @type {Rejected & { status?: number, errors?: object[] }} */
   const err = new Rejected(words || (r.status >= 500 ? OUR_SIDE : "Something went wrong. Try again."));
   err.status = r.status;
   err.errors = list.filter((d) => d && typeof d === "object" && d.field);
@@ -1765,7 +1768,7 @@ async function post(url, body, { timeout = 130000 } = {}) {
 }
 
 function showPassword(button) {
-  const input = document.getElementById(button.getAttribute("aria-controls"));
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById(button.getAttribute("aria-controls")));
   button.addEventListener("click", () => {
     const show = input.type === "password";
     input.type = show ? "text" : "password";
@@ -1775,20 +1778,20 @@ function showPassword(button) {
 }
 
 function account() {
-  const form = document.getElementById("password-form");
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById("password-form"));
   if (form) {
     accountForm(form, (reply, body) => {
       form.reset();
       form.querySelector('[type="submit"]').removeAttribute("aria-disabled");
       form.querySelector('[type="submit"]').textContent = "Change password";
-      for (const li of form.querySelectorAll(".rules li")) li.dataset.state = "";
+      for (const li of /** @type {NodeListOf<HTMLElement>} */ (form.querySelectorAll(".rules li"))) li.dataset.state = "";
       form.closest("details").open = false;
       notify("Password changed. You’re signed out on your other devices.");
       scrollTo(0, 0);
       return body;
     });
   }
-  for (const b of document.querySelectorAll("[data-signout]")) {
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-signout]"))) {
     // Sign out ends every session of the account (review 2026-11-21, F6). Progress and errors go in the status line
     // beside the button, so its name keeps starting with "Sign out".
     const status = b.parentElement.querySelector("[data-signout-status]");
@@ -1831,7 +1834,7 @@ function forgotForm(form) {
     busyCup(submit, false);
     submit.textContent = idle;
     // Its own line above the form (not the screen's top notice): shown empty, then filled, so it's read out.
-    const sent = document.querySelector("[data-sent]");
+    const sent = /** @type {HTMLElement | null} */ (document.querySelector("[data-sent]"));
     sent.textContent = "";
     sent.hidden = false;
     setTimeout(() => { sent.textContent = SENT; }, 100);
@@ -1842,7 +1845,7 @@ function forgotForm(form) {
 async function verifyPage(box) {
   const title = box.querySelector("[data-verify-title]");
   const status = box.querySelector("[data-verify-status]");
-  const next = document.querySelector("[data-verify-next]");
+  const next = /** @type {HTMLElement | null} */ (document.querySelector("[data-verify-next]"));
   let token = "";
   try { token = decodeURIComponent(location.hash.slice(1)); } catch { /* a mangled link: treated as expired */ }
   history.replaceState(null, "", location.pathname);
@@ -1883,7 +1886,7 @@ function emailSettings() {
   const edit = form.closest("details");
   if (location.hash === "#email" && !document.querySelector("[data-email-remove-box]")) {
     edit.open = true; // "Add email" from Today
-    form.querySelector('[name="email"]').focus();
+    /** @type {HTMLElement | null} */ (form.querySelector('[name="email"]')).focus();
   }
   accountForm(form, (reply) => go("/setup", reply.verified ? "Email saved." : `Check your inbox for a link to confirm ${reply.email}.`));
   const resend = document.querySelector("[data-email-resend]");
@@ -1940,7 +1943,7 @@ function emailPrompt(box) {
   box.querySelector("[data-not-now]").addEventListener("click", () => {
     document.cookie = `nudge-email=1; path=/; max-age=${90 * 86400}; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
     box.remove();
-    const heading = document.querySelector("main h1"); // focus stays on the page, not lost with the notice
+    const heading = /** @type {HTMLElement | null} */ (document.querySelector("main h1")); // focus stays on the page, not lost with the notice
     if (heading) { heading.tabIndex = -1; heading.focus(); }
   });
 }
@@ -1991,8 +1994,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const name = sessionStorage.getItem("signin-username");
       sessionStorage.removeItem("signin-username");
       if (name) {
-        signin.querySelector("#username").value = name;
-        signin.querySelector("#password").focus();
+        /** @type {HTMLInputElement | null} */ (signin.querySelector("#username")).value = name;
+        /** @type {HTMLElement | null} */ (signin.querySelector("#password")).focus();
       }
     } catch { /* storage is optional */ }
   }
@@ -2014,7 +2017,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (reset) {
     codeFromLink(reset, "reset-code");
     // An emailed token is case-sensitive, so it isn't shown in capitals; owner codes are (the server reads either).
-    const field = reset.querySelector("#code");
+    const field = /** @type {HTMLInputElement | null} */ (reset.querySelector("#code"));
     const mark = () => { field.toggleAttribute("data-token", field.value.trim().startsWith("E-")); };
     field.addEventListener("input", mark);
     mark();
@@ -2026,7 +2029,7 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const b of document.querySelectorAll("[data-show]")) showPassword(b);
   for (const b of document.querySelectorAll("[data-reload]")) b.addEventListener("click", () => location.reload());
   // A date input shows "mm/dd/yyyy" in full ink while empty; mark it so it reads as a placeholder.
-  for (const el of document.querySelectorAll("[data-empty-class]")) {
+  for (const el of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll("[data-empty-class]"))) {
     const mark = () => el.classList.toggle("empty", !el.value);
     el.addEventListener("input", mark);
     mark();
