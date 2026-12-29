@@ -33,7 +33,7 @@ models:
     description: Of which in stock.
   - name: median_price_per_100g
     data_type: double
-    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up (macro market_measures).
+    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
   - name: p10_price_per_100g
     data_type: double
     description: 10th percentile price per 100 g, USD.

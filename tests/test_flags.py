@@ -33,7 +33,7 @@ def test_adding_a_rule_is_one_entry_and_its_model():
     schema = yaml.safe_load((ROOT / "contracts" / "models" / "decisions.odcs.yaml").read_text())["schema"]
     collected = (ROOT / "dbt" / "models" / "decisions" / "dec_flags.sql").read_text()
     for rid in rules.RULE_TYPES:
-        assert f"'{rid}': ref('flag_{rid}')" in collected, rid
+        assert f"cast('{rid}' as varchar) as \"rule\"" in collected and f"ref('flag_{rid}')" in collected, rid
         (file,) = (p for p in (ROOT / "dbt" / "models").rglob(f"flag_{rid}.*") if p.suffix in (".sql", ".py"))
         sql = file.read_text()
         assert "evidence_key" in sql and "direction" in sql, rid

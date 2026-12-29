@@ -58,6 +58,12 @@ models:
     data_type: boolean
     description: Known from a source the public tables may list (Overture, the curated seed or a manual
       add, never OpenStreetMap alone), and in the US.
+  - name: is_public
+    data_type: boolean
+    description: 'The public tables may name it: known from a source they may list, in the US, not opted
+      out and no chain. The one definition of that.'
+    data_tests:
+    - not_null
   - name: alias_of
     data_type: varchar
     description: 'Hand-checked: another roaster_id that serves the same store (a rebrand whose old domain

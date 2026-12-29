@@ -3,7 +3,10 @@ version: 2
 models:
 - name: mart_build_profile
   description: 'One row per metric: this build''s catalog and run in numbers. Appended to the lake''s
-    builds table, where the next builds'' volume check and anomaly bands read them.'
+    builds table, where the next builds'' volume check and anomaly bands read them. catalog_volume_vs_last_build
+    compares the volume metrics with the served build''s; build_metrics_in_band, fill_and_freshness_in_band
+    and adapter_volume_in_band compare them, the shares and the adapters'' figures with the recent passing
+    builds''. That is how their history accumulates.'
   config:
     contract:
       enforced: true
@@ -13,8 +16,11 @@ models:
   columns:
   - name: metric
     data_type: varchar
-    description: The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify).
-      What each one counts is in the model's header.
+    description: 'The metric''s name, with the adapter or column it is about after a colon (adapter_ok_share:shopify).
+      What each one counts stands in the step it comes from: profile_catalog, profile_run, profile_adapters,
+      profile_same_store, profile_suspects. accepted_volume_change (1: this build was let through with
+      --accept-volume-change) and accepted_overrides (profile_accepts) say where the bands'' history starts
+      again.'
     data_tests:
     - not_null
   - name: value

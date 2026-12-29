@@ -307,7 +307,7 @@ Not yet met, each for a change of its own:
 
 | Rule | What is open |
 |---|---|
-| 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
+| 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. What is public is a flag (`dec_roaster_state.is_public`, `dec_market_coffees.is_public`) |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
 | 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_listed_tags`, `int_decoded_records`, `int_uncounted_records`; over builds: `int_past_builds`, `int_build_accepts`, `int_band_metrics`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` |

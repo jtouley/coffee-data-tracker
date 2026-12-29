@@ -1,5 +1,5 @@
-# Coffee Data personal marts, one table per dbt model in dbt/models/personal/. The models' SQL is written by hand; their columns,
-# types, words and tests are these: `make contracts` writes dbt/models/personal/<table>.yml from this file.
+# Coffee Data personal marts, one table per dbt model in dbt/models/personal/. The columns, types, words and tests are
+# these, and what each table is made from: `make contracts` writes the model and its yml from this file.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-personal
@@ -18,28 +18,151 @@ customProperties:
 - property: layer
   value: personal
 schema:
+- name: shot_details
+  physicalName: shot_details
+  physicalType: table
+  description: >-
+    One row per current shot with the coffee and roast date it goes by: its own, else its bag's.
+  customProperties:
+  - {property: source, value: stg_shots}
+  - property: joins
+    value:
+      bag: {model: stg_bags, 'on': {bag_id: bag_id}}
+  properties:
+  - name: shot_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: user_id
+    required: true
+  - name: grinder_id
+  - name: logged_coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee as it was logged.
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(coffee_id, case when bag.user_id = user_id then bag.coffee_id end)
+  - name: logged_roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster in that coffee_id.
+    customProperties:
+    - {property: expression, value: "split_part(logged_coffee_id, ':', 1)"}
+  - name: coffee_freetext
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee as typed.
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(src.coffee_freetext, case when bag.user_id = user_id then bag.coffee_freetext end)
+  - name: roast_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roast date.
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(src.roast_date, case when bag.user_id = user_id then bag.roast_date end)
+- name: shot_coffees
+  physicalName: shot_coffees
+  physicalType: table
+  description: >-
+    One row per current shot with its coffee under the one roaster_id its store goes by.
+  customProperties:
+  - {property: source, value: shot_details}
+  - property: joins
+    value:
+      store: {model: dec_roaster_state, 'on': {roaster_id: logged_roaster_id}}
+  properties:
+  - name: shot_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: user_id
+    required: true
+  - name: grinder_id
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee (dim_coffee.coffee_id).
+    customProperties:
+    - {property: expression, value: "store_coffee_id(logged_coffee_id, store.roaster_id, store.canonical_roaster_id)"}
+  - name: coffee_freetext
+  - name: roast_date
+- name: bag_details
+  physicalName: bag_details
+  physicalType: table
+  description: >-
+    One row per bag with the roaster in the coffee_id it was logged with.
+  customProperties:
+  - {property: source, value: stg_bags}
+  properties:
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: user_id
+  - name: logged_coffee_id
+    customProperties:
+    - {property: sourceField, value: coffee_id}
+  - name: logged_roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster in that coffee_id.
+    customProperties:
+    - {property: expression, value: "split_part(coffee_id, ':', 1)"}
+- name: bag_coffees
+  physicalName: bag_coffees
+  physicalType: table
+  description: >-
+    One row per bag with its coffee under the one roaster_id its store goes by.
+  customProperties:
+  - {property: source, value: bag_details}
+  - property: joins
+    value:
+      store: {model: dec_roaster_state, 'on': {roaster_id: logged_roaster_id}}
+  properties:
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: user_id
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee (dim_coffee.coffee_id).
+    customProperties:
+    - {property: expression, value: "store_coffee_id(logged_coffee_id, store.roaster_id, store.canonical_roaster_id)"}
 - name: dim_equipment
   physicalName: dim_equipment
   physicalType: table
   description: 'One row per piece of equipment (equipment_id), every user''s: its latest record (stg_equipment). Grinders,
     machines and baskets; retired ones are kept so old shots resolve.'
+  customProperties:
+  - {property: source, value: stg_equipment}
   properties:
   - name: equipment_id
     logicalType: string
     physicalType: varchar
-    description: Identifies the grinder, machine or basket; every record of it carries the same id.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: user_id
-    logicalType: string
-    physicalType: varchar
     description: Whose it is; the owner's for equipment from before accounts existed.
   - name: kind
     logicalType: string
     physicalType: varchar
-    description: grinder, machine or basket.
     enum:
     - value: grinder
     - value: machine
@@ -47,43 +170,23 @@ schema:
   - name: name
     logicalType: string
     physicalType: varchar
-    description: What the person calls it in the app (up to 80 characters).
   - name: model
     logicalType: string
     physicalType: varchar
-    description: Its make and model.
   - name: scale_min
-    logicalType: number
-    physicalType: double
-    description: A grinder's lowest setting.
   - name: scale_max
-    logicalType: number
-    physicalType: double
-    description: A grinder's highest setting.
   - name: scale_step
-    logicalType: number
-    physicalType: double
-    description: A grinder's step between settings.
   - name: finer_is_lower
     logicalType: boolean
     physicalType: boolean
-    description: A lower setting grinds finer.
   - name: basket_dose_g
-    logicalType: number
-    physicalType: double
-    description: A basket's rated dose (g).
   - name: is_default
-    logicalType: boolean
-    physicalType: boolean
     description: The user's default of its kind; false when never set.
   - name: retired
-    logicalType: boolean
-    physicalType: boolean
     description: No longer in use; it stays so old shots still resolve it. False when never set.
   - name: notes
     logicalType: string
     physicalType: varchar
-    description: Free-text notes.
   - name: updated_at
     logicalType: timestamp
     physicalType: timestamp with time zone
@@ -91,26 +194,39 @@ schema:
 - name: fct_shot
   physicalName: fct_shot
   physicalType: table
-  description: 'One row per current shot (stg_shots), with its bag, grinder and catalog coffee. A shot with no coffee
-    or roast date of its own takes its bag''s; the shot''s own values stay in shot_coffee_id, shot_coffee_freetext and
-    shot_roast_date. Personal data: private marts only, never public.'
+  description: >-
+    One row per current shot (stg_shots), with its bag, grinder and catalog coffee. A shot with no coffee or roast
+    date of its own takes its bag's; the shot's own values stay in shot_coffee_id, shot_coffee_freetext and
+    shot_roast_date. Personal data: private marts only, never public. The app starts from this export, so it can
+    leave the bag's coffee and roast date out of a shot that didn't have them.
+  customProperties:
+  - {property: source, value: shot_coffees}
+  - property: joins
+    value:
+      logged: {model: stg_shots, 'on': {shot_id: shot_id}}
+      grinder: {model: dim_equipment, 'on': {equipment_id: grinder_id}}
   properties:
   - name: shot_coffee_id
     logicalType: string
     physicalType: varchar
     description: The shot's own coffee, as logged, before its bag's is taken.
+    customProperties:
+    - {property: from, value: logged.coffee_id}
   - name: shot_coffee_freetext
     logicalType: string
     physicalType: varchar
     description: The shot's own coffee as typed, before its bag's is taken.
+    customProperties:
+    - {property: from, value: logged.coffee_freetext}
   - name: shot_roast_date
     logicalType: date
     physicalType: date
     description: The shot's own roast date, before its bag's is taken.
+    customProperties:
+    - {property: from, value: logged.roast_date}
   - name: shot_id
     logicalType: string
     physicalType: varchar
-    description: The shot's id, as the app, the MCP server or an issue form assigned it.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -118,14 +234,14 @@ schema:
   - name: logged_at
     logicalType: timestamp
     physicalType: timestamp with time zone
-    description: When this record was written (UTC).
+    customProperties:
+    - {property: from, value: logged.logged_at}
   - name: brewed_at
     logicalType: timestamp
     physicalType: timestamp with time zone
-    description: When the shot was pulled (UTC).
+    customProperties:
+    - {property: from, value: logged.brewed_at}
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: 'The coffee (dim_coffee.coffee_id): the shot''s own, else its bag''s, under its store''s one roaster_id.'
     relationships:
     - to: dim_coffee.coffee_id
@@ -136,64 +252,56 @@ schema:
           severity: warning
           reason: a shot may name a coffee that has left the catalog
   - name: coffee_freetext
-    logicalType: string
-    physicalType: varchar
     description: 'The coffee as typed: the shot''s own, else its bag''s.'
   - name: roast_date
-    logicalType: date
-    physicalType: date
     description: 'The roast date: the shot''s own, else its bag''s.'
   - name: grinder_setting
-    logicalType: number
-    physicalType: double
-    description: The position on the grinder's own dial, as the person entered it.
+    customProperties:
+    - {property: from, value: logged.grinder_setting}
   - name: dose_g
-    logicalType: number
-    physicalType: double
-    description: Ground coffee in the basket, grams, as the person entered it.
+    customProperties:
+    - {property: from, value: logged.dose_g}
   - name: yield_g
-    logicalType: number
-    physicalType: double
-    description: Liquid espresso in the cup, grams, as the person entered it.
+    customProperties:
+    - {property: from, value: logged.yield_g}
   - name: time_s
-    logicalType: number
-    physicalType: double
-    description: Shot time (s).
+    customProperties:
+    - {property: from, value: logged.time_s}
   - name: water_temp_c
-    logicalType: number
-    physicalType: double
-    description: Water temperature (C).
+    customProperties:
+    - {property: from, value: logged.water_temp_c}
   - name: brew_method
     logicalType: string
     physicalType: varchar
-    description: 'How it was brewed. The app repeats the previous shot''s method: the last shot of the picked open bag
-      (else the newest open bag), else of that coffee; with no open bag, the person''s last shot. With no such shot, or
-      when a shot logged elsewhere gives none, it is espresso. A correction keeps the corrected shot''s own method.'
+    customProperties:
+    - {property: from, value: logged.brew_method}
   - name: rating
     logicalType: integer
     physicalType: integer
-    description: The rating, 1 to 5.
     enum:
     - value: 1
     - value: 2
     - value: 3
     - value: 4
     - value: 5
+    customProperties:
+    - {property: from, value: logged.rating}
   - name: taste
     logicalType: string
     physicalType: varchar
-    description: How it tasted (sour, balanced, bitter).
+    customProperties:
+    - {property: from, value: logged.taste}
   - name: is_milk_drink
     logicalType: boolean
     physicalType: boolean
-    description: Drunk with milk.
+    customProperties:
+    - {property: from, value: logged.is_milk_drink}
   - name: notes
     logicalType: string
     physicalType: varchar
-    description: Free-text notes.
+    customProperties:
+    - {property: from, value: logged.notes}
   - name: user_id
-    logicalType: string
-    physicalType: varchar
     description: Who logged it; the owner for shots from before accounts existed.
     required: true
   - name: grinder_id
@@ -212,171 +320,428 @@ schema:
     logicalType: string
     physicalType: varchar
     description: The machine (dim_equipment.equipment_id).
+    customProperties:
+    - {property: from, value: logged.machine_id}
   - name: basket_id
     logicalType: string
     physicalType: varchar
     description: The basket (dim_equipment.equipment_id).
+    customProperties:
+    - {property: from, value: logged.basket_id}
   - name: bag_id
     logicalType: string
     physicalType: varchar
-    description: The bag the coffee came from (bags.bag_id), when the person picked one.
+    customProperties:
+    - {property: from, value: logged.bag_id}
   - name: source
     logicalType: string
     physicalType: varchar
-    description: What logged it (app, mcp, issue).
+    customProperties:
+    - {property: from, value: logged.source}
   - name: brew_ratio
     logicalType: number
     physicalType: double
     description: yield_g / dose_g.
+    customProperties:
+    - property: expression
+      value: >-
+        round(cast(logged.yield_g / nullif(logged.dose_g, 0) as decimal(38, 8)), 2)
   - name: days_off_roast
     logicalType: integer
     physicalType: bigint
     description: Days from the roast date to the day the shot was pulled.
+    customProperties:
+    - property: expression
+      value: >-
+        date_diff('day', roast_date, cast(logged.brewed_at as date))
   - name: extraction_time_bucket
     logicalType: string
     physicalType: varchar
     description: 'The shot time in words: fast (under 25 s), target (25 to 32 s) or slow.'
+    customProperties:
+    - property: expression
+      value: >-
+        case when logged.time_s < 25 then 'fast' when logged.time_s <= 32 then 'target' else 'slow' end
   - name: grinder_name
     logicalType: string
     physicalType: varchar
     description: The grinder's name, when it is one of the user's.
+    customProperties:
+    - property: expression
+      value: >-
+        case when grinder.user_id = src.user_id then grinder.name end
   - name: grind_position
     logicalType: number
     physicalType: double
-    description: 'Where the setting sits along the grinder''s dial, 0 to 1: a rough comparison across grinders.'
+    description: >-
+      Where the setting sits along the grinder's dial, 0 to 1: a rough comparison across grinders. A setting means
+      something on its own grinder alone.
+    customProperties:
+    - property: expression
+      value: >-
+        case when grinder.user_id = src.user_id then round(cast((logged.grinder_setting - grinder.scale_min)
+        / nullif(grinder.scale_max - grinder.scale_min, 0) as decimal(38, 9)), 3) end
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: The coffee's roaster (dim_coffee.roaster_id).
+    customProperties:
+    - {property: from, value: dim_coffee.roaster_id}
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: The coffee's roaster, by name (dim_coffee.roaster_name).
+    customProperties:
+    - {property: from, value: dim_coffee.roaster_name}
   - name: coffee_title
-    logicalType: string
-    physicalType: varchar
     description: The coffee's name (dim_coffee.title).
+    customProperties:
+    - {property: from, value: dim_coffee.title}
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: The coffee's origin (dim_coffee.origin_country).
+    customProperties:
+    - {property: from, value: dim_coffee.origin_country}
   - name: process
-    logicalType: string
-    physicalType: varchar
     description: The coffee's process (dim_coffee.process).
+    customProperties:
+    - {property: from, value: dim_coffee.process}
   - name: roast_level
-    logicalType: string
-    physicalType: varchar
     description: The coffee's roast level (dim_coffee.roast_level).
+    customProperties:
+    - {property: from, value: dim_coffee.roast_level}
+- name: bag_shots
+  physicalName: bag_shots
+  physicalType: table
+  description: >-
+    One row per user and bag with a shot: what all its shots say together.
+  customProperties:
+  - {property: source, value: fct_shot}
+  - {property: filter, value: bag_id is not null}
+  - {property: grain, value: [user_id, bag_id]}
+  properties:
+  - name: user_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: shot_count
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Shots logged from the bag.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: shots_in_window
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Of them, the ones in the target time (fct_shot.extraction_time_bucket).
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where extraction_time_bucket = 'target')
+  - name: first_shot_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: >-
+      When the first shot was pulled (UTC).
+    customProperties:
+    - {property: measure, value: {min: brewed_at}}
+  - name: last_shot_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: >-
+      When the last shot was pulled (UTC).
+    customProperties:
+    - {property: measure, value: {max: brewed_at}}
+  - name: avg_rating
+    logicalType: number
+    physicalType: double
+    description: >-
+      The mean rating of its shots.
+    customProperties:
+    - property: expression
+      value: >-
+        round(cast(avg(rating) as decimal(38, 8)), 2)
+  - name: avg_time_s
+    logicalType: number
+    physicalType: double
+    description: >-
+      The mean time of its shots (s).
+    customProperties:
+    - property: expression
+      value: >-
+        round(cast(avg(time_s) as decimal(38, 7)), 1)
+- name: bag_best_shot
+  physicalName: bag_best_shot
+  physicalType: table
+  description: >-
+    One row per user and bag with a shot: its best shot, the highest rated (an unrated one only when none has a rating), then the latest brewed, then by shot_id.
+  customProperties:
+  - {property: source, value: fct_shot}
+  - {property: filter, value: bag_id is not null}
+  - {property: latest, value: {key: [user_id, bag_id], order: [rating desc, brewed_at desc, shot_id desc]}}
+  properties:
+  - name: user_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: bag_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: shot_id
+    required: true
+  - name: rating
 - name: mart_bag
   physicalName: mart_bag
   physicalType: table
   description: 'One row per bag, per user: the coffee in it, how many shots it took, the best one (highest rating, then
     the latest brewed, then shot_id, as in mart_dial_in) and how many days off roast its first and last shots were. Personal
     data: private marts only, never public.'
+  customProperties:
+  - {property: source, value: bag_coffees}
+  - property: joins
+    value:
+      bag: {model: stg_bags, 'on': {bag_id: bag_id}}
+      taken: {model: bag_shots, 'on': {user_id: user_id, bag_id: bag_id}}
+      coffee: {model: dim_coffee, 'on': {coffee_id: coffee_id}}
   properties:
   - name: user_id
-    logicalType: string
-    physicalType: varchar
     description: Whose it is; the owner's for bags from before accounts existed.
   - name: bag_id
     logicalType: string
     physicalType: varchar
-    description: Identifies the bag; every record of it carries the same id.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: The coffee, when matched to the catalog (dim_coffee.coffee_id), under its store's one roaster_id.
   - name: coffee_freetext
     logicalType: string
     physicalType: varchar
-    description: The coffee as typed or read from the bag.
+    customProperties:
+    - {property: from, value: bag.coffee_freetext}
   - name: coffee_title
-    logicalType: string
-    physicalType: varchar
     description: The coffee's name (dim_coffee.title).
+    customProperties:
+    - {property: from, value: coffee.title}
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: The coffee's roaster, by name (dim_coffee.roaster_name).
+    customProperties:
+    - {property: from, value: coffee.roaster_name}
   - name: roast_date
     logicalType: date
     physicalType: date
-    description: The roast date printed on the bag, as entered or read from its photo.
+    customProperties:
+    - {property: from, value: bag.roast_date}
   - name: opened_on
     logicalType: date
     physicalType: date
-    description: When the bag was opened.
+    customProperties:
+    - {property: from, value: bag.opened_on}
   - name: finished_on
     logicalType: date
     physicalType: date
-    description: When the bag was finished.
+    customProperties:
+    - {property: from, value: bag.finished_on}
   - name: has_photo
     logicalType: boolean
     physicalType: boolean
     description: The bag has a photo.
+    customProperties:
+    - {property: expression, value: bag.photo_id is not null}
   - name: shot_count
     logicalType: integer
     physicalType: bigint
     description: Shots logged from the bag.
+    customProperties:
+    - {property: from, value: taken.shot_count}
+    - {property: default, value: 0}
   - name: shots_in_window
-    logicalType: integer
-    physicalType: bigint
     description: Of them, the ones in the target time (fct_shot.extraction_time_bucket); null for a bag with no shots.
+    customProperties:
+    - {property: from, value: taken.shots_in_window}
   - name: best_shot_id
-    logicalType: string
-    physicalType: varchar
     description: 'The best shot: the highest rating, then the latest brewed, then shot_id.'
+    customProperties:
+    - {property: from, value: bag_best_shot.shot_id}
   - name: best_rating
-    logicalType: integer
-    physicalType: integer
     description: The highest rating of its shots.
+    customProperties:
+    - {property: from, value: bag_best_shot.rating}
   - name: avg_rating
-    logicalType: number
-    physicalType: double
-    description: The mean rating of its shots.
+    customProperties:
+    - {property: from, value: taken.avg_rating}
   - name: avg_time_s
-    logicalType: number
-    physicalType: double
-    description: The mean time of its shots (s).
+    customProperties:
+    - {property: from, value: taken.avg_time_s}
   - name: first_shot_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
-    description: When the first shot was pulled (UTC).
+    customProperties:
+    - {property: from, value: taken.first_shot_at}
   - name: last_shot_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
-    description: When the last shot was pulled (UTC).
+    customProperties:
+    - {property: from, value: taken.last_shot_at}
   - name: days_off_roast_first
     logicalType: integer
     physicalType: bigint
     description: Days from the roast date to the first shot.
+    customProperties:
+    - property: expression
+      value: >-
+        date_diff('day', bag.roast_date, cast(taken.first_shot_at as date))
   - name: days_off_roast_last
     logicalType: integer
     physicalType: bigint
     description: Days from the roast date to the last shot.
+    customProperties:
+    - property: expression
+      value: >-
+        date_diff('day', bag.roast_date, cast(taken.last_shot_at as date))
+- name: dial_in_shots
+  physicalName: dial_in_shots
+  physicalType: table
+  description: >-
+    One row per shot and grain it counts in: its coffee, and for a catalog coffee also its origin and process.
+  customProperties:
+  - property: source
+    value:
+    - model: fct_shot
+      values:
+        grain: coffee
+        key: {expression: "coalesce(coffee_id, 'freetext:' || lower(coffee_freetext))"}
+        shot_label: {expression: "coalesce(coffee_title, coffee_freetext)"}
+    - model: fct_shot
+      values:
+        grain: origin_process
+        key: {expression: "coalesce(origin_country, '?') || ' / ' || coalesce(process, '?')"}
+        shot_label: {expression: "coalesce(origin_country, '?') || ' / ' || coalesce(process, '?')"}
+      filter: coffee_id is not null
+  properties:
+  - name: grain
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What it is counted under: coffee or origin_process.
+    enum:
+    - value: coffee
+    - value: origin_process
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: shot_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: user_id
+    required: true
+  - name: key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The subject within the grain (mart_dial_in.key).
+  - name: shot_label
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What to show for it, as this shot spells it.
+  - name: brewed_at
+    required: true
+  - name: grinder_id
+  - name: grinder_name
+  - name: rating
+  - name: grinder_setting
+  - name: dose_g
+  - name: yield_g
+  - name: time_s
+  - name: brew_ratio
+- name: dial_in_recipes
+  physicalName: dial_in_recipes
+  physicalType: table
+  description: >-
+    One row per user, grinder and recipe subject: what all its shots say together.
+  customProperties:
+  - {property: source, value: dial_in_shots}
+  - {property: grain, value: [user_id, grinder_id, grain, key]}
+  properties:
+  - name: user_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: grinder_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: shots from before equipment was recorded}
+  - name: grain
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: key
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: shots logged with neither a coffee nor a bag}
+  - name: label
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What to show for the key: the newest shot's spelling of it.
+    customProperties:
+    - {property: measure, value: {last: shot_label, by: [brewed_at, shot_id], where: [has shot_label]}}
+  - name: shots
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Shots in the group.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: avg_rating
+    logicalType: number
+    physicalType: double
+    description: >-
+      The mean rating in the group.
+    customProperties:
+    - property: expression
+      value: >-
+        round(cast(avg(rating) as decimal(38, 8)), 2)
+  - name: avg_ratio
+    logicalType: number
+    physicalType: double
+    description: >-
+      The mean brew ratio (yield / dose) in the group.
+    customProperties:
+    - property: expression
+      value: >-
+        round(cast(avg(brew_ratio) as decimal(38, 8)), 2)
+  - name: last_brewed_at
+    logicalType: timestamp
+    physicalType: timestamp with time zone
+    description: >-
+      When the group's latest shot was pulled (UTC).
+    customProperties:
+    - {property: measure, value: {max: brewed_at}}
 - name: mart_dial_in
   physicalName: mart_dial_in
   physicalType: table
-  description: 'One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and
-    each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the
-    best shot''s recipe. Every best_* column comes from one shot: the highest rating, then the latest brewed, then shot_id.
-    Personal data: private marts only, never public.'
+  description: >-
+    One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each
+    origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the
+    best shot's recipe. Every best_* column comes from one shot: the highest rating, (an unrated shot only when none
+    has one), then the latest brewed, then shot_id. Personal data: private marts only, never public.
+  customProperties:
+  - {property: source, value: dial_in_shots}
+  - {property: latest, value: {key: [user_id, grinder_id, grain, key], order: [rating desc, brewed_at desc, shot_id desc]}}
   properties:
   - name: user_id
-    logicalType: string
-    physicalType: varchar
     description: Whose shots (fct_shot.user_id).
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: grinder_id
-    logicalType: string
-    physicalType: varchar
     description: The grinder the shots were ground on; null for shots from before equipment was recorded.
     primaryKey: true
     primaryKeyPosition: 2
@@ -384,22 +749,13 @@ schema:
     - property: keyMayBeEmpty
       value: shots from before equipment was recorded
   - name: grinder_name
-    logicalType: string
-    physicalType: varchar
     description: The grinder's name (fct_shot.grinder_name).
   - name: grain
-    logicalType: string
-    physicalType: varchar
     description: 'What the row is about: coffee (one coffee) or origin_process (an origin and process).'
     primaryKey: true
     primaryKeyPosition: 3
     required: true
-    enum:
-    - value: coffee
-    - value: origin_process
   - name: key
-    logicalType: string
-    physicalType: varchar
     description: 'The subject within its grain: the coffee_id, or freetext:<name> for a coffee typed by hand, or null
       for the user''s shots that name no coffee at all; for origin_process, "<origin> / <process>" with ? for an unknown
       part.'
@@ -409,42 +765,38 @@ schema:
     - property: keyMayBeEmpty
       value: shots logged with neither a coffee nor a bag, which group together, as the app's coffee_key does
   - name: label
-    logicalType: string
-    physicalType: varchar
     description: What to show for the key (the coffee's title or typed name, or the origin and process).
+    customProperties:
+    - {property: from, value: dial_in_recipes.label}
   - name: shots
-    logicalType: integer
-    physicalType: bigint
-    description: Shots in the group.
+    customProperties:
+    - {property: from, value: dial_in_recipes.shots}
   - name: avg_rating
-    logicalType: number
-    physicalType: double
-    description: The mean rating in the group.
+    customProperties:
+    - {property: from, value: dial_in_recipes.avg_rating}
   - name: best_rating
-    logicalType: integer
-    physicalType: integer
     description: The highest rating in the group; the best_* columns are that shot's.
+    customProperties:
+    - {property: sourceField, value: rating}
   - name: best_grind
-    logicalType: number
-    physicalType: double
     description: The best shot's grinder setting.
+    customProperties:
+    - {property: sourceField, value: grinder_setting}
   - name: best_dose_g
-    logicalType: number
-    physicalType: double
     description: The best shot's dose (g).
+    customProperties:
+    - {property: sourceField, value: dose_g}
   - name: best_yield_g
-    logicalType: number
-    physicalType: double
     description: The best shot's yield (g).
+    customProperties:
+    - {property: sourceField, value: yield_g}
   - name: best_time_s
-    logicalType: number
-    physicalType: double
     description: The best shot's time (s).
+    customProperties:
+    - {property: sourceField, value: time_s}
   - name: avg_ratio
-    logicalType: number
-    physicalType: double
-    description: The mean brew ratio (yield / dose) in the group.
+    customProperties:
+    - {property: from, value: dial_in_recipes.avg_ratio}
   - name: last_brewed_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
-    description: When the group's latest shot was pulled (UTC).
+    customProperties:
+    - {property: from, value: dial_in_recipes.last_brewed_at}

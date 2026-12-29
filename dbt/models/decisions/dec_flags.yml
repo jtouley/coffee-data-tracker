@@ -47,3 +47,18 @@ models:
         columns:
         - rule
         - coffee_id
+  - odcs_check:
+      name: odcs__dec_flags__enum_direction
+      description: Every direction is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "direction" IS NOT NULL AND "direction" NOT IN ('added',
+          'removed', '')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: dec_flags
+          rule: enum_direction
+          dimension: conformity
+          column: direction

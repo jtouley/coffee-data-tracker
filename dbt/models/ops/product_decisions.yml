@@ -61,7 +61,8 @@ models:
       it decided; null without one. An unsure or an outright exclusion leaves the decision to the rules.
   - name: reason
     data_type: varchar
-    description: Why (int_products.reason).
+    description: 'Why: decision:include or decision:exclude where the owner''s decision says so, else
+      int_products.reason (verdict:<label>, or the rule that decided).'
     data_tests:
     - not_null
   - name: tags
@@ -92,3 +93,18 @@ models:
           rule: enum_classified_by
           dimension: conformity
           column: classified_by
+  - odcs_check:
+      name: odcs__product_decisions__enum_verdict_label
+      description: Every verdict_label is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "verdict_label" IS NOT NULL AND "verdict_label" NOT
+          IN ('coffee', 'not_coffee', 'unsure')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: product_decisions
+          rule: enum_verdict_label
+          dimension: conformity
+          column: verdict_label

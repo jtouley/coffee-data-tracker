@@ -91,6 +91,21 @@ models:
         columns:
         - coffee_id
   - odcs_check:
+      name: odcs__rpt_flagged_products__enum_decision
+      description: Every decision is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "decision" IS NOT NULL AND "decision" NOT IN ('include',
+          'exclude')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: rpt_flagged_products
+          rule: enum_decision
+          dimension: conformity
+          column: decision
+  - odcs_check:
       name: odcs__rpt_flagged_products__enum_verdict_label
       description: Every verdict_label is one the contract lists; another is new, to review.
       arguments:

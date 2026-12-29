@@ -3,10 +3,14 @@ version: 2
 models:
 - name: dec_expected_roasters
   description: 'One row per roaster the build''s run should have fetched: what its manifests list, or
-    that set reconstructed, and every roaster it tried. run_completeness says how the run left each.'
+    that set reconstructed, and every roaster it tried. run_completeness says how the run left each. A
+    run with no full manifest (one from before manifests, or only --sample, --only or --retry-failed ingests)
+    has its set reconstructed. Any other manifest only adds to the set, never shrinks it, so a partial
+    ingest can''t make a run look complete.'
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: dec_expected_roasters
     contract_version: 1.0.0

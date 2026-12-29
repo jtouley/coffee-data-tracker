@@ -151,6 +151,44 @@ schema:
     - property: expression
       value: >-
         max(value) filter (where unique_id = 'accepted_volume_change')
+- name: int_earlier_runs
+  physicalName: int_earlier_runs
+  physicalType: table
+  description: >-
+    One row per roaster with a fetch before the run this build is of: what those runs showed of it.
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - property: joins
+    value:
+      run: {model: int_build_run, 'on': {}}
+  - {property: filter, value: run_date < run.run_date}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The adapter of the latest of them that names one.
+    customProperties:
+    - {property: measure, value: {last: adapter, by: [run_date], where: [has adapter]}}
+  - name: any_ok
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of them was ok.
+    customProperties:
+    - {property: measure, value: {any: ok}}
+  - name: any_products
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of them brought products.
+    customProperties:
+    - {property: measure, value: {any: catalog_ok}}
 - name: int_build_marks
   physicalName: int_build_marks
   physicalType: table

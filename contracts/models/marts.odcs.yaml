@@ -1,5 +1,5 @@
-# Coffee Data marts, one table per dbt model in dbt/models/marts/. The models' SQL is written by hand; their columns,
-# types, words and tests are these: `make contracts` writes dbt/models/marts/<table>.yml from this file.
+# Coffee Data marts, one table per dbt model in dbt/models/marts/. The columns, types, words and tests are these, and
+# what each table is made from: `make contracts` writes the model and its yml from this file.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
@@ -25,107 +25,70 @@ schema:
   physicalType: table
   description: One row per roaster in the registry, with its site, platform, status and coffee counts.
   customProperties:
+  - {property: source, value: dec_roaster_state}
+  - property: joins
+    value:
+      coffees: {model: dec_roaster_coffees, 'on': {roaster_id: roaster_id}}
   - property: mayChange
     value:
       limit: 10%
       reason: a week's new status, platform and probe are in the roaster's own row
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: The roaster's normalized domain.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_name
-    logicalType: string
-    physicalType: varchar
     description: The roaster's name.
   - name: city
-    logicalType: string
-    physicalType: varchar
     description: City, where known.
   - name: state
-    logicalType: string
-    physicalType: varchar
     description: US state, where known.
   - name: country
-    logicalType: string
-    physicalType: varchar
     description: 'Country (ISO 3166-1 alpha-2): the seed''s, US unless corrected; public_roaster keeps US only.'
     required: true
   - name: locations
-    logicalType: integer
-    physicalType: integer
     description: 'Its store count: US Overture places listing its website that are roasteries (tagged coffee_roastery,
       or a coffee place with roast in its name), as discovery counted them; 1 when unknown. Cafes not tagged as roasteries
       aren''t counted, so a chain of cafes can read low.'
   - name: is_chain
-    logicalType: boolean
-    physicalType: boolean
     description: 'A chain (dec_roaster_state.is_chain): more than chain_store_threshold (20) stores, unless config/seeds/chain_overrides.csv
       says otherwise. Still crawled; never public.'
   - name: opted_out
-    logicalType: boolean
-    physicalType: boolean
     description: The roaster asked not to be crawled.
   - name: sources
-    logicalType: string
-    physicalType: varchar
-    description: Where the registry knows it from (overture, curated, manual, osm), joined with +.
   - name: is_publishable
     logicalType: boolean
     physicalType: BOOLEAN
     required: true
     description: Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap alone), and in the US (int_registry_picked). public_roaster lists no other.
   - name: host
-    logicalType: string
-    physicalType: varchar
     description: The store's host (the last good probe's, else the seed's).
   - name: platform
-    logicalType: string
-    physicalType: varchar
     description: The store's platform.
   - name: last_probed
-    logicalType: date
-    physicalType: date
     description: The last probe that answered.
     customProperties:
     - property: expectedToChange
       value: the seed list's probe is repeated
   - name: last_ok_run
-    logicalType: date
-    physicalType: date
     description: The run of its last ok fetch.
     customProperties:
     - property: expectedToChange
       value: the last run that reached the roaster
   - name: last_fetch
-    logicalType: timestamp
-    physicalType: timestamp with time zone
     description: Its last fetch attempt.
     customProperties:
     - property: expectedToChange
       value: every run tries the roaster again
   - name: status
-    logicalType: string
-    physicalType: varchar
     description: 'As on main, from the last ok fetch''s coffee count (int_fetches.coffees: as the crawl recorded it, else
       counted with the crawl''s rule). Moving status to facts is a follow-up (DESIGN.md). alias: another roaster_id serves
       the same store (canonical_roaster_id); an alias is never crawled (the crawl runs the same models), has no coffee
       in dim_coffee and is never public. The site''s coverage table counts aliases on a row of their own.'
-    enum:
-    - value: opted_out
-    - value: unreachable
-    - value: pending
-    - value: active
-    - value: no_coffee
-    - value: no_catalog
-    - value: alias
   - name: canonical_roaster_id
-    logicalType: string
-    physicalType: varchar
     description: 'The one roaster_id its store is crawled and published under (dec_roaster_state; the rule and its order
       are in dec_host_groups): roasters whose resolved hosts share a key (macro host_key), whatever their status,
       unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id
@@ -137,6 +100,8 @@ schema:
     physicalType: bigint
     description: Coffees listed now, without archived and wholesale listings.
     customProperties:
+    - {property: from, value: coffees.coffees_listed}
+    - {property: default, value: 0}
     - property: expectedToChange
       value: a count of this week's catalog
   - name: coffees_in_stock
@@ -144,17 +109,23 @@ schema:
     physicalType: bigint
     description: Listed coffees in stock.
     customProperties:
+    - {property: from, value: coffees.coffees_in_stock}
+    - {property: default, value: 0}
     - property: expectedToChange
       value: a count of this week's catalog
   - name: coffees_archived
     logicalType: integer
     physicalType: bigint
     description: Coffees the roaster tags as archived.
+    customProperties:
+    - {property: from, value: coffees.coffees_archived}
+    - {property: default, value: 0}
   - name: release_build_id
     logicalType: string
     physicalType: varchar
     description: The build that made this release.
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -162,6 +133,7 @@ schema:
     physicalType: date
     description: The run the release is built from.
     customProperties:
+    - {property: expression, value: $as_of_run}
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
 # Every coffee ever seen, with its most recent listing. Delisted coffees stay (is_listed = false), so price
@@ -185,6 +157,9 @@ schema:
         'on': {coffee_id: coffee_id}
       history:
         model: dec_coffee_history
+        'on': {coffee_id: coffee_id}
+      market:
+        model: dec_market_coffees
         'on': {coffee_id: coffee_id}
       origin:
         model: dec_coffee_origins
@@ -235,11 +210,8 @@ schema:
     customProperties:
     - {property: from, value: attributes.title}
   - name: url
-    logicalType: string
-    physicalType: varchar
-    description: The coffee's page on the store (http or https only).
     customProperties:
-    - {property: expression, value: 'case when regexp_full_match(src.url, ''https?://[^\s"<>]+'') then src.url end'}
+    - {property: from, value: market.link}
   - name: image
     description: The coffee's first image.
   - name: platform
@@ -425,43 +397,25 @@ schema:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
   - name: is_current
-    logicalType: boolean
-    physicalType: boolean
-    description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status archived).
-      The one definition of the current catalog (macro is_current).'
     required: true
     customProperties:
-    - {property: expression, value: 'is_current(is_listed, catalog_status)'}
+    - {property: from, value: market.is_current}
   - name: is_retail_current
-    logicalType: boolean
-    physicalType: boolean
-    description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts and the volume checks
-      count.'
     required: true
     customProperties:
-    - {property: expression, value: 'is_retail_current(is_listed, catalog_status, is_wholesale)'}
+    - {property: from, value: market.is_retail_current}
   - name: is_single_origin
-    logicalType: boolean
-    physicalType: boolean
-    description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
     required: true
     customProperties:
-    - {property: expression, value: 'is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)'}
+    - {property: from, value: market.is_single_origin}
   - name: is_buyable
-    logicalType: boolean
-    physicalType: boolean
-    description: 'is_retail_current and in stock: what a person can buy now.'
     required: true
     customProperties:
-    - {property: expression, value: is_retail_current and in_stock}
+    - {property: from, value: market.is_buyable}
   - name: is_us_market
-    logicalType: boolean
-    physicalType: boolean
-    description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
     required: true
     customProperties:
-    - {property: expression, value: is_single_origin and not is_chain and roaster_country = 'US'}
-    - {property: default, value: false}
+    - {property: from, value: market.is_us_market}
 - name: fct_price_event
   physicalName: fct_price_event
   physicalType: table
@@ -469,21 +423,30 @@ schema:
     gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted
     fetches of its roaster. Derived from the raw snapshots alone, so a failed fetch never reads as a delisting, and USD
     prices only. Served with the release (quality.RELEASE_TABLES).'
+  customProperties:
+  - property: source
+    value:
+    - model: dec_price_observations
+      values:
+        release_build_id: {expression: $build_id}
+        release_run_date: {expression: $as_of_run}
+      filter: event is not null
+    - model: dec_removed_bags
+      values:
+        event: removed
+        price_usd: null
+        available: false
+        release_build_id: {expression: $build_id}
+        release_run_date: {expression: $as_of_run}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: The weekly run in which the change was seen.
     primaryKey: true
     primaryKeyPosition: 3
     required: true
   - name: fetched_at
-    logicalType: timestamp
-    physicalType: timestamp with time zone
     description: When that run's catalog was fetched (UTC).
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: The coffee (dim_coffee.coffee_id).
     primaryKey: true
     primaryKeyPosition: 1
@@ -494,19 +457,12 @@ schema:
     relationships:
     - to: dim_coffee.coffee_id
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: The roaster's normalized domain.
   - name: variant_id
-    logicalType: string
-    physicalType: varchar
     description: The store's own id for one bag size of the coffee.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: event
-    logicalType: string
-    physicalType: varchar
     description: 'What changed: new, relisted, price, availability or removed.'
     primaryKey: true
     primaryKeyPosition: 4
@@ -518,21 +474,13 @@ schema:
     - value: availability
     - value: removed
   - name: price_usd
-    logicalType: number
-    physicalType: double
     description: The price after the change, USD; null for a price in another currency and for a removed bag.
   - name: previous_price_usd
-    logicalType: number
-    physicalType: double
     description: The price before the change, USD (from previous_price_run).
   - name: previous_price_run
-    logicalType: date
-    physicalType: date
     description: 'The run previous_price_usd comes from: the bag''s previous USD observation for a USD price, else its
       previous observation (public_prices_are_usd checks it was in USD).'
   - name: available
-    logicalType: boolean
-    physicalType: boolean
     description: In stock after the change; false for a removed bag.
   - name: release_build_id
     logicalType: string
@@ -555,6 +503,12 @@ schema:
     US, non-chain roasters, each store counted once (canonical roaster ids only, dim_roaster.canonical_roaster_id),
     with coffee and roaster counts, price per 100 g quantiles and the origin''s top tasting notes.'
   customProperties:
+  - {property: source, value: dec_market_coffees}
+  - {property: filter, value: is_us_market}
+  - {property: grain, value: [origin_country, process]}
+  - property: joins
+    value:
+      top: {model: dec_market_top_notes, 'on': {origin_country: origin_country}}
   - property: mayChange
     value:
       limit: not judged
@@ -565,16 +519,11 @@ schema:
       reason: a market with no listed coffee left has no row
   properties:
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: Origin country, its ISO 3166-1 English short name.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: process
-    logicalType: string
-    physicalType: varchar
-    description: Process, or unknown.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
@@ -582,37 +531,54 @@ schema:
     logicalType: integer
     physicalType: bigint
     description: Coffees in the current catalog.
+    customProperties:
+    - {property: measure, value: {count: rows}}
   - name: roasters
     logicalType: integer
     physicalType: bigint
     description: Roasters offering them.
+    customProperties:
+    - {property: measure, value: {count_distinct: roaster_id}}
   - name: in_stock
     logicalType: integer
     physicalType: bigint
     description: Of which in stock.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [in_stock]}}
   - name: median_price_per_100g
     logicalType: number
     physicalType: double
-    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up (macro market_measures).
+    description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
+    customProperties:
+    - {property: expression, value: middle_price(price_per_100g)}
   - name: p10_price_per_100g
     logicalType: number
     physicalType: double
     description: 10th percentile price per 100 g, USD.
+    customProperties:
+    - {property: expression, value: low_price(price_per_100g)}
   - name: p90_price_per_100g
     logicalType: number
     physicalType: double
     description: 90th percentile price per 100 g, USD.
+    customProperties:
+    - {property: expression, value: high_price(price_per_100g)}
   - name: top_notes_for_origin
     logicalType: array
     physicalType: varchar[]
     description: The origin's five commonest tasting notes, over all its processes, the commonest first.
     items:
       logicalType: string
+    customProperties:
+    - property: expression
+      value: >-
+        min(top.notes)
   - name: release_build_id
     logicalType: string
     physicalType: varchar
     description: The build that made this release.
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -620,6 +586,7 @@ schema:
     physicalType: date
     description: The run the release is built from.
     customProperties:
+    - {property: expression, value: $as_of_run}
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
 # Coffees that appeared in a roaster's latest run but not in its previous successful run, and that the store

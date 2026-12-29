@@ -128,6 +128,36 @@ models:
           dimension: conformity
           column: polarity
   - odcs_check:
+      name: odcs__mart_flags__enum_direction
+      description: Every direction is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "direction" IS NOT NULL AND "direction" NOT IN ('added',
+          'removed', '')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_flags
+          rule: enum_direction
+          dimension: conformity
+          column: direction
+  - odcs_check:
+      name: odcs__mart_flags__enum_decision
+      description: Every decision is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "decision" IS NOT NULL AND "decision" NOT IN ('include',
+          'exclude')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_flags
+          rule: enum_decision
+          dimension: conformity
+          column: decision
+  - odcs_check:
       name: odcs__mart_flags__enum_verdict_label
       description: Every verdict_label is one the contract lists; another is new, to review.
       arguments:

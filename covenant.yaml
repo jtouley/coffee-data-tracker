@@ -82,8 +82,9 @@ remote:
         - {files: "coffeedata.releases:files", with: run}
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
 # row: how DuckDB reads the two names of a lambda (macro cleaned_variants), and nothing else here.
-sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
+sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_append, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
 settings:
+  accept_volume_change: {type: BOOLEAN}
   as_of_run: {type: DATE, may_be_empty: true}
   band_window: {type: INTEGER}
   chain_store_threshold: {type: INTEGER}
@@ -95,17 +96,29 @@ settings:
   crawl_slo_target: {type: "DECIMAL(9, 6)"}
   crawl_slo_window_runs: {type: INTEGER}
   max_failures: {type: INTEGER}
+  non_coffee_type_family: {type: VARCHAR, var: rules.rules.non_coffee_type.family}
+  non_coffee_types: {type: "VARCHAR[]", var: rules.rules.non_coffee_type.params.types}
   not_roasters: {type: "VARCHAR[]"}
   origin_names: {type: VARCHAR}
   owner_user_id: {type: VARCHAR}
+  non_coffee_type_polarity: {type: VARCHAR, var: rules.rules.non_coffee_type.polarity.all}
+  ready_blocked_by: {type: "VARCHAR[]", var: rules.readiness.blocked_by}
+  ready_distinct_families: {type: BOOLEAN, var: rules.readiness.distinct_families}
+  ready_supports_min: {type: INTEGER, var: rules.readiness.supports_min}
   screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
   screen_verdict_model: {type: VARCHAR, may_be_empty: true}
+  shared_body_family: {type: VARCHAR, var: rules.rules.shared_body.family}
+  shared_body_min_chars: {type: INTEGER, var: rules.rules.shared_body.params.min_chars}
   shared_body_min_products: {type: INTEGER, var: rules.rules.shared_body.params.min_products}
+  shared_body_polarity: {type: VARCHAR, var: rules.rules.shared_body.polarity.all}
   source_roasters: {type: "VARCHAR[]"}
   suspect_drop_ratio: {type: DOUBLE}
   suspect_min_products: {type: INTEGER}
   unread_delist_weeks: {type: INTEGER}
   verdict_definition: {type: VARCHAR, may_be_empty: true}
+  verdict_flip_added: {type: VARCHAR, var: rules.rules.verdict_flip.polarity.added}
+  verdict_flip_family: {type: VARCHAR, var: rules.rules.verdict_flip.family}
+  verdict_flip_removed: {type: VARCHAR, var: rules.rules.verdict_flip.polarity.removed}
   verdict_model: {type: VARCHAR, may_be_empty: true}
 rules:
   city_key:
@@ -128,6 +141,16 @@ rules:
     returns: "VARCHAR[]"
     macro: decode_tags_with
     description: Tags with each one that a map of tag to decoded tag holds put in its decoded form
+  named_type:
+    arguments: [VARCHAR, "VARCHAR[]"]
+    returns: VARCHAR
+    macro: named_type
+    description: The first kind of product in a list that a text names as a whole word or phrase, singular or plural
+  origin_region_miscapitalised:
+    arguments: [VARCHAR]
+    returns: BIGINT
+    macro: origin_region_miscapitalised
+    description: How many words of a region are not capitalised as a place name is
   product_input_hash:
     arguments: [VARCHAR, VARCHAR, "VARCHAR[]", VARCHAR, "INTEGER[]"]
     returns: VARCHAR
@@ -148,6 +171,21 @@ rules:
     returns: BOOLEAN
     macro: is_current
     description: Whether a coffee is listed now, not in the roaster's archived back catalog
+  high_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: high_price
+    description: The 90th percentile of the prices per 100 g of a group of coffees, to the cent
+  low_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: low_price
+    description: The 10th percentile of the prices per 100 g of a group of coffees, to the cent
+  middle_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: middle_price
+    description: The median of the prices per 100 g of a group of coffees, to the cent
   is_open_record_source:
     arguments: [VARCHAR]
     returns: BOOLEAN
@@ -203,6 +241,11 @@ rules:
     returns: VARCHAR
     macro: origin_region_key
     description: What two spellings of one origin region share
+  store_coffee_id:
+    arguments: [VARCHAR, VARCHAR, VARCHAR]
+    returns: VARCHAR
+    macro: store_coffee_id
+    description: A coffee_id under the one roaster_id its store goes by, from the roaster_id in it and that one
   suspect_run:
     arguments: ["INTEGER", "BIGINT[]", "INTEGER", "DOUBLE"]
     returns: BOOLEAN
@@ -226,6 +269,10 @@ rules:
 # What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
 sql:
   exceptions:
+    - kind: by_hand
+      model: dec_chain_overrides
+      what: parsing
+      reason: a build hands it a list of rows (var chain_flags) in place of the seed, and a source that is a setting of rows would be a word for one model
     - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
     - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
     - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}

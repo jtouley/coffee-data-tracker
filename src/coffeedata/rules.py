@@ -12,10 +12,10 @@ Flags change nothing public by themselves: a removal is the owner's decision, pu
 kept doubted classifier removals public was evaluated and cut: eval/guard/RESULTS.md.)
 
 Adding a rule type touches four places: its `RuleType` entry here; its model `flag_<id>`, a table in
-`contracts/models/decisions.odcs.yaml` (or SQL by hand in `dbt/models/decisions/flags/`), which returns one row per
-flag (coffee_id, roaster_id, direction ('' for a rule with one), evidence (JSON text, shown on the Case page) and
-evidence_key (the evidence without the product's identity, so equal evidence groups)); its line in `dec_flags`; and
-its default in `dbt_project.yml`'s `rules` var (tests/test_flags.py checks it matches DEFAULTS). The settings schema,
+`contracts/models/decisions.odcs.yaml`, which returns one row per flag (coffee_id, roaster_id, direction ('' for a
+rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
+identity, so equal evidence groups)); its part of `dec_flags`' source, with its settings in `covenant.yaml`; and its
+default in `dbt_project.yml`'s `rules` var (tests/test_flags.py checks it matches DEFAULTS). The settings schema,
 the defaults, the Queue and the Case come from the entry.
 
 Settings travel in the admin's snapshot (coffeedata.decisions), so a build reads them without the database; a build
@@ -283,11 +283,11 @@ def _by_id(doc: dict) -> dict:
 
 def dbt_var(doc: dict | None) -> dict:
     """The settings as dbt's var `rules`: {rules: {id: {family, polarity: {direction: polarity}, params}},
-    readiness}."""
+    readiness}; a rule whose flags have no direction has one polarity, for `all` of them."""
     s = check(doc if doc is not None else DEFAULTS, strict=False)
     return {
         "rules": {r["id"]: {"family": r["family"], "params": r.get("params", {}),
-                            "polarity": r["polarity"] if isinstance(r["polarity"], dict) else {"": r["polarity"]}}
+                            "polarity": r["polarity"] if isinstance(r["polarity"], dict) else {"all": r["polarity"]}}
                   for r in s["rules"]},
         "readiness": s["readiness"]["removal"],
     }  # fmt: skip

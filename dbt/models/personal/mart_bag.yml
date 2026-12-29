@@ -81,3 +81,18 @@ models:
       arguments:
         columns:
         - bag_id
+  - odcs_check:
+      name: odcs__mart_bag__enum_best_rating
+      description: Every best_rating is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "best_rating" IS NOT NULL AND "best_rating" NOT IN
+          (1, 2, 3, 4, 5)) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_bag
+          rule: enum_best_rating
+          dimension: conformity
+          column: best_rating

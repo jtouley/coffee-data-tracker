@@ -290,7 +290,7 @@ def _current(
     for row in cur.fetchall():
         r = dict(zip(cols, row, strict=True))
         # A platform or vendor site (an older seed, or a lake registry row) is no roaster. dbt keeps it in
-        # dim_roaster, but never groups it with a store (macro is_shared_host), so leaving it out here moves no other.
+        # dim_roaster, but never groups it with a store (dec_on_shared_hosts), so leaving it out here moves no other.
         if not_a_roaster_site(r["roaster_id"]):
             continue
         # a host only the scheduled importers job may fetch is never a roaster, from the seed or a lake addition

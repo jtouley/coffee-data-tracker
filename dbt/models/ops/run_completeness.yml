@@ -3,6 +3,8 @@ version: 2
 models:
 - name: run_completeness
   description: One row per roaster the latest (or as_of_run) run should have tried, and whether it did.
+    Ingestion is append-only, so a skipped roaster leaves no trace but its absence, which shows here;
+    a failed fetch counts as attempted.
   config:
     contract:
       enforced: true
@@ -29,16 +31,21 @@ models:
     description: Where the expected set came from (manifest or reconstructed).
   - name: adapter
     data_type: varchar
-    description: The adapter that counts for it in adapter_ok_rate.
+    description: 'The adapter that counts for it in adapter_ok_rate: this run''s latest attempt''s, else
+      its latest earlier one''s, else the one its platform maps to (models.Roaster.adapter).'
   - name: has_catalog
     data_type: boolean
     description: 'It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog,
-      not one found closed in this run (unavailable), and not one quarantined in this run (quarantined).'
+      not one found closed in this run (unavailable), and not one quarantined in this run (quarantined).
+      A fetch with 0 products, or a failure after only empty successes, says so when no fetch up to this
+      run ever returned one. A roaster never fetched successfully is unknown, and counts: a failure there
+      counts against the run.'
     data_tests:
     - not_null
   - name: catalog_ok
     data_type: boolean
-    description: The run fetched it and got products.
+    description: The run fetched it and got products. An adapter that succeeds with nothing doesn't count
+      as working for a roaster that has a catalog.
     data_tests:
     - not_null
   - name: unavailable
@@ -73,3 +80,18 @@ models:
       arguments:
         columns:
         - roaster_id
+  - odcs_check:
+      name: odcs__run_completeness__enum_expected_from
+      description: Every expected_from is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "expected_from" IS NOT NULL AND "expected_from" NOT
+          IN ('manifest', 'reconstructed')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: run_completeness
+          rule: enum_expected_from
+          dimension: conformity
+          column: expected_from

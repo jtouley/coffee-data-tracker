@@ -671,12 +671,30 @@ unit_tests:
         - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
         - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
 
-  - name: a_full_manifest_says_what_a_run_should_fetch
+  - name: what_the_lake_holds_of_the_builds_run
     description: >-
-      dec_expected_roasters: with a full manifest, the roasters the run's manifests list and those it tried, no other;
-      a roaster of an earlier run's manifest isn't expected in this one.
-    model: dec_expected_roasters
+      dec_run_record: the build's run, whether one of its ingests set out to fetch every roaster, and its first
+      fetch.
+    model: dec_run_record
     given:
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('int_stored_runs')
+        rows:
+          - {run_date: 2026-11-02, first_attempt_at: "2026-11-02 09:00:00+00", has_full_manifest: true}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, has_full_manifest: true, first_attempt_at: "2026-11-02 09:00:00+00"}
+
+  - name: a_full_manifest_leaves_nothing_to_work_out
+    description: >-
+      dec_reconstructed_roasters: with a full manifest none.
+    model: dec_reconstructed_roasters
+    given:
+      - input: ref('dec_run_record')
+        rows:
+          - {run_date: 2026-11-02, has_full_manifest: true, first_attempt_at: "2026-11-02 09:00:00+00"}
       - input: ref('dec_roaster_state')
         rows:
           - {roaster_id: active.com, status: active}
@@ -691,29 +709,102 @@ unit_tests:
           - {roaster_id: active.com, first_added: "2026-10-01 00:00:00+00"}
           - {roaster_id: added_later.com, first_added: "2026-11-02 10:00:00+00"}
           - {roaster_id: seeded.com, first_added: null}
-      - input: ref('int_roaster_runs')
-        rows:
-          - {run_date: 2026-10-26, roaster_id: gone.com}
-          - {run_date: 2026-11-02, roaster_id: active.com}
-          - {run_date: 2026-11-02, roaster_id: tried.com}
+    expect:
+      rows: []
+
+  - name: each_reason_to_expect_a_roaster_is_a_row
+    description: >-
+      dec_expected_reasons: the run's manifests and the roasters it tried, no other run's.
+    model: dec_expected_reasons
+    given:
       - input: ref('int_build_run')
         rows:
           - {run_date: 2026-11-02}
-      - input: ref('int_stored_runs')
-        rows:
-          - {run_date: 2026-11-02, first_attempt_at: "2026-11-02 09:00:00+00", has_full_manifest: true}
       - input: ref('int_run_manifest_roasters')
         rows:
           - {run_date: 2026-10-26, roaster_id: gone.com, full_run: true}
           - {run_date: 2026-11-02, roaster_id: active.com, full_run: true}
           - {run_date: 2026-11-02, roaster_id: skipped.com, full_run: true}
           - {run_date: 2026-11-02, roaster_id: pulled.com, full_run: false}
+      - input: ref('int_roaster_runs')
+        rows:
+          - {run_date: 2026-10-26, roaster_id: gone.com}
+          - {run_date: 2026-11-02, roaster_id: active.com}
+          - {run_date: 2026-11-02, roaster_id: tried.com}
+      - input: ref('dec_reconstructed_roasters')
+        rows: []
+    expect:
+      rows:
+        - {run_date: 2026-11-02, roaster_id: active.com, reason: fetched}
+        - {run_date: 2026-11-02, roaster_id: active.com, reason: manifest}
+        - {run_date: 2026-11-02, roaster_id: pulled.com, reason: manifest}
+        - {run_date: 2026-11-02, roaster_id: skipped.com, reason: manifest}
+        - {run_date: 2026-11-02, roaster_id: tried.com, reason: fetched}
+
+  - name: a_full_manifest_says_what_a_run_should_fetch
+    description: >-
+      dec_expected_roasters: with a full manifest, the roasters the run's manifests list and those it tried, no other;
+      a roaster of an earlier run's manifest isn't expected in this one.
+    model: dec_expected_roasters
+    given:
+      - input: ref('dec_run_record')
+        rows:
+          - {run_date: 2026-11-02, has_full_manifest: true, first_attempt_at: "2026-11-02 09:00:00+00"}
+      - input: ref('dec_expected_reasons')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: active.com, reason: fetched}
+          - {run_date: 2026-11-02, roaster_id: active.com, reason: manifest}
+          - {run_date: 2026-11-02, roaster_id: pulled.com, reason: manifest}
+          - {run_date: 2026-11-02, roaster_id: skipped.com, reason: manifest}
+          - {run_date: 2026-11-02, roaster_id: tried.com, reason: fetched}
     expect:
       rows:
         - {run_date: 2026-11-02, roaster_id: active.com, expected_from: manifest}
         - {run_date: 2026-11-02, roaster_id: skipped.com, expected_from: manifest}
         - {run_date: 2026-11-02, roaster_id: pulled.com, expected_from: manifest}
         - {run_date: 2026-11-02, roaster_id: tried.com, expected_from: manifest}
+
+  - name: a_run_the_lake_holds_nothing_of_has_no_full_manifest
+    description: >-
+      dec_run_record: false, not empty, so its roasters are worked out.
+    model: dec_run_record
+    given:
+      - input: ref('int_build_run')
+        rows:
+          - {run_date: 2026-11-02}
+      - input: ref('int_stored_runs')
+        rows: []
+    expect:
+      rows:
+        - {run_date: 2026-11-02, has_full_manifest: false, first_attempt_at: null}
+
+  - name: the_roasters_a_run_without_a_manifest_should_have_fetched
+    description: >-
+      dec_reconstructed_roasters: every roaster ingestable now and known before the run's first fetch (one with no
+      date is of the seed list), not one added since, given up, opted out or an alias.
+    model: dec_reconstructed_roasters
+    given:
+      - input: ref('dec_run_record')
+        rows:
+          - {run_date: 2026-11-02, has_full_manifest: false, first_attempt_at: "2026-11-02 09:00:00+00"}
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: active.com, status: active}
+          - {roaster_id: added_later.com, status: pending}
+          - {roaster_id: seeded.com, status: no_catalog}
+          - {roaster_id: gone.com, status: unreachable}
+          - {roaster_id: out.com, status: opted_out}
+          - {roaster_id: twin.com, status: alias}
+          - {roaster_id: tried.com, status: unreachable}
+      - input: ref('int_registry')
+        rows:
+          - {roaster_id: active.com, first_added: "2026-10-01 00:00:00+00"}
+          - {roaster_id: added_later.com, first_added: "2026-11-02 10:00:00+00"}
+          - {roaster_id: seeded.com, first_added: null}
+    expect:
+      rows:
+        - {roaster_id: active.com, run_date: 2026-11-02}
+        - {roaster_id: seeded.com, run_date: 2026-11-02}
 
   - name: without_a_full_manifest_the_expected_roasters_are_worked_out
     description: >-
@@ -722,34 +813,16 @@ unit_tests:
       alias, except one the run tried.
     model: dec_expected_roasters
     given:
-      - input: ref('dec_roaster_state')
+      - input: ref('dec_run_record')
         rows:
-          - {roaster_id: active.com, status: active}
-          - {roaster_id: added_later.com, status: pending}
-          - {roaster_id: seeded.com, status: no_catalog}
-          - {roaster_id: gone.com, status: unreachable}
-          - {roaster_id: out.com, status: opted_out}
-          - {roaster_id: twin.com, status: alias}
-          - {roaster_id: tried.com, status: unreachable}
-      - input: ref('int_registry')
+          - {run_date: 2026-11-02, has_full_manifest: false, first_attempt_at: "2026-11-02 09:00:00+00"}
+      - input: ref('dec_expected_reasons')
         rows:
-          - {roaster_id: active.com, first_added: "2026-10-01 00:00:00+00"}
-          - {roaster_id: added_later.com, first_added: "2026-11-02 10:00:00+00"}
-          - {roaster_id: seeded.com, first_added: null}
-      - input: ref('int_roaster_runs')
-        rows:
-          - {run_date: 2026-10-26, roaster_id: gone.com}
-          - {run_date: 2026-11-02, roaster_id: active.com}
-          - {run_date: 2026-11-02, roaster_id: tried.com}
-      - input: ref('int_build_run')
-        rows:
-          - {run_date: 2026-11-02}
-      - input: ref('int_stored_runs')
-        rows:
-          - {run_date: 2026-11-02, first_attempt_at: "2026-11-02 09:00:00+00", has_full_manifest: false}
-      - input: ref('int_run_manifest_roasters')
-        rows:
-          - {run_date: 2026-11-02, roaster_id: pulled.com, full_run: false}
+          - {run_date: 2026-11-02, roaster_id: active.com, reason: fetched}
+          - {run_date: 2026-11-02, roaster_id: active.com, reason: reconstructed}
+          - {run_date: 2026-11-02, roaster_id: pulled.com, reason: manifest}
+          - {run_date: 2026-11-02, roaster_id: seeded.com, reason: reconstructed}
+          - {run_date: 2026-11-02, roaster_id: tried.com, reason: fetched}
     expect:
       rows:
         - {run_date: 2026-11-02, roaster_id: active.com, expected_from: reconstructed}
@@ -1382,27 +1455,13 @@ unit_tests:
         - {direction: excluded, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
         - {direction: restored, products: 0, claude_coffee: 0, claude_not_coffee: 0, no_verdict: 0, back_in_catalog: 0}
 
-  - name: readiness_needs_two_families_and_no_doubt
+  - name: a_products_flags_are_summed_up
     description: >-
-      dec_catalog_decided: a removal is ready with supports from two families and no doubt (E); not with a coverage
-      problem at the store (F) or with an open doubt (G), and never from a doubt or a restore alone (A, B).
-    model: dec_catalog_decided
-    overrides:
-      vars:
-        rules:
-          rules:
-            verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
-            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
-            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {"": supports}}
-          readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+      dec_flagged_products: how many families and flags support a removal, how many flags doubt it or ask for the
+      product back, and one hash for a store's products with the same evidence (A and B differ by p1; E and G by p2;
+      F is of another store).
+    model: dec_flagged_products
     given:
-      - input: ref('dec_catalog_candidates')
-        rows:
-          - {coffee_id: A, roaster_id: r, decision: null, is_coffee: false, was_public: true}
-          - {coffee_id: B, roaster_id: r, decision: null, is_coffee: false, was_public: true}
-          - {coffee_id: E, roaster_id: r, decision: null, is_coffee: true, was_public: false}
-          - {coffee_id: F, roaster_id: bad, decision: null, is_coffee: true, was_public: false}
-          - {coffee_id: G, roaster_id: r, decision: null, is_coffee: true, was_public: false}
       - input: ref('dec_flags')
         rows:
           - {rule: verdict_flip, family: classifier, polarity: restore, direction: removed, coffee_id: A, roaster_id: r, evidence_key: "removed:verdict:not_coffee"}
@@ -1415,11 +1474,61 @@ unit_tests:
           - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: E, roaster_id: r, evidence_key: drink mix}
           - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: F, roaster_id: bad, evidence_key: drink mix}
           - {rule: non_coffee_type, family: listing, polarity: supports, direction: "", coffee_id: G, roaster_id: r, evidence_key: drink mix}
+    expect:
+      rows:
+        - {coffee_id: A, roaster_id: r, supports_families: 0, supports: 0, doubts: 1, restores: 1, evidence_hash: d6085e97ee1ca8df86eb116b9e4e9ae4}
+        - {coffee_id: B, roaster_id: r, supports_families: 0, supports: 0, doubts: 0, restores: 1, evidence_hash: cf371039032738f50c2cb0daca344d0e}
+        - {coffee_id: E, roaster_id: r, supports_families: 2, supports: 2, doubts: 0, restores: 0, evidence_hash: "46a645ca6049406f596a0b38530aeaa5"}
+        - {coffee_id: F, roaster_id: bad, supports_families: 2, supports: 2, doubts: 0, restores: 0, evidence_hash: "03e6ac51c73f4fe4ef92ad7d3e9174bf"}
+        - {coffee_id: G, roaster_id: r, supports_families: 2, supports: 2, doubts: 1, restores: 0, evidence_hash: bb6ead8277135883567798db2601a841}
+
+  - name: a_stores_newest_run_says_whether_it_was_read
+    description: >-
+      dec_newest_runs: of each roaster the run that counts from the newest as the first.
+    model: dec_newest_runs
+    given:
       - input: ref('int_roaster_runs')
         rows:
           - {roaster_id: r, run_date: "2026-11-02", runs_back: 1, ok: true, partial: false}
           - {roaster_id: bad, run_date: "2026-10-26", runs_back: 2, ok: true, partial: false}
           - {roaster_id: bad, run_date: "2026-11-02", runs_back: 1, ok: false, partial: false}
+    expect:
+      rows:
+        - {roaster_id: bad, run_date: 2026-11-02, ok: false, partial: false}
+        - {roaster_id: r, run_date: 2026-11-02, ok: true, partial: false}
+
+  - name: readiness_needs_two_families_and_no_doubt
+    description: >-
+      dec_catalog_decided: a removal is ready with supports from two families and no doubt (E); not with a coverage
+      problem at the store (F) or with an open doubt (G), and never from a doubt or a restore alone (A, B).
+    model: dec_catalog_decided
+    overrides:
+      vars:
+        rules:
+          rules:
+            verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {all: doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {all: supports}}
+          readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+    given:
+      - input: ref('dec_catalog_candidates')
+        rows:
+          - {coffee_id: A, roaster_id: r, decision: null, is_coffee: false, was_public: true}
+          - {coffee_id: B, roaster_id: r, decision: null, is_coffee: false, was_public: true}
+          - {coffee_id: E, roaster_id: r, decision: null, is_coffee: true, was_public: false}
+          - {coffee_id: F, roaster_id: bad, decision: null, is_coffee: true, was_public: false}
+          - {coffee_id: G, roaster_id: r, decision: null, is_coffee: true, was_public: false}
+      - input: ref('dec_flagged_products')
+        rows:
+          - {coffee_id: A, roaster_id: r, supports_families: 0, supports: 0, doubts: 1, restores: 1, evidence_hash: d6085e97ee1ca8df86eb116b9e4e9ae4}
+          - {coffee_id: B, roaster_id: r, supports_families: 0, supports: 0, doubts: 0, restores: 1, evidence_hash: cf371039032738f50c2cb0daca344d0e}
+          - {coffee_id: E, roaster_id: r, supports_families: 2, supports: 2, doubts: 0, restores: 0, evidence_hash: "46a645ca6049406f596a0b38530aeaa5"}
+          - {coffee_id: F, roaster_id: bad, supports_families: 2, supports: 2, doubts: 0, restores: 0, evidence_hash: "03e6ac51c73f4fe4ef92ad7d3e9174bf"}
+          - {coffee_id: G, roaster_id: r, supports_families: 2, supports: 2, doubts: 1, restores: 0, evidence_hash: bb6ead8277135883567798db2601a841}
+      - input: ref('dec_newest_runs')
+        rows:
+          - {roaster_id: bad, run_date: 2026-11-02, ok: false, partial: false}
+          - {roaster_id: r, run_date: 2026-11-02, ok: true, partial: false}
     expect:
       rows:
         - {coffee_id: A, ready_flags: false, supports_families: 0, doubts: 1, restores: 1}
@@ -1437,8 +1546,8 @@ unit_tests:
         rules:
           rules:
             verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
-            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
-            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {"": supports}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {all: doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix]}, polarity: {all: supports}}
           readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
     given:
       - input: ref('flag_verdict_flip')
@@ -1492,6 +1601,93 @@ unit_tests:
         - {coffee_id: same, run_date: 2026-10-26, change: removed, reason: unexplained}
         - {coffee_id: same, run_date: 2026-10-26, change: added, reason: unexplained}
 
+  - name: a_description_is_compared_whole_and_by_paragraph
+    description: >-
+      dec_candidate_bodies: the whole description and each paragraph, once each, in lower case with its spaces
+      collapsed; a product without one has no row.
+    model: dec_candidate_bodies
+    given:
+      - input: ref('dec_catalog_candidates')
+        rows:
+          - {coffee_id: "r:A", roaster_id: r, relevant: true, input_hash: a}
+          - {coffee_id: "r:B", roaster_id: r, relevant: true, input_hash: b}
+          - {coffee_id: "r:C", roaster_id: r, relevant: true, input_hash: c}
+          - {coffee_id: "r:D", roaster_id: r, relevant: false, input_hash: d}
+          - {coffee_id: "r:E", roaster_id: r, relevant: true, input_hash: e}
+      - input: ref('int_product_inputs')
+        format: sql
+        rows: |
+          select input_hash, body_text from (values
+              ('a', 'Tastes of  Plum.' || chr(10) || ' From Huila'), ('b', 'ONE Text'), ('c', 'same' || chr(10) || 'Same'),
+              ('d', ''), ('e', null)
+          ) t(input_hash, body_text)
+    expect:
+      format: sql
+      rows: |
+        select coffee_id, 'r' as roaster_id, coffee_id <> 'r:D' as relevant, texts from (values
+            ('r:A', ['from huila', 'tastes of plum.', 'tastes of plum. from huila']), ('r:B', ['one text']),
+            ('r:C', ['same', 'same same']), ('r:D', [''])
+        ) t(coffee_id, texts)
+
+  - name: a_descriptions_texts_are_compared_in_one_form
+    description: >-
+      dec_candidate_texts: the texts of at least min_chars characters, by their hash; the short ones ("tastes of
+      plum.") are none.
+    model: dec_candidate_texts
+    given:
+      - input: ref('dec_candidate_passages')
+        rows:
+          - {coffee_id: "r:A", text_no: 1, roaster_id: r, relevant: true, body_text: tastes of plum.}
+          - {coffee_id: "r:A", text_no: 2, roaster_id: r, relevant: true, body_text: "tastes of plum. this sample pack holds three of our coffees, one bag of each, roasted to order."}
+          - {coffee_id: "r:A", text_no: 3, roaster_id: r, relevant: true, body_text: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+          - {coffee_id: "r:B", text_no: 1, roaster_id: r, relevant: true, body_text: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+          - {coffee_id: "r:B", text_no: 2, roaster_id: r, relevant: true, body_text: "this sample pack holds three of our coffees, one bag of each, roasted to order. this sample pack holds three of our coffees, one bag of each, roasted to order."}
+          - {coffee_id: "r:C", text_no: 1, roaster_id: r, relevant: true, body_text: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+          - {coffee_id: "r:D", text_no: 1, roaster_id: r, relevant: false, body_text: short.}
+    expect:
+      rows:
+        - {coffee_id: "r:A", roaster_id: r, relevant: true, text_hash: "5c40e801a87251f6595fa23c4e77f4a1", excerpt: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+        - {coffee_id: "r:A", roaster_id: r, relevant: true, text_hash: f674486fbdd071e240483fdda747a722, excerpt: "tastes of plum. this sample pack holds three of our coffees, one bag of each, roasted to order."}
+        - {coffee_id: "r:B", roaster_id: r, relevant: true, text_hash: "5c40e801a87251f6595fa23c4e77f4a1", excerpt: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+        - {coffee_id: "r:B", roaster_id: r, relevant: true, text_hash: e91bde34b82d70849f71f77d0d67097d, excerpt: "this sample pack holds three of our coffees, one bag of each, roasted to order. this sample pack holds three of our coffees, one bag of each, roasted to order."}
+        - {coffee_id: "r:C", roaster_id: r, relevant: true, text_hash: "5c40e801a87251f6595fa23c4e77f4a1", excerpt: "this sample pack holds three of our coffees, one bag of each, roasted to order."}
+
+  - name: a_flag_names_the_text_most_products_share
+    description: >-
+      flag_shared_body: of a product's shared texts the one on most products, else the first by hash, so the
+      products that share it group together.
+    model: flag_shared_body
+    given:
+      - input: ref('dec_shared_bodies')
+        rows:
+          - {coffee_id: "r:A", text_hash: p1, roaster_id: r, products: 3, excerpt: three}
+          - {coffee_id: "r:A", text_hash: p2, roaster_id: r, products: 5, excerpt: five}
+          - {coffee_id: "r:B", text_hash: p1, roaster_id: r, products: 3, excerpt: three}
+          - {coffee_id: "r:B", text_hash: p0, roaster_id: r, products: 3, excerpt: also three}
+    expect:
+      rows:
+        - {coffee_id: "r:A", roaster_id: r, direction: "", evidence_key: p2}
+        - {coffee_id: "r:B", roaster_id: r, direction: "", evidence_key: p0}
+
+  - name: only_a_relevant_product_is_flagged_for_a_shared_text
+    description: >-
+      dec_shared_bodies: the products public now or called coffee (relevant), each with its texts that
+      dec_shared_texts holds.
+    model: dec_shared_bodies
+    given:
+      - input: ref('dec_candidate_texts')
+        rows:
+          - {coffee_id: "r:A", roaster_id: r, relevant: true, text_hash: p1}
+          - {coffee_id: "r:A", roaster_id: r, relevant: true, text_hash: own}
+          - {coffee_id: "r:B", roaster_id: r, relevant: false, text_hash: p1}
+          - {coffee_id: "s:C", roaster_id: s, relevant: true, text_hash: p1}
+      - input: ref('dec_shared_texts')
+        rows:
+          - {roaster_id: r, text_hash: p1, excerpt: three, products: 3}
+    expect:
+      rows:
+        - {coffee_id: "r:A", text_hash: p1, roaster_id: r, products: 3, excerpt: three}
+
   - name: non_coffee_type_matches_whole_words_singular_or_plural
     description: >-
       flag_non_coffee_type: a listed type matches the store's product type as a whole word or phrase, singular or
@@ -1503,8 +1699,8 @@ unit_tests:
         rules:
           rules:
             verdict_flip: {family: classifier, params: {}, polarity: {added: supports, removed: restore}}
-            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {"": doubts}}
-            non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts, glasses, boxes]}, polarity: {"": supports}}
+            shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {all: doubts}}
+            non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts, glasses, boxes]}, polarity: {all: supports}}
           readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
     given:
       - input: ref('dec_catalog_candidates')
@@ -1548,10 +1744,8 @@ unit_tests:
           - {roaster_id: unionroasters.co, host_key: unionroasters.com, id_key: unionroasters.co, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
           - {roaster_id: bluechipcoffeeroaster.com, host_key: bluechipcoffeeroaster.com, id_key: bluechipcoffeeroaster.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
           - {roaster_id: piatanoirroast.com, host_key: piatanoirroast.com, id_key: piatanoirroast.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-11-09}
-      - input: ref('shared_hosts')
-        rows:
-          - {host: expireddomains.com, kind: parked}
-          - {host: facebook.com, kind: not_a_roaster}
+      - input: ref('dec_on_shared_hosts')
+        rows: []
     expect:
       rows:
         - {roaster_id: jonescoffee.com, store_roaster_id: jonescoffeeroasters.com}
@@ -1588,6 +1782,32 @@ unit_tests:
         - {roaster_id: thebestcoffee.com, host: "jonescoffeeroasters.com:443", host_key: jonescoffeeroasters.com, platform: shopify, probe_status: http_503}
         - {roaster_id: new.example.com, host: new.example.com, host_key: new.example.com, platform: null, probe_status: null}
 
+  - name: a_host_many_domains_share_is_no_store
+    description: >-
+      dec_on_shared_hosts: a roaster whose host or id is a shared host, or stands under one; a host that only ends
+      in the same letters is another.
+    model: dec_on_shared_hosts
+    given:
+      - input: ref('dec_roaster_crawl')
+        rows:
+          - {roaster_id: altruisticjoe.com, host_key: expireddomains.com, id_key: altruisticjoe.com}
+          - {roaster_id: under.com, host_key: shop.expireddomains.com, id_key: under.com}
+          - {roaster_id: facebook.com, host_key: elsewhere.com, id_key: facebook.com}
+          - {roaster_id: both.com, host_key: facebook.com, id_key: a.expireddomains.com}
+          - {roaster_id: notfacebook.com, host_key: notfacebook.com, id_key: notfacebook.com}
+          - {roaster_id: newname.com, host_key: newname.com, id_key: newname.com}
+      - input: ref('shared_hosts')
+        rows:
+          - {host: expireddomains.com, kind: parked}
+          - {host: facebook.com, kind: not_a_roaster}
+    expect:
+      rows:
+        - {roaster_id: altruisticjoe.com, host: expireddomains.com}
+        - {roaster_id: both.com, host: expireddomains.com}
+        - {roaster_id: both.com, host: facebook.com}
+        - {roaster_id: facebook.com, host: facebook.com}
+        - {roaster_id: under.com, host: expireddomains.com}
+
   - name: a_new_domain_never_takes_over_a_published_store
     description: >-
       dec_host_groups: the canonical id is sticky (review of #137, M2). coffeemasters.shop (added by discovery, its id
@@ -1610,10 +1830,10 @@ unit_tests:
           - {roaster_id: bean-and-co.com, host_key: osmonly.com, id_key: bean-and-co.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
           - {roaster_id: roasterone.com, host_key: beanbag.coffee, id_key: roasterone.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: "2026-11-01 06:00:00+00", alias_of: null}
           - {roaster_id: roastertwo.com, host_key: beanbag.coffee, id_key: roastertwo.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, first_added: null, alias_of: null}
-      - input: ref('shared_hosts')
+      - input: ref('dec_on_shared_hosts')
         rows:
-          - {host: expireddomains.com, kind: parked}
-          - {host: facebook.com, kind: not_a_roaster}
+          - {roaster_id: altruisticjoe.com, host: expireddomains.com}
+          - {roaster_id: timbertowncoffee.com, host: expireddomains.com}
     expect:
       rows:
         - {roaster_id: thecafeconnection.com, store_roaster_id: thecafeconnection.com}
@@ -1644,10 +1864,8 @@ unit_tests:
           - {roaster_id: intelligentsiacoffee.com, host_key: intelligentsia.com, id_key: intelligentsiacoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
           - {roaster_id: javaboulevard.com, host_key: magnumcoffee.com, id_key: javaboulevard.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: 2026-10-19, crawl_status: active}
           - {roaster_id: magnumcoffee.com, host_key: magnumcoffee.com, id_key: magnumcoffee.com, sources: overture, is_publishable: true, opted_out: false, first_catalog_run: null, crawl_status: no_catalog}
-      - input: ref('shared_hosts')
-        rows:
-          - {host: expireddomains.com, kind: parked}
-          - {host: facebook.com, kind: not_a_roaster}
+      - input: ref('dec_on_shared_hosts')
+        rows: []
     expect:
       rows:
         - {roaster_id: wonderstate.com, store_roaster_id: wonderstate.com}
@@ -2132,11 +2350,11 @@ unit_tests:
         - {coffee_id: "r:D", is_listed: false, in_stock: false, catalog_status: delisted}
 
 
-  - name: one_spelling_per_origin_region
+  - name: what_the_choice_between_a_regions_spellings_goes_by
     description: >-
-      dec_origin_regions: the spelling with the most accented letters, then the one more coffees carry, then the one
-      capitalised as a place name is. The same region of another country, or of none, is its own.
-    model: dec_origin_regions
+      dec_origin_region_forms: a spelling's accented letters, its words not capitalised as a place name is ("De"
+      after the first word, "minas") and its capitals.
+    model: dec_origin_region_forms
     given:
       - input: ref('dec_origin_region_spellings')
         rows:
@@ -2147,6 +2365,31 @@ unit_tests:
           - {origin_country: Brazil, origin_region: Sul-de-Minas, region_key: sul de minas, coffees: 1}
           - {origin_country: Brazil, origin_region: Sul de Minas, region_key: sul de minas, coffees: 2}
           - {origin_country: null, origin_region: tarrazu, region_key: tarrazu, coffees: 1}
+    expect:
+      rows:
+        - {origin_country: Brazil, origin_region: SUL DE MINAS, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 1, capitals: 10}
+        - {origin_country: Brazil, origin_region: Sul De Minas, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 1, capitals: 3}
+        - {origin_country: Brazil, origin_region: Sul de Minas, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 0, capitals: 2}
+        - {origin_country: Brazil, origin_region: Sul-de-Minas, region_key: sul de minas, coffees: 1, accented: 0, miscapitalised: 0, capitals: 2}
+        - {origin_country: Costa Rica, origin_region: Tarrazu, region_key: tarrazu, coffees: 9, accented: 0, miscapitalised: 0, capitals: 1}
+        - {origin_country: Costa Rica, origin_region: Tarrazú, region_key: tarrazu, coffees: 1, accented: 1, miscapitalised: 0, capitals: 1}
+        - {origin_country: null, origin_region: tarrazu, region_key: tarrazu, coffees: 1, accented: 0, miscapitalised: 1, capitals: 0}
+
+  - name: one_spelling_per_origin_region
+    description: >-
+      dec_origin_regions: the spelling with the most accented letters, then the one more coffees carry, then the one
+      capitalised as a place name is. The same region of another country, or of none, is its own.
+    model: dec_origin_regions
+    given:
+      - input: ref('dec_origin_region_forms')
+        rows:
+          - {origin_country: Brazil, origin_region: SUL DE MINAS, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 1, capitals: 10}
+          - {origin_country: Brazil, origin_region: Sul De Minas, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 1, capitals: 3}
+          - {origin_country: Brazil, origin_region: Sul de Minas, region_key: sul de minas, coffees: 2, accented: 0, miscapitalised: 0, capitals: 2}
+          - {origin_country: Brazil, origin_region: Sul-de-Minas, region_key: sul de minas, coffees: 1, accented: 0, miscapitalised: 0, capitals: 2}
+          - {origin_country: Costa Rica, origin_region: Tarrazu, region_key: tarrazu, coffees: 9, accented: 0, miscapitalised: 0, capitals: 1}
+          - {origin_country: Costa Rica, origin_region: Tarrazú, region_key: tarrazu, coffees: 1, accented: 1, miscapitalised: 0, capitals: 1}
+          - {origin_country: null, origin_region: tarrazu, region_key: tarrazu, coffees: 1, accented: 0, miscapitalised: 1, capitals: 0}
     expect:
       rows:
         - {region_country: Costa Rica, region_key: tarrazu, region_shown: Tarrazú}

@@ -327,6 +327,15 @@ erDiagram
 
 ```mermaid
 erDiagram
+    dec_candidate_bodies {
+        varchar coffee_id PK
+        varchar roaster_id
+    }
+    dec_candidate_passages {
+        varchar coffee_id PK
+        bigint text_no PK
+        varchar roaster_id
+    }
     dec_candidate_texts {
         varchar coffee_id PK
         varchar roaster_id
@@ -368,8 +377,17 @@ erDiagram
     dec_crawl_slo_roasters {
         varchar roaster_id
     }
+    dec_expected_reasons {
+        date run_date PK
+        varchar roaster_id PK
+        varchar reason PK
+    }
     dec_expected_roasters {
         varchar roaster_id PK
+    }
+    dec_flagged_products {
+        varchar coffee_id PK
+        varchar roaster_id
     }
     dec_flags {
         varchar rule PK
@@ -379,6 +397,17 @@ erDiagram
     dec_host_groups {
         varchar roaster_id PK
         varchar store_roaster_id
+    }
+    dec_newest_runs {
+        varchar roaster_id PK
+    }
+    dec_on_shared_hosts {
+        varchar roaster_id PK
+        varchar host PK
+    }
+    dec_origin_region_forms {
+        varchar origin_country PK "nullable"
+        varchar origin_region PK
     }
     dec_origin_region_spellings {
         varchar origin_country PK "nullable"
@@ -408,12 +437,23 @@ erDiagram
         varchar coffee_id PK
         varchar input_hash PK
     }
+    dec_reconstructed_roasters {
+        varchar roaster_id PK
+    }
     dec_roaster_crawl {
         varchar roaster_id PK
     }
     dec_roaster_state {
         varchar roaster_id PK
         varchar canonical_roaster_id
+    }
+    dec_run_record {
+        date run_date PK "nullable"
+    }
+    dec_shared_bodies {
+        varchar coffee_id PK
+        varchar text_hash PK
+        varchar roaster_id
     }
     dec_shared_texts {
         varchar roaster_id PK
@@ -471,6 +511,8 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
+| `dec_candidate_bodies` | decisions | 4 | One row per product of the catalog (dec_catalog_candidates) with a description: the texts of it that rule shared_body compares. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_candidate_passages` | decisions | 5 | One row per product and text of its description, however short. | unique_key: coffee_id, text_no | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_candidate_texts` | decisions | 5 | One row per product and text of its description that rule shared_body compares: the whole of it and each paragraph, lowercased with its spaces collapsed, of at least params.min_chars characters. | unique_key: coffee_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_catalog` | decisions | 2 | One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's canonical one. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_catalog_candidates` | decisions | 19 | One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -479,9 +521,14 @@ erDiagram
 | `dec_coffee_history` | decisions | 4 | One row per product that ever counted as coffee: since when, until when and in how many weekly runs. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_coffee_origins` | decisions | 5 | One row per coffee of the catalog with a stated origin: its country, and its region in the one spelling the catalog shows for it. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_crawl_slo_roasters` | decisions | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_expected_reasons` | decisions | 3 | One row per roaster and reason to expect it in the run: a manifest lists it, it was fetched, or it is reconstructed. | unique_key: run_date, roaster_id, reason | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_expected_roasters` | decisions | 3 | One row per roaster the build's run should have fetched: what its manifests list, or that set reconstructed, and every roaster it tried. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_flagged_products` | decisions | 7 | One row per product the rules flagged (dec_flags): its flags summed up by polarity. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_flags` | decisions | 8 | One row per flag of this build (rule x product), over every rule of var rules. | unique_key: rule, coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by (the rule and its order stand in the model). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_host_groups` | decisions | 3 | One row per roaster whose host can tell whose store it is, with the roaster_id that every id of that host goes by. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_newest_runs` | decisions | 4 | One row per roaster: its newest run (int_roaster_runs). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_on_shared_hosts` | decisions | 2 | One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is. | unique_key: roaster_id, host | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_origin_region_forms` | decisions | 7 | One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_previous_coffees` | decisions | 2 | One row per coffee in the public_coffee customers get now; none when nothing is served. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -489,8 +536,11 @@ erDiagram
 | `dec_previous_seen` | decisions | 1 | Not stated in the model's description. | unique_key: last_seen; nullable: last_seen | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_price_observations` | decisions | 17 | One row per catalog coffee, bag size and counted run that listed it, beside the bag's observation before and after, with the change it shows. | unique_key: coffee_id, variant_id, run_date, position | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_product_versions` | decisions | 4 | One row per product and version of it the lake holds: the owner's decision on it, if any, and whether it counts as coffee, which the decision settles and else the classifier (int_products). | unique_key: coffee_id, input_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_reconstructed_roasters` | decisions | 2 | One row per roaster that a run without a full manifest should have fetched: ingestable now, and known before the run started. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_crawl` | decisions | 21 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_state` | decisions | 22 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_run_record` | decisions | 3 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_shared_bodies` | decisions | 5 | One row per relevant product and text of its description that enough of its store's products hold (dec_shared_texts). | unique_key: coffee_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_texts` | decisions | 5 | One row per roaster and text that params.min_products or more of its products carry (rule shared_body). | unique_key: roaster_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_slo_counted` | decisions | 6 | One row per scored run, platform and roaster counted in the crawl success SLO: under its connector, and once more under all. | unique_key: run_date, platform, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_slo_counts` | decisions | 10 | One row per scored run and platform: how many roasters count and how the run left them. | unique_key: run_date, platform | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -509,6 +559,9 @@ erDiagram
 
 | Column | Part of the entity's key |
 |---|---|
+| `dec_candidate_bodies.roaster_id` | no |
+| `dec_candidate_passages.coffee_id` | yes |
+| `dec_candidate_passages.roaster_id` | no |
 | `dec_candidate_texts.coffee_id` | yes |
 | `dec_candidate_texts.roaster_id` | no |
 | `dec_catalog.roaster_id` | no |
@@ -516,14 +569,19 @@ erDiagram
 | `dec_catalog_candidates.roaster_id` | no |
 | `dec_catalog_decided.roaster_id` | no |
 | `dec_crawl_slo_roasters.roaster_id` | no |
+| `dec_expected_reasons.roaster_id` | yes |
+| `dec_flagged_products.roaster_id` | no |
 | `dec_flags.coffee_id` | yes |
 | `dec_flags.roaster_id` | no |
 | `dec_host_groups.store_roaster_id` | no |
+| `dec_on_shared_hosts.roaster_id` | yes |
 | `dec_price_observations.coffee_id` | yes |
 | `dec_price_observations.roaster_id` | no |
 | `dec_price_observations.variant_id` | yes |
 | `dec_product_versions.coffee_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
+| `dec_shared_bodies.coffee_id` | yes |
+| `dec_shared_bodies.roaster_id` | no |
 | `dec_shared_texts.roaster_id` | yes |
 | `dec_slo_counted.roaster_id` | yes |
 | `dec_slo_expected.roaster_id` | yes |
