@@ -2,21 +2,21 @@
 # Changed only by a reviewed PR; `coffeedata geo-update` writes it.
 
 [dbip_city_lite]
-file = "geo/dbip-city-lite-2026-11.parquet"
-release = "2026-11-01"
-sha256 = "dc469c3de56816b025f18fa706208859b681632322e0384585f0775a75e59653"
-source = "https://download.db-ip.com/free/dbip-city-lite-2026-11.csv.gz"
-source_sha256 = "f796ba4f3e999259080cc90fb695633bc22c524b1e72e804c96029a79dc1f637"
+file = "geo/dbip-city-lite-2026-12.parquet"
+release = "2026-12-01"
+sha256 = "b137774f5028d4dbdba4517af8b7ab77af5461749d63e6e5a2208d870689201f"
+source = "https://download.db-ip.com/free/dbip-city-lite-2026-12.csv.gz"
+source_sha256 = "2abbd3e236894e0ac2e4c618da9a9eb107409a9a672dc6cdb23537bb08882584"
 licence = "CC BY 4.0"
 attribution = "IP Geolocation by DB-IP (https://db-ip.com)"
 
 [geonames_cities]
-file = "geo/geonames-2026-11-13.parquet"
-release = "2026-11-13"
-sha256 = "57adb748edbafe291b96587baf5c58d46b4179816ae61c0d8349cd6e4a99903c"
+file = "geo/geonames-2026-12-28.parquet"
+release = "2026-12-28"
+sha256 = "b13a25071b60e517e46648d0bd763561dd22c8cda6077e155399ccbe786914ad"
 source = "https://download.geonames.org/export/dump/cities500.zip"
-source_sha256 = "d18e5db6d913ffc5aab65890698168a694f8552c3f43046f3ae3d870c9ac820a"
+source_sha256 = "9c3148d706e2d65b255df552b3a7e8124ffa5bd98b779a4f6c0f9ad96178a7fa"
 admin1_source = "https://download.geonames.org/export/dump/admin1CodesASCII.txt"
-admin1_sha256 = "2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3"
+admin1_sha256 = "f8f097f17c62ce2d751a235be3cae5ca5d099c5794d8eab3afb0385f08f05813"
 licence = "CC BY 4.0"
 attribution = "City populations by GeoNames (https://www.geonames.org)"

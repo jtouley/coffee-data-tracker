@@ -10,7 +10,8 @@
 # - This repository is public: the `usage-health` artifact, the log and the issues carry statuses, a day and counts
 #   of searches matching a pattern, never a search's text, a place or a count of visits.
 # - A run that couldn't list the dataset (no token, a dataset the Hub calls "not found") opens
-#   `pipeline:usage-health` instead.
+#   `pipeline:usage-health` instead. One that listed it but couldn't build the reports, or whose
+#   checks failed, opens `prod:usage-build`.
 name: usage-health
 on:
   schedule:
@@ -33,6 +34,7 @@ jobs:
         with: {python-version: "3.13"}
       - run: uv sync --locked
       - name: Check the stored events, then build the usage reports (read-only; counts only)
+        timeout-minutes: 20  # under the job's: a hung build fails and is reported; a job past its limit is cancelled
         env:
           HF_TOKEN: ${{ secrets.HF_READ_TOKEN || secrets.HF_TOKEN }}
           # the dataset the collector writes (src/terraform/usage.tf)

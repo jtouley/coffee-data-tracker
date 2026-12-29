@@ -174,8 +174,7 @@ background sessions), where a quiet workaround reads as a clean result.
    `<details>`. No local paths (`/home/...`, scratchpad, worktrees), internal tool headers or model names.
 5. **Reviews are one comment each, readable on a phone:** a summary of at most 20 lines, findings in `<details>`,
    and no tooling boilerplate (`RUN_BY_COMMAND`, skipped-gate blocks).
-6. **One issue per problem.** Review follow-ups are separate issues, not a list in one; search before opening one.
-   A PR that fixes an issue says `Closes #n`.
+6. **One issue per problem.** Search before opening one. A PR that fixes an issue says `Closes #n`.
 7. **Triage issues belong to the workflows** that open and close them: comment, don't close them by hand.
 8. **Drafts expire after 14 days.** A draft untouched for 14 days is closed, with an issue holding what's left.
 9. **Nothing generated or one-off in the tree.** Review screenshots go in PR comments, one-off shell runs in the PR

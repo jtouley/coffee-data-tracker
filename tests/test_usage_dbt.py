@@ -967,9 +967,9 @@ def test_dbip_filler_is_unknown_and_coverage_is_weighed_by_real_rows():
     assert geo.consensus_levels(rows)["ipv6_40"]["all"]["city"] < 0.01
 
 
-def test_the_cli_prints_counts_only_and_alerts_when_the_detector_could_not_run(tmp_path, monkeypatch, capsys):
+def test_the_cli_prints_counts_only_and_alerts_when_the_models_failed(tmp_path, monkeypatch, capsys):
     """usage-build after a failed model step: no database, counts from both steps' results, and an alert that says the
-    detector didn't run rather than none at all."""
+    reports weren't built rather than none at all."""
     from coffeedata import cli
 
     monkeypatch.setattr(usage_build, "ROOT", tmp_path.resolve())
@@ -994,7 +994,9 @@ def test_the_cli_prints_counts_only_and_alerts_when_the_detector_could_not_run(t
     assert "canary" not in out.out + out.err and "SECRET" not in out.out + out.err
     events, alert = json.loads(alerts.read_text())
     assert events["key"] == "prod:usage-events" and not events["firing"]
-    assert alert["firing"] and alert["checks"] == [{"name": "detector ran", "status": "warning"}]
+    assert (
+        alert["key"] == "prod:usage-build" and alert["firing"] and "dbt's models failed" in alert["summary"]
+    )
 
 
 @needs_dbt
