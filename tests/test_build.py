@@ -171,6 +171,20 @@ def test_an_image_from_before_covenant_may_go_back_to_a_release_covenant_knows(b
     assert _log(lake) == before and quality.served(lake)["build_id"] == W1
 
 
+def test_an_image_from_before_covenant_may_go_back_to_a_build_covenant_made(back_again):
+    """The lake has that build's record and tables like any other's; serving_log keeps the one row the old image wrote."""
+    lake = back_again
+    made = build.home(lake) / f"builds/{W1}/manifest.json"
+    manifest = json.loads(made.read_text())
+    assert "adopted" in manifest["notes"]
+    made.write_text(json.dumps(manifest | {"notes": {"run_date": "2026-10-19", "verdicts": {}}}))
+    _serve_before(lake, W1, at=datetime.now(UTC) + timedelta(minutes=2))
+    before, pointer = _log(lake), (lake.root / "marts/release.parquet").read_bytes()
+    assert build.ready(lake) == W1
+    build.push(lake)
+    assert _log(lake) == before and (lake.root / "marts/release.parquet").read_bytes() == pointer
+
+
 def test_a_move_that_is_not_pushed_yet_stays(lake):
     """marts/release.parquet still names the release before: covenant's move is the later one."""
     for b in (W1, W2):

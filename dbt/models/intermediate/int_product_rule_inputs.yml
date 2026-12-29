@@ -3,7 +3,9 @@ version: 2
 models:
 - name: int_product_rule_inputs
   description: 'One row per product version (input_hash) with everything a row of int_products is made
-    from: its text, Claude''s verdict and the owner''s keyword filters.'
+    from: its text, Claude''s verdict and the owner''s keyword filters. The filters are the same on every
+    row: int_products keeps the rows whose input here is as it was in the build in use, so a filter that
+    is edited has every version worked out again.'
   config:
     contract:
       enforced: true
@@ -49,3 +51,18 @@ models:
       arguments:
         columns:
         - input_hash
+  - odcs_check:
+      name: odcs__int_product_rule_inputs__enum_verdict
+      description: Every verdict is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "verdict" IS NOT NULL AND "verdict" NOT IN ('coffee',
+          'not_coffee', 'unsure')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_product_rule_inputs
+          rule: enum_verdict
+          dimension: conformity
+          column: verdict

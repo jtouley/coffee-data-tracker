@@ -585,12 +585,153 @@ schema:
     required: true
     customProperties:
     - {property: measure, value: {count: rows}}
+- name: int_screen_counts
+  physicalName: int_screen_counts
+  physicalType: table
+  description: >-
+    One row per screen that saw a product: how many it saw, and how many of them the features of a screen are about.
+  customProperties:
+  - {property: source, value: int_screen_products}
+  - {property: grain, value: [screen_id]}
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The products it saw.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those that are coffee.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_coffee]}}
+  - name: named
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those named as coffee.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [named]}}
+  - name: bagged
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The named ones with a bag weight.
+    required: true
+    customProperties:
+    - {property: expression, value: count(*) filter (where named and len(bag_grams) > 0)}
+  - name: roasted
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The named ones with a roast level.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [named, has roast_level]}}
+  - name: own_vendor
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The named ones under the store's own name.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [named, own_vendor]}}
+  - name: other_roaster
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The named ones under another roaster's name.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [named, other_roaster]}}
+  - name: wholesale
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The named ones for wholesale.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [named, is_wholesale]}}
+  - name: vendors
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The vendors of the named ones.
+    required: true
+    customProperties:
+    - {property: expression, value: count(distinct vendor_key) filter (where named and vendor_key <> '')}
+  - name: origins
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The origin countries of the named ones.
+    required: true
+    customProperties:
+    - {property: measure, value: {count_distinct: origin_country, where: [named]}}
+  - name: bag_sizes
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      The bag weights of the named ones, each once, in order; null when none is named.
+    items: {logicalType: integer}
+    customProperties:
+    - {property: expression, value: list_sort(list_distinct(flatten(list(bag_grams) filter (where named))))}
+  - name: currencies
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The currencies of the products, each once, in order.
+    items: {logicalType: string}
+    customProperties:
+    - {property: expression, value: list_sort(list_distinct(flatten(list(currencies))))}
+- name: int_screen_repeats
+  physicalName: int_screen_repeats
+  physicalType: table
+  description: >-
+    One row per screen with an origin country that two or more of its named coffees share.
+  customProperties:
+  - {property: source, value: int_screen_origins}
+  - {property: filter, value: coffees >= 2}
+  - {property: grain, value: [screen_id]}
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: origins
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many such countries it has.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
 - name: int_screen_features
   physicalName: int_screen_features
   physicalType: table
   description: >-
     One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's
-    latest screen. screen_scores reads the latest. Shares are over the named coffees, 0 when there are none.
+    latest screen. screen_scores reads the latest. Shares are over the named coffees, 0 when there are none. The
+    arithmetic is that of coffeedata.screen_rules.features, which the evaluation uses; a dbt unit test and
+    tests/test_screen_rules.py hold the two to the same numbers. Nothing here reads the clock.
+  customProperties:
+  - {property: source, value: stg_screens}
+  - property: joins
+    value:
+      seen: {model: int_screen_counts, 'on': {screen_id: screen_id}}
+      repeated: {model: int_screen_repeats, 'on': {screen_id: screen_id}}
+      home: {model: int_screen_home, 'on': {screen_id: screen_id}}
+      place: {model: stg_screen_places, 'on': {roaster_id: roaster_id}}
   properties:
   - name: screen_id
     logicalType: string
@@ -634,13 +775,9 @@ schema:
     description: >-
       The platform found (stg_screens.platform).
   - name: page_full
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The page read was full, so the catalog may hold more.
   - name: page_timeout
-    logicalType: boolean
-    physicalType: boolean
     description: >-
       The product page timed out at every size tried.
   - name: products
@@ -648,101 +785,144 @@ schema:
     physicalType: bigint
     description: >-
       Products on the page read.
+    customProperties:
+    - {property: from, value: seen.products}
+    - {property: default, value: 0}
   - name: coffees
     logicalType: integer
     physicalType: bigint
     description: >-
       Of those, the ones the rules call coffee.
+    customProperties:
+    - {property: from, value: seen.coffees}
+    - {property: default, value: 0}
   - name: named
     logicalType: integer
     physicalType: bigint
     description: >-
       Of those, the ones also named as coffee.
+    customProperties:
+    - {property: from, value: seen.named}
+    - {property: default, value: 0}
   - name: coffee_share
     logicalType: number
     physicalType: double
     description: >-
       named over products.
+    customProperties:
+    - {property: expression, value: case when products > 0 then named / products else 0.0 end}
   - name: bag_share
     logicalType: number
     physicalType: double
     description: >-
       The share of named coffees sold in a bag-sized option (150 to 2,500 g).
+    customProperties:
+    - {property: expression, value: case when named > 0 then seen.bagged / named else 0.0 end}
   - name: bag_sizes
     logicalType: array
     physicalType: integer[]
     description: >-
       The distinct bag sizes among the named coffees, in grams.
     items: {logicalType: integer}
+    customProperties:
+    - {property: from, value: seen.bag_sizes}
+    - {property: default, value: []}
   - name: roast_share
     logicalType: number
     physicalType: double
     description: >-
       The share of named coffees whose roast level the rules read.
+    customProperties:
+    - {property: expression, value: case when named > 0 then seen.roasted / named else 0.0 end}
   - name: origins
     logicalType: integer
     physicalType: bigint
     description: >-
       Distinct origin countries among the named coffees.
+    customProperties:
+    - {property: from, value: seen.origins}
+    - {property: default, value: 0}
   - name: origin_repeat
     logicalType: integer
     physicalType: bigint
     description: >-
       Origin countries on two or more named coffees.
+    customProperties:
+    - {property: from, value: repeated.origins}
+    - {property: default, value: 0}
   - name: own_vendor
     logicalType: integer
     physicalType: bigint
     description: >-
       Named coffees under the store's own name.
+    customProperties:
+    - {property: from, value: seen.own_vendor}
+    - {property: default, value: 0}
   - name: own_vendor_share
     logicalType: number
     physicalType: double
     description: >-
       own_vendor over named.
+    customProperties:
+    - {property: expression, value: case when named > 0 then own_vendor / named else 0.0 end}
   - name: other_roaster
     logicalType: integer
     physicalType: bigint
     description: >-
       Named coffees whose vendor or title names another roaster the registry knows.
+    customProperties:
+    - {property: from, value: seen.other_roaster}
+    - {property: default, value: 0}
   - name: vendors
     logicalType: integer
     physicalType: bigint
     description: >-
       Distinct vendors among the named coffees.
+    customProperties:
+    - {property: from, value: seen.vendors}
+    - {property: default, value: 0}
   - name: wholesale_share
     logicalType: number
     physicalType: double
     description: >-
       The share of named coffees listed as wholesale.
+    customProperties:
+    - {property: expression, value: case when named > 0 then seen.wholesale / named else 0.0 end}
   - name: currencies
     logicalType: array
     physicalType: varchar[]
     description: >-
       The currencies the page's products are priced in.
     items: {logicalType: string}
+    customProperties:
+    - {property: from, value: seen.currencies}
+    - {property: default, value: []}
   - name: roast_phrase
-    logicalType: string
-    physicalType: varchar
     description: >-
       Roastery wording on the home page, if any (int_screen_home).
+    customProperties:
+    - {property: from, value: home.roast_phrase}
   - name: serves_phrase
-    logicalType: string
-    physicalType: varchar
     description: >-
       Wording that it serves another roaster's coffee, if any (int_screen_home).
+    customProperties:
+    - {property: from, value: home.serves_phrase}
   - name: place_tags
-    logicalType: array
-    physicalType: varchar[]
     description: >-
       The place's Overture tags. Context only; no rule reads it.
-    items: {logicalType: string}
+    customProperties:
+    - {property: from, value: place.tags}
   - name: locations
-    logicalType: integer
-    physicalType: integer
     description: >-
       The place's store count. Context only; a chain can be a roaster.
+    customProperties:
+    - {property: from, value: place.locations}
   - name: is_latest
     logicalType: boolean
     physicalType: boolean
     description: >-
       The place's latest screen (newest screened_at, then batch_id, then screen_id).
+    customProperties:
+    - property: expression
+      value: >-
+        row_number() over (partition by roaster_id order by screened_at desc, batch_id desc, screen_id desc) = 1

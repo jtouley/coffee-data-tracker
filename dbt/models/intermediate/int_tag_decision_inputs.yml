@@ -3,7 +3,8 @@ version: 2
 models:
 - name: int_tag_decision_inputs
   description: 'One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of
-    int_tag_decisions is made from.'
+    int_tag_decisions is made from. input_hash is made from every other column, so the rows of one version
+    are alike, and each is compared once.'
   config:
     contract:
       enforced: true

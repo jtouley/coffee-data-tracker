@@ -2,10 +2,12 @@
 version: 2
 models:
 - name: int_stored_runs
-  description: One row per run the lake holds a manifest or a fetch of.
+  description: One row per run the lake holds a manifest or a fetch of. A manifest is what an ingest set
+    out to fetch, written before it fetches.
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_stored_runs
     contract_version: 1.0.0

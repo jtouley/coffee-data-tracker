@@ -23,7 +23,11 @@ schema:
   physicalType: table
   description: >-
     One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from.
-    int_coffee_attributes takes them over the rules'.
+    int_coffee_attributes takes them over the rules'. The rules' own rows in stg_enrichments are from before the
+    build ran the rules itself (int_products), so nothing reads them.
+  customProperties:
+  - {property: source, value: stg_enrichments}
+  - {property: filter, value: method = 'llm'}
   properties:
   - name: roaster_id
     logicalType: string
@@ -36,8 +40,6 @@ schema:
   - name: product_id
     logicalType: string
     physicalType: varchar
-    description: >-
-      The store's product id.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
@@ -52,60 +54,38 @@ schema:
   - name: origin_country
     logicalType: string
     physicalType: varchar
-    description: >-
-      Origin country as Claude wrote it (any spelling, or a list); dim_coffee maps it to ISO 3166-1.
   - name: origin_region
     logicalType: string
     physicalType: varchar
-    description: >-
-      The region within the origin country, as Claude wrote it (free text, not mapped).
   - name: producer
     logicalType: string
     physicalType: varchar
-    description: >-
-      Farm, washing station or producer.
   - name: process
     logicalType: string
     physicalType: varchar
-    description: >-
-      washed, natural, honey, anaerobic or other.
   - name: varietals
     logicalType: array
     physicalType: varchar[]
-    description: >-
-      The coffee plant varieties the roaster names (Gesha, SL28, ...), as Claude wrote them.
     items: {logicalType: string}
   - name: elevation_masl_min
     logicalType: integer
     physicalType: integer
-    description: >-
-      Lowest growing elevation (m).
   - name: elevation_masl_max
     logicalType: integer
     physicalType: integer
-    description: >-
-      Highest growing elevation (m).
   - name: roast_level
     logicalType: string
     physicalType: varchar
-    description: >-
-      light, medium or dark.
   - name: tasting_notes
     logicalType: array
     physicalType: varchar[]
-    description: >-
-      The roaster's tasting notes.
     items: {logicalType: string}
   - name: is_blend
     logicalType: boolean
     physicalType: boolean
-    description: >-
-      The coffee mixes beans from more than one origin or lot, as the enrichment read the description.
   - name: is_decaf
     logicalType: boolean
     physicalType: boolean
-    description: >-
-      Decaffeinated.
 - name: int_coffee_attributes
   physicalName: int_coffee_attributes
   physicalType: table
@@ -441,15 +421,65 @@ schema:
       The distinct categories, in alphabetical order.
     items: {logicalType: string}
     required: true
+- name: int_origin_captured
+  physicalName: int_origin_captured
+  physicalType: table
+  description: >-
+    One row per origin that the rules read of a product version (int_products) or that Claude extracted (int_llm_enrichments), as captured.
+  customProperties:
+  - property: source
+    value:
+    - model: int_products
+      columns: {raw_value: origin_country}
+      values: {roaster_id: null, product_id: null, body_hash: null}
+      filter: "trim(origin_country) <> ''"
+    - model: int_llm_enrichments
+      columns: {raw_value: origin_country}
+      values: {input_hash: null}
+      filter: "trim(origin_country) <> ''"
+  properties:
+  - name: input_hash
+    description: >-
+      The product version the rules read.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: what Claude extracted is of no version}
+  - name: roaster_id
+    description: >-
+      The roaster whose product Claude read.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: product_id
+    description: >-
+      That product.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: body_hash
+    description: >-
+      That description.
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: raw_value
+    description: >-
+      The origin as captured.
+    required: true
 - name: int_origin_spellings
   physicalName: int_origin_spellings
   physicalType: table
   description: >-
     One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows).
+  customProperties:
+  - {property: source, value: int_origin_captured}
+  - {property: grain, value: [raw_value]}
   properties:
   - name: raw_value
-    logicalType: string
-    physicalType: varchar
     description: >-
       The origin as captured, unchanged.
     primaryKey: true
@@ -462,6 +492,8 @@ schema:
     description: >-
       The spelling trimmed and in lower case, as the origin_country_iso seed is looked up by.
     required: true
+    customProperties:
+    - {property: expression, value: lower(trim(raw_value))}
 - name: int_origin_parts
   physicalName: int_origin_parts
   physicalType: table

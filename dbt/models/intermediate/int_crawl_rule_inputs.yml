@@ -3,7 +3,8 @@ version: 2
 models:
 - name: int_crawl_rule_inputs
   description: 'One row per product version (input_hash) of int_fetch_product_inputs: everything a row
-    of int_crawl_rule_coffees is made from.'
+    of int_crawl_rule_coffees is made from. input_hash is made from every other column, so the rows of
+    one version are alike, and each is classified once, however many fetches list it.'
   config:
     contract:
       enforced: true

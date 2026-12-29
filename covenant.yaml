@@ -81,7 +81,7 @@ remote:
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
-sql_functions: [concat_ws, list, list_bool_or, list_median, md5, min_by, string_agg, strip_accents, struct_pack, to_json]
+sql_functions: [concat_ws, flatten, list, list_bool_or, list_median, md5, min_by, string_agg, strip_accents, struct_pack, to_json]
 settings:
   as_of_run: {type: DATE, may_be_empty: true}
   chain_store_threshold: {type: INTEGER}

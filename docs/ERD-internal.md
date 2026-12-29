@@ -652,6 +652,12 @@ erDiagram
     int_metric_bands {
         varchar metric PK
     }
+    int_origin_captured {
+        varchar input_hash PK "nullable"
+        varchar roaster_id PK "nullable"
+        varchar product_id PK "nullable"
+        varchar body_hash PK "nullable"
+    }
     int_origin_country {
         varchar raw_value PK
     }
@@ -665,8 +671,21 @@ erDiagram
     int_origin_spellings {
         varchar raw_value PK
     }
+    int_owner_filters {
+        struct_list filters "nested: int_owner_filters__filters"
+    }
+    int_owner_filters__filters {
+        varchar phrase "nested"
+        varchar field "nested"
+        boolean applies "nested"
+        boolean baseline "nested"
+    }
     int_past_builds {
         varchar build_id PK
+    }
+    int_priced_products {
+        varchar roaster_id PK
+        date run_date PK
     }
     int_product_inputs {
         varchar input_hash PK
@@ -734,6 +753,11 @@ erDiagram
         date run_date PK
         varchar batch_id
     }
+    int_run_records {
+        date run_date PK
+        varchar roaster_id PK
+        boolean in_manifest PK
+    }
     int_run_walk {
         varchar roaster_id PK
         date run_date PK
@@ -743,6 +767,9 @@ erDiagram
         varchar roaster_id PK
         date run_date PK
         varchar batch_id
+    }
+    int_screen_counts {
+        varchar screen_id PK
     }
     int_screen_features {
         varchar screen_id PK
@@ -760,6 +787,9 @@ erDiagram
         varchar screen_id PK
         varchar roaster_id
         varchar product_id PK
+    }
+    int_screen_repeats {
+        varchar screen_id PK
     }
     int_site_probes {
         varchar roaster_id
@@ -838,6 +868,7 @@ erDiagram
         integer grams "nested"
     }
     int_latest_records ||--o{ int_latest_records__variants : "nested in variants"
+    int_owner_filters ||--o{ int_owner_filters__filters : "nested in filters"
     int_product_rule_inputs ||--o{ int_product_rule_inputs__filters : "nested in filters"
     int_products__pending ||--o{ int_products__pending__filters : "nested in filters"
     int_snapshots ||--o{ int_snapshots__variants : "nested in variants"
@@ -876,11 +907,14 @@ erDiagram
 | `int_latest_records` | intermediate | 19 | One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of its first one. | unique_key: coffee_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_llm_enrichments` | intermediate | 14 | One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. | unique_key: roaster_id, product_id, body_hash | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_metric_bands` | intermediate | 4 | One row per metric the bands' history recorded, with its middle and its spread there. | unique_key: metric | [contracts/models/build-history.odcs.yaml](../contracts/models/build-history.odcs.yaml) |
+| `int_origin_captured` | intermediate | 5 | One row per origin that the rules read of a product version (int_products) or that Claude extracted (int_llm_enrichments), as captured. | unique_key: input_hash, roaster_id, product_id, body_hash; nullable: input_hash, roaster_id, product_id, body_hash | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_country` | intermediate | 7 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything else. | unique_key: raw_value | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_lists` | intermediate | 6 | One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one country named by all of them, several places, or a part nobody knows. | unique_key: raw_value | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_parts` | intermediate | 3 | One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split on commas, ampersands, slashes, brackets and the word "and". | unique_key: raw_value, part_no | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
 | `int_origin_spellings` | intermediate | 2 | One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows). | unique_key: raw_value | [contracts/models/coffees.odcs.yaml](../contracts/models/coffees.odcs.yaml) |
+| `int_owner_filters` | intermediate | 1 | Not stated in the model's description. | none tested | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_past_builds` | intermediate | 3 | One row per build a later one is compared with; it passed, and a draft among them has been published. | unique_key: build_id | [contracts/models/build-history.odcs.yaml](../contracts/models/build-history.odcs.yaml) |
+| `int_priced_products` | intermediate | 3 | One row per roaster and run with products in the catalog (int_snapshots): how many of them had a price. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_product_inputs` | intermediate | 7 | One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the description's text. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_product_rule_inputs` | intermediate | 10 | One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_product_versions` | intermediate | 6 | One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and description hash that every record of the version shares. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -896,12 +930,15 @@ erDiagram
 | `int_run_manifest_roasters` | intermediate | 6 | One row per run and roaster that a manifest of the run lists, over all of the run's manifests. | unique_key: run_date, roaster_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_run_picks` | intermediate | 11 | One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an override pins another) and the week's override, before int_run_walk says whether it counts. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_run_quality` | intermediate | 12 | One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_run_records` | intermediate | 6 | One row per run and roaster that the lake holds a fetch of, and one per run and roaster that a manifest of the run lists. | unique_key: run_date, roaster_id, in_manifest | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_run_walk` | intermediate | 11 | One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged against. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_runs` | intermediate | 12 | One row per (roaster, run_date) that counts in history; re-runs of a week collapse here. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_screen_counts` | intermediate | 13 | One row per screen that saw a product: how many it saw, and how many of them the features of a screen are about. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_features` | intermediate | 29 | One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_home` | intermediate | 3 | One row per screen that read a home page: the first roastery wording and the first wording that the place serves another roaster's coffee (coffeedata.screen_rules.home_signals). | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_origins` | intermediate | 3 | One row per screen and origin country among its named coffees. | unique_key: screen_id, origin_country | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_repeats` | intermediate | 2 | One row per screen with an origin country that two or more of its named coffees share. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_site_probes` | intermediate | 6 | One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable robots.txt stopped. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshot_variants` | intermediate | 13 | One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order. | unique_key: coffee_id, run_date, position | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshots` | intermediate | 18 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available. | unique_key: coffee_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -938,12 +975,16 @@ erDiagram
 | `int_latest_records.roaster_id` | no |
 | `int_llm_enrichments.product_id` | yes |
 | `int_llm_enrichments.roaster_id` | yes |
+| `int_origin_captured.product_id` | yes |
+| `int_origin_captured.roaster_id` | yes |
+| `int_priced_products.roaster_id` | yes |
 | `int_roaster_runs.roaster_id` | yes |
 | `int_run_manifest_roasters.roaster_id` | yes |
 | `int_run_picks.batch_id` | no |
 | `int_run_picks.roaster_id` | yes |
 | `int_run_quality.batch_id` | no |
 | `int_run_quality.roaster_id` | yes |
+| `int_run_records.roaster_id` | yes |
 | `int_run_walk.batch_id` | no |
 | `int_run_walk.roaster_id` | yes |
 | `int_runs.batch_id` | no |

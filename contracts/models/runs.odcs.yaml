@@ -114,17 +114,61 @@ schema:
     physicalType: varchar
     description: >-
       Its adapter, likewise.
+- name: int_run_records
+  physicalName: int_run_records
+  physicalType: table
+  description: >-
+    One row per run and roaster that the lake holds a fetch of, and one per run and roaster that a manifest of the run lists.
+  customProperties:
+  - property: source
+    value:
+    - model: int_roaster_runs
+      columns: {started_at: first_at, attempted_at: first_at}
+      values: {in_manifest: false, full_run: false}
+    - model: int_run_manifest_roasters
+      values: {attempted_at: null, in_manifest: true}
+  properties:
+  - name: run_date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: in_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It is of a manifest, written before the ingest fetches; else of a fetch.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: started_at
+    description: >-
+      When the ingest that lists it started, or its first fetch ran.
+  - name: attempted_at
+    description: >-
+      When its first fetch ran; null for a manifest.
+  - name: full_run
+    description: >-
+      The manifest is of an ingest that set out to fetch every roaster (mode full).
+    required: true
 - name: int_stored_runs
   physicalName: int_stored_runs
   physicalType: table
   description: >-
-    One row per run the lake holds a manifest or a fetch of.
+    One row per run the lake holds a manifest or a fetch of. A manifest is what an ingest set out to fetch, written
+    before it fetches.
+  customProperties:
+  - {property: source, value: int_run_records}
+  - {property: grain, value: [run_date]}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
-    description: >-
-      The run.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -135,137 +179,178 @@ schema:
     physicalType: timestamp with time zone
     description: >-
       When its first ingest or fetch started.
+    customProperties:
+    - {property: measure, value: {min: started_at}}
   - name: first_attempt_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       When its first fetch ran; null for a run that fetched nothing.
+    customProperties:
+    - {property: measure, value: {min: attempted_at}}
   - name: has_manifest
     logicalType: boolean
     physicalType: boolean
     description: >-
       An ingest of the run recorded what it set out to fetch.
+    customProperties:
+    - {property: measure, value: {any: in_manifest}}
   - name: has_full_manifest
     logicalType: boolean
     physicalType: boolean
     description: >-
       One of them set out to fetch every roaster (mode full).
+    customProperties:
+    - {property: measure, value: {any: full_run}}
 - name: int_run_picks
   physicalName: int_run_picks
   physicalType: table
   description: >-
     One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an
-    override pins another) and the week's override, before int_run_walk says whether it counts.
+    override pins another) and the week's override, before int_run_walk says whether it counts. A complete batch
+    wins over a partial one, so a secondary crawler's later, partial read never replaces it. Of two fetched in the
+    same second it is the later batch id, so the pick never depends on the order rows are read.
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: filter, value: status = 'ok'}
+  - property: joins
+    value:
+      decided:
+        model: stg_run_overrides
+        'on': {roaster_id: roaster_id, run_date: run_date}
+  - {property: latest, value: {key: [roaster_id, run_date], order: [pinned desc, partial, fetched_at desc, batch_id desc]}}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The weekly run's date.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: batch_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The batch picked.
   - name: fetched_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      When the attempt started (UTC).
   - name: products
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Products the attempt read.
   - name: coffees
-    logicalType: integer
-    physicalType: integer
-    description: >-
-      Coffees among them as the crawl counted them (classify.is_coffee). Null for a fetch from an ELT crawl, which loads
-      without classifying; int_fetches fills it in.
   - name: partial
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      True when an ok fetch read only part of the catalog: the products it didn't read keep their listing
-      (int_runs.is_current). False for files from before raw contract 1.2.0.
   - name: override_action
     logicalType: string
     physicalType: varchar
     description: >-
       A person's decision on the week, if any (stg_run_overrides).
+    customProperties:
+    - {property: from, value: decided.action}
   - name: override_reason
     logicalType: string
     physicalType: varchar
     description: >-
       Why the owner's override picked this batch, for one that did.
+    customProperties:
+    - {property: from, value: decided.reason}
   - name: pinned
     logicalType: boolean
     physicalType: boolean
     description: >-
       The override names this batch (use_batch), and it was read.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        decided.action = 'use_batch' and batch_id = decided.batch_id
+    - {property: default, value: false}
   - name: week
     logicalType: integer
     physicalType: bigint
     description: >-
       The place of the week among the roaster's weeks with a successful fetch, from 1.
     required: true
+    customProperties:
+    - {property: expression, value: dense_rank() over (partition by roaster_id order by run_date)}
+- name: int_priced_products
+  physicalName: int_priced_products
+  physicalType: table
+  description: >-
+    One row per roaster and run with products in the catalog (int_snapshots): how many of them had a price.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: grain, value: [roaster_id, run_date]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The products with an option that has a price in US dollars.
+    customProperties:
+    - property: expression
+      value: >-
+        count(distinct product_id) filter (where list_bool_or(list_transform(variants, lambda v: coalesce(v.price_usd > 0,
+        false))))
 - name: int_catalog_reads
   physicalName: int_catalog_reads
   physicalType: table
   description: >-
     One row per roaster and run whose fetch brought products, with the counts of the roaster's previous such run.
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - {property: filter, value: read_catalog}
+  - property: joins
+    value:
+      of_priced:
+        model: int_priced_products
+        'on': {roaster_id: roaster_id, run_date: run_date}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: >-
       The run.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: products
-    logicalType: integer
-    physicalType: integer
     description: >-
       The products the fetch brought.
   - name: priced
-    logicalType: integer
-    physicalType: bigint
     description: >-
       How many of them had a priced variant; null when the week has no snapshots.
+    customProperties:
+    - {property: from, value: of_priced.products}
   - name: previous_products
     logicalType: integer
     physicalType: integer
     description: >-
       The products of its previous such run; null when this is the first.
+    customProperties:
+    - {property: previous, value: {column: products, per: [roaster_id], by: [run_date]}}
   - name: previous_priced
     logicalType: integer
     physicalType: bigint
     description: >-
       How many of those had a priced variant.
+    customProperties:
+    - {property: expression, value: lag(of_priced.products) over (partition by roaster_id order by run_date)}
 - name: int_run_walk
   physicalName: int_run_walk
   physicalType: table
@@ -568,12 +653,17 @@ schema:
   physicalName: int_crawl_rule_inputs
   physicalType: table
   description: >-
-    One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is
-    made from.
+    One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees
+    is made from. input_hash is made from every other column, so the rows of one version are alike, and each is
+    classified once, however many fetches list it.
+  customProperties:
+  - {property: source, value: int_fetch_product_inputs}
+  - {property: latest, value: {key: [input_hash], order: [roaster_id, batch_id, product_id]}}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
   properties:
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product version's key (product_input_hash).
     primaryKey: true
@@ -581,37 +671,15 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags, HTML entities decoded (decode_html_entities; the lake keeps the raw value).
-    items: {logicalType: string}
   - name: grams
-    logicalType: array
-    physicalType: integer[]
-    description: >-
-      Each variant's bag size in grams, where known.
-    items: {logicalType: integer}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The description's hash (raw bodies).
   - name: body_text
     logicalType: string
     physicalType: varchar
-    description: >-
-      The description as plain text.
+    customProperties:
+    - {property: from, value: of_body.body_text}
 # Coffees per ok fetch, counted as the crawl counted them before ELT: the rules alone (int_crawl_rule_coffees: no stored
 # verdicts, not the build's listed count, no suspect-run filter). Only for fetches whose crawl recorded no count
 # (int_fetch_product_inputs); dim_roaster reads `coalesce(stg_fetches.coffees, this)`, so a roaster's status is decided
@@ -1023,11 +1091,14 @@ schema:
   physicalName: int_last_probe
   physicalType: table
   description: >-
-    One row per roaster probed: its newest probe, ok or not.
+    One row per roaster probed: its newest probe, ok or not. It is the newer of its newest ok probe and its newest
+    other one (int_site_probes); of two in one second, the first by status.
+  customProperties:
+  - {property: source, value: int_site_probes}
+  - {property: filter, value: probes_back = 1}
+  - {property: latest, value: {key: [roaster_id], order: [probed_at desc, status]}}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster.
     primaryKey: true
@@ -1041,10 +1112,6 @@ schema:
     description: >-
       When.
   - name: status
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      ok, or how the site failed.
 # One row per roaster of the registry: where its store is and what runs it, as its last ok probe found it, else as the
 # seed list recorded it. A failed probe never erases a host or a platform already known; only the fetch history decides
 # that a store is out of reach (dec_roaster_crawl).
@@ -1281,6 +1348,7 @@ schema:
     description: >-
       Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags, handle, and
       each option's title, stated price and stored grams. int_variant_grams runs once per value.
+    required: true
 # One row per product version (input_hash) of int_snapshots: the title, type, tags, bag sizes and description that the
 # classifier and the extraction rules read, which every record of the version shares.
 - name: int_product_versions
@@ -1318,10 +1386,13 @@ schema:
   description: >-
     One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the
     description's text. What int_products runs the classifier and the extraction rules over, once per version.
+  customProperties:
+  - {property: source, value: int_product_versions}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
   properties:
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       Everything the classifier and the extraction rules read (macro product_input_hash).
     primaryKey: true
@@ -1329,47 +1400,62 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product's title.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
     description: >-
       The store's tags, HTML entities decoded (int_snapshots.tags).
-    items: {logicalType: string}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       The description's hash (raw bodies).
   - name: grams
-    logicalType: array
-    physicalType: integer[]
     description: >-
       Each variant's stored bag size in grams, where known.
-    items: {logicalType: integer}
   - name: body_text
     logicalType: string
     physicalType: varchar
     description: >-
       The description as text; null when the lake holds no body for the hash.
+    customProperties:
+    - {property: from, value: of_body.body_text}
+- name: int_owner_filters
+  physicalName: int_owner_filters
+  physicalType: table
+  description: >-
+    One row, always: the owner's keyword filters (stg_prefilter) as one list.
+  customProperties:
+  - {property: source, value: stg_prefilter}
+  - {property: grain, value: []}
+  properties:
+  - name: filters
+    logicalType: array
+    physicalType: 'STRUCT(phrase VARCHAR, field VARCHAR, applies BOOLEAN, baseline BOOLEAN)[]'
+    description: >-
+      Each filter, in the order of its key; an empty list when there is none.
+    items: {logicalType: object}
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        list(struct_pack(phrase := phrase, field := field, applies := applies, baseline := baseline) order by filter_key)
+    - {property: default, value: []}
 - name: int_product_rule_inputs
   physicalName: int_product_rule_inputs
   physicalType: table
   description: >-
     One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's
-    verdict and the owner's keyword filters.
+    verdict and the owner's keyword filters. The filters are the same on every row: int_products keeps the rows
+    whose input here is as it was in the build in use, so a filter that is edited has every version worked out
+    again.
+  customProperties:
+  - {property: source, value: int_product_inputs}
+  - property: joins
+    value:
+      of_verdict: {model: stg_verdicts, 'on': {input_hash: input_hash}}
+      of_owner: {model: int_owner_filters, 'on': {}}
   properties:
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product version's key (macro product_input_hash).
     primaryKey: true
@@ -1377,54 +1463,31 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags, HTML entities decoded (int_snapshots.tags).
-    items: {logicalType: string}
   - name: grams
-    logicalType: array
-    physicalType: integer[]
-    description: >-
-      Each variant's stored bag size in grams, where known.
-    items: {logicalType: integer}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The description's hash (raw bodies).
   - name: body_text
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The description as text; null when the lake holds no body for the hash.
   - name: verdict
     logicalType: string
     physicalType: varchar
     description: >-
       Claude's label for the version (stg_verdicts), or null.
+    customProperties:
+    - {property: from, value: of_verdict.label}
   - name: verdict_model
     logicalType: string
     physicalType: varchar
     description: >-
       The model that gave the label, or null.
+    customProperties:
+    - {property: from, value: of_verdict.model}
   - name: filters
-    logicalType: array
-    physicalType: 'STRUCT(phrase VARCHAR, field VARCHAR, applies BOOLEAN, baseline BOOLEAN)[]'
     description: >-
       The owner's keyword filters (stg_prefilter), the same on every row, so that a filter that changes has every
       version worked out again.
-    items: {logicalType: object}
+    customProperties:
+    - {property: from, value: of_owner.filters}
 # One row per product (coffee_id): its latest record in int_snapshots, with the run of its first one. Everything that
 # asks what a product is now, or since when it is known, reads this: the catalog, the bag weights, the flags, the
 # owner's list of products and the release's changes.
@@ -1468,6 +1531,7 @@ schema:
     physicalType: timestamp with time zone
   - name: input_hash
   - name: grams_key
+    required: true
   - name: first_record
     logicalType: date
     physicalType: date
@@ -1569,12 +1633,17 @@ schema:
   physicalType: table
   description: >-
     One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what
-    coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the options'
-    titles and prices, the tags' order and the handle.
+    coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the
+    options' titles and prices, the tags' order and the handle. Older runs' grams are never used, so they aren't
+    worked out again.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: latest, value: {key: [grams_key], order: [coffee_id]}}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
   properties:
   - name: grams_key
-    logicalType: string
-    physicalType: varchar
     description: >-
       int_snapshots.grams_key (macro variant_grams_key).
     primaryKey: true
@@ -1582,32 +1651,23 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: body_text
     logicalType: string
     physicalType: varchar
-    description: >-
-      The description as plain text.
+    customProperties:
+    - {property: from, value: of_body.body_text}
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The store's tags.
-    items: {logicalType: string}
   - name: handle
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's URL handle for the product.
   - name: variants
     logicalType: array
     physicalType: 'STRUCT(title VARCHAR, price DOUBLE, grams INTEGER)[]'
     description: >-
       Each option's title, price as the store states it, and the grams the crawler stored.
     items: {logicalType: object}
+    customProperties:
+    - property: expression
+      value: >-
+        list_transform(src.variants, lambda v: struct_pack(title := v.title, price := v.price, grams := v.grams))
 - name: int_escaped_tag_inputs
   physicalName: int_escaped_tag_inputs
   physicalType: table
@@ -1676,12 +1736,17 @@ schema:
   physicalName: int_tag_decision_inputs
   physicalType: table
   description: >-
-    One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made
-    from.
+    One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is
+    made from. input_hash is made from every other column, so the rows of one version are alike, and each is
+    compared once.
+  customProperties:
+  - {property: source, value: int_escaped_tag_inputs}
+  - {property: latest, value: {key: [input_hash], order: [roaster_id, product_id]}}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
   properties:
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product-version key, over the raw tags.
     primaryKey: true
@@ -1689,43 +1754,16 @@ schema:
     unique: true
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: product_type
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product type.
   - name: raw_tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The tags as the lake has them.
-    items: {logicalType: string}
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The same tags decoded (int_tag_map).
-    items: {logicalType: string}
   - name: body_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Hash of the description; its text is in bodies.
   - name: grams
-    logicalType: array
-    physicalType: integer[]
-    description: >-
-      Each variant's bag size in grams as the crawler read it, in the store's order.
-    items: {logicalType: integer}
   - name: body_text
     logicalType: string
     physicalType: varchar
-    description: >-
-      The description as plain text.
+    customProperties:
+    - {property: from, value: of_body.body_text}
 - name: int_tag_decoding_parity
   physicalName: int_tag_decoding_parity
   physicalType: table
@@ -1733,51 +1771,30 @@ schema:
     One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw
     and the decoded tags, so the Python readers of the lake would disagree with the build. The data test
     python_readers_agree_on_tags fails the build on any row, and `coffeedata build` prints them.
+  customProperties:
+  - {property: source, value: int_escaped_tag_inputs}
+  - property: joins
+    value:
+      of_decision: {model: int_tag_decisions, 'on': {input_hash: input_hash}}
+  - {property: filter, value: len(of_decision.differs) > 0}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: product_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The store's product id.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product-version key, over the raw tags (as int_snapshots.input_hash).
     primaryKey: true
     primaryKeyPosition: 3
     required: true
   - name: title
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The product's title as listed.
   - name: raw_tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The tags as the lake has them.
-    items: {logicalType: string}
   - name: tags
-    logicalType: array
-    physicalType: varchar[]
-    description: >-
-      The same tags decoded (int_tag_map).
-    items: {logicalType: string}
   - name: differs
-    logicalType: array
-    physicalType: varchar[]
     description: >-
       The outputs that differ (int_tag_decisions.differs), never an empty list.
-    items: {logicalType: string}
+    customProperties:
+    - {property: from, value: of_decision.differs}

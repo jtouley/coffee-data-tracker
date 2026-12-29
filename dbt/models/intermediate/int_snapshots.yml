@@ -82,6 +82,8 @@ models:
     description: 'Everything the bag-weight rules read (macro variant_grams_key): the title, description
       hash, raw tags, handle, and each option''s title, stated price and stored grams. int_variant_grams
       runs once per value.'
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:

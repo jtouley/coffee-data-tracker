@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: int_last_probe
-  description: 'One row per roaster probed: its newest probe, ok or not.'
+  description: 'One row per roaster probed: its newest probe, ok or not. It is the newer of its newest
+    ok probe and its newest other one (int_site_probes); of two in one second, the first by status.'
   config:
     contract:
       enforced: true

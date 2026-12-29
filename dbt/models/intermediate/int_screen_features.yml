@@ -4,7 +4,9 @@ models:
 - name: int_screen_features
   description: One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and
     is_latest on each place's latest screen. screen_scores reads the latest. Shares are over the named
-    coffees, 0 when there are none.
+    coffees, 0 when there are none. The arithmetic is that of coffeedata.screen_rules.features, which
+    the evaluation uses; a dbt unit test and tests/test_screen_rules.py hold the two to the same numbers.
+    Nothing here reads the clock.
   config:
     contract:
       enforced: true
@@ -108,3 +110,18 @@ models:
       arguments:
         columns:
         - screen_id
+  - odcs_check:
+      name: odcs__int_screen_features__enum_refusal
+      description: Every refusal is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "refusal" IS NOT NULL AND "refusal" NOT IN ('robots_disallow',
+          'robots_401_403', 'challenge', 'http_429', 'http_430')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_screen_features
+          rule: enum_refusal
+          dimension: conformity
+          column: refusal

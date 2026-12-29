@@ -186,8 +186,11 @@ models:
       int_band_builds: {+materialized: view}
       int_catalog_reads: {+materialized: view}
       int_registry_added: {+materialized: view}
+      int_origin_captured: {+materialized: view}
+      int_owner_filters: {+materialized: view}
       int_roaster_fetch_history: {+materialized: view}
       int_roaster_sites: {+materialized: view}
+      int_run_records: {+materialized: view}
       int_screen_origins: {+materialized: view}
       int_site_probes: {+materialized: view}
       int_product_inputs: {+materialized: view}

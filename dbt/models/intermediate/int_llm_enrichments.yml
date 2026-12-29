@@ -3,7 +3,8 @@ version: 2
 models:
 - name: int_llm_enrichments
   description: One row per product and description (roaster_id, product_id, body_hash) that Claude extracted
-    attributes from. int_coffee_attributes takes them over the rules'.
+    attributes from. int_coffee_attributes takes them over the rules'. The rules' own rows in stg_enrichments
+    are from before the build ran the rules itself (int_products), so nothing reads them.
   config:
     contract:
       enforced: true

@@ -4,7 +4,9 @@ models:
 - name: int_run_picks
   description: 'One row per roaster-week with a successful fetch: the batch picked for it (the latest
     complete one, unless an override pins another) and the week''s override, before int_run_walk says
-    whether it counts.'
+    whether it counts. A complete batch wins over a partial one, so a secondary crawler''s later, partial
+    read never replaces it. Of two fetched in the same second it is the later batch id, so the pick never
+    depends on the order rows are read.'
   config:
     contract:
       enforced: true
@@ -61,3 +63,18 @@ models:
         columns:
         - roaster_id
         - run_date
+  - odcs_check:
+      name: odcs__int_run_picks__enum_override_action
+      description: Every override_action is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "override_action" IS NOT NULL AND "override_action"
+          NOT IN ('accept', 'reject', 'use_batch')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_run_picks
+          rule: enum_override_action
+          dimension: conformity
+          column: override_action

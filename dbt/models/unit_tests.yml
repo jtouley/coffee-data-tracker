@@ -1912,11 +1912,11 @@ unit_tests:
       rows:
         - {run_date: 2026-11-09, coffee_id: "indie.com:1", roaster_id: indie.com, variant_id: v1, event: new, price_usd: 20.0}
 
-  - name: origin_spellings_are_the_rules_and_claudes
+  - name: origins_are_captured_by_the_rules_and_by_claude
     description: >-
-      int_origin_spellings: each spelling once, from the rules (int_products) and from Claude (stg_enrichments, method
-      llm alone), as captured; a key of its own is trimmed and in lower case. Blank and missing ones have no row.
-    model: int_origin_spellings
+      int_origin_captured: every origin the rules read (int_products) and Claude's (stg_enrichments, method llm alone:
+      int_llm_enrichments), as captured. Blank and missing ones have no row.
+    model: int_origin_captured
     given:
       - input: ref('int_products')
         rows:
@@ -1924,11 +1924,41 @@ unit_tests:
           - {origin_country: " brazil "}
           - {origin_country: ""}
           - {origin_country: null}
+      - input: ref('int_llm_enrichments')
+        rows:
+          - {origin_country: Brazil}
+          - {origin_country: "Hawaii, Usa"}
+    expect:
+      rows:
+        - {raw_value: Brazil}
+        - {raw_value: " brazil "}
+        - {raw_value: Brazil}
+        - {raw_value: "Hawaii, Usa"}
+
+  - name: only_claudes_enrichments_are_read
+    description: "int_llm_enrichments: the rules' own rows, from before the build ran the rules itself, are left out."
+    model: int_llm_enrichments
+    given:
       - input: ref('stg_enrichments')
         rows:
           - {method: llm, origin_country: Brazil}
-          - {method: llm, origin_country: "Hawaii, Usa"}
           - {method: rules, origin_country: Wakanda}
+    expect:
+      rows:
+        - {origin_country: Brazil}
+
+  - name: each_origin_spelling_once_with_its_key
+    description: >-
+      int_origin_spellings: each spelling of int_origin_captured once, as captured; a key of its own is trimmed and in
+      lower case.
+    model: int_origin_spellings
+    given:
+      - input: ref('int_origin_captured')
+        rows:
+          - {raw_value: Brazil}
+          - {raw_value: " brazil "}
+          - {raw_value: Brazil}
+          - {raw_value: "Hawaii, Usa"}
     expect:
       rows:
         - {raw_value: Brazil, spelling_key: brazil}
@@ -2343,6 +2373,39 @@ unit_tests:
         - {roaster_id: empty.coffee, roaster_name: E, city: null, city_raw: "", city_match: empty, state: OR, state_raw: OR}
 
 
+  - name: a_screens_counts_are_of_its_named_coffees
+    description: >-
+      int_screen_counts: of five products four are coffee and three are named as coffee: two in bags, two with a roast
+      level, two under the store's own name, one under another roaster's and one wholesale. A screen that names none
+      has no bag sizes.
+    model: int_screen_counts
+    given:
+      - input: ref('int_screen_products')
+        rows:
+          - {screen_id: s1, product_id: p1, is_coffee: true, named: true, is_wholesale: false, roast_level: light, origin_country: Ethiopia, bag_grams: [340, 907], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, origin_country: Ethiopia, bag_grams: [340], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, origin_country: Peru, bag_grams: [], vendor_key: other co, own_vendor: false, other_roaster: true, currencies: [USD]}
+          - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD]}
+          - {screen_id: s1, product_id: p5, is_coffee: false, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD, CAD]}
+          - {screen_id: s2, product_id: p1, is_coffee: false, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [340], vendor_key: mugs, own_vendor: true, other_roaster: false, currencies: [USD]}
+    expect:
+      rows:
+        - {screen_id: s1, products: 5, coffees: 4, named: 3, bagged: 2, roasted: 2, own_vendor: 2, other_roaster: 1, wholesale: 1, vendors: 2, origins: 2, bag_sizes: [340, 907], currencies: [CAD, USD]}
+        - {screen_id: s2, products: 1, coffees: 0, named: 0, bagged: 0, roasted: 0, own_vendor: 0, other_roaster: 0, wholesale: 0, vendors: 0, origins: 0, bag_sizes: null, currencies: [USD]}
+
+  - name: a_screens_repeated_origins_are_shared_by_two_named_coffees
+    description: "int_screen_repeats: how many origin countries two or more of a screen's named coffees share."
+    model: int_screen_repeats
+    given:
+      - input: ref('int_screen_origins')
+        rows:
+          - {screen_id: s1, origin_country: Ethiopia, coffees: 2}
+          - {screen_id: s1, origin_country: Peru, coffees: 1}
+          - {screen_id: s2, origin_country: Peru, coffees: 1}
+    expect:
+      rows:
+        - {screen_id: s1, origins: 1}
+
   - name: screen_features_and_the_latest_screen
     description: >-
       A screen's features are counts and shares over its named coffees, and each place's latest screen is the newest
@@ -2357,17 +2420,12 @@ unit_tests:
           - {screen_id: s3, roaster_id: a.com, screened_at: "2027-06-02 07:30:00+00", batch_id: b3, status: blocked, refusal: challenge, platform: "", page_full: false, page_timeout: false}
           - {screen_id: s5, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
           - {screen_id: s4, roaster_id: b.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: "wix?", page_full: false, page_timeout: false}
-      - input: ref('int_screen_products')
+      - input: ref('int_screen_counts')
         rows:
-          - {screen_id: s1, product_id: p1, is_coffee: true, named: true, is_wholesale: false, roast_level: light, origin_country: Ethiopia, bag_grams: [340, 907], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
-          - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, origin_country: Ethiopia, bag_grams: [340], vendor_key: made up, own_vendor: true, other_roaster: false, currencies: [USD]}
-          - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, origin_country: Peru, bag_grams: [], vendor_key: other co, own_vendor: false, other_roaster: true, currencies: [USD]}
-          - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD]}
-          - {screen_id: s1, product_id: p5, is_coffee: false, named: false, is_wholesale: false, roast_level: null, origin_country: null, bag_grams: [], vendor_key: "", own_vendor: false, other_roaster: false, currencies: [USD, CAD]}
-      - input: ref('int_screen_origins')
+          - {screen_id: s1, products: 5, coffees: 4, named: 3, bagged: 2, roasted: 2, own_vendor: 2, other_roaster: 1, wholesale: 1, vendors: 2, origins: 2, bag_sizes: [340, 907], currencies: [CAD, USD]}
+      - input: ref('int_screen_repeats')
         rows:
-          - {screen_id: s1, origin_country: Ethiopia, coffees: 2}
-          - {screen_id: s1, origin_country: Peru, coffees: 1}
+          - {screen_id: s1, origins: 1}
       - input: ref('int_screen_home')
         rows:
           - {screen_id: s1, roast_phrase: we roast, serves_phrase: null}
@@ -2391,13 +2449,10 @@ unit_tests:
       - input: ref('stg_screens')
         rows:
           - {screen_id: s1, roaster_id: a.com, screened_at: "2026-12-02 07:30:00+00", batch_id: b1, status: ok, platform: shopify, page_full: false, page_timeout: false}
-      - input: ref('int_screen_products')
+      - input: ref('int_screen_counts')
         rows:
-          - {screen_id: s1, product_id: p1, is_coffee: true, named: true, is_wholesale: false, roast_level: light, bag_grams: [340, 907], own_vendor: true}
-          - {screen_id: s1, product_id: p2, is_coffee: true, named: true, is_wholesale: true, roast_level: null, bag_grams: [340], own_vendor: true}
-          - {screen_id: s1, product_id: p3, is_coffee: true, named: true, is_wholesale: false, roast_level: dark, bag_grams: [], own_vendor: false}
-          - {screen_id: s1, product_id: p4, is_coffee: true, named: false, is_wholesale: false, roast_level: null, bag_grams: [], own_vendor: false}
-      - input: ref('int_screen_origins')
+          - {screen_id: s1, products: 5, coffees: 4, named: 3, bagged: 2, roasted: 2, own_vendor: 2, other_roaster: 1, wholesale: 1, vendors: 2, origins: 2, bag_sizes: [340, 907], currencies: [CAD, USD]}
+      - input: ref('int_screen_repeats')
         rows: []
       - input: ref('int_screen_home')
         rows:

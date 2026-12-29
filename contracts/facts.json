@@ -6308,7 +6308,7 @@
      "model": "int_llm_enrichments",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. int_coffee_attributes takes them over the rules'.",
+     "description": "One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from. int_coffee_attributes takes them over the rules'. The rules' own rows in stg_enrichments are from before the build ran the rules itself (int_products), so nothing reads them.",
      "key": [
       "roaster_id",
       "product_id",
@@ -6993,6 +6993,84 @@
        "name": "flavor_categories",
        "type": "VARCHAR[]",
        "description": "The distinct categories, in alphabetical order.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_origin_captured",
+     "model": "int_origin_captured",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per origin that the rules read of a product version (int_products) or that Claude extracted (int_llm_enrichments), as captured.",
+     "key": [
+      "input_hash",
+      "roaster_id",
+      "product_id",
+      "body_hash"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "input_hash",
+       "type": "VARCHAR",
+       "description": "The product version the rules read.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster whose product Claude read.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "product_id",
+       "type": "VARCHAR",
+       "description": "That product.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "body_hash",
+       "type": "VARCHAR",
+       "description": "That description.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "raw_value",
+       "type": "VARCHAR",
+       "description": "The origin as captured.",
        "required": true,
        "unique": false,
        "references": [],
@@ -16254,11 +16332,221 @@
      ]
     },
     {
+     "name": "int_screen_counts",
+     "model": "int_screen_counts",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen that saw a product: how many it saw, and how many of them the features of a screen are about.",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen that read the product.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "products",
+       "type": "BIGINT",
+       "description": "The products it saw.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees",
+       "type": "BIGINT",
+       "description": "Those that are coffee.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "named",
+       "type": "BIGINT",
+       "description": "Those named as coffee.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bagged",
+       "type": "BIGINT",
+       "description": "The named ones with a bag weight.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasted",
+       "type": "BIGINT",
+       "description": "The named ones with a roast level.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "own_vendor",
+       "type": "BIGINT",
+       "description": "The named ones under the store's own name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "other_roaster",
+       "type": "BIGINT",
+       "description": "The named ones under another roaster's name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "wholesale",
+       "type": "BIGINT",
+       "description": "The named ones for wholesale.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vendors",
+       "type": "BIGINT",
+       "description": "The vendors of the named ones.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origins",
+       "type": "BIGINT",
+       "description": "The origin countries of the named ones.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bag_sizes",
+       "type": "INTEGER[]",
+       "description": "The bag weights of the named ones, each once, in order; null when none is named.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "currencies",
+       "type": "VARCHAR[]",
+       "description": "The currencies of the products, each once, in order.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_screen_repeats",
+     "model": "int_screen_repeats",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen with an origin country that two or more of its named coffees share.",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origins",
+       "type": "BIGINT",
+       "description": "How many such countries it has.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_screen_features",
      "model": "int_screen_features",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. screen_scores reads the latest. Shares are over the named coffees, 0 when there are none.",
+     "description": "One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. screen_scores reads the latest. Shares are over the named coffees, 0 when there are none. The arithmetic is that of coffeedata.screen_rules.features, which the evaluation uses; a dbt unit test and tests/test_screen_rules.py hold the two to the same numbers. Nothing here reads the clock.",
      "key": [
       "screen_id"
      ],
@@ -16333,7 +16621,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "robots_disallow"
+        },
+        {
+         "value": "robots_401_403"
+        },
+        {
+         "value": "challenge"
+        },
+        {
+         "value": "http_429"
+        },
+        {
+         "value": "http_430"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -19421,11 +19725,100 @@
      ]
     },
     {
+     "name": "int_run_records",
+     "model": "int_run_records",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per run and roaster that the lake holds a fetch of, and one per run and roaster that a manifest of the run lists.",
+     "key": [
+      "run_date",
+      "roaster_id",
+      "in_manifest"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "in_manifest",
+       "type": "BOOLEAN",
+       "description": "It is of a manifest, written before the ingest fetches; else of a fetch.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "started_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the ingest that lists it started, or its first fetch ran.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "attempted_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When its first fetch ran; null for a manifest.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "full_run",
+       "type": "BOOLEAN",
+       "description": "The manifest is of an ingest that set out to fetch every roaster (mode full).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_stored_runs",
      "model": "int_stored_runs",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per run the lake holds a manifest or a fetch of.",
+     "description": "One row per run the lake holds a manifest or a fetch of. A manifest is what an ingest set out to fetch, written before it fetches.",
      "key": [
       "run_date"
      ],
@@ -19500,7 +19893,7 @@
      "model": "int_run_picks",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an override pins another) and the week's override, before int_run_walk says whether it counts.",
+     "description": "One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an override pins another) and the week's override, before int_run_walk says whether it counts. A complete batch wins over a partial one, so a secondary crawler's later, partial read never replaces it. Of two fetched in the same second it is the later batch id, so the pick never depends on the order rows are read.",
      "key": [
       "roaster_id",
       "run_date"
@@ -19600,7 +19993,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "accept"
+        },
+        {
+         "value": "reject"
+        },
+        {
+         "value": "use_batch"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -19634,6 +20037,58 @@
        "type": "BIGINT",
        "description": "The place of the week among the roaster's weeks with a successful fetch, from 1.",
        "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_priced_products",
+     "model": "int_priced_products",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster and run with products in the catalog (int_snapshots): how many of them had a price.",
+     "key": [
+      "roaster_id",
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The weekly run (the Monday of its ISO week).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "products",
+       "type": "BIGINT",
+       "description": "The products with an option that has a price in US dollars.",
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [],
@@ -20339,7 +20794,7 @@
      "model": "int_crawl_rule_inputs",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from.",
+     "description": "One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from. input_hash is made from every other column, so the rows of one version are alike, and each is classified once, however many fetches list it.",
      "key": [
       "input_hash"
      ],
@@ -21205,7 +21660,7 @@
      "model": "int_last_probe",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per roaster probed: its newest probe, ok or not.",
+     "description": "One row per roaster probed: its newest probe, ok or not. It is the newer of its newest ok probe and its newest other one (int_site_probes); of two in one second, the first by status.",
      "key": [
       "roaster_id"
      ],
@@ -21662,7 +22117,7 @@
        "name": "grams_key",
        "type": "VARCHAR",
        "description": "Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags, handle, and each option's title, stated price and stored grams. int_variant_grams runs once per value.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -21859,11 +22314,36 @@
      ]
     },
     {
+     "name": "int_owner_filters",
+     "model": "int_owner_filters",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row, always: the owner's keyword filters (stg_prefilter) as one list.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "filters",
+       "type": "STRUCT(phrase VARCHAR, field VARCHAR, applies BOOLEAN, baseline BOOLEAN)[]",
+       "description": "Each filter, in the order of its key; an empty list when there is none.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_product_rule_inputs",
      "model": "int_product_rule_inputs",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters.",
+     "description": "One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's verdict and the owner's keyword filters. The filters are the same on every row: int_products keeps the rows whose input here is as it was in the build in use, so a filter that is edited has every version worked out again.",
      "key": [
       "input_hash"
      ],
@@ -21962,7 +22442,17 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "unsure"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -22214,7 +22704,7 @@
        "name": "grams_key",
        "type": "VARCHAR",
        "description": "Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags, handle, and each option's title, stated price and stored grams. int_variant_grams runs once per value.",
-       "required": false,
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -22414,7 +22904,7 @@
      "model": "int_variant_grams_inputs",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the options' titles and prices, the tags' order and the handle.",
+     "description": "One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the options' titles and prices, the tags' order and the handle. Older runs' grams are never used, so they aren't worked out again.",
      "key": [
       "grams_key"
      ],
@@ -22626,7 +23116,7 @@
      "model": "int_tag_decision_inputs",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made from.",
+     "description": "One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made from. input_hash is made from every other column, so the rows of one version are alike, and each is compared once.",
      "key": [
       "input_hash"
      ],

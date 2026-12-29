@@ -73,6 +73,8 @@ models:
     description: 'Everything the bag-weight rules read (macro variant_grams_key): the title, description
       hash, raw tags, handle, and each option''s title, stated price and stored grams. int_variant_grams
       runs once per value.'
+    data_tests:
+    - not_null
   - name: first_record
     data_type: date
     description: The run the product was first recorded in, whether or not it counted as coffee then.
