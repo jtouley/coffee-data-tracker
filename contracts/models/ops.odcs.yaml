@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-ops
 name: Coffee Data ops tables
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: coffee
 tags:
@@ -911,6 +911,13 @@ schema:
   physicalType: table
   description: 'eval_prefilter''s plain counts, one row per direction (excluded, restored), always both. A census: counts,
     no interval (eval/prefilter/README.md). The test eval_prefilter_reconciles checks they add up. Report only.'
+  quality:
+  - name: eval_prefilter_summary_both_directions
+    description: The summary has a row for each of the two directions.
+    metric: rowCount
+    mustBe: 2
+    dimension: completeness
+    severity: warning
   properties:
   - name: direction
     description: excluded or restored.

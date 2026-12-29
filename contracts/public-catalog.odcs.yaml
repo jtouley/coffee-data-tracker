@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.8.0
+version: 3.9.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -97,6 +97,8 @@ schema:
     description: Roaster name.
   - name: roaster_state
     description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
+    relationships:
+    - to: usps_states.code
   - name: coffee_name
     description: The coffee's name as the roaster lists it, cleaned of markup.
     customProperties:
@@ -421,6 +423,8 @@ schema:
       lists one (St. Louis, Mount Pleasant); otherwise as the source gave it, tidied. Null where unknown.
   - name: state
     description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
+    relationships:
+    - to: usps_states.code
   - name: platform
     description: Store platform (shopify, woocommerce, squarespace, square_online, generic).
   - name: status
@@ -489,14 +493,6 @@ schema:
       roaster_name and roaster_state) is one a source that may be redistributed gave for that roaster (Overture,
       the curated seed or a manual add). No value OpenStreetMap (ODbL) alone gave is published, even for a roaster
       also known from another source.
-  - id: public_states_are_usps
-    type: custom
-    engine: dbt
-    implementation: tests/public_states_are_usps.sql
-    dimension: conformity
-    severity: error
-    description: Every public_roaster.state and public_coffee.roaster_state is null or a two-letter USPS code (the 50
-      states, DC, AS, GU, MP, PR, VI).
   - id: public_cities_are_clean
     type: custom
     engine: dbt
@@ -518,6 +514,10 @@ schema:
 
   - {property: source, value: fct_price_event}
   - {property: matching, value: [{model: public_coffee, on: {coffee_id: coffee_id}, rows: keep}]}
+  # A price event's coffee and roaster together are a row of public_coffee, so its roaster is the coffee's own.
+  relationships:
+  - from: [public_price_event.coffee_id, public_price_event.roaster_id]
+    to: [public_coffee.coffee_id, public_coffee.roaster_id]
   properties:
   - name: run_date
     description: Weekly run in which the change was seen.
@@ -536,7 +536,7 @@ schema:
     required: true
     # Holds by construction (coffee_id is roaster_id:product_id, and the event's roaster_id comes from the same
     # snapshot), so a failure is a bug, e.g. a coffee_id remapped to its canonical store without its roaster_id. That
-    # it is the coffee's own roaster is tests/public_price_event_roaster_is_its_coffees.sql (error).
+    # it is the coffee's own roaster is the table's composite foreign key to public_coffee.
     relationships:
     - to: public_roaster.roaster_id
   - name: variant_id

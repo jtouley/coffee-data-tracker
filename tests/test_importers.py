@@ -956,7 +956,7 @@ def test_an_interrupted_builds_work_tables_never_stop_the_next(tmp_path):
 @needs_dbt
 def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
     """No lot drops out of importer_offers: one stored with no cells (an empty list, or none) is an offer with its
-    keys and null values, and the project's row-count test (every_lot_is_an_offer) holds."""
+    keys and null values, and the two tables' references to each other hold."""
     lake = _local(tmp_path)
     base = {
         "week": MON,
@@ -977,8 +977,9 @@ def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
         for field in ("lot_id", "name", "origin", "process", "process_type", "varieties", "certifications",
                       "not_certified", "grower_type", "altitude_min_m", "harvest_months"):  # fmt: skip
             assert empty[field] is None, (empty["importer"], field)
-    tests = (Path(__file__).parent.parent / "dbt_importers/tests/every_lot_is_an_offer.sql").read_text()
-    assert "ref('stg_importer_lots')" in tests and "ref('importer_offers')" in tests
+    models = Path(__file__).parent.parent / "dbt_importers/models"
+    assert "week_importer_row_in_importer_offers" in (models / "staging/stg_importer_lots.yml").read_text()
+    assert "week_importer_row_in_stg_importer_lots" in (models / "marts/importer_offers.yml").read_text()
 
 
 @needs_dbt

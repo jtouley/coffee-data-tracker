@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: profile_suspects
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: suspects
     data_type: bigint

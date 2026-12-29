@@ -13,7 +13,7 @@ models:
       enforced: true
   meta:
     contract: importer_offers
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
@@ -153,3 +153,22 @@ models:
           rule: enum_grower_type
           dimension: conformity
           column: grower_type
+  - odcs_check:
+      name: odcs__importer_offers__week_importer_row_in_stg_importer_lots
+      description: Every week, importer, row is a week, importer, row of stg_importer_lots.
+      arguments:
+        measure_sql: select count(*) from {object} as child where child."week" is not null and child."importer"
+          is not null and child."row" is not null and not exists (select 1 from {stg_importer_lots} as
+          parent where parent."week" = child."week" and parent."importer" = child."importer" and parent."row"
+          = child."row")
+        condition: value = 0.0
+        nothing_to_judge: false
+        reads:
+          '{stg_importer_lots}': stg_importer_lots
+      config:
+        severity: error
+        meta:
+          contract: importer_offers
+          rule: week_importer_row_in_stg_importer_lots
+          dimension: consistency
+          column: null

@@ -12,7 +12,7 @@ models:
     materialized: table
   meta:
     contract: origin_display_name
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: alpha2
     data_type: varchar

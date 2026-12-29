@@ -11,7 +11,7 @@ models:
       enforced: true
   meta:
     contract: stg_run_manifests
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: run_date
     data_type: date
@@ -69,3 +69,18 @@ models:
           rule: not_null_manifest_id
           dimension: conformity
           column: manifest_id
+  - odcs_check:
+      name: odcs__stg_run_manifests__enum_mode
+      description: Every mode is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "mode" IS NOT NULL AND "mode" NOT IN ('full', 'sample',
+          'only', 'retry_failed')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: stg_run_manifests
+          rule: enum_mode
+          dimension: conformity
+          column: mode

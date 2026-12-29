@@ -103,7 +103,7 @@ def evidence(con: duckdb.DuckDBPyConnection, cid: str) -> str:
 
 def parse(rule: str) -> dict:
     """'lo=<k>,hi=<k>,min_group=<n>': flag z <= -lo or z >= hi; lo=inf turns the low side off. 'none' (main: no
-    rule; price_per_100g_in_range only re-checks dim_coffee's filter) flags nothing."""
+    rule; the bounds on dim_coffee.price_per_100g only re-check its filter) flags nothing."""
     if rule == "none":
         rule = "lo=inf,hi=inf,min_group=30"
     d = dict(t.split("=") for t in rule.split(","))

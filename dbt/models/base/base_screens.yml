@@ -11,7 +11,7 @@ models:
     materialized: table
   meta:
     contract: screens
-    contract_version: 1.4.0
+    contract_version: 1.5.0
   columns:
   - name: run_date
     data_type: date
@@ -75,6 +75,11 @@ models:
   - name: requests
     data_type: integer
     description: HTTP requests the screen sent, robots.txt, redirects and retries included (at most 6).
+    data_tests:
+    - value_between:
+        arguments:
+          minimum: null
+          maximum: 6.0
   - name: bytes
     data_type: bigint
     description: Bytes of the home page and product page bodies read.

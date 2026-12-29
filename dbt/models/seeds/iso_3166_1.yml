@@ -14,7 +14,7 @@ models:
     materialized: table
   meta:
     contract: iso_3166_1
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: alpha2
     data_type: varchar

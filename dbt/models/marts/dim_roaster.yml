@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: dim_roaster
-    contract_version: 1.3.0
+    contract_version: 1.5.0
   columns:
   - name: roaster_id
     data_type: varchar
@@ -30,6 +30,10 @@ models:
       US only.'
     data_tests:
     - not_null
+    - relationships:
+        arguments:
+          to: ref('iso_3166_1')
+          field: alpha2
   - name: locations
     data_type: integer
     description: 'Its store count: US Overture places listing its website that are roasteries (tagged
@@ -82,6 +86,10 @@ models:
       one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal to it.'
     data_tests:
     - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_roaster')
+          field: roaster_id
   - name: coffees_listed
     data_type: bigint
     description: Coffees listed now, without archived and wholesale listings.

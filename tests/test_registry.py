@@ -112,7 +112,7 @@ def test_state_codes_from_the_issue_form():
 def test_usps_state_is_one_rule_in_python_and_dbt(state, country, want):
     """discover.usps_state (what discovery writes) and dbt's macro usps_state (what int_registry_picked
     reads the lake's older records with, in the build and in the crawl) give the same code. A roaster outside the US keeps its value; a US value that is
-    no code ("Michigan") is kept for the gate (tests/public_states_are_usps.sql) to catch."""
+    no code ("Michigan") is kept for the gate (the public catalog's foreign keys to usps_states) to catch."""
     from coffeedata.discover import usps_state
 
     sql = dbt_sql.macros().usps_state("s", "c")

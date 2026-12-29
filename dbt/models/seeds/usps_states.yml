@@ -5,9 +5,9 @@ models:
   description: 'The two-letter USPS codes a US roaster''s state may take (the same codes as ISO 3166-2:US
     without the "US-"): the 50 states, the District of Columbia and the five inhabited territories (AS,
     GU, MP, PR, VI), with each name and kind. int_registry writes state as one of them (macro usps_state);
-    tests/public_states_are_usps.sql fails a build that publishes any other. discover.US_STATES and STATE_NAMES
-    (the issue form, the crawl and the site''s State filter) are a subset: tests/test_registry.py checks
-    it.'
+    the public catalog''s two state columns are foreign keys to it, so a build that publishes any other
+    fails. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the site''s State filter)
+    are a subset: tests/test_registry.py checks it.'
   config:
     contract:
       enforced: true
@@ -15,7 +15,7 @@ models:
     materialized: table
   meta:
     contract: usps_states
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: code
     data_type: varchar

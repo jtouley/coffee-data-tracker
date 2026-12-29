@@ -21,7 +21,7 @@ exists (select 1 from {{ shared_hosts }} sh where {{ key }} = sh.host or ends_wi
     itself (discover.usps_state); the seed and the issue form give the code already. A roaster outside the US keeps
     its value as written (a hand-checked seed country over a US place's record), and the public tables leave it out
     anyway (is_publishable). A US value that is still no USPS code is the gate's to catch
-    (tests/public_states_are_usps.sql). int_registry_picked calls it once, so dim_roaster, both public tables and the
+    (the public catalog's foreign keys to usps_states). int_registry_picked calls it once, so dim_roaster, both public tables and the
     crawl read the code; tests/test_registry.py checks it against discover.usps_state. -#}
 {% macro usps_state(state, country) -%}
 case when {{ country }} = 'US' then regexp_replace({{ state }}, '^US-', '') else {{ state }} end

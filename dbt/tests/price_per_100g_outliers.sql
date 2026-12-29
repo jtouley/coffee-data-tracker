@@ -2,7 +2,7 @@
 -- lists have a wrong price per 100 g, but the rest are real (a Gesha, a Kona), and wrong ones are in every week's
 -- catalog, so blocking would hold back every release.
 {{ config(severity='warn', store_failures=true) }}
--- price_per_100g_in_range only re-checks dim_coffee's $0.50-$100 filter, so a misread weight or a foreign currency
+-- dim_coffee.price_per_100g's bounds only re-check its $0.50-$100 filter, so a misread weight or a foreign currency
 -- inside that range passes every test. This compares each listed, non-wholesale coffee's price per 100 g with
 -- coffees like it: the median and MAD of ln(price_per_100g) in its (origin_country, process) group when that has at
 -- least price_outlier_min_group coffees and a MAD above 0, else in its origin_country group (any process) on the

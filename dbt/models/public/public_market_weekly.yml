@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: public_market_weekly
-    contract_version: 3.8.0
+    contract_version: 3.9.0
   columns:
   - name: as_of_run
     data_type: date

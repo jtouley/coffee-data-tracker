@@ -150,7 +150,7 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
     `release_changes_explained` (all warn only, measured in `eval/dq`): one catalog listed under two roaster_ids; a
     price per 100 g far from coffees of the same origin and process (robust z of its log, below −3 or above 6);
     totals that two public tables state separately (roaster counts and the listed total; a price event's roaster
-    against its coffee's is an error of its own, `public_price_event_roaster_is_its_coffees`); and every row this build adds, removes or
+    against its coffee's is an error of its own, the foreign key (`coffee_id`, `roaster_id`) to `public_coffee`); and every row this build adds, removes or
     changes against the served release with a reason (`release_changes`, run after the gate as a report so it
     can never fail a build; the build prints the counts per reason as `release notes:` and records them in
     `builds` as `kind = 'release_change'`);
@@ -168,7 +168,7 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
   - `public_tables_invariants`: rules the public tables hold by construction (in `public_market_weekly` p10 ≤
     median ≤ p90, `in_stock` ≤ `coffees` and `roasters` ≤ `coffees`; `first_seen` ≤ `last_seen`; a `price` event's
     prices differ; a `new` event has no previous price), so a row breaking one is a bug in the SQL;
-  - `run_manifest_mode_values`: every run manifest's `mode` is `full`, `sample`, `only` or `retry_failed`
+  - the contract's `enum` on `run_manifests.mode`: every run manifest's `mode` is `full`, `sample`, `only` or `retry_failed`
     (`run_completeness` takes the expected set from the full ones);
   - `coverage_claims_match_build`: the coverage numbers we publish (`marketplace/LISTING.md`'s coverage-claims
     comment, one `metric: text` line per number) are within 15% (`claim_tolerance`) of this build's

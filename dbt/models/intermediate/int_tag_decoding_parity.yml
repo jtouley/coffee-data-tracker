@@ -4,14 +4,14 @@ models:
 - name: int_tag_decoding_parity
   description: One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide
     differently on the raw and the decoded tags, so the Python readers of the lake would disagree with
-    the build. The data test python_readers_agree_on_tags fails the build on any row, and `coffeedata
+    the build. The table's rule python_readers_agree_on_tags fails the build on any row, and `coffeedata
     build` prints them.
   config:
     contract:
       enforced: true
   meta:
     contract: int_tag_decoding_parity
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: roaster_id
     data_type: varchar
@@ -47,3 +47,18 @@ models:
         - roaster_id
         - product_id
         - input_hash
+  - odcs_check:
+      name: odcs__int_tag_decoding_parity__python_readers_agree_on_tags
+      description: No product's raw tags, which the Python readers of the lake read, decide differently
+        from its decoded ones.
+      arguments:
+        measure_sql: select count(*) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_tag_decoding_parity
+          rule: python_readers_agree_on_tags
+          dimension: consistency
+          column: null

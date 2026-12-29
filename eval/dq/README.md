@@ -8,7 +8,7 @@ The rules are the dbt tests:
 | 11 | per-adapter volume bands | `tests/adapter_volume_in_band.sql` (metrics in `mart_build_profile`, bands from `int_metric_bands` and `macros/metrics_out_of_band.sql`) | warn |
 | 12 | near-duplicate roasters | `tests/near_duplicate_roasters.sql` | warn |
 | 7 | price per 100 g outliers within origin and process | `tests/price_per_100g_outliers.sql` | warn |
-| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `release_changes` (`contracts/models/ops.odcs.yaml`) + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (`tests/public_price_event_roaster_is_its_coffees.sql`): error |
+| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `release_changes` (`contracts/models/ops.odcs.yaml`) + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (public_price_event's composite foreign key to public_coffee (`contracts/public-catalog.odcs.yaml`)): error |
 
 Results are in "Results" below; how each rule was chosen is under its own heading.
 
@@ -206,7 +206,7 @@ predictions frozen there, `sealed/SHA256SUMS` checked first).
 
 Stratum-weighted recall is 1.000 on every set: no S3 (random) pair was a duplicate.
 
-**#7 price per 100 g outliers** (main: `price_per_100g_in_range` only re-checks dim_coffee's filter, so it flags
+**#7 price per 100 g outliers** (main: the bounds on `dim_coffee.price_per_100g` only re-check dim_coffee's filter, so they flag
 nothing). Labelled sample, then stratum-weighted:
 
 | Set | Flags in set | Precision (sample) | Confidently wrong (sample) | Weighted precision | Weighted false-flag share | Weighted recall of wrong prices |

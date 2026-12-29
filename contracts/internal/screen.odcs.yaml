@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-screen
-version: 1.4.0
+version: 1.5.0
 name: Coffee Data internal screen contract
 status: active
 domain: coffee
@@ -118,6 +118,7 @@ schema:
   - name: requests
     logicalType: integer
     physicalType: int32
+    logicalTypeOptions: {maximum: 6}
     description: HTTP requests the screen sent, robots.txt, redirects and retries included (at most 6).
   - name: bytes
     logicalType: integer
@@ -167,13 +168,6 @@ schema:
     type: custom
     engine: pytest
     implementation: tests/test_screen.py::test_a_screen_never_sends_a_seventh_request
-    dimension: conformity
-    severity: error
-  - id: request_cap_recorded
-    description: no recorded screen shows more than 6 requests.
-    type: custom
-    engine: dbt
-    implementation: tests/screen_request_cap.sql
     dimension: conformity
     severity: error
   - id: screens_private

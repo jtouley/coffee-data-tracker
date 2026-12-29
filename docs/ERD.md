@@ -28,6 +28,7 @@ erDiagram
     public_coffee {
         varchar coffee_id PK
         varchar roaster_id FK "to public_roaster.roaster_id"
+        varchar roaster_state
         varchar coffee_name
         boolean is_listed
         boolean in_stock
@@ -39,7 +40,7 @@ erDiagram
         double min_price_usd
         double price_per_100g
         varchar release_build_id
-        more columns "+19 more"
+        more columns "+18 more"
     }
     public_roaster {
         varchar roaster_id PK
@@ -104,7 +105,7 @@ erDiagram
         boolean is_chain
         varchar platform
         varchar status
-        varchar canonical_roaster_id
+        varchar canonical_roaster_id FK "to dim_roaster.roaster_id"
         bigint coffees_listed
         varchar release_build_id
         more columns "+12 more"
@@ -172,6 +173,7 @@ erDiagram
     dim_coffee |o--o{ fct_shot : "coffee_id (warn)"
     dim_coffee ||--o{ fct_price_event : "coffee_id"
     dim_equipment |o--o{ fct_shot : "grinder_id (warn)"
+    dim_roaster ||--o{ dim_roaster : "canonical_roaster_id"
     public_coffee ||--o{ public_price_event : "coffee_id"
     public_roaster ||--o{ public_coffee : "roaster_id"
     public_roaster ||--o{ public_price_event : "roaster_id"
@@ -226,6 +228,8 @@ Declared on the models in this diagram:
 |---|---|---|---|
 | `dim_coffee` has one row per (coffee_id) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `dim_equipment` has one row per (equipment_id) | `unique_key` | error | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `dim_roaster.canonical_roaster_id` is a `dim_roaster.roaster_id` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_roaster.country` is a `iso_3166_1.alpha2` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `dim_roaster` has one row per (roaster_id) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `fct_price_event.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `fct_price_event` has one row per (coffee_id, variant_id, run_date, event) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
@@ -233,11 +237,13 @@ Declared on the models in this diagram:
 | `fct_shot.grinder_id` is a `dim_equipment.equipment_id` | `relationships` | warn | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `fct_shot` has one row per (shot_id) | `unique_key` | error | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `public_coffee.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_coffee.roaster_state` is a `usps_states.code` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_coffee` has one row per (coffee_id) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_market_weekly` has one row per (origin_country, process) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_price_event.coffee_id` is a `public_coffee.coffee_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_price_event.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_price_event` has one row per (coffee_id, variant_id, run_date, event) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_roaster.state` is a `usps_states.code` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 | `public_roaster` has one row per (roaster_id) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 
 ## `*_id` columns without a relationships test
@@ -255,7 +261,6 @@ nested or external value (a variant, a build, a user).
 | `dim_coffee.release_build_id` | no |
 | `dim_coffee.roaster_id` | no |
 | `dim_equipment.user_id` | no |
-| `dim_roaster.canonical_roaster_id` | no |
 | `dim_roaster.release_build_id` | no |
 | `fct_price_event.release_build_id` | no |
 | `fct_price_event.roaster_id` | no |
@@ -271,6 +276,12 @@ nested or external value (a variant, a build, a user).
 | `public_price_event.release_build_id` | no |
 | `public_price_event.variant_id` | yes |
 | `public_roaster.release_build_id` | no |
+
+Edges to entities outside this diagram:
+
+- `dim_roaster.country` -> `iso_3166_1.alpha2` (error)
+- `public_coffee.roaster_state` -> `usps_states.code` (error)
+- `public_roaster.state` -> `usps_states.code` (error)
 
 ## How to read this model
 

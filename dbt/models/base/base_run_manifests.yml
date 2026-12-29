@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: run_manifests
-    contract_version: 1.5.0
+    contract_version: 1.6.0
   columns:
   - name: run_date
     data_type: date
@@ -38,3 +38,19 @@ models:
   - name: code_version
     data_type: varchar
     description: The code that wrote it.
+  data_tests:
+  - odcs_check:
+      name: odcs__run_manifests__enum_mode
+      description: Every mode is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "mode" IS NOT NULL AND "mode" NOT IN ('full', 'sample',
+          'only', 'retry_failed')) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: run_manifests
+          rule: enum_mode
+          dimension: conformity
+          column: mode

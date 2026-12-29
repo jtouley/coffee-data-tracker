@@ -4,14 +4,14 @@ models:
 - name: int_variant_grams
   description: 'The bag-weight rules (coffeedata.bag_weight), run once per int_variant_grams_inputs row:
     each variant''s grams, in the snapshot''s order. dim_coffee prices bags with them. variant_grams_are_valid
-    checks the lengths and the range.'
+    checks the lengths; the range is grams'' items'' bounds.'
   config:
     materialized: incremental
     incremental_strategy: covenant
     on_schema_change: ignore
   meta:
     contract: int_variant_grams
-    contract_version: 2.0.0
+    contract_version: 2.1.0
   columns:
   - name: grams_key
     data_type: varchar
@@ -59,6 +59,22 @@ models:
           rule: columns_and_types
           dimension: conformity
           column: null
+  - odcs_check:
+      name: odcs__int_variant_grams__inside_grams
+      description: Every grams[] is at least 30 and is at most 25000.
+      arguments:
+        measure_sql: 'select count(*) FILTER (WHERE len(list_filter(flatten(list_transform(list_filter(["grams"],
+          lambda part: part IS NOT NULL), lambda part: part)), lambda part: (part < 30.0) OR (part > 25000.0)))
+          > 0) from {object}'
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_variant_grams
+          rule: inside_grams
+          dimension: conformity
+          column: grams
 - name: int_variant_grams__pending
   description: What int_variant_grams has to work out in this build. For that model alone.
   data_tests:

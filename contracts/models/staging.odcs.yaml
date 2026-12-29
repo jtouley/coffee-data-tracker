@@ -6,7 +6,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-staging
 name: Coffee Data products and bag weights
-version: 2.0.0
+version: 2.1.0
 status: active
 domain: coffee
 tags:
@@ -188,7 +188,7 @@ schema:
   physicalType: table
   description: >-
     The bag-weight rules (coffeedata.bag_weight), run once per int_variant_grams_inputs row: each variant's grams, in
-    the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths and the range.
+    the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths; the range is grams' items' bounds.
   customProperties:
   - property: incremental
     value:
@@ -220,6 +220,7 @@ schema:
     required: true
     items:
       logicalType: integer
+      logicalTypeOptions: {minimum: 30, maximum: 25000}
   - name: row_input_hash
     logicalType: string
     physicalType: varchar

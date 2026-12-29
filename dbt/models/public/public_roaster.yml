@@ -13,7 +13,7 @@ models:
       enforced: true
   meta:
     contract: public_roaster
-    contract_version: 3.8.0
+    contract_version: 3.9.0
   columns:
   - name: roaster_id
     data_type: varchar
@@ -33,6 +33,11 @@ models:
   - name: state
     data_type: varchar
     description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('usps_states')
+          field: code
   - name: platform
     data_type: varchar
     description: Store platform (shopify, woocommerce, squarespace, square_online, generic).

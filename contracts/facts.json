@@ -1477,7 +1477,7 @@
   },
   {
    "id": "coffee-data-internal-manifest",
-   "version": "1.5.0",
+   "version": "1.6.0",
    "path": "contracts/internal/manifest.odcs.yaml",
    "name": "Coffee Data internal manifest contract",
    "description": {
@@ -1602,7 +1602,20 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "full"
+        },
+        {
+         "value": "sample"
+        },
+        {
+         "value": "only"
+        },
+        {
+         "value": "retry_failed"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -4706,7 +4719,7 @@
   },
   {
    "id": "coffee-data-internal-screen",
-   "version": "1.4.0",
+   "version": "1.5.0",
    "path": "contracts/internal/screen.odcs.yaml",
    "name": "Coffee Data internal screen contract",
    "description": {
@@ -13919,7 +13932,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.3.0",
+   "version": "1.5.0",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -13998,7 +14011,9 @@
        "description": "Country (ISO 3166-1 alpha-2): the seed's, US unless corrected; public_roaster keeps US only.",
        "required": true,
        "unique": false,
-       "references": [],
+       "references": [
+        "iso_3166_1.alpha2"
+       ],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -14164,7 +14179,9 @@
        "description": "The one roaster_id its store is crawled and published under (dec_roaster_state; the rule and its order are in dec_host_groups): roasters whose resolved hosts share a key (macro host_key), whatever their status, unless the key is a shared host (seed shared_hosts), are one store; alias_of overrides the host. The canonical id is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event keep only roasters equal to it.",
        "required": true,
        "unique": false,
-       "references": [],
+       "references": [
+        "dim_roaster.roaster_id"
+       ],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -15571,7 +15588,7 @@
   },
   {
    "id": "coffee-data-ops",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "path": "contracts/models/ops.odcs.yaml",
    "name": "Coffee Data ops tables",
    "description": {
@@ -24482,7 +24499,7 @@
   },
   {
    "id": "coffee-data-runs",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/runs.odcs.yaml",
    "name": "Coffee Data runs and records",
    "description": {
@@ -29069,7 +29086,7 @@
      "model": "int_tag_decoding_parity",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. The data test python_readers_agree_on_tags fails the build on any row, and `coffeedata build` prints them.",
+     "description": "One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. The table's rule python_readers_agree_on_tags fails the build on any row, and `coffeedata build` prints them.",
      "key": [
       "roaster_id",
       "product_id",
@@ -29169,7 +29186,7 @@
   },
   {
    "id": "coffee-data-seeds",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "path": "contracts/models/seeds.odcs.yaml",
    "name": "Coffee Data lists kept in Git",
    "description": {
@@ -29515,7 +29532,7 @@
      "model": "usps_states",
      "export_of": null,
      "layer": "seed",
-     "description": "The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the \"US-\"): the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each name and kind. int_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql fails a build that publishes any other. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the site's State filter) are a subset: tests/test_registry.py checks it.",
+     "description": "The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the \"US-\"): the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each name and kind. int_registry writes state as one of them (macro usps_state); the public catalog's two state columns are foreign keys to it, so a build that publishes any other fails. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the site's State filter) are a subset: tests/test_registry.py checks it.",
      "key": [
       "code"
      ],
@@ -29658,7 +29675,7 @@
   },
   {
    "id": "coffee-data-sources",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/sources.odcs.yaml",
    "name": "Coffee Data sources, read once",
    "description": {
@@ -30818,7 +30835,20 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "full"
+        },
+        {
+         "value": "sample"
+        },
+        {
+         "value": "only"
+        },
+        {
+         "value": "retry_failed"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -32885,7 +32915,7 @@
   },
   {
    "id": "coffee-data-staging",
-   "version": "2.0.0",
+   "version": "2.1.0",
    "path": "contracts/models/staging.odcs.yaml",
    "name": "Coffee Data products and bag weights",
    "description": {
@@ -33224,7 +33254,7 @@
      "model": "int_variant_grams",
      "export_of": null,
      "layer": "intermediate",
-     "description": "The bag-weight rules (coffeedata.bag_weight), run once per int_variant_grams_inputs row: each variant's grams, in the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths and the range.",
+     "description": "The bag-weight rules (coffeedata.bag_weight), run once per int_variant_grams_inputs row: each variant's grams, in the snapshot's order. dim_coffee prices bags with them. variant_grams_are_valid checks the lengths; the range is grams' items' bounds.",
      "key": [
       "grams_key"
      ],
@@ -33286,7 +33316,7 @@
   },
   {
    "id": "coffee-data-public-catalog",
-   "version": "3.8.0",
+   "version": "3.9.0",
    "path": "contracts/public-catalog.odcs.yaml",
    "name": "Coffee Data public catalog",
    "description": {
@@ -33371,7 +33401,9 @@
        "description": "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.",
        "required": false,
        "unique": false,
-       "references": [],
+       "references": [
+        "usps_states.code"
+       ],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -33842,7 +33874,9 @@
        "description": "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.",
        "required": false,
        "unique": false,
-       "references": [],
+       "references": [
+        "usps_states.code"
+       ],
        "enum": [],
        "classification": null,
        "only_warns": [],
@@ -33965,7 +33999,18 @@
       "run_date",
       "event"
      ],
-     "references": [],
+     "references": [
+      {
+       "columns": [
+        "coffee_id",
+        "roaster_id"
+       ],
+       "to": [
+        "public_coffee.coffee_id",
+        "public_coffee.roaster_id"
+       ]
+      }
+     ],
      "only_warns": [],
      "custom": {
       "volume_tolerance": 0.2,

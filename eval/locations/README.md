@@ -29,9 +29,9 @@ the repo) and `us_places` (Census Bureau 2024 Gazetteer places, public domain; s
 
 ## Gates (error severity)
 
-- `tests/public_states_are_usps.sql`: a US roaster's `public_roaster.state` and `public_coffee.roaster_state` are null
-  or a USPS code (`^[A-Z]{2}$` and in `usps_states`).
-- `tests/roaster_countries_are_iso.sql`: every `dim_roaster.country` is an ISO 3166-1 alpha-2 code.
+- `public_roaster.state` and `public_coffee.roaster_state`'s reference to `usps_states`: every published state is null
+  or a USPS code.
+- `dim_roaster.country`'s reference to `iso_3166_1`: every `dim_roaster.country` is an ISO 3166-1 alpha-2 code.
 - `tests/public_cities_are_clean.sql`: a published city has no leading or trailing whitespace, no double space and
   no trailing state code.
 

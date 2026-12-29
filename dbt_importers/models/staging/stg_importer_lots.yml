@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: stg_importer_lots
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
@@ -66,3 +66,22 @@ models:
           rule: importer_known
           dimension: conformity
           column: importer
+  - odcs_check:
+      name: odcs__stg_importer_lots__week_importer_row_in_importer_offers
+      description: Every week, importer, row is a week, importer, row of importer_offers.
+      arguments:
+        measure_sql: select count(*) from {object} as child where child."week" is not null and child."importer"
+          is not null and child."row" is not null and not exists (select 1 from {importer_offers} as parent
+          where parent."week" = child."week" and parent."importer" = child."importer" and parent."row"
+          = child."row")
+        condition: value = 0.0
+        nothing_to_judge: false
+        reads:
+          '{importer_offers}': importer_offers
+      config:
+        severity: error
+        meta:
+          contract: stg_importer_lots
+          rule: week_importer_row_in_importer_offers
+          dimension: consistency
+          column: null

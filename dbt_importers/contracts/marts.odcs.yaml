@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: importers-offers
 name: 'Importers: every lot as an offer'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -82,6 +82,10 @@ schema:
             value: rules_version
           term:
             value: royal_rules_version
+  # Every lot is an offer and every offer a lot; both tables have one row per key.
+  relationships:
+  - from: [importer_offers.week, importer_offers.importer, importer_offers.row]
+    to: [stg_importer_lots.week, stg_importer_lots.importer, stg_importer_lots.row]
   properties:
   - name: week
     primaryKey: true

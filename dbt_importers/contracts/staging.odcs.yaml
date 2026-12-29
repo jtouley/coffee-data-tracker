@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: importers-staging
 name: 'Importers: the stored lots and their cells'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -31,6 +31,10 @@ schema:
     value:
       key: [week, importer, row]
       order: [fetched_at]
+  # Every lot is an offer and every offer a lot; both tables have one row per key.
+  relationships:
+  - from: [stg_importer_lots.week, stg_importer_lots.importer, stg_importer_lots.row]
+    to: [importer_offers.week, importer_offers.importer, importer_offers.row]
   properties:
   - name: week
     description: The Monday of the week the page was fetched.

@@ -1612,7 +1612,7 @@ def test_the_build_fails_when_raw_and_decoded_tags_decide_differently(lake, tmp_
     r = build(lake, tmp_path, check=False)
     assert r.returncode != 0
     failed = re.findall(r"in test (\w+) \(", r.stdout)
-    assert failed == ["python_readers_agree_on_tags"], r.stdout[-4000:]
+    assert failed == ["odcs__int_tag_decoding_parity__python_readers_agree_on_tags"], r.stdout[-4000:]
     assert "Got 1 result" in r.stdout and " ERROR=1 " in r.stdout
     db = tmp_path / "coffee.duckdb"
     con = duckdb.connect(str(db), read_only=True)
@@ -1631,9 +1631,9 @@ def test_the_build_fails_when_raw_and_decoded_tags_decide_differently(lake, tmp_
 # Each error-severity guard that no input can trip through the models (its model's own filter already keeps such rows
 # out), with the bad row the guard exists to stop, written into the built table it reads.
 GUARD_BREAKS = {
-    "price_per_100g_in_range": "update dim_coffee set price_per_100g = 250 where product_id = 'A'",
+    "value_between_dim_coffee_price_per_100g__100_0__0_5": "update dim_coffee set price_per_100g = 250 where product_id = 'A'",
     "sane_coffee_listings": "update dim_coffee set title = 'Replacement Burrs' where product_id = 'A'",
-    "unique_runs": "insert into int_runs select * from int_runs limit 1",
+    "unique_key_int_runs_roaster_id__run_date": "insert into int_runs select * from int_runs limit 1",
     "public_tables_are_facts_only": "alter table public_coffee add column tags varchar[]",
     # a latest version with no bag-weight row (#136): dim_coffee would silently keep its stored grams
     "variant_grams_are_valid": "delete from int_variant_grams",
@@ -1645,11 +1645,11 @@ GUARD_BREAKS = {
     "where roaster_id = 'onyxcoffeelab.com'",
     # a published state that is no USPS code (Overture's ISO 3166-2 form): int_registry's usps_state would have
     # stopped normalizing it
-    "public_states_are_usps": "update public_roaster set state = 'US-AR' where roaster_id = 'onyxcoffeelab.com'",
+    "relationships_public_roaster_state__code__ref_usps_states_": "update public_roaster set state = 'US-AR' where roaster_id = 'onyxcoffeelab.com'",
     # a published city with its state still in it: int_city_tidied would have stopped stripping it
     "public_cities_are_clean": "update public_roaster set city = 'Rogers, AR' where roaster_id = 'onyxcoffeelab.com'",
     # a country that is no ISO 3166-1 alpha-2 code
-    "roaster_countries_are_iso": "update dim_roaster set country = 'USA' where roaster_id = 'onyxcoffeelab.com'",
+    "relationships_dim_roaster_country__alpha2__ref_iso_3166_1_": "update dim_roaster set country = 'USA' where roaster_id = 'onyxcoffeelab.com'",
 }
 
 
@@ -1660,9 +1660,9 @@ GUARD_STEPS = {
 
 
 def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path):
-    """price_per_100g_in_range, sane_coffee_listings, unique_runs, public_tables_are_facts_only,
-    variant_grams_are_valid, public_tables_have_no_chain, public_values_have_open_provenance, public_states_are_usps,
-    public_cities_are_clean and roaster_countries_are_iso pass on every synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
+    """The bounds on dim_coffee.price_per_100g, sane_coffee_listings, int_runs' key, public_tables_are_facts_only,
+    variant_grams_are_valid, public_tables_have_no_chain, public_values_have_open_provenance, the references of
+    public_roaster.state and dim_roaster.country, and public_cities_are_clean pass on every synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
     selecting anything (a renamed column, a dropped ref) would show."""
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
@@ -1717,7 +1717,11 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
     assert raw == [("counterculturecoffee.com", "DURHAM, NC", "US-NC", "exact"),
                    ("stl.example", " Saint  Louis ", "US-MO", "exact")]  # fmt: skip
     assert coffee == [("counterculturecoffee.com", "NC"), ("onyxcoffeelab.com", "AR"), ("stl.example", "MO")]
-    for guard in ("public_states_are_usps", "public_cities_are_clean", "public_values_have_open_provenance"):
+    for guard in (
+        "relationships_public_roaster_state__code__ref_usps_states_",
+        "public_cities_are_clean",
+        "public_values_have_open_provenance",
+    ):
         ok = run_dbt(lake, tmp_path, "test", "--select", guard)
         assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
@@ -1791,7 +1795,7 @@ def _manifest_nodes(lake, tmp_path, name: str, **extra_vars) -> dict:
 def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
     """A gate test that reads its model only when a build var is set still declares it (-- depends_on), so dbt's
     graph (lineage, --select model+, the build order) is the same with and without the build's vars. Every gate
-    test has a model: run_manifest_mode_values, which reads raw, reads it through base_run_manifests."""
+    test has a model."""
 
     def parents(name, **extra_vars) -> dict[str, list[str]]:
         nodes = _manifest_nodes(lake, tmp_path, name, **extra_vars)
@@ -1803,7 +1807,6 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
 
     plain = parents("plain")
     assert [t for t, p in plain.items() if not p] == []
-    assert plain["run_manifest_mode_values"] == ["model.coffeedata.base_run_manifests"]
     assert plain["run_ok_rate"] == ["model.coffeedata.run_completeness"]
     assert plain["build_metrics_in_band"] == [
         "model.coffeedata.int_build_marks",

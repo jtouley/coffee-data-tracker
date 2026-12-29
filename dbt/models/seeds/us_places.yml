@@ -18,7 +18,7 @@ models:
     materialized: table
   meta:
     contract: us_places
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: state
     data_type: varchar

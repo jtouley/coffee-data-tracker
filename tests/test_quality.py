@@ -1031,10 +1031,12 @@ def test_run_manifest_modes_are_the_writers(lake, tmp_path):
     for mode in ("full", "sample", "only", "retry_failed"):
         manifest(lake, "2026-10-26", [RID], mode=mode)
     build(lake, tmp_path).close()
-    assert _test(lake, tmp_path, "run_manifest_mode_values").returncode == 0
+    assert _test(lake, tmp_path, "odcs__run_manifests__enum_mode").returncode == 0
     _break(tmp_path, "update base_run_manifests set mode = 'partial' where mode = 'only'")  # not a mode
-    r = _test(lake, tmp_path, "run_manifest_mode_values")
-    assert r.returncode != 0 and re.search(r"FAIL 1 run_manifest_mode_values", r.stdout), r.stdout[-3000:]
+    r = _test(lake, tmp_path, "odcs__run_manifests__enum_mode")
+    assert r.returncode != 0 and re.search(r"FAIL 1 odcs__run_manifests__enum_mode", r.stdout), r.stdout[
+        -3000:
+    ]
 
 
 def test_a_partial_a_quarantined_and_a_closed_store_pass_every_release_rule(lake, tmp_path):
@@ -1057,7 +1059,7 @@ def test_a_partial_a_quarantined_and_a_closed_store_pass_every_release_rule(lake
     r = build(lake, tmp_path, check=False, **release)
     assert r.returncode == 0, r.stdout[-4000:]
     for rule in ("public_coffee_is_fresh", "public_tables_are_one_release", "public_tables_invariants",
-                 "run_manifest_mode_values", "run_ok_rate", "run_is_complete"):  # fmt: skip
+                 "odcs__run_manifests__enum_mode", "run_ok_rate", "run_is_complete"):  # fmt: skip
         assert re.search(rf"PASS {rule}\b", r.stdout), rule
     assert re.search(r"WARN 1 fill_and_freshness_in_band", r.stdout), r.stdout[-3000:]
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)

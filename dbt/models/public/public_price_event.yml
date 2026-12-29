@@ -13,7 +13,7 @@ models:
       enforced: true
   meta:
     contract: public_price_event
-    contract_version: 3.8.0
+    contract_version: 3.9.0
   columns:
   - name: run_date
     data_type: date
@@ -97,3 +97,21 @@ models:
           rule: enum_event
           dimension: conformity
           column: event
+  - odcs_check:
+      name: odcs__public_price_event__coffee_id_roaster_id_in_public_coffee
+      description: Every coffee_id, roaster_id is a coffee_id, roaster_id of public_coffee.
+      arguments:
+        measure_sql: select count(*) from {object} as child where child."coffee_id" is not null and child."roaster_id"
+          is not null and not exists (select 1 from {public_coffee} as parent where parent."coffee_id"
+          = child."coffee_id" and parent."roaster_id" = child."roaster_id")
+        condition: value = 0.0
+        nothing_to_judge: false
+        reads:
+          '{public_coffee}': public_coffee
+      config:
+        severity: error
+        meta:
+          contract: public_price_event
+          rule: coffee_id_roaster_id_in_public_coffee
+          dimension: consistency
+          column: null

@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: flavor_lexicon
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: note
     data_type: varchar

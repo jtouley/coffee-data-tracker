@@ -22,7 +22,7 @@ models:
     materialized: table
   meta:
     contract: origin_country_iso
-    contract_version: 1.0.0
+    contract_version: 1.0.1
   columns:
   - name: raw_value
     data_type: varchar

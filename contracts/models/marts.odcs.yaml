@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.3.0
+version: 1.5.0
 status: active
 domain: coffee
 tags:
@@ -49,6 +49,8 @@ schema:
   - name: country
     description: 'Country (ISO 3166-1 alpha-2): the seed''s, US unless corrected; public_roaster keeps US only.'
     required: true
+    relationships:
+    - to: iso_3166_1.alpha2
   - name: locations
     description: 'Its store count: US Overture places listing its website that are roasteries (tagged coffee_roastery,
       or a coffee place with roast in its name), as discovery counted them; 1 when unknown. Cafes not tagged as roasteries
@@ -95,6 +97,8 @@ schema:
       is sticky: an opted-out one, then a publishable one, then the one whose catalog was read first. dim_coffee and fct_price_event
       keep only roasters equal to it.'
     required: true
+    relationships:
+    - to: dim_roaster.roaster_id
   - name: coffees_listed
     logicalType: integer
     physicalType: bigint
@@ -371,6 +375,9 @@ schema:
     customProperties:
     - {property: from, value: price.min_price_usd}
   - name: price_per_100g
+    logicalType: number
+    physicalType: double
+    logicalTypeOptions: {minimum: 0.5, maximum: 100}
     description: The lowest plausible retail price per 100 g of an available bag, from USD prices only,
       rounded to a cent; half a cent goes up (macro price_per_100g).
     customProperties:

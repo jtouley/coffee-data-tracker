@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-manifest
-version: 1.5.0
+version: 1.6.0
 name: Coffee Data internal manifest contract
 status: active
 domain: coffee
@@ -59,18 +59,15 @@ schema:
     logicalType: string
     physicalType: string
     description: full, sample, only or retry_failed; only a full manifest is the run's expected set.
+    enum:
+    - value: full
+    - value: sample
+    - value: only
+    - value: retry_failed
   - name: code_version
     logicalType: string
     physicalType: string
     description: The code that wrote it.
-  quality:
-  - id: run_manifest_mode_values
-    description: run_manifests.mode is full, sample, only, retry_failed or null.
-    type: custom
-    engine: dbt
-    implementation: tests/run_manifest_mode_values.sql
-    dimension: conformity
-    severity: error
   customProperties:
   - property: lakeGlob
     value: run_manifests/*/*.parquet

@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_crawled_weeks
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: adapter
     data_type: varchar

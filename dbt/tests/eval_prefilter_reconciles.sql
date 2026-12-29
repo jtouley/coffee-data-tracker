@@ -1,6 +1,6 @@
 -- Report only (tag report_only): the census reconciles.
---   within: eval_prefilter_summary has exactly one row per direction (excluded, restored), its products equal to
---     Claude's three calls together, and each count equal to eval_prefilter's rows for that direction and call;
+--   within: each eval_prefilter_summary row's products equal Claude's three calls together, and each count equals
+--     eval_prefilter's rows for that direction and call (that there are two rows is the contract's rowCount rule);
 --   across tables: every product the census says a new filter takes out of the catalog (excluded, not coffee after,
 --     public in the served release) is a removed row of release_changes' public_coffee.
 -- Any row returned is a count that doesn't reconcile.
@@ -23,9 +23,6 @@ where s.products <> s.claude_coffee + s.claude_not_coffee + s.no_verdict
    or s.claude_not_coffee <> coalesce(r.claude_not_coffee, 0)
    or s.no_verdict <> coalesce(r.no_verdict, 0)
    or s.back_in_catalog <> coalesce(r.back_in_catalog, 0)
-union all
-select 'summary', 'expected exactly the two directions'
-from (select count(*) as n from {{ ref('eval_prefilter_summary') }}) where n <> 2
 union all
 select e.coffee_id, 'taken out of the catalog, but not removed in release_changes'
 from {{ ref('eval_prefilter') }} e

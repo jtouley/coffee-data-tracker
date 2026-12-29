@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: public_coffee
-    contract_version: 3.8.0
+    contract_version: 3.9.0
   columns:
   - name: coffee_id
     data_type: varchar
@@ -35,6 +35,11 @@ models:
   - name: roaster_state
     data_type: varchar
     description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('usps_states')
+          field: code
   - name: coffee_name
     data_type: varchar
     description: The coffee's name as the roaster lists it, cleaned of markup.
