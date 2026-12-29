@@ -2,7 +2,8 @@
 skip that test on a pull request that changes the doc.
 
 It sees files opened by Python in the test's own process, at import and in fixtures too. It doesn't see a program the
-test starts or a file DuckDB reads itself; a push to main still runs every test."""
+test starts, a file DuckDB reads itself, or a test that only lists files or checks that one exists (which is why a
+deleted or renamed doc runs everything). A push to main still runs every test."""
 
 import os
 import sys

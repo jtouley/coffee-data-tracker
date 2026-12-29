@@ -528,9 +528,8 @@ def test_its_address_is_refused_anywhere_but_the_scheduled_workflow(context, tmp
 @pytest.mark.every_file
 def test_only_the_importers_workflow_names_royals_address():
     """No doc, test, fixture, script, config or other workflow names the store."""
-    files = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout.split()
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True)
+    files = listed.stdout.split("\0")[:-1]
     naming = sorted(
         f for f in files if (ROOT / f).is_file() and ROYAL_HOST.search((ROOT / f).read_text(errors="ignore"))
     )

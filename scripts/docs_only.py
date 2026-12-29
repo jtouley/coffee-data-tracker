@@ -2,6 +2,8 @@
 
     python3 -I scripts/docs_only.py BASE HEAD    # prints docs_only=true or docs_only=false
 
+CI runs the base branch's copy of this file, so a change to the rule counts once it is merged.
+
 True when every changed file is Markdown at the top of the repo, under docs/ or under runbook/, was added or edited in
 place, and isn't in READ. Anything else is false and runs every test: code, a deleted or renamed doc (a test may look
 for it), a symlink, the Markdown a prompt, an evaluation, the app or the image is made of, and an empty diff.

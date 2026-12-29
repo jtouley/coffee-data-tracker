@@ -1,5 +1,6 @@
 """CI runs no tests on a pull request that changes only docs nothing reads (scripts/docs_only.py, ci.yml)."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +22,12 @@ START = {
     "src/coffeedata/a.py": "a = 1\n",
     "src/coffeedata/coffee_definition.md": "a\n",
     "eval/sealed/GUIDE.md": "a\n",
+    "scripts/docs_only.py": SCRIPT.read_text(),
 }
+
+
+CI = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+STEP = CI["test"]["steps"][1]["run"]
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -41,11 +47,14 @@ def repo(tmp_path) -> Path:
 
 
 def _answer(repo: Path) -> str:
-    """What ci.yml's step writes for a pull request with the changes now in the checkout."""
+    """What ci.yml's step, run as written, gives for a pull request with the changes now in the checkout."""
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "change", "--allow-empty")
-    cmd = [sys.executable, "-I", str(SCRIPT), "HEAD^1", "HEAD"]
-    return subprocess.run(cmd, cwd=repo, check=True, capture_output=True, text=True).stdout
+    out = repo.parent / f"{repo.name}-output"
+    out.unlink(missing_ok=True)
+    env = os.environ | {"GITHUB_OUTPUT": str(out)}
+    subprocess.run(["bash", "-e", "-c", STEP], cwd=repo, env=env, check=True, capture_output=True)
+    return out.read_text()
 
 
 def _edit(repo: Path, *names: str) -> None:
@@ -98,6 +107,25 @@ def test_a_symlink_or_an_executable_doc_runs_every_test(repo):
     assert _answer(repo) == "docs_only=false\n"
 
 
+def test_a_pull_request_that_loosens_the_rule_is_judged_by_the_old_one(repo):
+    script = repo / "scripts/docs_only.py"
+    loose = script.read_text().replace(docs_only.DOC.pattern, ".*")
+    assert loose != script.read_text()
+    script.write_text(loose)
+    assert _answer(repo) == "docs_only=false\n"
+    _edit(repo, "src/coffeedata/a.py")
+    assert (
+        _answer(repo) == "docs_only=true\n"
+    )  # once merged, the loose rule decides: the change above did matter
+
+
+def test_a_base_without_the_script_runs_every_test(repo):
+    _git(repo, "rm", "-q", "scripts/docs_only.py")
+    _git(repo, "commit", "-qm", "older base")
+    _edit(repo, UNREAD)
+    assert _answer(repo) == ""
+
+
 def test_an_unreadable_diff_fails_instead_of_skipping(repo):
     cmd = [sys.executable, "-I", str(SCRIPT), "HEAD^9", "HEAD"]
     done = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
@@ -125,12 +153,13 @@ SETUP = {  # what the test job still does: the three tests that open every file 
 
 @pytest.mark.parametrize("job", SETUP)
 def test_ci_skips_only_the_slow_steps_and_only_on_a_pull_request_into_main(job):
-    steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"][job]["steps"]
+    steps = CI[job]["steps"]
     kept = [s for s in steps if SKIP not in str(s.get("if"))]
     names = [s.get("id") or (s.get("uses") or s["run"]).split("@")[0] for s in kept]
     assert [n for n in names if n != "actions/upload-artifact"] == SETUP[job]
     changed = steps[1]
     assert changed["if"] == "github.event_name == 'pull_request' && github.base_ref == 'main'"
-    assert "continue-on-error" not in changed and steps[0]["with"]["fetch-depth"] == 2
+    assert changed["run"] == STEP and "continue-on-error" not in changed
+    assert steps[0]["with"]["fetch-depth"] == 2
     if job == "test":
         assert kept[4]["if"] == "steps.changed.outputs.docs_only == 'true'"

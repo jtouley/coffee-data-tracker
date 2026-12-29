@@ -10,8 +10,9 @@ permissions:
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-# A pull request that changes only docs nothing reads (scripts/docs_only.py) runs the lint and no tests: `test` and
-# `smoke` are required, so they still run and pass, with their steps skipped. A push to main always runs everything.
+# A pull request into main that changes only docs nothing reads (scripts/docs_only.py) runs the lint and the few tests
+# that open every tracked file (`make test-docs`). `test` and `smoke` are required, so both still run and pass, with
+# their other steps skipped. A push to main always runs everything.
 jobs:
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
   # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
@@ -41,9 +42,11 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 2}
       # A pull request is checked out as its merge with the base branch, so HEAD^1 is that base. Only for main: one
       # stacked on another branch can move to main without a new run, and that branch's code comes with it.
+      # The base's copy of the script decides, so a pull request can't loosen the rule for itself. No answer (no such
+      # script there) runs everything.
       - id: changed
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: python3 -I scripts/docs_only.py HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+        run: git show HEAD^1:scripts/docs_only.py | python3 -I - HEAD^1 HEAD >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.12"}
       - run: uv sync --locked  # fails if uv.lock is out of date
@@ -102,7 +105,7 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 2}
       - id: changed  # as in the test job
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: python3 -I scripts/docs_only.py HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+        run: git show HEAD^1:scripts/docs_only.py | python3 -I - HEAD^1 HEAD >> "$GITHUB_OUTPUT"
       - if: steps.changed.outputs.docs_only != 'true'
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.12"}

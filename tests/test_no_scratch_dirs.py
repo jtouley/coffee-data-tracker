@@ -41,6 +41,8 @@ def test_other_paths_pass(path):
 
 @pytest.mark.every_file
 def test_no_tracked_file_is_scratch():
-    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    files = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
     pattern = re.compile(_hook()["files"])
-    assert [f for f in files.splitlines() if pattern.search(f)] == []
+    assert [f for f in files.split("\0") if pattern.search(f)] == []
