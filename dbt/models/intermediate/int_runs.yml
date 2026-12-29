@@ -57,7 +57,8 @@ models:
     description: 'A product seen in this run is listed now: the latest run, or any run since the latest
       complete (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster
       whose counted runs are all partial has every run current, so nothing it ever listed is delisted
-      until a complete run lands.'
+      until a complete run lands. Never true for a roaster once unread_delist_weeks (4) crawled weeks
+      have passed since the last week that read any of its products (int_unread_roasters).'
     data_tests:
     - not_null
   - name: next_complete_at

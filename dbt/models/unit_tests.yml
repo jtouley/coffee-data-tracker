@@ -192,6 +192,8 @@ unit_tests:
       partial run: they equal prev/next_run.
     model: int_runs
     given:
+      - input: ref('int_unread_roasters')
+        rows: []
       - input: ref('int_run_quality')
         rows:
           - {roaster_id: p, run_date: 2026-10-05, partial: false, counted: true}
@@ -217,6 +219,8 @@ unit_tests:
       latest run is current, as before. Roaster s has only partial runs: all of them are current.
     model: int_runs
     given:
+      - input: ref('int_unread_roasters')
+        rows: []
       - input: ref('int_run_quality')
         rows:
           - {roaster_id: p, run_date: 2026-10-05, partial: false, counted: true}
@@ -237,6 +241,370 @@ unit_tests:
         - {roaster_id: q, run_date: 2026-10-26, is_latest_run: true, is_current: true}
         - {roaster_id: s, run_date: 2026-10-19, is_latest_run: false, is_current: true}
         - {roaster_id: s, run_date: 2026-10-26, is_latest_run: true, is_current: true}
+
+  - name: an_adapters_crawled_runs_are_those_it_read_a_store_in
+    description: >-
+      int_crawled_runs, on the fetches of a_roaster_not_read_for_four_weeks_lists_nothing: Shopify stores are read every
+      week from 09-28 to 11-16 but 10-26, which so counts against none of them (a is read in all), and Squarespace's in
+      four. A run in which every fetch of an adapter failed is none.
+    model: int_crawled_runs
+    given:
+      - input: ref('stg_fetches')
+        rows:
+          - {roaster_id: a, run_date: 2026-09-28, batch_id: a0928, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-05, batch_id: a1005, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: a1012, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: a1019, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: a1102, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-09, batch_id: a1109, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-16, batch_id: a1116, adapter: shopify, status: ok}
+          - {roaster_id: b, run_date: 2026-10-05, batch_id: b1005, adapter: shopify, status: ok}
+          - {roaster_id: c, run_date: 2026-10-19, batch_id: c1019, adapter: shopify, status: ok}
+          - {roaster_id: d, run_date: 2026-10-05, batch_id: d1005, adapter: shopify, status: ok}
+          - {roaster_id: d, run_date: 2026-10-19, batch_id: d1019, adapter: shopify, status: ok}
+          - {roaster_id: e, run_date: 2026-10-05, batch_id: e1005, adapter: shopify, status: ok}
+          - {roaster_id: e, run_date: 2026-10-19, batch_id: e1019, adapter: shopify, status: ok}
+          - {roaster_id: f, run_date: 2026-10-05, batch_id: f1005, adapter: shopify, status: ok}
+          - {roaster_id: f, run_date: 2026-10-19, batch_id: f1019, adapter: shopify, status: ok}
+          - {roaster_id: g, run_date: 2026-10-05, batch_id: g1005, adapter: shopify, status: ok}
+          - {roaster_id: g, run_date: 2026-11-16, batch_id: g1116, adapter: shopify, status: ok}
+          - {roaster_id: h, run_date: 2026-10-05, batch_id: h1005, adapter: shopify, status: ok}
+          - {roaster_id: h, run_date: 2026-11-16, batch_id: h1116, adapter: shopify, status: ok}
+          - {roaster_id: i, run_date: 2026-10-05, batch_id: i1005, adapter: shopify, status: ok}
+          - {roaster_id: i, run_date: 2026-11-16, batch_id: i1116, adapter: shopify, status: ok}
+          - {roaster_id: k, run_date: 2026-10-05, batch_id: k1005, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-10-12, batch_id: z1012, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-10-19, batch_id: z1019, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-11-16, batch_id: z1116, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-10-26, batch_id: z1026, adapter: squarespace, status: error}
+    expect:
+      rows:
+        - {adapter: shopify, run_date: 2026-09-28, week: 2026-09-28}
+        - {adapter: shopify, run_date: 2026-10-05, week: 2026-10-05}
+        - {adapter: shopify, run_date: 2026-10-12, week: 2026-10-12}
+        - {adapter: shopify, run_date: 2026-10-19, week: 2026-10-19}
+        - {adapter: shopify, run_date: 2026-11-02, week: 2026-11-02}
+        - {adapter: shopify, run_date: 2026-11-09, week: 2026-11-09}
+        - {adapter: shopify, run_date: 2026-11-16, week: 2026-11-16}
+        - {adapter: squarespace, run_date: 2026-10-05, week: 2026-10-05}
+        - {adapter: squarespace, run_date: 2026-10-12, week: 2026-10-12}
+        - {adapter: squarespace, run_date: 2026-10-19, week: 2026-10-19}
+        - {adapter: squarespace, run_date: 2026-11-16, week: 2026-11-16}
+
+  - name: two_runs_of_a_week_crawl_it_once
+    description: "int_crawled_weeks: a week in which an adapter read stores on two days is one week, and it starts on Monday."
+    model: int_crawled_weeks
+    given:
+      - input: ref('int_crawled_runs')
+        rows:
+          - {adapter: shopify, run_date: 2026-10-05, week: 2026-10-05}
+          - {adapter: shopify, run_date: 2026-10-07, week: 2026-10-05}
+          - {adapter: shopify, run_date: 2026-10-12, week: 2026-10-12}
+          - {adapter: squarespace, run_date: 2026-10-07, week: 2026-10-05}
+    expect:
+      rows:
+        - {adapter: shopify, week: 2026-10-05}
+        - {adapter: shopify, week: 2026-10-12}
+        - {adapter: squarespace, week: 2026-10-05}
+
+  - name: a_read_is_a_week_that_read_some_products
+    description: >-
+      int_roaster_reads: on 10-19 a held-out week that read some products (d) is a read; one a person rejected (e) and
+      an empty one (f) aren't, nor is a partial one that read nothing (g). since_counted starts at the last read that
+      counts, so with a held-out read (d, h) it holds for that one and the counted one before it.
+    model: int_roaster_reads
+    given:
+      - input: ref('int_run_quality')
+        rows:
+          - {roaster_id: a, run_date: 2026-09-28, batch_id: a0928, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-05, batch_id: a1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: a1012, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: a1019, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: a1102, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-09, batch_id: a1109, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-16, batch_id: a1116, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: b, run_date: 2026-10-05, batch_id: b1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: c, run_date: 2026-10-19, batch_id: c1019, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-10-05, batch_id: d1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-10-19, batch_id: d1019, partial: false, counted: false, products: 5, override_action: null}
+          - {roaster_id: e, run_date: 2026-10-05, batch_id: e1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: e, run_date: 2026-10-19, batch_id: e1019, partial: false, counted: false, products: 5, override_action: reject}
+          - {roaster_id: f, run_date: 2026-10-05, batch_id: f1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: f, run_date: 2026-10-19, batch_id: f1019, partial: false, counted: false, products: 0, override_action: null}
+          - {roaster_id: g, run_date: 2026-10-05, batch_id: g1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: g, run_date: 2026-11-16, batch_id: g1116, partial: true, counted: true, products: 0, override_action: null}
+          - {roaster_id: h, run_date: 2026-10-05, batch_id: h1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: h, run_date: 2026-11-16, batch_id: h1116, partial: false, counted: false, products: 5, override_action: null}
+          - {roaster_id: i, run_date: 2026-10-05, batch_id: i1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: i, run_date: 2026-11-16, batch_id: i1116, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: k, run_date: 2026-10-05, batch_id: k1005, partial: false, counted: true, products: 9, override_action: null}
+      - input: ref('stg_fetches')
+        rows:
+          - {roaster_id: a, run_date: 2026-09-28, batch_id: a0928, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-05, batch_id: a1005, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: a1012, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: a1019, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: a1102, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-09, batch_id: a1109, adapter: shopify, status: ok}
+          - {roaster_id: a, run_date: 2026-11-16, batch_id: a1116, adapter: shopify, status: ok}
+          - {roaster_id: b, run_date: 2026-10-05, batch_id: b1005, adapter: shopify, status: ok}
+          - {roaster_id: c, run_date: 2026-10-19, batch_id: c1019, adapter: shopify, status: ok}
+          - {roaster_id: d, run_date: 2026-10-05, batch_id: d1005, adapter: shopify, status: ok}
+          - {roaster_id: d, run_date: 2026-10-19, batch_id: d1019, adapter: shopify, status: ok}
+          - {roaster_id: e, run_date: 2026-10-05, batch_id: e1005, adapter: shopify, status: ok}
+          - {roaster_id: e, run_date: 2026-10-19, batch_id: e1019, adapter: shopify, status: ok}
+          - {roaster_id: f, run_date: 2026-10-05, batch_id: f1005, adapter: shopify, status: ok}
+          - {roaster_id: f, run_date: 2026-10-19, batch_id: f1019, adapter: shopify, status: ok}
+          - {roaster_id: g, run_date: 2026-10-05, batch_id: g1005, adapter: shopify, status: ok}
+          - {roaster_id: g, run_date: 2026-11-16, batch_id: g1116, adapter: shopify, status: ok}
+          - {roaster_id: h, run_date: 2026-10-05, batch_id: h1005, adapter: shopify, status: ok}
+          - {roaster_id: h, run_date: 2026-11-16, batch_id: h1116, adapter: shopify, status: ok}
+          - {roaster_id: i, run_date: 2026-10-05, batch_id: i1005, adapter: shopify, status: ok}
+          - {roaster_id: i, run_date: 2026-11-16, batch_id: i1116, adapter: shopify, status: ok}
+          - {roaster_id: k, run_date: 2026-10-05, batch_id: k1005, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-10-12, batch_id: z1012, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-10-19, batch_id: z1019, adapter: squarespace, status: ok}
+          - {roaster_id: z, run_date: 2026-11-16, batch_id: z1116, adapter: squarespace, status: ok}
+    expect:
+      rows:
+        - {roaster_id: a, run_date: 2026-09-28, adapter: shopify, next_read: 2026-10-05, since_counted: false}
+        - {roaster_id: a, run_date: 2026-10-05, adapter: shopify, next_read: 2026-10-12, since_counted: false}
+        - {roaster_id: a, run_date: 2026-10-12, adapter: shopify, next_read: 2026-10-19, since_counted: false}
+        - {roaster_id: a, run_date: 2026-10-19, adapter: shopify, next_read: 2026-11-02, since_counted: false}
+        - {roaster_id: a, run_date: 2026-11-02, adapter: shopify, next_read: 2026-11-09, since_counted: false}
+        - {roaster_id: a, run_date: 2026-11-09, adapter: shopify, next_read: 2026-11-16, since_counted: false}
+        - {roaster_id: a, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: d, run_date: 2026-10-05, adapter: shopify, next_read: 2026-10-19, since_counted: true}
+        - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, next_read: 2026-11-16, since_counted: true}
+        - {roaster_id: h, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: i, run_date: 2026-10-05, adapter: shopify, next_read: 2026-11-16, since_counted: false}
+        - {roaster_id: i, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+        - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, next_read: null, since_counted: true}
+
+  - name: the_weeks_after_a_read_that_read_none
+    description: >-
+      int_unread_weeks: the weeks the roaster's adapter crawled between a read and the next one, since the last read that
+      counts. b is unread since 10-05 and c since 10-19; a held-out read ends the weeks before it (d, h).
+    model: int_unread_weeks
+    given:
+      - input: ref('int_roaster_reads')
+        rows:
+          - {roaster_id: a, run_date: 2026-09-28, adapter: shopify, next_read: 2026-10-05, since_counted: false}
+          - {roaster_id: a, run_date: 2026-10-05, adapter: shopify, next_read: 2026-10-12, since_counted: false}
+          - {roaster_id: a, run_date: 2026-10-12, adapter: shopify, next_read: 2026-10-19, since_counted: false}
+          - {roaster_id: a, run_date: 2026-10-19, adapter: shopify, next_read: 2026-11-02, since_counted: false}
+          - {roaster_id: a, run_date: 2026-11-02, adapter: shopify, next_read: 2026-11-09, since_counted: false}
+          - {roaster_id: a, run_date: 2026-11-09, adapter: shopify, next_read: 2026-11-16, since_counted: false}
+          - {roaster_id: a, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: d, run_date: 2026-10-05, adapter: shopify, next_read: 2026-10-19, since_counted: true}
+          - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, next_read: 2026-11-16, since_counted: true}
+          - {roaster_id: h, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: i, run_date: 2026-10-05, adapter: shopify, next_read: 2026-11-16, since_counted: false}
+          - {roaster_id: i, run_date: 2026-11-16, adapter: shopify, next_read: null, since_counted: true}
+          - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, next_read: null, since_counted: true}
+      - input: ref('int_crawled_weeks')
+        rows:
+          - {adapter: shopify, week: 2026-09-28}
+          - {adapter: shopify, week: 2026-10-05}
+          - {adapter: shopify, week: 2026-10-12}
+          - {adapter: shopify, week: 2026-10-19}
+          - {adapter: shopify, week: 2026-11-02}
+          - {adapter: shopify, week: 2026-11-09}
+          - {adapter: shopify, week: 2026-11-16}
+          - {adapter: squarespace, week: 2026-10-05}
+          - {adapter: squarespace, week: 2026-10-12}
+          - {adapter: squarespace, week: 2026-10-19}
+          - {adapter: squarespace, week: 2026-11-16}
+    expect:
+      rows:
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: d, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+        - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+        - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+        - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+        - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+        - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-10-12}
+        - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-10-19}
+        - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-11-16}
+
+  - name: how_many_weeks_in_a_row_read_none
+    description: >-
+      int_unread_spells: one row per read, with the weeks after it that read none of the roaster's products.
+    model: int_unread_spells
+    given:
+      - input: ref('int_unread_weeks')
+        rows:
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: b, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: c, run_date: 2026-10-19, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: d, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: d, run_date: 2026-10-19, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: e, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: f, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: g, run_date: 2026-10-05, adapter: shopify, week: 2026-11-16}
+          - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-10-12}
+          - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-10-19}
+          - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-11-02}
+          - {roaster_id: h, run_date: 2026-10-05, adapter: shopify, week: 2026-11-09}
+          - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-10-12}
+          - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-10-19}
+          - {roaster_id: k, run_date: 2026-10-05, adapter: squarespace, week: 2026-11-16}
+    expect:
+      rows:
+        - {roaster_id: b, run_date: 2026-10-05, weeks: 5}
+        - {roaster_id: c, run_date: 2026-10-19, weeks: 3}
+        - {roaster_id: d, run_date: 2026-10-05, weeks: 1}
+        - {roaster_id: d, run_date: 2026-10-19, weeks: 3}
+        - {roaster_id: e, run_date: 2026-10-05, weeks: 5}
+        - {roaster_id: f, run_date: 2026-10-05, weeks: 5}
+        - {roaster_id: g, run_date: 2026-10-05, weeks: 5}
+        - {roaster_id: h, run_date: 2026-10-05, weeks: 4}
+        - {roaster_id: k, run_date: 2026-10-05, weeks: 3}
+
+  - name: four_unread_weeks_take_a_roaster_off_the_list
+    description: >-
+      int_unread_roasters: unread for more than four crawled weeks (unread_delist_weeks) b is there; unread for three, c
+      isn't, nor is k, which is as long unread as b but whose connector ran in only three of those weeks. Of h's reads
+      the first is enough: the held-out one after it doesn't list it again.
+    model: int_unread_roasters
+    given:
+      - input: ref('int_unread_spells')
+        rows:
+          - {roaster_id: b, run_date: 2026-10-05, weeks: 5}
+          - {roaster_id: c, run_date: 2026-10-19, weeks: 3}
+          - {roaster_id: d, run_date: 2026-10-05, weeks: 1}
+          - {roaster_id: d, run_date: 2026-10-19, weeks: 3}
+          - {roaster_id: e, run_date: 2026-10-05, weeks: 5}
+          - {roaster_id: f, run_date: 2026-10-05, weeks: 5}
+          - {roaster_id: g, run_date: 2026-10-05, weeks: 5}
+          - {roaster_id: h, run_date: 2026-10-05, weeks: 4}
+          - {roaster_id: k, run_date: 2026-10-05, weeks: 3}
+    expect:
+      rows:
+        - {roaster_id: b}
+        - {roaster_id: e}
+        - {roaster_id: f}
+        - {roaster_id: g}
+        - {roaster_id: h}
+
+  - name: a_roaster_not_read_for_four_weeks_lists_nothing
+    description: >-
+      Shopify stores are read every week from 09-28 to 11-16 but 10-26, which so counts against none of them (a is read
+      in all). Unread since 10-05, for more than four weeks (unread_delist_weeks), b has no current run; unread for
+      three, c still has one. On 10-19 a held-out week that read some products (d) stops the count; one a person
+      rejected (e) and an empty one (f) don't, nor does a partial one that read nothing (g). Off the list by 11-09, h
+      isn't listed again by a held-out read but i is by one that counts. k is as long unread as b, but its connector
+      ran in only three of those weeks.
+    model: int_runs
+    given:
+      - input: ref('int_run_quality')
+        rows:
+          - {roaster_id: a, run_date: 2026-09-28, batch_id: a0928, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-05, batch_id: a1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-12, batch_id: a1012, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-19, batch_id: a1019, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-02, batch_id: a1102, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-09, batch_id: a1109, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-16, batch_id: a1116, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: b, run_date: 2026-10-05, batch_id: b1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: c, run_date: 2026-10-19, batch_id: c1019, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-10-05, batch_id: d1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-10-19, batch_id: d1019, partial: false, counted: false, products: 5, override_action: null}
+          - {roaster_id: e, run_date: 2026-10-05, batch_id: e1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: e, run_date: 2026-10-19, batch_id: e1019, partial: false, counted: false, products: 5, override_action: reject}
+          - {roaster_id: f, run_date: 2026-10-05, batch_id: f1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: f, run_date: 2026-10-19, batch_id: f1019, partial: false, counted: false, products: 0, override_action: null}
+          - {roaster_id: g, run_date: 2026-10-05, batch_id: g1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: g, run_date: 2026-11-16, batch_id: g1116, partial: true, counted: true, products: 0, override_action: null}
+          - {roaster_id: h, run_date: 2026-10-05, batch_id: h1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: h, run_date: 2026-11-16, batch_id: h1116, partial: false, counted: false, products: 5, override_action: null}
+          - {roaster_id: i, run_date: 2026-10-05, batch_id: i1005, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: i, run_date: 2026-11-16, batch_id: i1116, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: k, run_date: 2026-10-05, batch_id: k1005, partial: false, counted: true, products: 9, override_action: null}
+      # as int_unread_roasters has them from the same runs (the tests before this one, each on what the one before gives)
+      - input: ref('int_unread_roasters')
+        rows:
+          - {roaster_id: b}
+          - {roaster_id: e}
+          - {roaster_id: f}
+          - {roaster_id: g}
+          - {roaster_id: h}
+    expect:
+      rows:
+        - {roaster_id: a, run_date: 2026-09-28, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-10-05, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-10-12, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-10-19, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-11-02, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-11-09, is_latest_run: false, is_current: false}
+        - {roaster_id: a, run_date: 2026-11-16, is_latest_run: true, is_current: true}
+        - {roaster_id: b, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: c, run_date: 2026-10-19, is_latest_run: true, is_current: true}
+        - {roaster_id: d, run_date: 2026-10-05, is_latest_run: true, is_current: true}
+        - {roaster_id: e, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: f, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: g, run_date: 2026-10-05, is_latest_run: false, is_current: false}
+        - {roaster_id: g, run_date: 2026-11-16, is_latest_run: true, is_current: false}
+        - {roaster_id: h, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: i, run_date: 2026-10-05, is_latest_run: false, is_current: false}
+        - {roaster_id: i, run_date: 2026-11-16, is_latest_run: true, is_current: true}
+        - {roaster_id: k, run_date: 2026-10-05, is_latest_run: true, is_current: true}
 
   - name: fetch_coffees_are_recorded_else_counted
     description: >-

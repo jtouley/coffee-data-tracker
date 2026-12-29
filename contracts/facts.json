@@ -11433,7 +11433,7 @@
       {
        "name": "is_listed",
        "type": "BOOLEAN",
-       "description": "Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products it didn't read listed.",
+       "description": "Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products it didn't read listed. False once unread_delist_weeks weeks have passed without a read.",
        "required": true,
        "unique": false,
        "references": [],
@@ -17091,7 +17091,7 @@
       {
        "name": "is_listed",
        "type": "BOOLEAN",
-       "description": "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands.",
+       "description": "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. False for every coffee of a roaster once four crawled weeks have passed since a fetch last read any of its products, until one that counts does.",
        "required": false,
        "unique": false,
        "references": [],
@@ -20505,6 +20505,319 @@
      ]
     },
     {
+     "name": "int_crawled_runs",
+     "model": "int_crawled_runs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per adapter and run in which it read any store.",
+     "key": [
+      "adapter",
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The catalog adapter used (shopify, woocommerce, squarespace, square_online, generic).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The weekly run the attempt belongs to (its Monday).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "week",
+       "type": "DATE",
+       "description": "The Monday of its week.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_crawled_weeks",
+     "model": "int_crawled_weeks",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per adapter and week in which it read any store.",
+     "key": [
+      "adapter",
+      "week"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The catalog adapter used (shopify, woocommerce, squarespace, square_online, generic).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "week",
+       "type": "DATE",
+       "description": "The Monday of its week.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_roaster_reads",
+     "model": "int_roaster_reads",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster and run that read some of its products (int_run_quality), whether or not the week counts, with the next such run.",
+     "key": [
+      "roaster_id",
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The weekly run's date (the Monday of its week).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter that read it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "next_read",
+       "type": "DATE",
+       "description": "The roaster's next run that read some.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "since_counted",
+       "type": "BOOLEAN",
+       "description": "It is the roaster's last read that counts, or a later one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_unread_weeks",
+     "model": "int_unread_weeks",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per read of a roaster and week that its adapter crawled after it and before the next one, since the last read that counts: none of its products was read then.",
+     "key": [
+      "roaster_id",
+      "run_date",
+      "adapter",
+      "week"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run that read some.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter that read it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "week",
+       "type": "DATE",
+       "description": "The week that read none.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_unread_spells",
+     "model": "int_unread_spells",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per read of a roaster after which weeks were crawled that read none of its products (int_unread_weeks): how many in a row.",
+     "key": [
+      "roaster_id",
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run that read some.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "weeks",
+       "type": "BIGINT",
+       "description": "How many such weeks.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_unread_roasters",
+     "model": "int_unread_roasters",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster of which unread_delist_weeks crawled weeks in a row read no product, and none has counted since: nothing of it is listed (int_runs.is_current).",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_runs",
      "model": "int_runs",
      "export_of": null,
@@ -20641,7 +20954,7 @@
       {
        "name": "is_current",
        "type": "BOOLEAN",
-       "description": "A product seen in this run is listed now: the latest run, or any run since the latest complete (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs are all partial has every run current, so nothing it ever listed is delisted until a complete run lands.",
+       "description": "A product seen in this run is listed now: the latest run, or any run since the latest complete (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs are all partial has every run current, so nothing it ever listed is delisted until a complete run lands. Never true for a roaster once unread_delist_weeks (4) crawled weeks have passed since the last week that read any of its products (int_unread_roasters).",
        "required": true,
        "unique": false,
        "references": [],
@@ -27344,7 +27657,7 @@
   },
   {
    "id": "coffee-data-public-catalog",
-   "version": "3.7.0",
+   "version": "3.8.0",
    "path": "contracts/public-catalog.odcs.yaml",
    "name": "Coffee Data public catalog",
    "description": {
@@ -27462,7 +27775,7 @@
       {
        "name": "is_listed",
        "type": "BOOLEAN",
-       "description": "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands.",
+       "description": "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. False for every coffee of a roaster once four crawled weeks have passed since a fetch last read any of its products, until one that counts does.",
        "required": true,
        "unique": false,
        "references": [],
@@ -28016,7 +28329,7 @@
      "model": "public_price_event",
      "export_of": null,
      "layer": "public",
-     "description": "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed.",
+     "description": "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed.",
      "key": [
       "coffee_id",
       "variant_id",

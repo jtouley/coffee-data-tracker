@@ -597,6 +597,14 @@ erDiagram
     int_crawl_rule_inputs {
         varchar input_hash PK
     }
+    int_crawled_runs {
+        varchar adapter PK
+        date run_date PK
+    }
+    int_crawled_weeks {
+        varchar adapter PK
+        date week PK
+    }
     int_escaped_tag_inputs {
         varchar roaster_id PK
         varchar product_id PK
@@ -732,6 +740,10 @@ erDiagram
     int_roaster_fetch_history {
         varchar roaster_id PK
     }
+    int_roaster_reads {
+        varchar roaster_id PK
+        date run_date PK
+    }
     int_roaster_runs {
         varchar roaster_id PK
         date run_date PK
@@ -842,6 +854,19 @@ erDiagram
     int_tag_map {
         bigint escaped_tags PK
     }
+    int_unread_roasters {
+        varchar roaster_id PK
+    }
+    int_unread_spells {
+        varchar roaster_id PK
+        date run_date PK
+    }
+    int_unread_weeks {
+        varchar roaster_id PK
+        date run_date PK
+        varchar adapter PK
+        date week PK
+    }
     int_variant_grams {
         varchar grams_key PK
     }
@@ -896,6 +921,8 @@ erDiagram
 | `int_crawl_rule_coffees__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_coffees__pending` | intermediate | 8 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_crawl_rule_coffees.yml](../dbt/models/intermediate/int_crawl_rule_coffees.yml) |
 | `int_crawl_rule_inputs` | intermediate | 7 | One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_crawled_runs` | intermediate | 3 | One row per adapter and run in which it read any store. | unique_key: adapter, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_crawled_weeks` | intermediate | 2 | One row per adapter and week in which it read any store. | unique_key: adapter, week | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_escaped_tag_inputs` | intermediate | 9 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_escaped_tags` | intermediate | 2 | One row per distinct tag in the lake that holds a '&', with its HTML character references decoded (macros/html_entities.sql). | unique_key: raw_tag | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | unique_key: roaster_id, batch_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -925,6 +952,7 @@ erDiagram
 | `int_registry_added` | intermediate | 13 | One row per roaster the lake's registry records name (stg_registry_records): the newest name, city and state, from the open records alone and from all, its sources and since when. | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_registry_picked` | intermediate | 16 | One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from open sources only for a roaster one knows), before its city is cleaned. | unique_key: roaster_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_roaster_fetch_history` | intermediate | 5 | One row per roaster the lake has a fetch of: how its last max_failures runs went, and the first that read a catalog. | unique_key: roaster_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_roaster_reads` | intermediate | 5 | One row per roaster and run that read some of its products (int_run_quality), whether or not the week counts, with the next such run. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_roaster_runs` | intermediate | 18 | One row per roaster and run, over all of the run's attempts (a run counts, not an attempt). | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_roaster_sites` | intermediate | 8 | One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list has them, and its newest probe. | unique_key: roaster_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_run_manifest_roasters` | intermediate | 6 | One row per run and roaster that a manifest of the run lists, over all of the run's manifests. | unique_key: run_date, roaster_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -949,6 +977,9 @@ erDiagram
 | `int_tag_decisions__pending` | intermediate | 9 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
 | `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | unique_key: roaster_id, product_id, input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_tag_map` | intermediate | 2 | Not stated in the model's description. | unique_key: escaped_tags | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_unread_roasters` | intermediate | 1 | One row per roaster of which unread_delist_weeks crawled weeks in a row read no product, and none has counted since: nothing of it is listed (int_runs.is_current). | unique_key: roaster_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_unread_spells` | intermediate | 3 | One row per read of a roaster after which weeks were crawled that read none of its products (int_unread_weeks): how many in a row. | unique_key: roaster_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
+| `int_unread_weeks` | intermediate | 4 | One row per read of a roaster and week that its adapter crawled after it and before the next one, since the last read that counts: none of its products was read then. | unique_key: roaster_id, run_date, adapter, week | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_variant_grams` | intermediate | 4 | Not stated in the model's description. | unique_key: grams_key | [contracts/models/staging.odcs.yaml](../contracts/models/staging.odcs.yaml) |
 | `int_variant_grams__changes` | intermediate | 5 | Not stated in the model's description. | unique_key: _change_type, grams_key | [dbt/models/intermediate/int_variant_grams.yml](../dbt/models/intermediate/int_variant_grams.yml) |
 | `int_variant_grams__pending` | intermediate | 7 | Not stated in the model's description. | unique_key: grams_key | [dbt/models/intermediate/int_variant_grams.yml](../dbt/models/intermediate/int_variant_grams.yml) |
@@ -978,6 +1009,7 @@ erDiagram
 | `int_origin_captured.product_id` | yes |
 | `int_origin_captured.roaster_id` | yes |
 | `int_priced_products.roaster_id` | yes |
+| `int_roaster_reads.roaster_id` | yes |
 | `int_roaster_runs.roaster_id` | yes |
 | `int_run_manifest_roasters.roaster_id` | yes |
 | `int_run_picks.batch_id` | no |
@@ -1004,6 +1036,8 @@ erDiagram
 | `int_snapshots.roaster_id` | no |
 | `int_tag_decoding_parity.product_id` | yes |
 | `int_tag_decoding_parity.roaster_id` | yes |
+| `int_unread_spells.roaster_id` | yes |
+| `int_unread_weeks.roaster_id` | yes |
 
 ## staging
 

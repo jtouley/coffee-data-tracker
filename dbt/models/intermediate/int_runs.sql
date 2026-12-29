@@ -10,7 +10,8 @@ select
     cast((max(run_date) filter (where not partial) over (partition by roaster_id order by run_date rows between unbounded preceding and 1 preceding)) as date) as "prev_complete_run",
     cast((min(run_date) filter (where not partial) over (partition by roaster_id order by run_date rows between 1 following and unbounded following)) as date) as "next_complete_run",
     cast((run_date = max(run_date) over (partition by roaster_id)) as boolean) as "is_latest_run",
-    cast((run_date >= coalesce(max(run_date) filter (where not partial) over (partition by roaster_id), min(run_date) over (partition by roaster_id))) as boolean) as "is_current",
+    cast((j1."__j1_roaster_id" is null and run_date >= coalesce(max(run_date) filter (where not partial) over (partition by roaster_id), min(run_date) over (partition by roaster_id))) as boolean) as "is_current",
     cast((min_by(fetched_at, run_date) filter (where not partial) over (partition by roaster_id order by run_date rows between 1 following and unbounded following)) as timestamp with time zone) as "next_complete_at"
 from {{ ref('int_run_quality') }} as src
+left join (select "roaster_id" as "__key1", "roaster_id" as "__j1_roaster_id" from {{ ref('int_unread_roasters') }}) as j1 on src."roaster_id" = j1."__key1"
 where counted

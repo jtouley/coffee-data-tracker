@@ -479,6 +479,176 @@ schema:
   - name: override_reason
   - name: counted
     required: true
+- name: int_crawled_runs
+  physicalName: int_crawled_runs
+  physicalType: table
+  description: >-
+    One row per adapter and run in which it read any store.
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: filter, value: status = 'ok' and adapter is not null}
+  - {property: grain, value: [adapter, run_date]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: week
+    logicalType: date
+    physicalType: date
+    description: >-
+      The Monday of its week.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        date_trunc('week', run_date)
+# A roaster is only missed in a week in which the connector that reads it worked for some store: a crawl that didn't run
+# delists nobody, then or later.
+- name: int_crawled_weeks
+  physicalName: int_crawled_weeks
+  physicalType: table
+  description: >-
+    One row per adapter and week in which it read any store.
+  customProperties:
+  - {property: source, value: int_crawled_runs}
+  - {property: grain, value: [adapter, week]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+# A week held out as suspect did read some products, so it is a read. One a person rejected counts as missing, and an
+# empty one read none.
+- name: int_roaster_reads
+  physicalName: int_roaster_reads
+  physicalType: table
+  description: >-
+    One row per roaster and run that read some of its products (int_run_quality), whether or not the week counts, with the next such run.
+  customProperties:
+  - {property: source, value: int_run_quality}
+  - {property: filter, value: "(products is null or products > 0) and override_action is distinct from 'reject'"}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: adapter
+    description: >-
+      The adapter that read it.
+    customProperties:
+    - {property: from, value: stg_fetches.adapter}
+  - name: next_read
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next run that read some.
+    customProperties:
+    - {property: next, value: {column: run_date, per: [roaster_id], by: [run_date]}}
+  - name: since_counted
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It is the roaster's last read that counts, or a later one.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        max(run_date) filter (where counted) over (partition by roaster_id) <= run_date
+    - {property: default, value: false}
+- name: int_unread_weeks
+  physicalName: int_unread_weeks
+  physicalType: table
+  description: >-
+    One row per read of a roaster and week that its adapter crawled after it and before the next one, since the last read that counts: none of its products was read then.
+  customProperties:
+  - {property: source, value: int_roaster_reads}
+  - {property: pairs, value: {crawled: {model: int_crawled_weeks, 'on': {adapter: adapter}}}}
+  - property: filter
+    value: >-
+      since_counted and crawled.week > date_trunc('week', run_date)
+      and (next_read is null or crawled.week < date_trunc('week', next_read))
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The run that read some.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: adapter
+    description: >-
+      The adapter that read it.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: from, value: crawled.adapter}
+  - name: week
+    description: >-
+      The week that read none.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+    customProperties:
+    - {property: from, value: crawled.week}
+- name: int_unread_spells
+  physicalName: int_unread_spells
+  physicalType: table
+  description: >-
+    One row per read of a roaster after which weeks were crawled that read none of its products (int_unread_weeks): how many in a row.
+  customProperties:
+  - {property: source, value: int_unread_weeks}
+  - {property: grain, value: [roaster_id, run_date]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: weeks
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many such weeks.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+# A store that closed, moved or refuses us would otherwise stay listed, and in stock, for good (eval/run_quality). It is
+# listed again by its next week that counts, not by one held out as suspect, though such a week stops the count before
+# then. Its history is kept.
+- name: int_unread_roasters
+  physicalName: int_unread_roasters
+  physicalType: table
+  description: >-
+    One row per roaster of which unread_delist_weeks crawled weeks in a row read no product, and none has counted since: nothing of it is listed (int_runs.is_current).
+  customProperties:
+  - {property: source, value: int_unread_spells}
+  - {property: filter, value: weeks >= $unread_delist_weeks}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
 # One row per roaster-week that counts in history (int_run_quality: the latest successful batch, or the one an override
 # pins, and not a suspect run nobody has accepted), so re-running a week never double-counts. prev/next_run give each
 # roaster's run sequence; prev/next_complete_run skip its partial runs (a partial catalog can't show that a product is
@@ -487,7 +657,7 @@ schema:
 # only in part) lists what it read and leaves the products it didn't read as they were, instead of delisting them.
 # Without partial runs it equals is_latest_run, and the prev/next_complete_run columns equal prev/next_run. A roaster
 # whose counted runs are all partial has every run current: nothing it ever listed is delisted until a complete run
-# lands.
+# lands. No run of a roaster that wasn't read for weeks is current (int_unread_roasters).
 - name: int_runs
   physicalName: int_runs
   physicalType: table
@@ -496,6 +666,9 @@ schema:
   customProperties:
   - {property: source, value: int_run_quality}
   - {property: filter, value: counted}
+  - property: joins
+    value:
+      unread: {model: int_unread_roasters, 'on': {roaster_id: roaster_id}}
   properties:
   - name: roaster_id
     primaryKey: true
@@ -567,13 +740,15 @@ schema:
     description: >-
       A product seen in this run is listed now: the latest run, or any run since the latest complete (non-partial) one.
       Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs are all partial has every
-      run current, so nothing it ever listed is delisted until a complete run lands.
+      run current, so nothing it ever listed is delisted until a complete run lands. Never true for a roaster once
+      unread_delist_weeks (4) crawled weeks have passed since the last week that read any of its products
+      (int_unread_roasters).
     required: true
     customProperties:
     - property: expression
       value: >-
-        run_date >= coalesce(max(run_date) filter (where not partial) over (partition by roaster_id), min(run_date) over
-        (partition by roaster_id))
+        unread.roaster_id is null and run_date >= coalesce(max(run_date) filter (where not partial) over (partition by
+        roaster_id), min(run_date) over (partition by roaster_id))
   - name: next_complete_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}

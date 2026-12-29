@@ -25,6 +25,7 @@ import gzip
 import hashlib
 import io
 import ipaddress
+import os
 import re
 import tomllib
 import zipfile
@@ -59,6 +60,11 @@ _WRITE = {
     "write_statistics": True,
     "use_dictionary": True,
 }
+
+
+class GeoFileError(ValueError):
+    """A pinned geo file that is missing or isn't the locked one. Its message may go in a public issue: it holds
+    names and hashes from config/geo.lock, never a local path or the dataset's address."""
 
 
 def to_hex(ip: str) -> str:
@@ -377,7 +383,7 @@ def verify(lock: dict[str, dict], local: dict[str, Path]) -> None:
     for key in (DBIP, CITIES):
         got = sha256(local[key])
         if got != lock[key]["sha256"]:
-            raise ValueError(
+            raise GeoFileError(
                 f"{lock[key]['file']}: sha256 {got} is not the locked {lock[key]['sha256']} (config/geo.lock)"
             )
 
@@ -398,6 +404,35 @@ def locate(lock: dict[str, dict], cache: Path, fetch=None) -> dict[str, Path]:
         local[key] = dest
     verify(lock, local)
     return local
+
+
+def publish(repo: str, folder: Path) -> dict[str, str]:
+    """Upload the geo files `coffeedata geo-update` prepared (folder/geo/*.parquet) to the usage dataset's geo/, in
+    one commit: {file: "uploaded" | "already there"}. Add only: a name the dataset holds with other bytes is refused
+    (a lock may pin it), and nothing else in the dataset is touched. Run by the usage-geo workflow, never by hand."""
+    from huggingface_hub import CommitOperationAdd, HfApi
+    from huggingface_hub.hf_api import RepoFile
+
+    files = {p.relative_to(folder).as_posix(): p for p in sorted((folder / "geo").glob("*.parquet"))}
+    if len(files) != 2:
+        raise ValueError(f"expected the two files geo-update prepares, found {len(files)}")
+    api = HfApi(token=os.environ.get("HF_TOKEN"))
+    held = api.get_paths_info(repo, list(files), repo_type="dataset")
+    there = {f.path: f.lfs.sha256 if isinstance(f, RepoFile) and f.lfs else None for f in held}
+    done = {}
+    for name, path in files.items():
+        if name not in there:
+            done[name] = "uploaded"
+        elif there[name] == sha256(path):
+            done[name] = "already there"
+        else:
+            raise ValueError(f"{name} is already in the dataset with other contents; it is never replaced")
+    if new := [n for n, state in done.items() if state == "uploaded"]:
+        api.create_commit(
+            repo_id=repo, repo_type="dataset", commit_message="geo: add pinned reference files",
+            operations=[CommitOperationAdd(path_in_repo=n, path_or_fileobj=str(files[n])) for n in new],
+        )  # fmt: skip
+    return done
 
 
 def block(prefix: str) -> tuple[str, str] | None:

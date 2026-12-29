@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: covenant_served__public_market_weekly
-    contract_version: 3.7.0
+    contract_version: 3.8.0
   columns:
   - name: as_of_run
     data_type: date

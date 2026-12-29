@@ -840,6 +840,7 @@ release. If the publish is what failed, go to **f**.
 1. One roaster-week at a time: `accept` (a suspect catalog change is real), `reject` (drop that fetch: the week
    counts as missing for the roaster), or `use_batch` with `--batch <batch_id>` (count another ok fetch of that week).
    The override is uploaded to the lake at once; the next build applies it.
+   Four weeks missing in a row, rejected ones included, take the store off the list.
 
    ```sh
    gcloud run jobs execute build --region $REGION --wait \

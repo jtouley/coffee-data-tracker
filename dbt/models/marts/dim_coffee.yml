@@ -63,7 +63,8 @@ models:
   - name: is_listed
     data_type: boolean
     description: 'Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial
-      run keeps the products it didn''t read listed.'
+      run keeps the products it didn''t read listed. False once unread_delist_weeks weeks have passed
+      without a read.'
     data_tests:
     - not_null
   - name: origin_country

@@ -262,7 +262,7 @@ schema:
       value: one more each week it is listed
   - name: is_listed
     description: 'Listed now: seen in a current run of its roaster (int_runs.is_current), so a partial run keeps the products
-      it didn''t read listed.'
+      it didn''t read listed. False once unread_delist_weeks weeks have passed without a read.'
     required: true
     customProperties:
     - {property: from, value: stock.is_listed}

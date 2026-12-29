@@ -16,8 +16,9 @@ private usage dataset and in `build/usage.duckdb`, which no public job opens.
    first, then every test, so a failing check never stops a report. dbt reads only the files this build was given, in
    `build/usage-build/`, which goes when the build ends; the database moves to `build/usage.duckdb` (the project
    refuses any other target). dbt's output goes to `build/usage-dbt.log`.
-3. Prints counts only. With `--alerts-out`, writes the search-text detector's triage alert for
-   `python -m coffeedata.triage prod`: "N searches in week W matched the email pattern", never the text.
+3. Prints counts only. With `--alerts-out`, writes the triage alerts for `python -m coffeedata.triage usage`: whether
+   the reports were built and passed their checks and, when it ran, the search-text detector's ("N searches in week W matched the
+   email pattern", never the text).
 
 With `--alerts-out` it first reads the dataset's event file names for the newest stored day and writes the
 `prod:usage-events` alert (is the collector storing anything?); with no event stored it stops there, since there is
@@ -116,24 +117,36 @@ The warn tests become errors as their comments say: freshness and the bands afte
 
 ## The geo database
 
-**DB-IP "IP to City Lite"**, November 2026 release, CSV (7,777,816 rows). Licence: **CC BY 4.0** ("You are free to
+`config/geo.lock` names the pinned releases and their dates.
+
+**DB-IP "IP to City Lite"**, a monthly CSV (7,777,816 rows in November 2026). Licence: **CC BY 4.0** ("You are free to
 use this IP to City Lite database in your application, provided you give attribution to DB-IP.com", with a link back
 on pages that display or use its results). Bundling and redistribution are allowed with attribution; the privacy
 page and `docs/ATTRIBUTION.md` need "IP Geolocation by DB-IP" with a link (the beacons PR owns that text).
-**GeoNames `cities500`** with `admin1CodesASCII.txt`, downloaded 2026-11-13, **CC BY 4.0**.
+**GeoNames `cities500`** with `admin1CodesASCII.txt`, **CC BY 4.0**.
 
 `coffeedata geo-update` prepares them (`src/coffeedata/geo.py`): DB-IP becomes a range table (`ip_start`, `ip_end`
 as 32 hex digits, IPv4 IPv4-mapped; `country`, `region`, `city`; coordinates dropped; 58 MB); GeoNames becomes the
 names of every place of 50,000 people or more (2 MB). Preparing one download twice gives the same bytes, so the
 lock's sha256 can be checked by re-preparing. `--old-geo` prints how many stored events would change city.
 
-**Not in git** (58 MB, and a new one monthly): the two prepared files go in the usage dataset under `geo/`, named in
-the lock. Proposed fetch: the build copies them from the dataset into `build/geo/` (ignored) and checks the sha256
-before every build. **Owner step:** upload `geo/dbip-city-lite-2026-11.parquet` and `geo/geonames-2026-11-13.parquet`
-(made in this PR's session; or re-run `coffeedata geo-update` on the same downloads, whose sha256s are in the lock)
-to the usage dataset. DB-IP serves only the current month's file, so keep the prepared one.
+**Not in git** (58 MB, and a new one monthly): the two prepared files live in the usage dataset under `geo/`, named in
+the lock. The build copies them from there into `build/geo/` (ignored) and checks each sha256 before dbt runs.
 
-### What the consensus lookup resolves to, on the pinned file
+**To pin new files: upload first, then the lock.**
+1. Run the `usage-geo` workflow by hand on `main` (`.github/workflows/usage-geo.yml`). It downloads both sources,
+   runs `coffeedata geo-update`, and adds the two files to the usage dataset with `coffeedata geo-publish`. It only
+   adds: a name the dataset already holds with other contents is refused. That happens to a second run on a day when
+   GeoNames changed between the two: pin the first run's lock, or run it again the next day.
+2. Open a PR that replaces `config/geo.lock` with the one in the run's summary.
+
+The first lock was merged before its files were uploaded, so every weekly build failed until they were (issue #267).
+GeoNames' download changes daily, so a locked GeoNames file can't be prepared again later: the dataset's copy is the
+only one.
+
+### What the consensus lookup resolves to
+
+Measured on the November 2026 release, the first one chosen; not re-measured for later ones.
 
 **IPv6, weighted by DB-IP's real rows** (filler left out; 4,129,395 rows): for each row, the level that the block
 holding its first address resolves to. Rows stand in for the networks DB-IP tells apart, each counted once however

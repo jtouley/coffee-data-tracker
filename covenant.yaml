@@ -99,6 +99,7 @@ settings:
   source_roasters: {type: "VARCHAR[]"}
   suspect_drop_ratio: {type: DOUBLE}
   suspect_min_products: {type: INTEGER}
+  unread_delist_weeks: {type: INTEGER}
   verdict_definition: {type: VARCHAR, may_be_empty: true}
   verdict_model: {type: VARCHAR, may_be_empty: true}
 rules:

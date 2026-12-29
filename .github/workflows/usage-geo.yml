@@ -1,0 +1,55 @@
+# The usage reports' pinned IP-to-city files (docs/usage/README.md, "The geo database"): download DB-IP's and
+# GeoNames' public files, prepare them, add them to the private usage dataset's geo/, and print the config/geo.lock
+# that pins them. Run by hand, then open a PR with that lock: files first, pin second, so the lock never names a file
+# the dataset doesn't hold (issue #267: it did for five weeks, and usage-health failed every time).
+#
+# - It only adds: a file the dataset already holds is left alone, and one with other contents is refused (geo.publish).
+# - main's code only. The Hub write token is on the one step that uploads, never the steps that read the downloads.
+# - Nothing private is read or printed: both sources are public, and the summary holds names, dates and hashes.
+name: usage-geo
+on:
+  workflow_dispatch:
+    inputs:
+      dbip_month:
+        description: "DB-IP release to use, YYYY-MM (default: this month's)"
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: usage-geo
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {python-version: "3.12"}
+      - run: uv sync --locked
+      - name: Download and prepare the two files
+        env:
+          MONTH: ${{ inputs.dbip_month }}
+        run: |
+          month="${MONTH:-$(date -u +%Y-%m)}"
+          [[ $month =~ ^20[0-9]{2}-(0[1-9]|1[0-2])$ ]] || { echo "::error::dbip_month must be YYYY-MM"; exit 1; }
+          src="$RUNNER_TEMP/geo-src"; mkdir -p "$src"
+          get() { curl -sSf --retry 3 --proto '=https' --max-time 300 -o "$src/$1" "$2"; }
+          get dbip.csv.gz "https://download.db-ip.com/free/dbip-city-lite-$month.csv.gz"
+          get cities500.zip https://download.geonames.org/export/dump/cities500.zip
+          get admin1.txt https://download.geonames.org/export/dump/admin1CodesASCII.txt
+          uv run coffeedata geo-update --dbip "$src/dbip.csv.gz" --dbip-release "$month-01" \
+            --cities "$src/cities500.zip" --admin1 "$src/admin1.txt" --cities-release "$(date -u +%F)" \
+            --out "$RUNNER_TEMP/geo" --write-lock
+      - name: Add them to the usage dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          COFFEEDATA_USAGE: ${{ vars.USAGE_URL || format('hf://datasets/{0}/coffee-usage', github.repository_owner) }}
+        run: uv run coffeedata geo-publish --out "$RUNNER_TEMP/geo"
+      - name: The lock to pin, in a PR
+        run: |
+          { echo 'Replace `config/geo.lock` with this, in a PR:'; echo '```toml'; cat config/geo.lock; echo '```'; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          cat config/geo.lock

@@ -1,13 +1,16 @@
 from datetime import date
 
 import httpx
+import pytest
 import respx
 
 from coffeedata import ingest
-from coffeedata.models import Roaster
+from coffeedata.connectors import CONNECTORS
+from coffeedata.http import DeadlineReached, FetchError, PartialCatalog
+from coffeedata.models import CatalogItem, Roaster
 
 from .conftest import load
-from .lakehelp import product, run
+from .lakehelp import probe, product, run
 
 
 def _roasters():
@@ -107,3 +110,126 @@ def test_a_partial_fetch_is_never_a_stores_known_size(lake):
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product(str(i)) for i in range(5)])
     run(lake, "2026-10-26", "onyxcoffeelab.com", [product("0"), product("1")], partial=True)
     assert ingest.known_products(lake) == {"onyxcoffeelab.com": 5}
+
+
+MOVED = Roaster(roaster_id="moved.com", name="M", host="moved.com", platform="other")
+
+
+def _moved(lake, adapter="woocommerce", host="shop.moved.com"):
+    """A store its connector read, then a probe called generic."""
+    probe(lake, "2026-10-26", "moved.com", platform=adapter, final_host=host)
+    run(lake, "2026-10-26", "moved.com", [product("1")], adapter=adapter)
+    probe(lake, "2026-11-02", "moved.com", platform="other")
+
+
+def _item(r: Roaster, pid: str) -> CatalogItem:
+    return CatalogItem(roaster_id=r.roaster_id, product_id=pid, handle=pid, title="Kenya", url=f"https://{r.host}/{pid}",
+                       platform=r.adapter)  # fmt: skip
+
+
+def _crawl(lake, monkeypatch, answers: dict):
+    """Crawl MOVED with fetch_catalog answering per connector; (the fetches row, the (connector, host) asked)."""
+    asked = []
+
+    def fetch(client, r, *a, **k):
+        asked.append((r.adapter, r.host))
+        if isinstance(got := answers[r.adapter], Exception):
+            raise got
+        return [_item(r, p) for p in got]
+
+    monkeypatch.setattr(ingest, "fetch_catalog", fetch)
+    monkeypatch.setattr(ingest, "DEFERRED_ROUNDS", 0)  # no waiting for the retry of a block
+    ingest.run(lake, [MOVED], "2026-11-02", workers=1)
+    row = lake.connect().execute(
+        f"select adapter, status, products, coalesce(partial, false) from {lake.scan('fetches')} "
+        "where run_date = '2026-11-02'").fetchall()  # fmt: skip
+    return row, asked
+
+
+def test_a_generic_crawl_that_reads_nothing_asks_the_connector_that_worked(lake, monkeypatch):
+    _moved(lake)
+    row, asked = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": ["1", "2"]})
+    assert asked == [("generic", "moved.com"), ("woocommerce", "shop.moved.com")]
+    assert row == [("woocommerce", "ok", 2, False)]
+
+
+def test_a_generic_crawl_that_reads_the_store_asks_nobody_else(lake, monkeypatch):
+    _moved(lake)
+    row, asked = _crawl(lake, monkeypatch, {"generic": ["1"]})
+    assert asked == [("generic", "moved.com")] and row == [("generic", "ok", 1, False)]
+
+
+@pytest.mark.parametrize("before", [[], ValueError("not JSON"), FetchError("HTTP 404", status=404)])
+def test_the_empty_answer_stands_when_the_old_connector_reads_nothing_either(lake, monkeypatch, before):
+    _moved(lake)
+    row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": before})
+    assert row == [("generic", "ok", 0, False)]
+
+
+def _no_answer() -> FetchError:
+    e = FetchError("ConnectError https://moved.com/x")
+    e.__cause__ = httpx.ConnectError("reset")
+    return e
+
+
+@pytest.mark.parametrize("failure", [FetchError("HTTP 429", status=429), FetchError("HTTP 502", status=502), _no_answer(), DeadlineReached("the run's deadline"),
+                                     PartialCatalog("0 of 100 products read", [])])  # fmt: skip
+def test_a_passing_failure_of_the_old_connector_is_the_fetchs(lake, monkeypatch, failure):
+    _moved(lake)
+    row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": failure})
+    assert {r[:3] for r in row} == {("generic", "error", 0)}  # not an empty catalog: asked again this week
+    assert "moved.com" not in ingest._done_and_tried(lake, "2026-11-02")[0]
+
+
+def test_what_the_old_connector_reads_in_part_is_partial(lake, monkeypatch):
+    _moved(lake)
+    part = PartialCatalog("stopped", [_item(MOVED, "1")])
+    row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": part})
+    assert row == [("woocommerce", "ok", 1, True)]
+
+
+@pytest.mark.parametrize("adapter", ["shopify", "squarespace"])
+def test_a_platform_with_a_shared_budget_is_only_asked_by_its_own_job(lake, monkeypatch, adapter):
+    _moved(lake, adapter)
+    row, asked = _crawl(lake, monkeypatch, {"generic": []})
+    assert asked == [("generic", "moved.com")] and row == [("generic", "ok", 0, False)]
+
+
+def test_the_connector_before_is_never_asked_on_another_stores_host(lake):
+    _moved(lake, host="other-store.com")
+    assert ingest.connectors_before(lake, [MOVED])["moved.com"].host == "moved.com"
+
+
+@pytest.mark.parametrize("platform", ["shopify", "wix?", "squarespace?"])
+def test_a_store_that_moved_to_another_platform_is_left_there(lake, platform):
+    _moved(lake)
+    assert ingest.connectors_before(lake, [MOVED.model_copy(update={"platform": platform})]) == {}
+    assert "moved.com" in ingest.connectors_before(
+        lake, [MOVED.model_copy(update={"platform": "woocommerce?"})]
+    )
+
+
+def test_only_connectors_without_a_platform_budget_are_asked_again():
+    assert all(CONNECTORS[c].rps is None for c in ingest.ASKED_AGAIN)
+
+
+def test_a_blocked_fallback_is_retried_as_the_generic_crawls(lake, monkeypatch):
+    """A 429, then a 404 on the retry: the retry starts from the generic crawl again, whose empty answer stands."""
+    _moved(lake)
+    asked, answers = [], [FetchError("HTTP 429", status=429), FetchError("HTTP 404", status=404)]
+
+    def fetch(client, r, *a, **k):
+        asked.append(r.adapter)
+        if r.adapter == "generic":
+            return []
+        raise answers.pop(0)
+
+    monkeypatch.setattr(ingest, "fetch_catalog", fetch)
+    monkeypatch.setattr(ingest, "DEFERRED_ROUNDS", 1)
+    monkeypatch.setattr(ingest, "DEFERRED_BACKOFFS", (0.0,))
+    monkeypatch.setattr(ingest, "DEFERRED_SPREAD", 0.0)
+    ingest.run(lake, [MOVED], "2026-11-02", workers=1)
+    assert asked == ["generic", "woocommerce"] * 2
+    rows = lake.connect().execute(f"select adapter, status, products from {lake.scan('fetches')} "
+                                  "where run_date = '2026-11-02'").fetchall()  # fmt: skip
+    assert ("generic", "ok", 0) in rows and {a for a, *_ in rows} == {"generic"}

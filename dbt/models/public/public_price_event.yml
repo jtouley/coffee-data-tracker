@@ -5,13 +5,15 @@ models:
   description: 'One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event''s
     rows for the coffees in public_coffee. Price, availability and listing changes between consecutive
     successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never
-    removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed.'
+    removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed,
+    except that a roaster not read for four crawled weeks has nothing listed and no removals: nobody saw
+    them removed.'
   config:
     contract:
       enforced: true
   meta:
     contract: public_price_event
-    contract_version: 3.7.0
+    contract_version: 3.8.0
   columns:
   - name: run_date
     data_type: date
