@@ -85,7 +85,7 @@ build-constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-odcs-covenant = { url = "https://github.com/jtouley/covenant/archive/9e0f0b540ae2ae06f12eb3d7c5723601a5b85275.tar.gz" }  # coffee-move; the v0.5.0 release once it is out
+odcs-covenant = { url = "https://github.com/jtouley/covenant/archive/17a0cf49de5e0d9908fe84f4c05de52557d08a33.tar.gz" }  # coffee-move; the v0.5.0 release once it is out
 
 [build-system]
 requires = ["hatchling"]

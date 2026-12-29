@@ -67,7 +67,10 @@ def _environment():
     import jinja2
 
     env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False, extensions=["jinja2.ext.do"])
-    env.globals.update(env_var=_env_var, exceptions=SimpleNamespace(raise_compiler_error=_refuse))
+    # `execute`: a model is run here, never only read, so a setting is judged at once.
+    env.globals.update(
+        env_var=_env_var, execute=True, exceptions=SimpleNamespace(raise_compiler_error=_refuse)
+    )
     return env
 
 
