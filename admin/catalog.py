@@ -216,7 +216,7 @@ class Catalog:
                 "coffee_id": [r[0] for r in src_rows],
                 "kf_title": [classify.keyword_text(r[1]) for r in src_rows],
                 "kf_type": [classify.keyword_text(r[2]) for r in src_rows],
-                "kf_tags": [classify.keyword_text(" | ".join(r[3] or [])) for r in src_rows],
+                "kf_tags": [classify.keyword_text(" | ".join(products.decoded_tags(r[3]))) for r in src_rows],
             })  # fmt: skip
             con.register("kf_text", kf)
             con.execute(

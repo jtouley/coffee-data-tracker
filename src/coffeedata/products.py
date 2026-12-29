@@ -7,7 +7,10 @@ from one with no coffee. Nothing at crawl time classifies or extracts (ELT): ing
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Sequence
+from html.entities import html5
 
 from . import classify, extract
 from .classify import KeywordFilter
@@ -25,7 +28,34 @@ def input_hash_sql(alias: str = "s") -> str:
     return INPUT_HASH_SQL.format(s=alias)
 
 
+# An HTML character reference that ends in ';', as the build's macro decode_html_entities reads one.
+_REFERENCE = re.compile(r"&(?:#(?:[0-9]+|[xX][0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));")
+
+
+def _character(ref: re.Match) -> str:
+    if name := ref[1]:
+        return html5.get(name + ";", ref[0])  # html.unescape would read "&notes;" as "¬es;"
+    try:
+        return html.unescape(ref[0])
+    except ValueError:  # more digits than Python reads: past the last character, as "&#9999999;" is
+        return "\ufffd"
+
+
+def decoded(text: str) -> str:
+    """`text` with its HTML character references decoded, until none is left: some stores send their tags escaped, some
+    twice. So it says the same of a tag as the lake has it and of one that the build has decoded already, and every
+    reader decides alike (tests/test_html_entities.py)."""
+    while "&" in text and (once := _REFERENCE.sub(_character, text)) != text:
+        text = once
+    return text
+
+
+def decoded_tags(tags: Sequence[str] | None) -> list[str]:
+    return [decoded(t) for t in tags or []]
+
+
 def item(title, product_type, tags, grams, body_hash, body_text) -> CatalogItem:
+    """A product version as the rules read it, from the lake's raw tags or the build's decoded ones."""
     return CatalogItem(
         roaster_id="",
         product_id="",
@@ -34,7 +64,7 @@ def item(title, product_type, tags, grams, body_hash, body_text) -> CatalogItem:
         title=title or "",
         platform="",
         product_type=product_type or "",
-        tags=tags or [],
+        tags=decoded_tags(tags),
         variants=[Variant(variant_id=str(i), grams=g) for i, g in enumerate(grams or [])],
         body_hash=body_hash or "",
         body_text=body_text or "",

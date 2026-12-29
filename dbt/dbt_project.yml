@@ -206,7 +206,6 @@ models:
       int_build_accepts: {+materialized: view}
       int_city_candidates: {+materialized: view}
       int_coffee_notes: {+materialized: view}
-      int_decoded_records: {+materialized: view}
       int_last_reset: {+materialized: view}
       int_listed_tags: {+materialized: view}
       int_manifest_listings: {+materialized: view}

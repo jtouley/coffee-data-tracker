@@ -263,7 +263,7 @@ It lives in intermediate.
 As in the table in [section 3](#3-layers-folders-and-prefixes). Every build re-derives everything from raw
 ([section 2](#2-idempotent-builds-immutable-ingestion)), but for the Python models. Those run a rule once per distinct
 input, and most inputs of a week were there the week before, so they keep the rows of the build in use whose input is as
-it was: `int_products`, `int_variant_grams`, `int_crawl_rule_coffees` and `int_tag_decisions`.
+it was: `int_products`, `int_variant_grams` and `int_crawl_rule_coffees`.
 
 - **The contract says so, not the model**: `incremental: {from: <inputs model>, fingerprint: row_input_hash}`. covenant writes
   `<model>__pending`, the rows of the inputs model to work out, and the model reads that one alone.
@@ -313,7 +313,7 @@ Not yet met, each for a change of its own:
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. What is public is a flag (`dec_roaster_state.is_public`, `dec_market_coffees.is_public`) |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_listed_tags`, `int_decoded_records`, `int_uncounted_records`; over builds: `int_past_builds`, `int_build_accepts`, `int_band_metrics`) read raw (its base models) outside staging, and so does the test `catalog_volume_vs_last_build` |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and six intermediate models (over snapshots: `int_snapshots`, `int_listed_tags`, `int_uncounted_records`; over builds: `int_past_builds`, `int_build_accepts`, `int_band_metrics`) read raw (its base models) outside staging, and so does the test `catalog_volume_vs_last_build` |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
 | 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |

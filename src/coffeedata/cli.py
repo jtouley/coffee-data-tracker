@@ -880,14 +880,12 @@ def _snapshot(args: argparse.Namespace, lake: Lake, served: str | None) -> dict 
 
 
 def _print_reports(db: Path) -> None:
-    """What the owner reads after a build: the published coverage against it, which products python_readers_agree_on_tags
-    fails on, and what it changes against the served release, per reason. Only reports, so none stops the build's
-    record, whatever a crashed dbt step left of coffee.duckdb."""
+    """What the owner reads after a build: the published coverage against it, and what it changes against the
+    served release, per reason. Only reports, so none stops the build's record, whatever a crashed dbt step left of coffee.duckdb."""
     from . import quality
 
     for what, lines in (
         ("coverage claim", quality.coverage_claim_messages),
-        ("tag parity", quality.tag_parity_messages),
         ("release notes", quality.release_notes),
     ):
         try:

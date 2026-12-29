@@ -676,25 +676,6 @@ unit_tests:
         - {roaster_id: r, batch_id: b2, coffees: 1}
         - {roaster_id: s, batch_id: b2, coffees: 0}
 
-  - name: tag_decoding_parity_keeps_what_differs
-    description: One row for each product and version that the two readings of its tags decide differently, and no other.
-    model: int_tag_decoding_parity
-    given:
-      - input: ref('int_escaped_tag_inputs')
-        rows:
-          - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
-          - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
-          - {roaster_id: r, product_id: o, input_hash: same, title: Mug}
-      - input: ref('int_tag_decisions')
-        format: sql
-        rows: |
-          select 'h' as input_hash, ['is_coffee'] as differs
-          union all select 'same', []::varchar[]
-    expect:
-      rows:
-        - {roaster_id: r, product_id: p, input_hash: h, title: Kochere}
-        - {roaster_id: s, product_id: q, input_hash: h, title: Kochere}
-
   - name: what_the_lake_holds_of_the_builds_run
     description: >-
       dec_run_record: the build's run, whether one of its ingests set out to fetch every roaster, and its first

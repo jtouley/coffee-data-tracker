@@ -220,11 +220,12 @@ def product_signals(p: dict, name: str, domain: str, known: KnownRoasters) -> di
     product_type, tags, variants, body_hash, body_text, handle). Rules only: no verdict is asked or read."""
     variants = p.get("variants") or []
     options = [(v.get("title"), v.get("price"), v.get("grams")) for v in variants]
+    tags = products.decoded_tags(p.get("tags"))
     grams = bag_weight.product_grams(
-        p.get("title"), p.get("body_text"), options, tags=p.get("tags") or [], handle=p.get("handle")
+        p.get("title"), p.get("body_text"), options, tags=tags, handle=p.get("handle")
     )
     item = products.item(
-        p.get("title"), p.get("product_type"), p.get("tags"), grams, p.get("body_hash"), p.get("body_text")
+        p.get("title"), p.get("product_type"), tags, grams, p.get("body_hash"), p.get("body_text")
     )
     is_coffee, _ = products.decide(item, None)
     named = is_coffee and named_coffee(item.title, item.product_type, item.tags)

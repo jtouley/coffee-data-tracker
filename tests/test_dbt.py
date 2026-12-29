@@ -1190,7 +1190,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=155 " in r.stdout
+    assert "PASS=154 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1566,8 +1566,7 @@ def test_wholesale_twins_count_in_no_weekly_or_roaster_number(lake, tmp_path):
 def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
     """Some stores' APIs escape tags (WooCommerce term names: "Parts &amp; Equipment"). The build decodes them,
     so the classifier reads the tag the store shows; the lake keeps the raw value, and the product-version key
-    (input_hash) stays over it, so stored verdicts and enrichments still join. These escapes decide nothing
-    differently, so the Python readers of raw tags agree with the build and it passes."""
+    (input_hash) stays over it, so stored verdicts and enrichments still join."""
     from coffeedata import products
 
     rid = "onyxcoffeelab.com"
@@ -1584,8 +1583,6 @@ def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
         (["Parts & Equipment"],),
     ]
     assert con.execute("select coffees from int_fetch_coffees").fetchall() == [(1,)]
-    assert con.execute("select count(*) from int_escaped_tag_inputs").fetchone() == (2,)
-    assert con.execute("select count(*) from int_tag_decoding_parity").fetchone() == (0,)
     keys = dict(con.execute("select product_id, input_hash from int_snapshots").fetchall())
     con.close()
     raw = duckdb.connect().execute(
@@ -1598,34 +1595,36 @@ def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
     }
 
 
-def test_the_build_fails_when_raw_and_decoded_tags_decide_differently(lake, tmp_path):
-    """registry.py, enrich.py and verdict.py read raw tags; the build reads decoded ones. A tag whose decoding
-    flips a rule (here "Parts&nbsp;", a gear tag only once decoded) makes them disagree, and
-    python_readers_agree_on_tags fails the build, naming the product. The models themselves still build."""
-    from coffeedata import quality
+def test_a_gear_tag_that_shows_once_decoded_is_gear_to_every_reader(lake, tmp_path):
+    """The build reads decoded tags, and the crawl, the enrichment job and the verdict job the lake's raw ones. "Parts&nbsp;"
+    is a gear tag only once decoded, so the rules decode what they are given (products.item): P is no coffee to any of
+    them, and no filter of the owner's on a tag misses it for its escapes."""
+    from coffeedata import classify, enrich, verdict
 
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
     part = product("P", title="Coffee P Roast") | {"tags": ["Parts&nbsp;"]}
+    gift = product("G", title="Coffee G Roast") | {"tags": ["Gifts &amp; Sets"]}
     bean = product("K", title="Kenya Kamwangi AA Washed") | {"tags": ["Coffee &gt; Single Origin"]}
-    run(lake, "2026-10-19", rid, [part, bean], coffees=None)
-    r = build(lake, tmp_path, check=False)
-    assert r.returncode != 0
-    failed = re.findall(r"in test (\w+) \(", r.stdout)
-    assert failed == ["odcs__int_tag_decoding_parity__python_readers_agree_on_tags"], r.stdout[-4000:]
-    assert "Got 1 result" in r.stdout and " ERROR=1 " in r.stdout
-    db = tmp_path / "coffee.duckdb"
-    con = duckdb.connect(str(db), read_only=True)
-    # The build decides with the decoded tag: P is a part, not a coffee; the raw tag would make it one.
-    assert con.execute("select product_id from dim_coffee").fetchall() == [("K",)]
-    assert con.execute("select coffees from int_fetch_coffees").fetchall() == [(1,)]
-    rows = con.execute("select product_id, raw_tags, tags, differs from int_tag_decoding_parity").fetchall()
+    run(lake, "2026-10-19", rid, [part, gift, bean], coffees=None)
+    con = build(lake, tmp_path)
+    assert con.execute("select product_id from dim_coffee order by 1").fetchall() == [("G",), ("K",)]
+    assert con.execute("select coffees from int_fetch_coffees").fetchall() == [(2,)]
+    keys = dict(con.execute("select product_id, input_hash from int_snapshots").fetchall())
     con.close()
-    every = ["is_coffee", "excluded", "rules", "rules_with_coffee_verdict"]
-    assert rows == [("P", ["Parts&nbsp;"], ["Parts\u00a0"], every)]
-    head, example = quality.tag_parity_messages(db)
-    assert head.startswith("1 products decide differently on raw and decoded tags")
-    assert example.startswith(f"{rid}:P 'Coffee P Roast': {', '.join(sorted(every))} differ")
+    with lake.connect() as crawl:
+        crawl.execute("create temp table int_last_ok_fetch as select ? as roaster_id, batch_id, null::int as coffees, "
+                      f"3 as products from {lake.scan('snapshots')} limit 1", [rid])  # fmt: skip
+        crawl.execute(f"create temp table int_fetch_coffees ({registry.FETCH_COFFEES})")
+        registry.count_last_ok(lake, crawl)
+        assert crawl.execute("select coffees from int_fetch_coffees").fetchall() == [(2,)]
+    assert {c["product_id"] for c in enrich.candidates(lake)} <= {"G", "K"}
+    asked = {r["input_hash"]: r for r in verdict.pending(lake, "m", 10, ())}
+    assert asked.keys() == {keys["G"], keys["K"]}  # the version's key is over the raw tags still
+    sets = (classify.KeywordFilter("gifts & sets", "tags"),)
+    assert [r["input_hash"] for r in verdict.pending(lake, "m", 10, sets)] == [keys["K"]]
+    # what Claude is shown is the listing as the store sent it, as every stored verdict was asked
+    assert "Tags: Gifts &amp; Sets\n" in verdict.listing(verdict.item(asked[keys["G"]]))
 
 
 # Each error-severity guard that no input can trip through the models (its model's own filter already keeps such rows

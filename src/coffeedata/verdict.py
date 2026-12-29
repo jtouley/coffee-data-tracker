@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime
 from importlib import resources
 from typing import cast
 
-from . import classify, extract
+from . import classify, extract, products
 from .classify import excluded
 from .lake import Lake, new_batch_id
 from .models import CatalogItem, Variant
@@ -194,6 +194,7 @@ def require(allow_rules_only: bool = False) -> bool:
 
 
 def item(r: dict) -> CatalogItem:
+    """A version as Claude is shown it: its tags as the store sent them. The rules read `as_read`."""
     return CatalogItem(
         roaster_id="",
         product_id="",
@@ -205,6 +206,13 @@ def item(r: dict) -> CatalogItem:
         tags=r["tags"] or [],
         variants=[Variant(variant_id=str(i), grams=g) for i, g in enumerate(r["grams"] or [])],
         body_text=r.get("body_text") or "",
+    )
+
+
+def as_read(r: dict) -> CatalogItem:
+    """A version as the rules read it, here as in the build: its tags decoded (products.item)."""
+    return products.item(
+        r["title"], r["product_type"], r["tags"], r["grams"], r.get("body_hash"), r.get("body_text")
     )
 
 
@@ -272,7 +280,7 @@ def pending(lake: Lake, model_id: str, limit: int, filters: tuple | None = None)
         filters = decisions.served_prefilter(lake)
     out = []
     for r in _pending_rows(lake, model_id):
-        if not excluded(item(r), filters):
+        if not excluded(as_read(r), filters):
             out.append(r)
             if len(out) >= limit:
                 break
@@ -299,7 +307,7 @@ def split_pending(lake: Lake, model_id: str, filters, limit: int) -> tuple[list[
     todo: list[dict] = []
     excluded_by_filter: list[dict] = []
     for r in _pending_rows(lake, model_id):
-        it = item(r)
+        it = as_read(r)
         if classify.exclusion(it) is not None:
             continue
         if hit := classify.keyword_match(it, filters):
@@ -551,11 +559,11 @@ def judge(
 
     def one(i_r: tuple[int, dict]) -> tuple[int, bool]:
         i, r = i_r
-        it = item(r)
+        it = as_read(r)
         if excluded(it):
             return i, False
         try:
-            msg = client.messages.create(**request(it, model_id))
+            msg = client.messages.create(**request(item(r), model_id))
             with lock:
                 _add_usage(total, msg)
             label = parse(msg)
@@ -565,7 +573,7 @@ def judge(
         return i, label == "coffee" if label in ("coffee", "not_coffee") else is_coffee(it)
 
     indexed = list(enumerate(rows))
-    first = next((k for k, (_, r) in enumerate(indexed) if not excluded(item(r))), None)
+    first = next((k for k, (_, r) in enumerate(indexed) if not excluded(as_read(r))), None)
     out = dict([one(indexed.pop(first))]) if first is not None else {}
     with ThreadPoolExecutor(workers) as pool:
         out |= dict(pool.map(one, indexed))

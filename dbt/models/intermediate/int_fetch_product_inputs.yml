@@ -2,11 +2,12 @@
 version: 2
 models:
 - name: int_fetch_product_inputs
-  description: One row per fetch and product, for every ok fetch whose crawl recorded no coffee count
-    (ELT), with what the crawl's coffee rule reads. Fetches from before ELT keep the count their crawl
-    recorded, so they aren't here. The row is picked first (int_uncounted_products) and its tags are decoded
-    after, for the same reason as in int_escaped_tag_inputs. A batch holds one row per product; the order
-    only makes a repeat pick the same row.
+  description: 'One row per fetch and product, for every ok fetch whose crawl recorded no coffee count
+    (ELT), with what the crawl''s coffee rule reads. Fetches from before ELT keep the count their crawl
+    recorded, so they aren''t here. The row is picked first (int_uncounted_products) and its tags are
+    decoded after: a window keeps every column it is given for every row, and int_tag_map''s one value
+    holds thousands of tags. A batch holds one row per product; the order only makes a repeat pick the
+    same row.'
   config:
     contract:
       enforced: true

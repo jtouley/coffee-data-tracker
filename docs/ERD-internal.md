@@ -909,18 +909,8 @@ erDiagram
         varchar adapter PK
         date week PK
     }
-    int_decoded_records {
-        varchar roaster_id PK
-        varchar batch_id PK
-        varchar product_id PK
-    }
     int_earlier_runs {
         varchar roaster_id PK
-    }
-    int_escaped_tag_inputs {
-        varchar roaster_id PK
-        varchar product_id PK
-        varchar input_hash PK
     }
     int_escaped_tags {
         varchar raw_tag PK
@@ -1208,24 +1198,6 @@ erDiagram
     int_stored_runs {
         date run_date PK
     }
-    int_tag_decision_inputs {
-        varchar input_hash PK
-    }
-    int_tag_decisions {
-        varchar input_hash PK
-    }
-    int_tag_decisions__changes {
-        varchar _change_type PK
-        varchar input_hash PK
-    }
-    int_tag_decisions__pending {
-        varchar input_hash PK
-    }
-    int_tag_decoding_parity {
-        varchar roaster_id PK
-        varchar product_id PK
-        varchar input_hash PK
-    }
     int_tag_map {
         bigint escaped_tags PK
     }
@@ -1312,9 +1284,7 @@ erDiagram
 | `int_crawl_rule_inputs` | intermediate | 7 | One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees is made from. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_crawled_runs` | intermediate | 3 | One row per adapter and run in which it read any store. | unique_key: adapter, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_crawled_weeks` | intermediate | 2 | One row per adapter and week in which it read any store. | unique_key: adapter, week | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
-| `int_decoded_records` | intermediate | 11 | One row per record of the lake whose tags change when decoded, with both forms. | unique_key: roaster_id, batch_id, product_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_earlier_runs` | intermediate | 4 | One row per roaster with a fetch before the run this build is of: what those runs showed of it. | unique_key: roaster_id | [contracts/models/build-history.odcs.yaml](../contracts/models/build-history.odcs.yaml) |
-| `int_escaped_tag_inputs` | intermediate | 9 | One row per roaster, product and version in the lake whose tags change when decoded, with the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build reads). | unique_key: roaster_id, product_id, input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_escaped_tags` | intermediate | 2 | One row per distinct tag in the lake that holds a '&', with its HTML character references decoded (macros/html_entities.sql). | unique_key: raw_tag | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_fetch_coffees` | intermediate | 3 | One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT: classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter). | unique_key: roaster_id, batch_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_fetch_product_inputs` | intermediate | 9 | One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the crawl's coffee rule reads. | unique_key: roaster_id, batch_id, product_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -1377,11 +1347,6 @@ erDiagram
 | `int_snapshot_variants` | intermediate | 13 | One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order. | unique_key: coffee_id, run_date, position | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_snapshots` | intermediate | 18 | One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available. | unique_key: coffee_id, run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_stored_runs` | intermediate | 5 | One row per run the lake holds a manifest or a fetch of. | unique_key: run_date | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
-| `int_tag_decision_inputs` | intermediate | 8 | One row per product version (input_hash) of int_escaped_tag_inputs: everything a row of int_tag_decisions is made from. | unique_key: input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
-| `int_tag_decisions` | intermediate | 3 | Not stated in the model's description. | unique_key: input_hash | [contracts/models/intermediate.odcs.yaml](../contracts/models/intermediate.odcs.yaml) |
-| `int_tag_decisions__changes` | intermediate | 4 | Not stated in the model's description. | unique_key: _change_type, input_hash | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
-| `int_tag_decisions__pending` | intermediate | 9 | Not stated in the model's description. | unique_key: input_hash | [dbt/models/intermediate/int_tag_decisions.yml](../dbt/models/intermediate/int_tag_decisions.yml) |
-| `int_tag_decoding_parity` | intermediate | 7 | One row per int_escaped_tag_inputs row (roaster, product and version) where the rules decide differently on the raw and the decoded tags, so the Python readers of the lake would disagree with the build. | unique_key: roaster_id, product_id, input_hash | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_tag_map` | intermediate | 2 | Not stated in the model's description. | unique_key: escaped_tags | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_uncounted_products` | intermediate | 9 | One row per product of a fetch whose crawl recorded no coffee count: its newest record there. | unique_key: roaster_id, batch_id, product_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
 | `int_uncounted_records` | intermediate | 10 | One row per record of the lake (a product a store listed, as a batch read it) from an ok fetch whose crawl recorded no coffee count (stg_fetches.coffees is null: an ELT crawl loads without classifying), its tags as the store sent them. | unique_key: roaster_id, batch_id, product_id | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -1403,11 +1368,6 @@ erDiagram
 | `int_coffee_notes.coffee_id` | yes |
 | `int_coffee_variants.coffee_id` | yes |
 | `int_coffee_variants.variant_id` | no |
-| `int_decoded_records.batch_id` | yes |
-| `int_decoded_records.product_id` | yes |
-| `int_decoded_records.roaster_id` | yes |
-| `int_escaped_tag_inputs.product_id` | yes |
-| `int_escaped_tag_inputs.roaster_id` | yes |
 | `int_fetch_coffees.batch_id` | yes |
 | `int_fetch_coffees.roaster_id` | yes |
 | `int_fetch_product_inputs.batch_id` | yes |
@@ -1457,8 +1417,6 @@ erDiagram
 | `int_snapshots.coffee_id` | yes |
 | `int_snapshots.product_id` | no |
 | `int_snapshots.roaster_id` | no |
-| `int_tag_decoding_parity.product_id` | yes |
-| `int_tag_decoding_parity.roaster_id` | yes |
 | `int_uncounted_products.batch_id` | yes |
 | `int_uncounted_products.product_id` | yes |
 | `int_uncounted_products.roaster_id` | yes |
