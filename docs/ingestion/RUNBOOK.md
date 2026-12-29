@@ -100,6 +100,8 @@ echo "pin: ${PINNED:?not verified. STOP: pin nothing}"
 Don't pin an older commit's image to get past this without meaning to run that older code. One from before covenant
 builds and serves as it did then; once a newer image is pinned again, its first job goes on from the release that the
 older one served last (`build.ready`), and of the others the older one served, `rollback` finds one only by `--to`.
+An app or admin image from before covenant doesn't take covenant's build ids, which are longer: its admin can't open or
+roll back to such a build, and usage events that name one are turned away, until the older code has served a build.
 
 "No valid provenance": the image was pushed but signing failed, or it wasn't built by `deploy.yml` on main from
 that commit. **Re-run failed jobs** on the run builds, pushes and signs it again. Until the script prints an image,
@@ -983,24 +985,25 @@ gets one day worse each day until this week's release is served.
 | nothing fixed | red | broken from Wednesday |
 
 **f. The build ran but its publish failed.** The `ingest job build failed` email arrives, and the execution's log
-shows the build's result followed by an error from `coffeedata publish` (it tries five times before it fails).
-Nothing is lost: the release, its `builds` row and the served pointer are recorded in the staging bucket, and only
-the upload to the dataset is missing. Until it is sent, readers of the dataset (Tuesday's `site` run, the public
-export) still see last week's release.
+shows the build's result followed by an error from `coffeedata publish` (it tries for about two minutes before it
+fails). Nothing of the build reached the dataset, so its readers (Tuesday's `site` run, the public export) still get
+last week's release. The build itself went with the machine it was made on: a publish-only execution has nothing to
+send, and says `no build on this machine, so no release is sent`.
 
-**Don't rebuild.** A rebuild takes a new build id and stamps a second release for the same week. Send what is
-staged, with a publish-only execution, once the cause (the dataset unreachable, a rejected or missing token) is
-fixed:
+**Run the build again**, once the cause (the dataset unreachable, a rejected or missing token) is fixed. It takes about
+as long as the first time, uses the verdicts already stored, and stamps no second release, since the first never
+arrived:
 
 ```sh
-gcloud run jobs execute build --region $REGION --wait --args='coffeedata publish --message republish'
+gcloud run jobs execute build --region $REGION --wait
 ```
 
-Its log ends `published N files to hf://...`; then confirm with **e**. A publish sends everything staged, whichever
-job staged it, so a later job's publish from the same staging bucket also sends the release: `fetch-health`
-publishes after a check (it is polled again on Tuesday from 10:07 UTC), and so does the next run of any other job.
-The release can therefore appear without anyone acting on the alert; **e** tells you whether it has. If it was served after 11:17,
-`gh workflow run weekly -f rollback_to=served` exports it (above).
+Then confirm with **e**. If it was served after 11:17, `gh workflow run weekly -f rollback_to=served` exports it (above).
+
+The same goes for a publish that says `another machine served or took back a build; nothing was sent`: a draft, a
+publish or a rollback was sent while this one was being built. The newer one stays, and a new build is compared with it.
+The admin starts none of them while the build or publish job runs. The other way round, look whether one is running
+before you start the build by hand.
 
 ### 5.2 A Tuesday job failed its precondition (the chain: merge, enrich-week, build)
 
@@ -1176,7 +1179,7 @@ Now three things stop that from happening silently:
   uses the verdicts already stored, and its gate decides whether the release is served. The execution still fails,
   so the `ingest job build failed` email arrives. Every step of that chain is the same: it runs whatever the steps
   before it did, and its own failure fails the execution. That includes the publish (#83): a publish that fails
-  leaves the release recorded and staged but not in the dataset (§5.1 f sends it), and before this it exited 0 and
+  leaves last week's release in the dataset (§5.1 f says to build again), and before this it exited 0 and
   the first sign was Tuesday's red `site` run. The rebuild and backfill commands in §5 use the same chain
   (`tests/test_discover_probe_jobs.py` runs them all with each step failing in turn). A batch submit that Claude
   rejects (a revoked key, an outage) fails the same way; a finished batch whose results can't be read yet stays

@@ -16,6 +16,8 @@ from coffeedata import control, quality
 from coffeedata.connectors import CONNECTORS
 from coffeedata.lake import Lake, no_files
 
+from .health import verdict
+
 # A build passed when its gate row says so and no node failed: quality.builds' rule (and dbt stg_builds'), checked
 # against it in tests/test_admin.py, written here once so the admin reads it through the request's connection.
 PASSED = (
@@ -101,7 +103,7 @@ def builds(lake: Lake, con, run_date: str | None = None, drafts: bool = False) -
             except select build_id from {lake.scan("serving_log")} where build_id is not null)"""
     sql = f"""
         select build_id, any_value(run_date)::varchar as run_date, max(built_at) as built_at,
-               {PASSED} as passed,
+               {PASSED} as passed, coalesce(bool_or(kind = 'held'), false) as held,
                any_value(git_sha) as git_sha, any_value(ci_run_url) as ci_run_url,
                any_value(dbt_version) as dbt_version, max(duration_s) as duration_s
         from {scan} where build_id is not null {where}
@@ -219,7 +221,6 @@ def week(lake: Lake, con, run_date: str) -> dict:
         stages[job] = mine[-1]["status"] if mine else "missing"
     built = builds(lake, con, run_date)
     if built:  # the build's verdict, not just whether its job ended
-        stages["build"] = "passed" if built[0]["passed"] else "failed"
         # when each was first served (serving_log): a week's release stays published once a later week replaces it
         ids = [b["build_id"] for b in built]
         first = dict(
@@ -234,6 +235,7 @@ def week(lake: Lake, con, run_date: str) -> dict:
         )
         for b in built:
             b["served_at"] = first.get(b["build_id"])
+        stages["build"] = verdict(built[0])
     return {
         "week": run_date,
         "rows": rows,

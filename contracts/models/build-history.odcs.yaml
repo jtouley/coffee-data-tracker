@@ -19,18 +19,18 @@ customProperties:
 - {property: layer, value: intermediate}
 schema:
 # One row per build a later one is compared with (the volume baseline, the anomaly bands' history): it passed, and if it
-# is a draft (`build --draft`) it has been published. quality.unpublished_drafts holds the same back from rollback.
+# is a draft (`build --draft`) or was held for the owner, it has been served. quality.unpublished_drafts holds the same back from rollback.
 - name: int_past_builds
   physicalName: int_past_builds
   physicalType: table
   description: >-
-    One row per build a later one is compared with; it passed, and a draft among them has been published.
+    One row per build a later one is compared with; it passed, and a draft or a held one among them has been served.
   customProperties:
   - property: source
     value:
-      - {model: stg_builds, filter: passed and not is_draft}
+      - {model: stg_builds, filter: passed and not is_draft and not is_held}
       - model: stg_builds
-        filter: passed and is_draft
+        filter: passed and (is_draft or is_held)
         matching:
         - model: serving_log
           'on': {build_id: build_id}

@@ -62,5 +62,5 @@ qualify
     rank() over (
         partition by src."event_id"
         order by
-            src."received_at" asc, src."bot" asc
+            src."received_at" asc, src."bot" asc, src."event" asc, src."surface" asc, src."release" asc, src."device" asc, src."query" asc, src."cities" asc, src."states" asc, src."origin" asc, src."process" asc, src."state" asc, src."in_stock" asc, src."sort" asc, src."results_n" asc, src."zero_results" asc, src."roaster_id" asc, src."coffee_id" asc, src."rank" asc, src."source" asc, src."referrer_domain" asc, src."utm_source" asc, src."utm_medium" asc, src."utm_campaign" asc
     ) = 1

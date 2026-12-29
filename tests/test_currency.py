@@ -284,6 +284,14 @@ NOT_US = {
 }
 
 
+def test_every_store_count_and_date_of_the_seed_can_be_read():
+    """A build stops at one that can't, so it has to show here first."""
+    with (Path(__file__).parent.parent / "config" / "roasters.csv").open() as f:
+        for row in csv.DictReader(f):
+            assert not row["locations"] or int(row["locations"]) >= 0, row["roaster_id"]
+            assert not row["last_probed"] or date.fromisoformat(row["last_probed"]), row["roaster_id"]
+
+
 def test_the_seed_corrects_the_roasters_outside_the_us():
     with (Path(__file__).parent.parent / "config" / "roasters.csv").open() as f:
         rows = {r["roaster_id"]: r for r in csv.DictReader(f)}

@@ -28,6 +28,10 @@ models:
   - name: is_draft
     data_type: boolean
     description: The build was a draft of the owner's, not a release.
+  - name: is_held
+    data_type: boolean
+    description: The build passed and was held for the owner, since it takes more from a served table
+      than its contract allows. The serving log says whether it was served since.
   - name: draft_id
     data_type: varchar
     description: The draft's id, for a draft.

@@ -5,6 +5,7 @@ select
     cast(max(src."built_at") as timestamp with time zone) as "built_at",
     cast((bool_or(kind = 'build' and status = 'pass') and bool_or(status in ('error', 'fail')) is not true) as boolean) as "passed",
     cast((bool_or(kind = 'draft') is true) as boolean) as "is_draft",
+    cast((bool_or(kind = 'held') is true) as boolean) as "is_held",
     cast((min(unique_id) filter (where kind = 'draft')) as varchar) as "draft_id"
 from {{ ref('base_builds') }} as src
 where build_id is not null

@@ -6064,7 +6064,7 @@
      "model": "int_past_builds",
      "export_of": null,
      "layer": "intermediate",
-     "description": "One row per build a later one is compared with; it passed, and a draft among them has been published.",
+     "description": "One row per build a later one is compared with; it passed, and a draft or a held one among them has been served.",
      "key": [
       "build_id"
      ],
@@ -29735,6 +29735,18 @@
        "name": "is_draft",
        "type": "BOOLEAN",
        "description": "The build was a draft of the owner's, not a release.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_held",
+       "type": "BOOLEAN",
+       "description": "The build passed and was held for the owner, since it takes more from a served table than its contract allows. The serving log says whether it was served since.",
        "required": false,
        "unique": false,
        "references": [],

@@ -70,6 +70,14 @@ schema:
       The build was a draft of the owner's, not a release.
     customProperties:
     - {property: expression, value: bool_or(kind = 'draft') is true}
+  - name: is_held
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The build passed and was held for the owner, since it takes more from a served table than its contract allows.
+      The serving log says whether it was served since.
+    customProperties:
+    - {property: expression, value: bool_or(kind = 'held') is true}
   - name: draft_id
     logicalType: string
     physicalType: varchar

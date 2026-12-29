@@ -979,6 +979,32 @@ def test_a_row_without_an_event_id_is_counted_by_its_check_and_by_no_report(chec
 
 
 @needs_dbt
+def test_of_copies_of_one_event_that_differ_one_counts(checkout):
+    """A page writes its event ids itself, so a request can hold one id many times over. Each kept copy would count
+    once more in every join on the id."""
+    data = checkout / "usage"
+    events = synthetic_events()
+    write_dataset(data, events)
+    write_geo(data, checkout / "geo.lock")
+    search = next(e for e in events if e["event"] == "search")
+    copies = [
+        search | {"event_id": "copied", "query": f"q{n}", "results_n": n, "ip_prefix": f"203.0.{n}.0/24"}
+        for n in (3, 1, 2)
+    ]
+    day = search["received_at"].date().isoformat()
+    pq.write_table(pa.Table.from_pylist(copies), data / "events" / f"day={day}" / "batch=copies.parquet")
+    usage_build.build(
+        str(data), lock_path=checkout / "geo.lock", target=checkout / "target", log=checkout / "dbt.log"
+    )
+    with duckdb.connect(str(checkout / usage_build.DB), read_only=True) as con:
+        for table in ("stg_usage_events", "int_usage_events", "int_usage_location"):
+            found = con.execute(f"select count(*), count(distinct event_id) from {table}").fetchone()
+            assert found == (len(events) + 1, len(events) + 1), table
+        kept = con.execute("select results_n from stg_usage_events where event_id = 'copied'").fetchall()
+        assert kept == [(1,)]
+
+
+@needs_dbt
 def test_the_rules_over_several_models_hold(checkout):
     """tests/usage_rules.yml (the location lookup, the source and query rules, the city floors and the query thresholds,
     over several models each; unit_chain.py), over hand-written rows."""

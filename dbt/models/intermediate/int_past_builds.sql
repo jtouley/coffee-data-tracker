@@ -4,11 +4,11 @@ select
     cast(src."run_date" as date) as "run_date",
     cast(src."built_at" as timestamp with time zone) as "built_at"
 from {{ ref('stg_builds') }} as src
-where passed and not is_draft
+where passed and not is_draft and not is_held
 union all by name
 select
     cast(src."build_id" as varchar) as "build_id",
     cast(src."run_date" as date) as "run_date",
     cast(src."built_at" as timestamp with time zone) as "built_at"
 from {{ ref('stg_builds') }} as src
-where (passed and is_draft) and exists (select 1 from {{ ref('base_serving_log') }} as m1 where m1."build_id" = src."build_id")
+where (passed and (is_draft or is_held)) and exists (select 1 from {{ ref('base_serving_log') }} as m1 where m1."build_id" = src."build_id")

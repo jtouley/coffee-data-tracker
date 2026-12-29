@@ -3,6 +3,7 @@ the lake's files a build reads, the release that was served before covenant, goi
 push writes. A whole build with dbt is in test_quality.py, test_drafts.py and test_smoke_dbt.py."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from shutil import copyfile
 from types import SimpleNamespace
@@ -361,6 +362,23 @@ def test_a_move_is_a_row_of_serving_log_and_names_the_release_in_use(tmp_path, a
     # Pushed again, the same move is the same file; and a move that is over doesn't name what is in use.
     assert name in releases.files(_event(tmp_path, action, said), tmp_path)
     assert list(releases.files(_event(tmp_path, action, said, in_use=False), tmp_path)) == [name]
+
+
+@pytest.mark.parametrize(("action", "kinds"), [("hold", ["held"]), ("serve", [])])
+def test_a_build_that_was_held_says_so_in_its_record(tmp_path, monkeypatch, action, kinds):
+    notes = {"run_date": "2026-10-26", "verdicts": {}, "lake": "lake"}
+    run = replace(_event(tmp_path, "serve", "", notes=notes, attached={}), kind="run")
+    log = {
+        "at": "2026-10-27T06:30:00+00:00",
+        "action": action,
+        "build_id": "build-1",
+        "reason": "9 rows went",
+    }
+    (tmp_path / "serving_log.jsonl").write_text(json.dumps(log) + "\n")
+    said = []
+    monkeypatch.setattr(releases.quality, "record_build", lambda *a, **k: said.extend(a[8]))
+    releases.files(run, tmp_path)
+    assert [row["kind"] for row in said] == kinds
 
 
 def test_a_rules_only_release_says_so_in_the_serving_log(tmp_path):

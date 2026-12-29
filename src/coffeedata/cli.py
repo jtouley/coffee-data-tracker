@@ -1124,6 +1124,8 @@ def cmd_publish(args: argparse.Namespace) -> None:
             from . import build
 
             build.push(lake)
+        elif lake.remote:  # a release that couldn't be sent went with the machine that built it
+            print("no build on this machine, so no release is sent (RUNBOOK 5.1 f)")
     finally:  # what else was staged goes whether or not that did
         print(
             f"published {lake.publish(args.message)} files to {lake.url}"

@@ -24,7 +24,13 @@ schema:
   customProperties:
   - {property: source, value: usage_events}
   - {property: filter, value: event_id is not null}
-  - {property: latest, value: {key: [event_id], order: [received_at, bot]}}
+  # Every column, so that of two copies of one id that differ one is kept: a page writes its ids itself.
+  - property: latest
+    value:
+      key: [event_id]
+      order: [received_at, bot, event, surface, release, device, query, cities, states, origin, process, state, in_stock, sort,
+              results_n, zero_results, roaster_id, coffee_id, rank, source, referrer_domain, utm_source, utm_medium,
+              utm_campaign]
   properties:
   - name: event_id
     logicalType: string

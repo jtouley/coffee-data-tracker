@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from covenant.build import kept
+from covenant.build import kept, release
 from covenant.build.steps import MODELS, TARGET
 from covenant.lake.exports import Event
 
@@ -70,6 +70,12 @@ def _run(event: Event, record: dict[str, Any], folder: Path) -> dict[str, Path]:
     extra: list[dict[str, Any]] = []
     if draft := notes.get("draft"):
         extra.append({"kind": "draft", "unique_id": draft})
+    # It passed, and waits for the owner: no later build is compared with it until it is served (int_past_builds).
+    if any(
+        e["action"] == "hold" and e["build_id"] == event.build_id
+        for e in release.serving_log(event.directory.parent)
+    ):
+        extra.append({"kind": "held", "unique_id": "build"})
     if snapshot := record["attached"].get("decisions"):
         extra.append({"kind": "snapshot", "unique_id": snapshot["snapshot_id"], "checksum": notes["decisions_sha256"],
                       "rows": len(snapshot["decisions"]), "payload": json.dumps(snapshot, sort_keys=True)})  # fmt: skip

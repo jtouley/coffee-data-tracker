@@ -4122,23 +4122,27 @@ unit_tests:
 
   - name: a_build_is_compared_with_passed_and_published_ones
     description: >-
-      int_past_builds: a build that failed never counts, and a draft that passed counts only once the serving log says
-      it was published.
+      int_past_builds: a build that failed never counts, and a draft that passed, or a build that was held,
+      counts only once the serving log says that it was served.
     model: int_past_builds
     given:
       - input: ref('stg_builds')
         rows:
-          - {build_id: passed, passed: true, is_draft: false}
-          - {build_id: failed, passed: false, is_draft: false}
-          - {build_id: draft, passed: true, is_draft: true}
-          - {build_id: published_draft, passed: true, is_draft: true}
-          - {build_id: failed_draft, passed: false, is_draft: true}
+          - {build_id: passed, passed: true, is_draft: false, is_held: false}
+          - {build_id: failed, passed: false, is_draft: false, is_held: false}
+          - {build_id: draft, passed: true, is_draft: true, is_held: false}
+          - {build_id: published_draft, passed: true, is_draft: true, is_held: false}
+          - {build_id: failed_draft, passed: false, is_draft: true, is_held: false}
+          - {build_id: held, passed: true, is_draft: false, is_held: true}
+          - {build_id: served_after_it_was_held, passed: true, is_draft: false, is_held: true}
       - input: ref('base_serving_log')
         rows:
           - {build_id: published_draft}
           - {build_id: published_draft}
           - {build_id: failed_draft}
+          - {build_id: served_after_it_was_held}
     expect:
       rows:
         - {build_id: passed}
         - {build_id: published_draft}
+        - {build_id: served_after_it_was_held}

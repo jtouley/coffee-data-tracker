@@ -367,6 +367,8 @@ def test_a_failed_build_is_one_flag_and_a_served_build_is_published():
     f = health.flags(week_of(rows, builds=[b]), None, None, at(13, 0, 1))
     assert [x["code"] for x in f["flags"]] == ["build_failed"]
     assert [c["status"] for c in f["chain"]][-2:] == ["failed", "not published"]
+    held = {"build_id": "B", "passed": True, "held": True, "built_at": at(6, 40, 1), "served_at": None}
+    assert (health.verdict(held), health.verdict(held | {"served_at": at(9, 0, 1)})) == ("held", "passed")
     ok = {"build_id": "B", "passed": True, "built_at": at(6, 40, 1), "served_at": at(6, 44, 1)}
     f = health.flags(week_of(rows[:-1], builds=[ok]), None, {"run_date": "2026-11-30"}, at(13, 0, 1))
     assert f["chain"][-1] == {"job": "publish", "status": "published", "at": at(6, 44, 1), "build_id": "B"}
