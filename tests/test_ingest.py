@@ -6,7 +6,7 @@ import respx
 
 from coffeedata import ingest
 from coffeedata.connectors import CONNECTORS
-from coffeedata.http import PartialCatalog
+from coffeedata.http import DeadlineReached, FetchError, PartialCatalog
 from coffeedata.models import CatalogItem, Roaster
 
 from .conftest import load
@@ -138,6 +138,7 @@ def _crawl(lake, monkeypatch, answers: dict):
         return [_item(r, p) for p in got]
 
     monkeypatch.setattr(ingest, "fetch_catalog", fetch)
+    monkeypatch.setattr(ingest, "DEFERRED_ROUNDS", 0)  # no waiting for the retry of a block
     ingest.run(lake, [MOVED], "2026-11-02", workers=1)
     row = lake.connect().execute(
         f"select adapter, status, products, coalesce(partial, false) from {lake.scan('fetches')} "
@@ -158,11 +159,22 @@ def test_a_generic_crawl_that_reads_the_store_asks_nobody_else(lake, monkeypatch
     assert asked == [("generic", "moved.com")] and row == [("generic", "ok", 1, False)]
 
 
-@pytest.mark.parametrize("before", [[], ValueError("not JSON"), PartialCatalog("stopped", [])])
+@pytest.mark.parametrize("before", [[], ValueError("not JSON")])
 def test_the_empty_answer_stands_when_the_old_connector_reads_nothing_either(lake, monkeypatch, before):
     _moved(lake)
     row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": before})
     assert row == [("generic", "ok", 0, False)]
+
+
+@pytest.mark.parametrize("failure", [FetchError("HTTP 429", status=429), DeadlineReached("the run's deadline"),
+                                     PartialCatalog("0 of 100 products read", [])])  # fmt: skip
+def test_a_passing_failure_of_the_old_connector_is_the_fetchs(lake, monkeypatch, failure):
+    _moved(lake)
+    row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": failure})
+    assert {r[:3] for r in row} == {
+        ("woocommerce", "error", 0)
+    }  # not an empty catalog: asked again this week
+    assert "moved.com" not in ingest._done_and_tried(lake, "2026-11-02")[0]
 
 
 def test_what_the_old_connector_reads_in_part_is_partial(lake, monkeypatch):
@@ -182,7 +194,15 @@ def test_a_platform_with_a_shared_budget_is_only_asked_by_its_own_job(lake, monk
 def test_the_connector_before_is_never_asked_on_another_stores_host(lake):
     _moved(lake, host="other-store.com")
     assert ingest.connectors_before(lake, [MOVED])["moved.com"].host == "moved.com"
-    assert ingest.connectors_before(lake, [MOVED.model_copy(update={"platform": "shopify"})]) == {}
+
+
+@pytest.mark.parametrize("platform", ["shopify", "wix?", "squarespace?"])
+def test_a_store_that_moved_to_another_platform_is_left_there(lake, platform):
+    _moved(lake)
+    assert ingest.connectors_before(lake, [MOVED.model_copy(update={"platform": platform})]) == {}
+    assert "moved.com" in ingest.connectors_before(
+        lake, [MOVED.model_copy(update={"platform": "woocommerce?"})]
+    )
 
 
 def test_only_connectors_without_a_platform_budget_are_asked_again():

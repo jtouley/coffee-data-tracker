@@ -212,27 +212,22 @@ def recorded_kind(e: BaseException) -> str | None:
         return None
 
 
-def _read_in_part(res: Result, e: PartialCatalog) -> None:
-    """A catalog read only in part, marked so: dbt keeps the rest listed instead of delisting it."""
-    res.items = list({i.product_id: i for i in e.items}.values())
-    res.partial = True
-    res.partial_reason = f"partial: {e}"[:300]
-
-
 def _ask_before(client: PoliteClient, before: Roaster, res: Result) -> None:
     """The generic crawl read nothing from this store: ask the connector that last read products from it (`before`,
-    connectors_before), and count the fetch as that connector's if it reads any. If it doesn't, the generic crawl's
-    empty answer stands."""
+    connectors_before), and count the fetch as that connector's if it reads any. A failure that may pass (a block, a
+    timeout, the deadline, a catalog read only in part) is the fetch's, handled by ingest_one as any other, so the
+    store is asked again. After any other, or nothing read, the generic crawl's empty answer stands."""
+    generic, res.roaster = res.roaster, before
     try:
         res.items = list({i.product_id: i for i in fetch_catalog(client, before)}.values())
-    except PartialCatalog as e:
-        res.deadline = stopped_by_deadline(e)
-        if e.items:
-            _read_in_part(res, e)
+    except PartialCatalog:
+        raise
     except Exception as e:  # noqa: BLE001 - logged; the store did answer the generic crawl, with nothing
+        if deferrable(e) or blocked(e) or stopped_by_deadline(e):
+            raise
         log.warning("%s: read nothing as generic, and as %s: %s", before.roaster_id, before.adapter, e)
-    if res.items:
-        res.roaster = before
+    if not res.items:
+        res.roaster = generic
 
 
 def ingest_one(
@@ -253,8 +248,10 @@ def ingest_one(
                 _ask_before(client, before, res)
         except PartialCatalog as e:
             res.deadline = stopped_by_deadline(e)
-            if e.items:
-                _read_in_part(res, e)
+            if e.items:  # what it read, marked partial: dbt keeps the rest listed instead of delisting it
+                res.items = list({i.product_id: i for i in e.items}.values())
+                res.partial = True
+                res.partial_reason = f"partial: {e}"[:300]
                 if e.page is not None:
                     res.resume_at = {"page": e.page, "items": res.items}
             else:  # nothing read: an error, never an empty catalog
@@ -327,7 +324,8 @@ ASKED_AGAIN = ("woocommerce", "square_online")
 def connectors_before(lake: Lake, roasters: list[Roaster]) -> dict[str, Roaster]:
     """The generic roasters whose products a platform connector (ASKED_AGAIN) was the last to read, as that connector
     read them. A probe names a store generic when its catalog API didn't answer that one request, a passing timeout
-    or refusal included, and the generic crawl often finds nothing there. The host is the one the platform's last ok
+    or refusal included, and the generic crawl often finds nothing there. A store whose probe names another platform
+    (`wix?`) has moved, and its old catalog may still answer: it is left out. The host is the one the platform's last ok
     probe before that read gave, when it is this store's (same registrable name): never another store's."""
     generic = {r.roaster_id: r for r in roasters if r.adapter == "generic"}
     if not generic:
@@ -348,6 +346,8 @@ def connectors_before(lake: Lake, roasters: list[Roaster]) -> dict[str, Roaster]
         if rid not in generic:
             continue
         now, s = generic[rid], seed.get(rid, {})
+        if now.platform not in ("other", f"{adapter}?"):
+            continue
         if not host and (s.get("platform") or "").rstrip("?") == adapter:
             host = s.get("final_host")
         if not host or registry.host_key(host) != registry.host_key(now.host):
