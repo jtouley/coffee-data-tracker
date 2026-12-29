@@ -11,6 +11,18 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # A pull request that changes only docs skips the tests. The rule is one file that every repo links to
+  # (jtouley/shared-ci). If it gives no answer, they run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      code: ${{ steps.docs.outputs.code }}
+    steps:
+      - id: docs
+        uses: jtouley/shared-ci/docs-only@main
+
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
   # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
   # deploy.yml waits on.
@@ -32,6 +44,8 @@ jobs:
       - run: make lint
 
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -75,6 +89,8 @@ jobs:
   # The fast check on every PR and push (`make smoke`): three parts in parallel, over the recorded fixtures, with no
   # network. Branch protection requires `smoke`, the job below that waits for all three.
   smoke-part:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     name: smoke (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -121,8 +137,8 @@ jobs:
   # A run cancelled by a newer push or by hand leaves this job cancelled, not failed. A part that failed, was skipped or
   # timed out fails it, or at worst leaves it cancelled: either way `smoke` never passes.
   smoke:
-    needs: smoke-part
-    if: ${{ !cancelled() }}
+    needs: [changes, smoke-part]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
