@@ -68,8 +68,12 @@ def test_a_store_not_read_for_four_weeks_lists_nothing_until_a_read_counts(lake,
     con = build(lake, tmp_path)
     assert (_listed(con), _listed(con, "other.com")) == (0, 1)
     con.close()
-    run(lake, "2026-11-09", RID, [])  # an empty page where the store was: a read, but held out
-    assert _listed(build(lake, tmp_path)) == 0
+    run(
+        lake, "2026-11-09", RID, FULL[:5]
+    )  # a broken page where the store was: held out, so it lists nothing again
+    con = build(lake, tmp_path)
+    assert _listed(con) == 0
+    con.close()
     run(lake, "2026-11-16", RID, FULL)
     assert _listed(build(lake, tmp_path)) == 40
 

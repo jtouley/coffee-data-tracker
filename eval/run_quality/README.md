@@ -4,8 +4,8 @@ The field is the batch `stg_run_walk` counts for each roaster-week (the week's n
 override pins one), and so `stg_run_quality`'s suspect flag, `stg_runs`, `is_current` and prices in the release.
 Changes that alter which batches exist or count are measured here.
 
-**Running total (CLAUDE.md step 9): about 655 products** since this field's last full evaluation (it has had none):
-the 655 coffees below, whose listing changed with the rules for short, empty and missing weeks (2026-12-28).
+**Running total (CLAUDE.md step 9): 359 products** since this field's last full evaluation (it has had none): the
+coffees the 4-week rule below takes off the list (2026-12-29), under an exception the owner made for it.
 #93 (the fetch-health check) ships with re-fetch off (`COFFEEDATA_DQ_REFETCH` unset), and off no crawl pass reads
 its list, so the week's output is `main`'s: 0 changed products. Its mapping of `main`'s partial, quarantined and
 challenged fetches only changes what the check reports, never a batch: still 0. Add each later change's count here.
@@ -26,7 +26,8 @@ records can't tell a closed store from one we can't read any more, so nothing ma
 **The reference** is what the store did next, not a label: a spell of weeks with nothing read either ended in a read,
 or lasted 4 weeks and hasn't ended, or is left out as too recent. It says a store didn't come back to us, not why. The
 error is a store-week listed wrongly: `kept`, the old listing stood in a spell that never ended; `taken off`, it ended
-in one that did. The replay doesn't model overrides.
+in one that did. The replay counts
+the weeks a store was asked in, and doesn't model overrides.
 
 **This isn't a full evaluation (CLAUDE.md steps 2 to 7).** Roasters are split by
 `sha256("run-quality-drops-1:<roaster_id>") % 10` (0-5 train, 6-7 validation, 8-9 test), but the test set isn't sealed:
@@ -60,7 +61,9 @@ are frozen as written here, for one score on crawls after 2026-12-28:
 python eval/run_quality/replay_drops.py <lake copy>   # prints totals only
 ```
 
-@@LAKE@@
+**On the 2026-12-21 lake**, full builds of the code before and after, every gate test passing in both: 359 coffees at 11
+stores are no longer listed. Nothing else changes: no price event, no other store. Listed coffees last seen before
+that week: 1,198 before, 839 after.
 
 ## #93: the fetch-health check's re-fetches (fetch-health), if re-fetch were on
 
