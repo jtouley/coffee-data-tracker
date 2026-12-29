@@ -50,7 +50,7 @@ make hooks     # once: install the pre-commit hooks
 make test      # make lint, then pytest
 make check-dbt # before pushing a dbt, contract or lake.SCHEMAS change: about 2 minutes
 make test-dbt  # every test that builds dbt over a fixture lake (the `dbt` marker); CI runs them
-make smoke     # the fast smoke suite CI requires on every PR
+make smoke     # the fast smoke suite CI requires on every PR that changes more than docs
 make fmt       # ruff fix and format over src, app and tests
 ```
 
@@ -64,9 +64,9 @@ make fmt       # ruff fix and format over src, app and tests
   with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
   downloads the hook repos, so it needs network once.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
-  the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
-  the lint) with `REQUIRE_BROWSER=1`. A pull request that changes only docs skips `test` and `smoke`; the rule is in
-  [jtouley/shared-ci](https://github.com/jtouley/shared-ci). Run `make lint` before every push, so CI fails only on real test failures;
+  the `tests` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
+  the lint) with `REQUIRE_BROWSER=1`. On a pull request that changes only docs, `test` and `smoke` pass on lint alone;
+  the rule is in [jtouley/shared-ci](https://github.com/jtouley/shared-ci). Run `make lint` before every push, so CI fails only on real test failures;
   a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
 - A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
   one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or
