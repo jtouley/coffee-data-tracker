@@ -277,6 +277,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 - Coffees of a store we can no longer read stayed listed and in stock at their old prices. A store with no product read
   for 4 crawled weeks (`unread_delist_weeks`) now lists nothing, with no removal events. public-catalog contract 3.5.0;
   measured in `eval/run_quality`.
+- A store the monthly probe moved to the generic crawl because its catalog API didn't answer that once no longer reads
+  as empty. When the generic crawl finds nothing, the WooCommerce or Square Online connector that last read the
+  store's products is asked in the same visit.
 - robots.txt is checked on where an address with `..` leads, encoded or not, as well as on the address as written:
   `/product/../wp-admin/x` no longer passes a `Disallow: /wp-admin/`.
 - A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,
