@@ -12,4 +12,4 @@ select
     cast(({{ covenant_build_id() }}) as varchar) as "release_build_id",
     cast(src."release_run_date" as date) as "release_run_date"
 from {{ ref('dim_roaster') }} as src
-where (not opted_out and is_publishable and not is_chain) and exists (select 1 from {{ ref('dim_coffee') }} as m1 where m1."roaster_id" = src."roaster_id")
+where exists (select 1 from {{ ref('dec_roaster_state') }} as m1 where m1."roaster_id" = src."roaster_id" and m1."is_public") and exists (select 1 from {{ ref('dim_coffee') }} as m2 where m2."roaster_id" = src."roaster_id")

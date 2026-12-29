@@ -119,7 +119,7 @@ DERIVED_KEYS = (
         "fct_shot.coffee_id",
         "A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's "
         "coffee_id (`canonical_roaster_id || ':' || product_id`), the one dim_coffee keeps.",
-        (("dbt/macros/canonical_coffee_id.sql", "a.canonical_roaster_id || ':' || substr("),),
+        (("dbt/macros/store_coffee_id.sql", "{{ canonical_roaster_id }} || ':' || substr("),),
     ),
 )
 

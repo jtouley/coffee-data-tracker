@@ -10,6 +10,7 @@ select
     cast(src."opted_out" as boolean) as "opted_out",
     cast(src."sources" as varchar) as "sources",
     cast(src."is_publishable" as boolean) as "is_publishable",
+    coalesce(cast((not opted_out and is_publishable and not is_chain) as boolean), false) as "is_public",
     cast(src."alias_of" as varchar) as "alias_of",
     cast(src."first_added" as timestamp with time zone) as "first_added",
     cast(src."first_catalog_run" as date) as "first_catalog_run",

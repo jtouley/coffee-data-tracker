@@ -84,6 +84,7 @@ remote:
 # row: how DuckDB reads the two names of a lambda (macro cleaned_variants), and nothing else here.
 sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_append, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
 settings:
+  accept_volume_change: {type: BOOLEAN}
   as_of_run: {type: DATE, may_be_empty: true}
   band_window: {type: INTEGER}
   chain_store_threshold: {type: INTEGER}
@@ -170,6 +171,21 @@ rules:
     returns: BOOLEAN
     macro: is_current
     description: Whether a coffee is listed now, not in the roaster's archived back catalog
+  high_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: high_price
+    description: The 90th percentile of the prices per 100 g of a group of coffees, to the cent
+  low_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: low_price
+    description: The 10th percentile of the prices per 100 g of a group of coffees, to the cent
+  middle_price:
+    arguments: [DOUBLE]
+    returns: DOUBLE
+    macro: middle_price
+    description: The median of the prices per 100 g of a group of coffees, to the cent
   is_open_record_source:
     arguments: [VARCHAR]
     returns: BOOLEAN
@@ -225,6 +241,11 @@ rules:
     returns: VARCHAR
     macro: origin_region_key
     description: What two spellings of one origin region share
+  store_coffee_id:
+    arguments: [VARCHAR, VARCHAR, VARCHAR]
+    returns: VARCHAR
+    macro: store_coffee_id
+    description: A coffee_id under the one roaster_id its store goes by, from the roaster_id in it and that one
   suspect_run:
     arguments: ["INTEGER", "BIGINT[]", "INTEGER", "DOUBLE"]
     returns: BOOLEAN

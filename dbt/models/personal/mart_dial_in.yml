@@ -5,7 +5,8 @@ models:
   description: 'One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain
     coffee), and each origin and process across their catalog coffees (grain origin_process), with the
     shot count, ratings and the best shot''s recipe. Every best_* column comes from one shot: the highest
-    rating, then the latest brewed, then shot_id. Personal data: private marts only, never public.'
+    rating, (an unrated shot only when none has one), then the latest brewed, then shot_id. Personal data:
+    private marts only, never public.'
   config:
     contract:
       enforced: true
@@ -90,3 +91,18 @@ models:
           rule: enum_grain
           dimension: conformity
           column: grain
+  - odcs_check:
+      name: odcs__mart_dial_in__enum_best_rating
+      description: Every best_rating is one the contract lists; another is new, to review.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "best_rating" IS NOT NULL AND "best_rating" NOT IN
+          (1, 2, 3, 4, 5)) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: mart_dial_in
+          rule: enum_best_rating
+          dimension: conformity
+          column: best_rating

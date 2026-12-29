@@ -1,5 +1,5 @@
-# Coffee Data ops tables, one table per dbt model in dbt/models/ops/. The models' SQL is written by hand; their columns,
-# types, words and tests are these: `make contracts` writes dbt/models/ops/<table>.yml from this file.
+# Coffee Data ops tables, one table per dbt model in dbt/models/ops/. The columns, types, words and tests are these,
+# and what each table is made from: `make contracts` writes the model and its yml from this file.
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-ops
@@ -23,15 +23,21 @@ schema:
 - name: run_completeness
   physicalName: run_completeness
   physicalType: table
-  description: One row per roaster the latest (or as_of_run) run should have tried, and whether it did.
+  description: >-
+    One row per roaster the latest (or as_of_run) run should have tried, and whether it did. Ingestion is
+    append-only, so a skipped roaster leaves no trace but its absence, which shows here; a failed fetch counts as
+    attempted.
+  customProperties:
+  - {property: source, value: dec_expected_roasters}
+  - property: joins
+    value:
+      tried: {model: int_roaster_runs, 'on': {roaster_id: roaster_id, run_date: run_date}}
+      before: {model: int_earlier_runs, 'on': {roaster_id: roaster_id}}
+      roaster: {model: dec_roaster_state, 'on': {roaster_id: roaster_id}}
   properties:
   - name: run_date
-    logicalType: date
-    physicalType: date
     description: 'The run being judged: as_of_run, else the latest run with a fetch or a manifest.'
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: A roaster the run should have tried.
     primaryKey: true
     primaryKeyPosition: 1
@@ -41,57 +47,85 @@ schema:
     logicalType: boolean
     physicalType: boolean
     description: The run has a fetch for it.
+    customProperties:
+    - {property: expression, value: tried.roaster_id is not null}
   - name: ok
     logicalType: boolean
     physicalType: boolean
     description: An attempt in the run was ok.
+    customProperties:
+    - {property: expression, value: attempted and tried.ok}
   - name: expected_from
-    logicalType: string
-    physicalType: varchar
     description: Where the expected set came from (manifest or reconstructed).
   - name: adapter
     logicalType: string
     physicalType: varchar
-    description: The adapter that counts for it in adapter_ok_rate.
+    description: >-
+      The adapter that counts for it in adapter_ok_rate: this run's latest attempt's, else its latest earlier one's,
+      else the one its platform maps to (models.Roaster.adapter).
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(tried.adapter, before.adapter, case when roaster.platform in ('shopify', 'woocommerce') then roaster.platform
+        when rtrim(roaster.platform, '?') in ('squarespace', 'square_online') then rtrim(roaster.platform, '?')
+        else 'generic' end)
   - name: has_catalog
     logicalType: boolean
     physicalType: boolean
-    description: 'It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog, not one found
-      closed in this run (unavailable), and not one quarantined in this run (quarantined).'
+    description: >-
+      It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog, not one found closed in
+      this run (unavailable), and not one quarantined in this run (quarantined). A fetch with 0 products, or a
+      failure after only empty successes, says so when no fetch up to this run ever returned one. A roaster never
+      fetched successfully is unknown, and counts: a failure there counts against the run.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        case when tried.unavailable or tried.quarantined then false when before.any_products or tried.products > 0 then true
+        when tried.ok then tried.products is null else before.any_ok is not true end
   - name: catalog_ok
     logicalType: boolean
     physicalType: boolean
-    description: The run fetched it and got products.
+    description: >-
+      The run fetched it and got products. An adapter that succeeds with nothing doesn't count as working for a
+      roaster that has a catalog.
     required: true
+    customProperties:
+    - {property: expression, value: attempted and tried.catalog_ok}
   - name: unavailable
     logicalType: boolean
     physicalType: boolean
     description: 'Found closed in this run (fetch status unavailable, no ok attempt): attempted, but left out of the ok
       rates.'
     required: true
+    customProperties:
+    - {property: expression, value: attempted and tried.unavailable}
   - name: quarantined
     logicalType: boolean
     physicalType: boolean
     description: 'Quarantined in this run (fetch status crashed, no ok attempt): it crashed its crawl twice and wasn''t
       fetched. Attempted, but left out of the ok rates; mart_build_profile counts them (run_quarantined).'
     required: true
+    customProperties:
+    - {property: expression, value: attempted and tried.quarantined}
   - name: partial
     logicalType: boolean
     physicalType: boolean
     description: This run read only part of its catalog (int_roaster_runs.partial). Counted ok in the ok rates when it
       brought back products; the fetch-health check lists it apart, never as a failure.
     required: true
+    customProperties:
+    - {property: expression, value: attempted and tried.partial}
   - name: partial_reason
-    logicalType: string
-    physicalType: varchar
     description: Why it is partial (int_roaster_runs.partial_reason); null otherwise.
+    customProperties:
+    - {property: from, value: tried.partial_reason}
   - name: challenge
-    logicalType: string
-    physicalType: varchar
     description: 'Failed this run behind an edge''s challenge (int_roaster_runs.challenge: siteground or cloudflare);
       null otherwise. A failure for the ok rates; the fetch-health check names it on the roaster''s entry, an ordinary
       failed fetch.'
+    customProperties:
+    - {property: from, value: tried.challenge}
 - name: product_decisions
   physicalName: product_decisions
   physicalType: table
@@ -173,17 +207,438 @@ schema:
       verdict: {model: stg_verdicts, 'on': {input_hash: input_hash}}
   - property: reportOnly
     value: the owner's review reads it, and no served table does
+- name: profile_catalog
+  physicalName: profile_catalog
+  physicalType: table
+  description: >-
+    One row: this build's catalog in numbers. Listed means the current catalog, as on the site: a roaster's archived back catalog appearing or growing is no swing in the market, and a wholesale twin of a retail coffee is no further coffee.
+  customProperties:
+  - {property: source, value: dim_coffee}
+  - {property: filter, value: is_retail_current}
+  - property: joins
+    value:
+      run: {model: int_build_run, 'on': {}}
+  - {property: grain, value: []}
+  properties:
+  - name: listed
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Coffees listed.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: in_stock
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Of them, the ones in stock.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [in_stock]}}
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Roasters that list one.
+    required: true
+    customProperties:
+    - {property: measure, value: {count_distinct: roaster_id}}
+  - name: filled_origin_country
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of the listed coffees with a value in origin_country. A break in extraction or enrichment leaves nulls, which no check of the values sees.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(origin_country is not null as int))
+    - {property: default, value: 0}
+  - name: filled_process
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of the listed coffees with a value in process. A break in extraction or enrichment leaves nulls, which no check of the values sees.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(process is not null as int))
+    - {property: default, value: 0}
+  - name: filled_roast_level
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of the listed coffees with a value in roast_level. A break in extraction or enrichment leaves nulls, which no check of the values sees.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(roast_level is not null as int))
+    - {property: default, value: 0}
+  - name: filled_price_per_100g
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of the listed coffees with a value in price_per_100g. A break in extraction or enrichment leaves nulls, which no check of the values sees.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(price_per_100g is not null as int))
+    - {property: default, value: 0}
+  - name: seen_this_run
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of the listed coffees last seen in this run (int_build_run.counted_run_date). A partial fetch keeps the products it did not read listed, so it is below 1 in a normal week.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(last_seen = run.counted_run_date as int))
+    - {property: default, value: 0}
+- name: profile_run
+  physicalName: profile_run
+  physicalType: table
+  description: >-
+    One row: how the run this build is of went, over the roasters it should have tried (run_completeness).
+  customProperties:
+  - {property: source, value: run_completeness}
+  - {property: grain, value: []}
+  properties:
+  - name: expected
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Roasters it should have tried.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: attempted
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of them it tried.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(attempted as int))
+    - {property: default, value: 0}
+  - name: ok
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of them with an ok fetch.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(ok as int))
+    - {property: default, value: 0}
+  - name: quarantined
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Roasters quarantined after crashing their crawl twice, which the shares of those with a catalog leave out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [quarantined]}}
+  - name: catalog_roasters
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Roasters it should have tried that have a catalog.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [has_catalog]}}
+  - name: catalog_ok
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of those it fetched with products.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(catalog_ok as int)) filter (where has_catalog)
+    - {property: default, value: 0}
+- name: profile_adapters
+  physicalName: profile_adapters
+  physicalType: table
+  description: >-
+    One row per adapter: how the run went over its roasters that have a catalog.
+  customProperties:
+  - {property: source, value: run_completeness}
+  - {property: filter, value: has_catalog}
+  - {property: grain, value: [adapter]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many such roasters it has.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: ok
+    logicalType: number
+    physicalType: double
+    description: >-
+      The share of them the run fetched with products.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(catalog_ok as int))
+  - name: attempted_ok
+    logicalType: number
+    physicalType: double
+    description: >-
+      The same share of the ones it tried; null when it tried none. It doesn't fall when a run simply tries fewer roasters (run_is_complete judges that), only when the platform's fetches fail.
+    customProperties:
+    - property: expression
+      value: >-
+        avg(cast(catalog_ok as int)) filter (where attempted)
+- name: profile_same_stores
+  physicalName: profile_same_stores
+  physicalType: table
+  description: >-
+    One row per roaster this run read a catalog of that an earlier run had read one of too (int_catalog_reads).
+  customProperties:
+  - {property: source, value: run_completeness}
+  - property: joins
+    value:
+      read: {model: int_catalog_reads, 'on': {roaster_id: roaster_id, run_date: run_date}}
+  - {property: filter, value: has_catalog and catalog_ok and read.previous_products is not null}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: adapter
+    required: true
+  - name: products
+    customProperties:
+    - {property: from, value: read.products}
+  - name: priced
+    customProperties:
+    - {property: from, value: read.priced}
+  - name: previous_products
+    customProperties:
+    - {property: from, value: read.previous_products}
+  - name: previous_priced
+    customProperties:
+    - {property: from, value: read.previous_priced}
+- name: profile_same_store
+  physicalName: profile_same_store
+  physicalType: table
+  description: >-
+    One row per adapter: this run's catalogs beside the ones its roasters' previous fetches brought. A platform whose fetches succeed with fewer products (a challenge page, a truncated listing) drops below 1. Roasters whose fetch failed are left out: the ok shares count those.
+  customProperties:
+  - {property: source, value: profile_same_stores}
+  - {property: grain, value: [adapter]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: products
+    logicalType: number
+    physicalType: double
+    description: >-
+      Products of this run over those of the fetches before.
+    customProperties:
+    - property: expression
+      value: >-
+        sum(products) / sum(previous_products)
+  - name: priced
+    logicalType: number
+    physicalType: double
+    description: >-
+      The same of products with a priced option, over the roasters that had any: a price wipe on one platform. Null when none had.
+    customProperties:
+    - property: expression
+      value: >-
+        sum(priced) filter (where previous_priced > 0)
+        / sum(previous_priced) filter (where previous_priced > 0 and priced is not null)
+- name: profile_newest_run
+  physicalName: profile_newest_run
+  physicalType: table
+  description: >-
+    One row: the newest run of int_run_quality.
+  customProperties:
+  - {property: source, value: int_run_quality}
+  - {property: grain, value: []}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: measure, value: {max: run_date}}
+    - {property: keyMayBeEmpty, value: a lake without a run has none}
+- name: profile_suspects
+  physicalName: profile_suspects
+  physicalType: table
+  description: >-
+    One row: the suspect roaster-weeks of the newest run that the owner has not judged yet.
+  customProperties:
+  - {property: source, value: int_run_quality}
+  - property: joins
+    value:
+      newest: {model: profile_newest_run, 'on': {}}
+  - {property: grain, value: []}
+  properties:
+  - name: suspects
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where suspect and override_action is null and run_date = newest.run_date)
+- name: profile_accepts
+  physicalName: profile_accepts
+  physicalType: table
+  description: >-
+    One row: the accept overrides in the lake when this build was made.
+  customProperties:
+  - {property: source, value: run_overrides}
+  - {property: grain, value: []}
+  properties:
+  - name: overrides
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where roaster_id is not null and action = 'accept')
 - name: mart_build_profile
   physicalName: mart_build_profile
   physicalType: table
-  description: 'One row per metric: this build''s catalog and run in numbers. Appended to the lake''s builds table, where
-    the next builds'' volume check and anomaly bands read them.'
+  description: >-
+    One row per metric: this build's catalog and run in numbers. Appended to the lake's builds table, where the next
+    builds' volume check and anomaly bands read them. catalog_volume_vs_last_build compares the volume metrics with
+    the served build's; build_metrics_in_band, fill_and_freshness_in_band and adapter_volume_in_band compare them,
+    the shares and the adapters' figures with the recent passing builds'. That is how their history accumulates.
+  customProperties:
+  - property: source
+    value:
+    - model: profile_catalog
+      columns: {value: listed}
+      values:
+        metric: listed_coffees
+    - model: profile_catalog
+      columns: {value: in_stock}
+      values:
+        metric: in_stock_coffees
+    - model: profile_catalog
+      columns: {value: roasters}
+      values:
+        metric: roasters_with_coffee
+    - model: profile_suspects
+      columns: {value: suspects}
+      values:
+        metric: suspect_runs_latest_week
+    - model: profile_run
+      columns: {value: expected}
+      values:
+        metric: run_roasters_expected
+    - model: profile_run
+      columns: {value: attempted}
+      values:
+        metric: run_attempted_share
+    - model: profile_run
+      columns: {value: ok}
+      values:
+        metric: run_ok_share
+    - model: profile_run
+      columns: {value: quarantined}
+      values:
+        metric: run_quarantined
+    - model: profile_run
+      columns: {value: catalog_roasters}
+      values:
+        metric: run_catalog_roasters
+    - model: profile_run
+      columns: {value: catalog_ok}
+      values:
+        metric: run_catalog_ok_share
+    - model: profile_adapters
+      columns: {value: roasters}
+      values:
+        metric: {expression: "'adapter_roasters:' || adapter"}
+    - model: profile_adapters
+      columns: {value: ok}
+      values:
+        metric: {expression: "'adapter_ok_share:' || adapter"}
+    - model: profile_adapters
+      columns: {value: attempted_ok}
+      values:
+        metric: {expression: "'adapter_attempted_ok_share:' || adapter"}
+      filter: attempted_ok is not null
+    - model: profile_same_store
+      columns: {value: products}
+      values:
+        metric: {expression: "'adapter_same_store_products:' || adapter"}
+    - model: profile_same_store
+      columns: {value: priced}
+      values:
+        metric: {expression: "'adapter_same_store_priced:' || adapter"}
+      filter: priced is not null
+    - model: profile_catalog
+      columns: {value: filled_origin_country}
+      values:
+        metric: "filled_share:origin_country"
+    - model: profile_catalog
+      columns: {value: filled_process}
+      values:
+        metric: "filled_share:process"
+    - model: profile_catalog
+      columns: {value: filled_roast_level}
+      values:
+        metric: "filled_share:roast_level"
+    - model: profile_catalog
+      columns: {value: filled_price_per_100g}
+      values:
+        metric: "filled_share:price_per_100g"
+    - model: profile_catalog
+      columns: {value: seen_this_run}
+      values:
+        metric: listed_seen_this_run_share
+    - model: int_build_run
+      values:
+        metric: accepted_volume_change
+        value: {expression: case when $accept_volume_change then 1 else 0 end}
+    - model: profile_accepts
+      columns: {value: overrides}
+      values:
+        metric: accepted_overrides
   properties:
   - name: metric
     logicalType: string
     physicalType: varchar
-    description: The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify). What
-      each one counts is in the model's header.
+    description: >-
+      The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify). What each
+      one counts stands in the step it comes from: profile_catalog, profile_run, profile_adapters,
+      profile_same_store, profile_suspects. accepted_volume_change (1: this build was let through with
+      --accept-volume-change) and accepted_overrides (profile_accepts) say where the bands' history starts again.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -328,43 +783,33 @@ schema:
     enum:
     - value: excluded
     - value: restored
+    customProperties:
+    - property: expression
+      value: >-
+        case when product.prefilter_new then 'excluded' else 'restored' end
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: <roaster domain>:<store product id>.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: The roaster's normalized domain.
   - name: title
-    logicalType: string
-    physicalType: varchar
     description: The title as the store sent it, latest record.
   - name: url
-    logicalType: string
-    physicalType: varchar
-    description: The product's page on the store, as sent.
   - name: input_hash
-    logicalType: string
-    physicalType: varchar
     description: The product version the change moves; the owner's review marks are kept against it.
     required: true
   - name: prefilter
     logicalType: string
     physicalType: varchar
     description: 'The filter that moves it: keyword:<field>:<phrase> (for a restored row, the removed filter).'
+    customProperties:
+    - property: expression
+      value: >-
+        case when product.prefilter_new then product.prefilter else product.baseline_prefilter end
   - name: verdict_label
-    logicalType: string
-    physicalType: varchar
     description: Claude's stored label for the version (coffee, not_coffee or unsure); null without one.
-    enum:
-    - value: coffee
-    - value: not_coffee
-    - value: unsure
   - name: claude
     logicalType: string
     physicalType: varchar
@@ -375,13 +820,58 @@ schema:
     - value: coffee
     - value: not_coffee
     - value: no_verdict
+    customProperties:
+    - property: expression
+      value: >-
+        case when verdict_label in ('coffee', 'not_coffee') then verdict_label else 'no_verdict' end
   - name: is_coffee_after
-    logicalType: boolean
-    physicalType: boolean
     description: The build's answer with this change (a restored product with true comes back to the catalog).
+    customProperties:
+    - {property: sourceField, value: is_coffee}
   customProperties:
+  - {property: source, value: product_decisions}
+  - property: joins
+    value:
+      product: {model: int_products, 'on': {input_hash: input_hash}}
+  - property: filter
+    value: >-
+      (product.prefilter_new or product.prefilter_restored) and is_listed and reason not like 'decision:%'
   - property: reportOnly
     value: it measures what a keyword filter change moves, for the owner to read before publishing
+- name: eval_prefilter_moves
+  physicalName: eval_prefilter_moves
+  physicalType: table
+  description: >-
+    One row per product that eval_prefilter lists, and one without a product per direction, so that both are always counted.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a keyword filter change moves, and no served table reads it'}
+  - property: source
+    value:
+    - model: eval_prefilter
+    - model: int_build_run
+      values:
+        direction: excluded
+        coffee_id: null
+        claude: null
+        is_coffee_after: null
+    - model: int_build_run
+      values:
+        direction: restored
+        coffee_id: null
+        claude: null
+        is_coffee_after: null
+  properties:
+  - name: direction
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: the row of a direction that holds its place}
+  - name: claude
+  - name: is_coffee_after
 - name: eval_prefilter_summary
   physicalName: eval_prefilter_summary
   physicalType: table
@@ -389,37 +879,50 @@ schema:
     no interval (eval/prefilter/README.md). The test eval_prefilter_reconciles checks they add up. Report only.'
   properties:
   - name: direction
-    logicalType: string
-    physicalType: varchar
     description: excluded or restored.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
-    enum:
-    - value: excluded
-    - value: restored
   - name: products
     logicalType: integer
     physicalType: bigint
     description: Listed products the change moves in this direction.
+    customProperties:
+    - {property: measure, value: {count: coffee_id}}
   - name: claude_coffee
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones Claude calls coffee.
+    customProperties:
+    - property: expression
+      value: >-
+        count(coffee_id) filter (where claude = 'coffee')
   - name: claude_not_coffee
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones Claude calls not coffee.
+    customProperties:
+    - property: expression
+      value: >-
+        count(coffee_id) filter (where claude = 'not_coffee')
   - name: no_verdict
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones with no verdict yet, or an unsure one.
+    customProperties:
+    - property: expression
+      value: >-
+        count(coffee_id) filter (where claude = 'no_verdict')
   - name: back_in_catalog
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones the build counts as coffee with this change (a restored product coming back).
+    customProperties:
+    - {property: measure, value: {count: coffee_id, where: [is_coffee_after]}}
   customProperties:
+  - {property: source, value: eval_prefilter_moves}
+  - {property: grain, value: [direction]}
   - property: reportOnly
     value: the counts of eval_prefilter, which only reports
 - name: release_changes

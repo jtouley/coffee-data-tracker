@@ -9,18 +9,18 @@ select
     cast(src."product_id" as varchar) as "product_id",
     cast(src."handle" as varchar) as "handle",
     cast(j2."__j2_title" as varchar) as "title",
-    cast((case when regexp_full_match(src.url, 'https?://[^\s"<>]+') then src.url end) as varchar) as "url",
+    cast(j3."__j3_link" as varchar) as "url",
     cast(src."image" as varchar) as "image",
     cast(src."platform" as varchar) as "platform",
-    cast(j3."__j3_first_seen" as date) as "first_seen",
-    cast(j3."__j3_last_seen" as date) as "last_seen",
-    cast(j3."__j3_weeks_listed" as bigint) as "weeks_listed",
-    cast(j4."__j4_is_listed" as boolean) as "is_listed",
-    cast(j5."__j5_origin_country" as varchar) as "origin_country",
-    cast(j5."__j5_origin_country_code" as varchar) as "origin_country_code",
-    cast(j5."__j5_origin_country_display" as varchar) as "origin_country_display",
+    cast(j4."__j4_first_seen" as date) as "first_seen",
+    cast(j4."__j4_last_seen" as date) as "last_seen",
+    cast(j4."__j4_weeks_listed" as bigint) as "weeks_listed",
+    cast(j5."__j5_is_listed" as boolean) as "is_listed",
+    cast(j6."__j6_origin_country" as varchar) as "origin_country",
+    cast(j6."__j6_origin_country_code" as varchar) as "origin_country_code",
+    cast(j6."__j6_origin_country_display" as varchar) as "origin_country_display",
     cast(j2."__j2_origin_country_raw" as varchar) as "origin_country_raw",
-    cast(j5."__j5_region_shown" as varchar) as "origin_region",
+    cast(j6."__j6_region_shown" as varchar) as "origin_region",
     cast(j2."__j2_producer" as varchar) as "producer",
     cast(j2."__j2_process" as varchar) as "process",
     cast(j2."__j2_varietals" as varchar[]) as "varietals",
@@ -28,7 +28,7 @@ select
     cast(j2."__j2_elevation_masl_max" as integer) as "elevation_masl_max",
     cast(j2."__j2_roast_level" as varchar) as "roast_level",
     cast(j2."__j2_tasting_notes" as varchar[]) as "tasting_notes",
-    coalesce(cast(j6."__j6_flavor_categories" as varchar[]), cast([] as varchar[])) as "flavor_categories",
+    coalesce(cast(j7."__j7_flavor_categories" as varchar[]), cast([] as varchar[])) as "flavor_categories",
     cast(j2."__j2_is_blend" as boolean) as "is_blend",
     cast(j2."__j2_is_decaf" as boolean) as "is_decaf",
     cast(j2."__j2_enrichment_method" as varchar) as "enrichment_method",
@@ -36,25 +36,26 @@ select
     cast(j2."__j2_is_wholesale" as boolean) as "is_wholesale",
     cast(j2."__j2_classified_by" as varchar) as "classified_by",
     cast(j2."__j2_verdict_model" as varchar) as "verdict_model",
-    cast(j4."__j4_in_stock" as boolean) as "in_stock",
-    cast(j4."__j4_catalog_status" as varchar) as "catalog_status",
+    cast(j5."__j5_in_stock" as boolean) as "in_stock",
+    cast(j5."__j5_catalog_status" as varchar) as "catalog_status",
     cast(src."published_at" as timestamp with time zone) as "published_at",
-    cast(j7."__j7_min_price_usd" as double) as "min_price_usd",
-    cast(j7."__j7_price_per_100g" as double) as "price_per_100g",
-    cast(j7."__j7_bag_sizes_g" as integer[]) as "bag_sizes_g",
+    cast(j8."__j8_min_price_usd" as double) as "min_price_usd",
+    cast(j8."__j8_price_per_100g" as double) as "price_per_100g",
+    cast(j8."__j8_bag_sizes_g" as integer[]) as "bag_sizes_g",
     cast(({{ covenant_build_id() }}) as varchar) as "release_build_id",
     cast(({{ covenant_setting_or_null(var("as_of_run"), "as_of_run", "DATE") }}) as date) as "release_run_date",
-    cast(({{ is_current("is_listed", "catalog_status") }}) as boolean) as "is_current",
-    cast(({{ is_retail_current("is_listed", "catalog_status", "is_wholesale") }}) as boolean) as "is_retail_current",
-    cast(({{ is_single_origin("is_listed", "catalog_status", "is_wholesale", "is_blend", "origin_country") }}) as boolean) as "is_single_origin",
-    cast((is_retail_current and in_stock) as boolean) as "is_buyable",
-    coalesce(cast((is_single_origin and not is_chain and roaster_country = 'US') as boolean), false) as "is_us_market"
+    cast(j3."__j3_is_current" as boolean) as "is_current",
+    cast(j3."__j3_is_retail_current" as boolean) as "is_retail_current",
+    cast(j3."__j3_is_single_origin" as boolean) as "is_single_origin",
+    cast(j3."__j3_is_buyable" as boolean) as "is_buyable",
+    cast(j3."__j3_is_us_market" as boolean) as "is_us_market"
 from {{ ref('int_latest_records') }} as src
 left join (select "roaster_id" as "__key1", "roaster_name" as "__j1_roaster_name", "state" as "__j1_state", "country" as "__j1_country", "is_chain" as "__j1_is_chain" from {{ ref('dec_roaster_state') }}) as j1 on src."roaster_id" = j1."__key1"
 left join (select "coffee_id" as "__key1", "title" as "__j2_title", "origin_country_raw" as "__j2_origin_country_raw", "producer" as "__j2_producer", "process" as "__j2_process", "varietals" as "__j2_varietals", "elevation_masl_min" as "__j2_elevation_masl_min", "elevation_masl_max" as "__j2_elevation_masl_max", "roast_level" as "__j2_roast_level", "tasting_notes" as "__j2_tasting_notes", "is_blend" as "__j2_is_blend", "is_decaf" as "__j2_is_decaf", "enrichment_method" as "__j2_enrichment_method", "rules_complete" as "__j2_rules_complete", "is_wholesale" as "__j2_is_wholesale", "classified_by" as "__j2_classified_by", "verdict_model" as "__j2_verdict_model" from {{ ref('int_coffee_attributes') }}) as j2 on src."coffee_id" = j2."__key1"
-left join (select "coffee_id" as "__key1", "first_seen" as "__j3_first_seen", "last_seen" as "__j3_last_seen", "weeks_listed" as "__j3_weeks_listed" from {{ ref('dec_coffee_history') }}) as j3 on src."coffee_id" = j3."__key1"
-left join (select "coffee_id" as "__key1", "is_listed" as "__j4_is_listed", "in_stock" as "__j4_in_stock", "catalog_status" as "__j4_catalog_status" from {{ ref('int_coffee_stock') }}) as j4 on src."coffee_id" = j4."__key1"
-left join (select "coffee_id" as "__key1", "origin_country" as "__j5_origin_country", "origin_country_code" as "__j5_origin_country_code", "origin_country_display" as "__j5_origin_country_display", "region_shown" as "__j5_region_shown" from {{ ref('dec_coffee_origins') }}) as j5 on src."coffee_id" = j5."__key1"
-left join (select "coffee_id" as "__key1", "flavor_categories" as "__j6_flavor_categories" from {{ ref('int_coffee_flavors') }}) as j6 on src."coffee_id" = j6."__key1"
-left join (select "coffee_id" as "__key1", "min_price_usd" as "__j7_min_price_usd", "price_per_100g" as "__j7_price_per_100g", "bag_sizes_g" as "__j7_bag_sizes_g" from {{ ref('int_coffee_prices') }}) as j7 on src."coffee_id" = j7."__key1"
+left join (select "coffee_id" as "__key1", "link" as "__j3_link", "is_current" as "__j3_is_current", "is_retail_current" as "__j3_is_retail_current", "is_single_origin" as "__j3_is_single_origin", "is_buyable" as "__j3_is_buyable", "is_us_market" as "__j3_is_us_market" from {{ ref('dec_market_coffees') }}) as j3 on src."coffee_id" = j3."__key1"
+left join (select "coffee_id" as "__key1", "first_seen" as "__j4_first_seen", "last_seen" as "__j4_last_seen", "weeks_listed" as "__j4_weeks_listed" from {{ ref('dec_coffee_history') }}) as j4 on src."coffee_id" = j4."__key1"
+left join (select "coffee_id" as "__key1", "is_listed" as "__j5_is_listed", "in_stock" as "__j5_in_stock", "catalog_status" as "__j5_catalog_status" from {{ ref('int_coffee_stock') }}) as j5 on src."coffee_id" = j5."__key1"
+left join (select "coffee_id" as "__key1", "origin_country" as "__j6_origin_country", "origin_country_code" as "__j6_origin_country_code", "origin_country_display" as "__j6_origin_country_display", "region_shown" as "__j6_region_shown" from {{ ref('dec_coffee_origins') }}) as j6 on src."coffee_id" = j6."__key1"
+left join (select "coffee_id" as "__key1", "flavor_categories" as "__j7_flavor_categories" from {{ ref('int_coffee_flavors') }}) as j7 on src."coffee_id" = j7."__key1"
+left join (select "coffee_id" as "__key1", "min_price_usd" as "__j8_min_price_usd", "price_per_100g" as "__j8_price_per_100g", "bag_sizes_g" as "__j8_bag_sizes_g" from {{ ref('int_coffee_prices') }}) as j8 on src."coffee_id" = j8."__key1"
 where exists (select 1 from {{ ref('dec_catalog') }} as m1 where m1."coffee_id" = src."coffee_id")

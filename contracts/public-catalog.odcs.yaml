@@ -76,8 +76,7 @@ schema:
   customProperties:
 
   - {property: source, value: dim_coffee}
-  - {property: filter, value: url is not null}
-  - {property: matching, value: [{model: public_roaster, on: {roaster_id: roaster_id}, rows: keep}]}
+  - {property: matching, value: [{model: dec_market_coffees, on: {coffee_id: coffee_id}, rows: keep, where: [is_public]}]}
   - property: mayChange
     value:
       limit: 15%
@@ -367,14 +366,15 @@ schema:
 #     tests/public_values_have_open_provenance.sql holds the line.
 #   * in the US: the dataset covers US roasters (contracts/public-catalog.odcs.yaml, coffee-data.odps.yaml). A
 #     store outside it (int_registry.country, a hand-checked seed correction) stays in the lake and the internal
-#     marts, never in the public tables, which all follow this one (public_coffee matches it).
+#     marts, never in the public tables, which all follow dec_roaster_state.is_public.
 #   * its store's canonical id: an alias (dim_roaster.status 'alias', another roaster_id serving the same store)
 #     has no coffee in dim_coffee, so it is left out with its coffees and price events. Its products are the
 #     canonical id's own (the same store's product ids), so no history moves across;
 #     tests/public_roasters_unique_by_host.sql holds the line.
 #   * not a chain (dec_roaster_crawl.is_chain: more than chain_store_threshold stores, or a hand-checked override in
-#     config/seeds/chain_overrides.csv). A chain is still crawled and stays in the lake and the internal marts. This is the
-#     one place that decides it: public_coffee matches this table, public_price_event and public_market_weekly read
+#     config/seeds/chain_overrides.csv). A chain is still crawled and stays in the lake and the internal marts. The
+#     flag dec_roaster_state.is_public is the one place that decides it: this table and dec_market_coffees.is_public
+#     read it, public_coffee and public_market_weekly keep the coffees that flag names, public_price_event matches
 #     public_coffee, and the site, the public dataset and the Snowflake and Databricks shares read these tables.
 #     tests/public_tables_have_no_chain.sql holds the line.
 - name: public_roaster
@@ -402,8 +402,7 @@ schema:
   customProperties:
 
   - {property: source, value: dim_roaster}
-  - {property: filter, value: not opted_out and is_publishable and not is_chain}
-  - {property: matching, value: [{model: dim_coffee, on: {roaster_id: roaster_id}, rows: keep}]}
+  - {property: matching, value: [{model: dec_roaster_state, on: {roaster_id: roaster_id}, rows: keep, where: [is_public]}, {model: dim_coffee, on: {roaster_id: roaster_id}, rows: keep}]}
   - property: mayChange
     value:
       limit: 10%
@@ -586,6 +585,12 @@ schema:
     single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current
     catalog by origin and process: breadth and price spread.'
   customProperties:
+  - {property: source, value: dec_market_coffees}
+  - {property: filter, value: is_public and is_single_origin}
+  - {property: grain, value: [origin_country, process]}
+  - property: joins
+    value:
+      newest: {model: dec_public_newest_run, 'on': {}}
   - property: mayChange
     value:
       limit: not judged
@@ -601,11 +606,12 @@ schema:
     description: Weekly run the summary describes.
     required: true
     customProperties:
+    - property: expression
+      value: >-
+        max(newest.run_date)
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
   - name: origin_country
-    logicalType: string
-    physicalType: varchar
     description: Origin country, its ISO 3166-1 English short name.
     primaryKey: true
     primaryKeyPosition: 1
@@ -615,10 +621,9 @@ schema:
     physicalType: varchar
     description: The origin country's ISO 3166-1 alpha-2 code.
     required: true
+    customProperties:
+    - {property: measure, value: {min: origin_country_code}}
   - name: process
-    logicalType: string
-    physicalType: varchar
-    description: Process, or unknown.
     primaryKey: true
     primaryKeyPosition: 2
     required: true
@@ -627,19 +632,26 @@ schema:
     physicalType: bigint
     description: Coffees in the current catalog (single origins, not archived).
     required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
   - name: roasters
     logicalType: integer
     physicalType: bigint
     description: Roasters offering them.
+    customProperties:
+    - {property: measure, value: {count_distinct: roaster_id}}
   - name: in_stock
     logicalType: integer
     physicalType: bigint
     description: Of which in stock.
+    customProperties:
+    - {property: measure, value: {count: rows, where: [in_stock]}}
   - name: median_price_per_100g
     logicalType: number
     physicalType: double
     description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
+    - {property: expression, value: middle_price(price_per_100g)}
     - property: currency
       value: USD
       description: ISO 4217 currency code.
@@ -651,6 +663,7 @@ schema:
     physicalType: double
     description: 10th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
+    - {property: expression, value: low_price(price_per_100g)}
     - property: currency
       value: USD
       description: ISO 4217 currency code.
@@ -662,6 +675,7 @@ schema:
     physicalType: double
     description: 90th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
+    - {property: expression, value: high_price(price_per_100g)}
     - property: currency
       value: USD
       description: ISO 4217 currency code.
@@ -673,6 +687,7 @@ schema:
     physicalType: varchar
     description: The build that produced this row (coffeedata build-diff and rollback refer to it).
     customProperties:
+    - {property: expression, value: $build_id}
     - property: expectedToChange
       value: it names the build, so every build writes its own
   - name: release_run_date
@@ -680,6 +695,7 @@ schema:
     physicalType: date
     description: The weekly run that build checked; every row of a release has the same value.
     customProperties:
+    - {property: expression, value: $as_of_run}
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
 slaProperties:

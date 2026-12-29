@@ -6279,6 +6279,69 @@
      ]
     },
     {
+     "name": "int_earlier_runs",
+     "model": "int_earlier_runs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per roaster with a fetch before the run this build is of: what those runs showed of it.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain (registry roaster_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter of the latest of them that names one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "any_ok",
+       "type": "BOOLEAN",
+       "description": "One of them was ok.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "any_products",
+       "type": "BOOLEAN",
+       "description": "One of them brought products.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_build_marks",
      "model": "int_build_marks",
      "export_of": null,
@@ -8359,6 +8422,18 @@
        "type": "BOOLEAN",
        "description": "Known from a source the public tables may list (Overture, the curated seed or a manual add, never OpenStreetMap alone), and in the US.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_public",
+       "type": "BOOLEAN",
+       "description": "The public tables may name it: known from a source they may list, in the US, not opted out and no chain. The one definition of that.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -10702,6 +10777,596 @@
        "description": "The product type and the word it matched.",
        "required": false,
        "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_market_coffees",
+     "model": "dec_market_coffees",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per coffee of the catalog (dec_catalog) of a roaster: what the counts of the market and of each roaster go by.",
+     "key": [
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_seen",
+       "type": "DATE",
+       "description": "The last one.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "link",
+       "type": "VARCHAR",
+       "description": "The coffee's page on the store (http or https only).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_public",
+       "type": "BOOLEAN",
+       "description": "It has a row in public_coffee: a coffee with a link, of a roaster the public tables may name (dec_roaster_state.is_public).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country it comes from, by its ISO 3166-1 short name.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country_code",
+       "type": "VARCHAR",
+       "description": "That country's ISO 3166-1 alpha-2 code.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "process",
+       "type": "VARCHAR",
+       "description": "Process, or unknown.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tasting_notes",
+       "type": "VARCHAR[]",
+       "description": "The roaster's tasting notes. Null for a non-coffee.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "price_per_100g",
+       "type": "DOUBLE",
+       "description": "The lowest price per 100 g of a retail bag in stock (macros is_retail_bag, price_per_100g).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "in_stock",
+       "type": "BOOLEAN",
+       "description": "Listed, with at least one bag available.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "catalog_status",
+       "type": "VARCHAR",
+       "description": "available, preorder, sold_out, archived (the roaster's back catalog) or delisted.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_wholesale",
+       "type": "BOOLEAN",
+       "description": "A roaster's wholesale listing (int_products).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_current",
+       "type": "BOOLEAN",
+       "description": "On sale or sold out for now: listed, and not the roaster's archived back catalog (catalog_status archived). The one definition of the current catalog (macro is_current).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_retail_current",
+       "type": "BOOLEAN",
+       "description": "is_current and not a wholesale listing: the coffees the site, the roasters' counts and the volume checks count.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_single_origin",
+       "type": "BOOLEAN",
+       "description": "is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_buyable",
+       "type": "BOOLEAN",
+       "description": "is_retail_current and in stock: what a person can buy now.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_us_market",
+       "type": "BOOLEAN",
+       "description": "is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_roaster_coffees",
+     "model": "dec_roaster_coffees",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster with a coffee in the catalog: how many it lists, has in stock and has archived.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees_listed",
+       "type": "BIGINT",
+       "description": "Coffees of the current catalog. A wholesale twin of a retail coffee is no further coffee.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees_in_stock",
+       "type": "BIGINT",
+       "description": "Of them, the ones in stock.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees_archived",
+       "type": "BIGINT",
+       "description": "Coffees of the back catalog, wholesale ones left out.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_removed_bags",
+     "model": "dec_removed_bags",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per bag size and run whose roaster's next complete fetch no longer had it. A partial fetch in between, of a catalog read only in part, can't show that a bag is gone, so it never removes one.",
+     "key": [
+      "coffee_id",
+      "variant_id",
+      "previous_price_run",
+      "position"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The product (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "variant_id",
+       "type": "VARCHAR",
+       "description": "The store's id of the bag, unique within the product's record.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_price_run",
+       "type": "DATE",
+       "description": "The run that saw it last.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "position",
+       "type": "BIGINT",
+       "description": "The bag's place among the product's in that run, which orders a variant listed twice.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run it was gone in.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "fetched_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When that run's catalog was fetched (UTC).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_price_usd",
+       "type": "DOUBLE",
+       "description": "The price it was last seen at, USD.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_market_notes",
+     "model": "dec_market_notes",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per coffee that mart_market counts and tasting note it names.",
+     "key": [
+      "coffee_id",
+      "note_no"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id> (int_snapshots.coffee_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "note_no",
+       "type": "BIGINT",
+       "description": "The note's place among the coffee's, from 1.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country it comes from, by its ISO 3166-1 short name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "note",
+       "type": "VARCHAR",
+       "description": "The note.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_market_note_counts",
+     "model": "dec_market_note_counts",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per origin and tasting note: how many of the origin's coffees name it, whatever their process.",
+     "key": [
+      "origin_country",
+      "note"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country it comes from, by its ISO 3166-1 short name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "note",
+       "type": "VARCHAR",
+       "description": "The note.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffees",
+       "type": "BIGINT",
+       "description": "How many name it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_market_top_notes",
+     "model": "dec_market_top_notes",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per origin: its five commonest tasting notes.",
+     "key": [
+      "origin_country"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "origin_country",
+       "type": "VARCHAR",
+       "description": "The country it comes from, by its ISO 3166-1 short name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "notes",
+       "type": "VARCHAR[]",
+       "description": "The notes, the commonest first; of equally common ones, the first by name.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_public_newest_run",
+     "model": "dec_public_newest_run",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row: the newest run any public coffee was seen in.",
+     "key": [
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run.",
+       "required": false,
+       "unique": true,
        "references": [],
        "enum": [],
        "classification": null,
@@ -13485,7 +14150,7 @@
       {
        "name": "median_price_per_100g",
        "type": "DOUBLE",
-       "description": "Median price per 100 g, USD, rounded to a cent; half a cent goes up (macro market_measures).",
+       "description": "Median price per 100 g, USD, rounded to a cent; half a cent goes up.",
        "required": false,
        "unique": false,
        "references": [],
@@ -13764,7 +14429,7 @@
      "model": "run_completeness",
      "export_of": null,
      "layer": "ops",
-     "description": "One row per roaster the latest (or as_of_run) run should have tried, and whether it did.",
+     "description": "One row per roaster the latest (or as_of_run) run should have tried, and whether it did. Ingestion is append-only, so a skipped roaster leaves no trace but its absence, which shows here; a failed fetch counts as attempted.",
      "key": [
       "roaster_id"
      ],
@@ -13827,7 +14492,14 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "manifest"
+        },
+        {
+         "value": "reconstructed"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -13835,7 +14507,7 @@
       {
        "name": "adapter",
        "type": "VARCHAR",
-       "description": "The adapter that counts for it in adapter_ok_rate.",
+       "description": "The adapter that counts for it in adapter_ok_rate: this run's latest attempt's, else its latest earlier one's, else the one its platform maps to (models.Roaster.adapter).",
        "required": false,
        "unique": false,
        "references": [],
@@ -13847,7 +14519,7 @@
       {
        "name": "has_catalog",
        "type": "BOOLEAN",
-       "description": "It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog, not one found closed in this run (unavailable), and not one quarantined in this run (quarantined).",
+       "description": "It counts in run_ok_rate and adapter_ok_rate: not a roaster known to have no catalog, not one found closed in this run (unavailable), and not one quarantined in this run (quarantined). A fetch with 0 products, or a failure after only empty successes, says so when no fetch up to this run ever returned one. A roaster never fetched successfully is unknown, and counts: a failure there counts against the run.",
        "required": true,
        "unique": false,
        "references": [],
@@ -13859,7 +14531,7 @@
       {
        "name": "catalog_ok",
        "type": "BOOLEAN",
-       "description": "The run fetched it and got products.",
+       "description": "The run fetched it and got products. An adapter that succeeds with nothing doesn't count as working for a roaster that has a catalog.",
        "required": true,
        "unique": false,
        "references": [],
@@ -14167,11 +14839,483 @@
      ]
     },
     {
+     "name": "profile_catalog",
+     "model": "profile_catalog",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row: this build's catalog in numbers. Listed means the current catalog, as on the site: a roaster's archived back catalog appearing or growing is no swing in the market, and a wholesale twin of a retail coffee is no further coffee.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "listed",
+       "type": "BIGINT",
+       "description": "Coffees listed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "in_stock",
+       "type": "BIGINT",
+       "description": "Of them, the ones in stock.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "Roasters that list one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "filled_origin_country",
+       "type": "DOUBLE",
+       "description": "The share of the listed coffees with a value in origin_country. A break in extraction or enrichment leaves nulls, which no check of the values sees.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "filled_process",
+       "type": "DOUBLE",
+       "description": "The share of the listed coffees with a value in process. A break in extraction or enrichment leaves nulls, which no check of the values sees.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "filled_roast_level",
+       "type": "DOUBLE",
+       "description": "The share of the listed coffees with a value in roast_level. A break in extraction or enrichment leaves nulls, which no check of the values sees.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "filled_price_per_100g",
+       "type": "DOUBLE",
+       "description": "The share of the listed coffees with a value in price_per_100g. A break in extraction or enrichment leaves nulls, which no check of the values sees.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "seen_this_run",
+       "type": "DOUBLE",
+       "description": "The share of the listed coffees last seen in this run (int_build_run.counted_run_date). A partial fetch keeps the products it did not read listed, so it is below 1 in a normal week.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_run",
+     "model": "profile_run",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row: how the run this build is of went, over the roasters it should have tried (run_completeness).",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "expected",
+       "type": "BIGINT",
+       "description": "Roasters it should have tried.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "attempted",
+       "type": "DOUBLE",
+       "description": "The share of them it tried.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "DOUBLE",
+       "description": "The share of them with an ok fetch.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "quarantined",
+       "type": "BIGINT",
+       "description": "Roasters quarantined after crashing their crawl twice, which the shares of those with a catalog leave out.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "catalog_roasters",
+       "type": "BIGINT",
+       "description": "Roasters it should have tried that have a catalog.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "catalog_ok",
+       "type": "DOUBLE",
+       "description": "The share of those it fetched with products.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_adapters",
+     "model": "profile_adapters",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per adapter: how the run went over its roasters that have a catalog.",
+     "key": [
+      "adapter"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter that counts for it in adapter_ok_rate: this run's latest attempt's, else its latest earlier one's, else the one its platform maps to (models.Roaster.adapter).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roasters",
+       "type": "BIGINT",
+       "description": "How many such roasters it has.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "ok",
+       "type": "DOUBLE",
+       "description": "The share of them the run fetched with products.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "attempted_ok",
+       "type": "DOUBLE",
+       "description": "The same share of the ones it tried; null when it tried none. It doesn't fall when a run simply tries fewer roasters (run_is_complete judges that), only when the platform's fetches fail.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_same_stores",
+     "model": "profile_same_stores",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per roaster this run read a catalog of that an earlier run had read one of too (int_catalog_reads).",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "A roaster the run should have tried.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter that counts for it in adapter_ok_rate: this run's latest attempt's, else its latest earlier one's, else the one its platform maps to (models.Roaster.adapter).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "products",
+       "type": "INTEGER",
+       "description": "The products the fetch brought.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "priced",
+       "type": "BIGINT",
+       "description": "How many of them had a priced variant; null when the week has no snapshots.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_products",
+       "type": "INTEGER",
+       "description": "The products of its previous such run; null when this is the first.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "previous_priced",
+       "type": "BIGINT",
+       "description": "How many of those had a priced variant.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_same_store",
+     "model": "profile_same_store",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per adapter: this run's catalogs beside the ones its roasters' previous fetches brought. A platform whose fetches succeed with fewer products (a challenge page, a truncated listing) drops below 1. Roasters whose fetch failed are left out: the ok shares count those.",
+     "key": [
+      "adapter"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "adapter",
+       "type": "VARCHAR",
+       "description": "The adapter that counts for it in adapter_ok_rate: this run's latest attempt's, else its latest earlier one's, else the one its platform maps to (models.Roaster.adapter).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "products",
+       "type": "DOUBLE",
+       "description": "Products of this run over those of the fetches before.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "priced",
+       "type": "DOUBLE",
+       "description": "The same of products with a priced option, over the roasters that had any: a price wipe on one platform. Null when none had.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_newest_run",
+     "model": "profile_newest_run",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row: the newest run of int_run_quality.",
+     "key": [
+      "run_date"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "run_date",
+       "type": "DATE",
+       "description": "The run.",
+       "required": false,
+       "unique": true,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_suspects",
+     "model": "profile_suspects",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row: the suspect roaster-weeks of the newest run that the owner has not judged yet.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "suspects",
+       "type": "BIGINT",
+       "description": "How many.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "profile_accepts",
+     "model": "profile_accepts",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row: the accept overrides in the lake when this build was made.",
+     "key": [],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "overrides",
+       "type": "BIGINT",
+       "description": "How many.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "mart_build_profile",
      "model": "mart_build_profile",
      "export_of": null,
      "layer": "ops",
-     "description": "One row per metric: this build's catalog and run in numbers. Appended to the lake's builds table, where the next builds' volume check and anomaly bands read them.",
+     "description": "One row per metric: this build's catalog and run in numbers. Appended to the lake's builds table, where the next builds' volume check and anomaly bands read them. catalog_volume_vs_last_build compares the volume metrics with the served build's; build_metrics_in_band, fill_and_freshness_in_band and adapter_volume_in_band compare them, the shares and the adapters' figures with the recent passing builds'. That is how their history accumulates.",
      "key": [
       "metric"
      ],
@@ -14182,7 +15326,7 @@
       {
        "name": "metric",
        "type": "VARCHAR",
-       "description": "The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify). What each one counts is in the model's header.",
+       "description": "The metric's name, with the adapter or column it is about after a colon (adapter_ok_share:shopify). What each one counts stands in the step it comes from: profile_catalog, profile_run, profile_adapters, profile_same_store, profile_suspects. accepted_volume_change (1: this build was let through with --accept-volume-change) and accepted_overrides (profile_accepts) say where the bands' history starts again.",
        "required": true,
        "unique": true,
        "references": [],
@@ -14744,6 +15888,87 @@
        "type": "VARCHAR",
        "description": "Claude's call: coffee, not_coffee, or no_verdict (none yet, or unsure). An excluded product with coffee or no_verdict is one the owner reviews before an over-50 Publish.",
        "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "not_coffee"
+        },
+        {
+         "value": "no_verdict"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_coffee_after",
+       "type": "BOOLEAN",
+       "description": "The build's answer with this change (a restored product with true comes back to the catalog).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "eval_prefilter_moves",
+     "model": "eval_prefilter_moves",
+     "export_of": null,
+     "layer": "ops",
+     "description": "One row per product that eval_prefilter lists, and one without a product per direction, so that both are always counted.",
+     "key": [
+      "direction",
+      "coffee_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "direction",
+       "type": "VARCHAR",
+       "description": "excluded (a filter newly takes it out) or restored (a removed filter gives it back).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "excluded"
+        },
+        {
+         "value": "restored"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "<roaster domain>:<store product id>.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "claude",
+       "type": "VARCHAR",
+       "description": "Claude's call: coffee, not_coffee, or no_verdict (none yet, or unsure). An excluded product with coffee or no_verdict is one the owner reviews before an over-50 Publish.",
+       "required": false,
        "unique": false,
        "references": [],
        "enum": [
@@ -15426,6 +16651,306 @@
    ],
    "tables": [
     {
+     "name": "shot_details",
+     "model": "shot_details",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per current shot with the coffee and roast date it goes by: its own, else its bag's.",
+     "key": [
+      "shot_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "shot_id",
+       "type": "VARCHAR",
+       "description": "The shot's id, as the app, the MCP server or an issue form assigned it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; a shot from before accounts existed is the owner's (var owner_user_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_id",
+       "type": "VARCHAR",
+       "description": "The grinder (equipment.equipment_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "logged_coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee as it was logged.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "logged_roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster in that coffee_id.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_freetext",
+       "type": "VARCHAR",
+       "description": "The coffee as typed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roast_date",
+       "type": "DATE",
+       "description": "The roast date.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "shot_coffees",
+     "model": "shot_coffees",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per current shot with its coffee under the one roaster_id its store goes by.",
+     "key": [
+      "shot_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "shot_id",
+       "type": "VARCHAR",
+       "description": "The shot's id, as the app, the MCP server or an issue form assigned it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; a shot from before accounts existed is the owner's (var owner_user_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_id",
+       "type": "VARCHAR",
+       "description": "The grinder (equipment.equipment_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee (dim_coffee.coffee_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_freetext",
+       "type": "VARCHAR",
+       "description": "The coffee as typed.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roast_date",
+       "type": "DATE",
+       "description": "The roast date.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "bag_details",
+     "model": "bag_details",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per bag with the roaster in the coffee_id it was logged with.",
+     "key": [
+      "bag_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bag_id",
+       "type": "VARCHAR",
+       "description": "Identifies the bag; every record of it carries the same id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Whose it is; a bag from before accounts existed is the owner's (var owner_user_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "logged_coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee, when matched to the catalog (dim_coffee.coffee_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "logged_roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster in that coffee_id.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "bag_coffees",
+     "model": "bag_coffees",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per bag with its coffee under the one roaster_id its store goes by.",
+     "key": [
+      "bag_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "bag_id",
+       "type": "VARCHAR",
+       "description": "Identifies the bag; every record of it carries the same id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Whose it is; a bag from before accounts existed is the owner's (var owner_user_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "coffee_id",
+       "type": "VARCHAR",
+       "description": "The coffee (dim_coffee.coffee_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "dim_equipment",
      "model": "dim_equipment",
      "export_of": null,
@@ -15623,7 +17148,7 @@
      "model": "fct_shot",
      "export_of": null,
      "layer": "personal",
-     "description": "One row per current shot (stg_shots), with its bag, grinder and catalog coffee. A shot with no coffee or roast date of its own takes its bag's; the shot's own values stay in shot_coffee_id, shot_coffee_freetext and shot_roast_date. Personal data: private marts only, never public.",
+     "description": "One row per current shot (stg_shots), with its bag, grinder and catalog coffee. A shot with no coffee or roast date of its own takes its bag's; the shot's own values stay in shot_coffee_id, shot_coffee_freetext and shot_roast_date. Personal data: private marts only, never public. The app starts from this export, so it can leave the bag's coffee and roast date out of a shot that didn't have them.",
      "key": [
       "shot_id"
      ],
@@ -16006,7 +17531,7 @@
       {
        "name": "grind_position",
        "type": "DOUBLE",
-       "description": "Where the setting sits along the grinder's dial, 0 to 1: a rough comparison across grinders.",
+       "description": "Where the setting sits along the grinder's dial, 0 to 1: a rough comparison across grinders. A setting means something on its own grinder alone.",
        "required": false,
        "unique": false,
        "references": [],
@@ -16070,7 +17595,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": "washed"
+        },
+        {
+         "value": "natural"
+        },
+        {
+         "value": "honey"
+        },
+        {
+         "value": "anaerobic"
+        },
+        {
+         "value": "other"
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16082,7 +17623,209 @@
        "required": false,
        "unique": false,
        "references": [],
+       "enum": [
+        {
+         "value": "light"
+        },
+        {
+         "value": "medium"
+        },
+        {
+         "value": "dark"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "bag_shots",
+     "model": "bag_shots",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per user and bag with a shot: what all its shots say together.",
+     "key": [
+      "user_id",
+      "bag_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; the owner for shots from before accounts existed.",
+       "required": true,
+       "unique": false,
+       "references": [],
        "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bag_id",
+       "type": "VARCHAR",
+       "description": "The bag the coffee came from (bags.bag_id), when the person picked one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shot_count",
+       "type": "BIGINT",
+       "description": "Shots logged from the bag.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shots_in_window",
+       "type": "BIGINT",
+       "description": "Of them, the ones in the target time (fct_shot.extraction_time_bucket).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "first_shot_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the first shot was pulled (UTC).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_shot_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the last shot was pulled (UTC).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "avg_rating",
+       "type": "DOUBLE",
+       "description": "The mean rating of its shots.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "avg_time_s",
+       "type": "DOUBLE",
+       "description": "The mean time of its shots (s).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "bag_best_shot",
+     "model": "bag_best_shot",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per user and bag with a shot: its best shot, the highest rated (an unrated one only when none has a rating), then the latest brewed, then by shot_id.",
+     "key": [
+      "user_id",
+      "bag_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; the owner for shots from before accounts existed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "bag_id",
+       "type": "VARCHAR",
+       "description": "The bag the coffee came from (bags.bag_id), when the person picked one.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shot_id",
+       "type": "VARCHAR",
+       "description": "The shot's id, as the app, the MCP server or an issue form assigned it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rating",
+       "type": "INTEGER",
+       "description": "The rating, 1 to 5.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": 1
+        },
+        {
+         "value": 2
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 4
+        },
+        {
+         "value": 5
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16265,7 +18008,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": 1
+        },
+        {
+         "value": 2
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 4
+        },
+        {
+         "value": 5
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -16345,11 +18104,351 @@
      ]
     },
     {
+     "name": "dial_in_shots",
+     "model": "dial_in_shots",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per shot and grain it counts in: its coffee, and for a catalog coffee also its origin and process.",
+     "key": [
+      "grain",
+      "shot_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "grain",
+       "type": "VARCHAR",
+       "description": "What it is counted under: coffee or origin_process.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "origin_process"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shot_id",
+       "type": "VARCHAR",
+       "description": "The shot's id, as the app, the MCP server or an issue form assigned it.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; the owner for shots from before accounts existed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "key",
+       "type": "VARCHAR",
+       "description": "The subject within the grain (mart_dial_in.key).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shot_label",
+       "type": "VARCHAR",
+       "description": "What to show for it, as this shot spells it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "brewed_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the shot was pulled (UTC).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_id",
+       "type": "VARCHAR",
+       "description": "The grinder (dim_equipment.equipment_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_name",
+       "type": "VARCHAR",
+       "description": "The grinder's name, when it is one of the user's.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "rating",
+       "type": "INTEGER",
+       "description": "The rating, 1 to 5.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": 1
+        },
+        {
+         "value": 2
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 4
+        },
+        {
+         "value": 5
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_setting",
+       "type": "DOUBLE",
+       "description": "The position on the grinder's own dial, as the person entered it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "dose_g",
+       "type": "DOUBLE",
+       "description": "Ground coffee in the basket, grams, as the person entered it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "yield_g",
+       "type": "DOUBLE",
+       "description": "Liquid espresso in the cup, grams, as the person entered it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "time_s",
+       "type": "DOUBLE",
+       "description": "Shot time (s).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "brew_ratio",
+       "type": "DOUBLE",
+       "description": "yield_g / dose_g.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dial_in_recipes",
+     "model": "dial_in_recipes",
+     "export_of": null,
+     "layer": "personal",
+     "description": "One row per user, grinder and recipe subject: what all its shots say together.",
+     "key": [
+      "user_id",
+      "grinder_id",
+      "grain",
+      "key"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "user_id",
+       "type": "VARCHAR",
+       "description": "Who logged it; the owner for shots from before accounts existed.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grinder_id",
+       "type": "VARCHAR",
+       "description": "The grinder (dim_equipment.equipment_id).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "grain",
+       "type": "VARCHAR",
+       "description": "What it is counted under: coffee or origin_process.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "coffee"
+        },
+        {
+         "value": "origin_process"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "key",
+       "type": "VARCHAR",
+       "description": "The subject within the grain (mart_dial_in.key).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "label",
+       "type": "VARCHAR",
+       "description": "What to show for the key: the newest shot's spelling of it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "shots",
+       "type": "BIGINT",
+       "description": "Shots in the group.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "avg_rating",
+       "type": "DOUBLE",
+       "description": "The mean rating in the group.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "avg_ratio",
+       "type": "DOUBLE",
+       "description": "The mean brew ratio (yield / dose) in the group.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "last_brewed_at",
+       "type": "TIMESTAMP WITH TIME ZONE",
+       "description": "When the group's latest shot was pulled (UTC).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "mart_dial_in",
      "model": "mart_dial_in",
      "export_of": null,
      "layer": "personal",
-     "description": "One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. Every best_* column comes from one shot: the highest rating, then the latest brewed, then shot_id. Personal data: private marts only, never public.",
+     "description": "One row per user, grinder and recipe subject: each coffee the user pulled shots of (grain coffee), and each origin and process across their catalog coffees (grain origin_process), with the shot count, ratings and the best shot's recipe. Every best_* column comes from one shot: the highest rating, (an unrated shot only when none has one), then the latest brewed, then shot_id. Personal data: private marts only, never public.",
      "key": [
       "user_id",
       "grinder_id",
@@ -16470,7 +18569,23 @@
        "required": false,
        "unique": false,
        "references": [],
-       "enum": [],
+       "enum": [
+        {
+         "value": 1
+        },
+        {
+         "value": 2
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 4
+        },
+        {
+         "value": 5
+        }
+       ],
        "classification": null,
        "only_warns": [],
        "custom": {}

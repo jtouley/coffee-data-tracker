@@ -1,14 +1,18 @@
-{#- One cell of the market (origin x process), measured the same way wherever it is: mart_market over every US
-    roaster's coffees, public_market_weekly over the public ones. `c`: the alias of the coffees counted. -#}
-{% macro market_measures(c) -%}
-count(*) as coffees, count(distinct {{ c }}.roaster_id) as roasters,
-    count(*) filter (where {{ c }}.in_stock) as in_stock,
-    {{ covenant_round('median(' ~ c ~ '.price_per_100g)', 2) }} as median_price_per_100g,
-    {{ covenant_round('quantile_cont(' ~ c ~ '.price_per_100g, 0.1)', 2) }} as p10_price_per_100g,
-    {{ covenant_round('quantile_cont(' ~ c ~ '.price_per_100g, 0.9)', 2) }} as p90_price_per_100g
-{%- endmacro %}
-
 {#- The process a coffee counts under in the market: its own, or 'unknown' when it states none. -#}
 {% macro market_process(process) -%}
 coalesce({{ process }}, 'unknown')
+{%- endmacro %}
+
+{#- A market's prices per 100 g, summed up alike for every US coffee (mart_market) and the public ones
+    (public_market_weekly): the 10th percentile, the median and the 90th, to the cent. -#}
+{% macro low_price(price) -%}
+{{ covenant_round('quantile_cont(' ~ price ~ ', 0.1)', 2) }}
+{%- endmacro %}
+
+{% macro middle_price(price) -%}
+{{ covenant_round('median(' ~ price ~ ')', 2) }}
+{%- endmacro %}
+
+{% macro high_price(price) -%}
+{{ covenant_round('quantile_cont(' ~ price ~ ', 0.9)', 2) }}
 {%- endmacro %}

@@ -216,6 +216,7 @@ models:
       int_origin_codes: {+materialized: view}
       int_registry_known: {+materialized: view}
       int_registry_lists: {+materialized: view}
+      int_earlier_runs: {+materialized: view}
       int_run_builds: {+materialized: view}
       int_uncounted_products: {+materialized: view}
       int_uncounted_records: {+materialized: view}
@@ -227,10 +228,15 @@ models:
       dec_candidate_passages: {+materialized: view}
       dec_expected_reasons: {+materialized: view}
       dec_flagged_products: {+materialized: view}
+      dec_market_note_counts: {+materialized: view}
+      dec_market_notes: {+materialized: view}
+      dec_market_top_notes: {+materialized: view}
       dec_newest_runs: {+materialized: view}
       dec_on_shared_hosts: {+materialized: view}
       dec_origin_region_forms: {+materialized: view}
       dec_reconstructed_roasters: {+materialized: view}
+      dec_removed_bags: {+materialized: view}
+      dec_roaster_coffees: {+materialized: view}
       dec_shared_bodies: {+materialized: view}
       # The crawl success SLO, built after the gate: it measures, and never holds back a release.
       dec_crawl_slo_roasters: {+tags: [report_only]}
@@ -249,6 +255,14 @@ models:
     personal:
       # A person's own rows: never in a release, never public.
       +materialized: table
+      # Read once.
+      bag_best_shot: {+materialized: view}
+      bag_coffees: {+materialized: view}
+      bag_details: {+materialized: view}
+      bag_shots: {+materialized: view}
+      dial_in_recipes: {+materialized: view}
+      shot_coffees: {+materialized: view}
+      shot_details: {+materialized: view}
     public:
       # Facts-only tables for public release (Hugging Face public dataset, Snowflake, Databricks).
       +materialized: table
@@ -260,7 +274,15 @@ models:
     ops:
       # What the owner reads about a build: its run, its flags, what it changes. Never public.
       +materialized: table
+      # The steps of mart_build_profile, each read by it alone or by the step after.
+      profile_accepts: {+materialized: view}
+      profile_newest_run: {+materialized: view}
+      profile_same_stores: {+materialized: view}
+      profile_suspects: {+materialized: view}
       # After the gate, so they can never hold back a release.
+      eval_prefilter: {+tags: [report_only]}
+      eval_prefilter_moves: {+materialized: view, +tags: [report_only]}
+      eval_prefilter_summary: {+tags: [report_only]}
       mart_crawl_slo: {+tags: [report_only]}
       mart_crawl_slo_profile: {+tags: [report_only]}
       mart_flags: {+tags: [report_only]}

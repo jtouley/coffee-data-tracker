@@ -66,7 +66,7 @@ def origin_display_column(con) -> str:
 
 
 # Which roasters the site shows: the public roasters (public_roaster: not opted out, not a chain, not known only
-# from OpenStreetMap). Chains are still crawled but left out of what's published: public_roaster decides that for
+# from OpenStreetMap). Chains are still crawled but left out of what's published: dec_roaster_state decides that for
 # every public table (public_market_weekly included) and so for the site; the is_chain filter below repeats it, so
 # INCLUDE_CHAINS can no longer bring chains back on its own. Every count, chart, list and the catalog read
 # site_roaster or site_coffee. Temporary views: the database itself stays read-only.

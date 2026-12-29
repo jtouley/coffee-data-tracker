@@ -125,6 +125,15 @@ schema:
   - name: opted_out
   - name: sources
   - name: is_publishable
+  - name: is_public
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The public tables may name it: known from a source they may list, in the US, not opted out and no chain. The one definition of that.
+    required: true
+    customProperties:
+    - {property: expression, value: not opted_out and is_publishable and not is_chain}
+    - {property: default, value: false}
   - name: alias_of
   - name: first_added
     logicalType: timestamp
@@ -1284,6 +1293,306 @@ schema:
     - property: expression
       value: >-
         to_json({ 'product_type': product_type, 'matched': evidence_key })
+- name: dec_market_coffees
+  physicalName: dec_market_coffees
+  physicalType: table
+  description: >-
+    One row per coffee of the catalog (dec_catalog) of a roaster: what the counts of the market and of each roaster go by.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: matching, value: [{model: dec_catalog, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      attributes: {model: int_coffee_attributes, 'on': {coffee_id: coffee_id}}
+      origin: {model: dec_coffee_origins, 'on': {coffee_id: coffee_id}}
+      price: {model: int_coffee_prices, 'on': {coffee_id: coffee_id}}
+      history: {model: dec_coffee_history, 'on': {coffee_id: coffee_id}}
+      roaster: {model: dec_roaster_state, 'on': {roaster_id: roaster_id}}
+      stock: {model: int_coffee_stock, 'on': {coffee_id: coffee_id}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: last_seen
+    customProperties:
+    - {property: from, value: history.last_seen}
+  - name: link
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The coffee's page on the store (http or https only).
+    customProperties:
+    - property: expression
+      value: >-
+        case when regexp_full_match(src.url, 'https?://[^\s"<>]+') then src.url end
+  - name: is_public
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It has a row in public_coffee: a coffee with a link, of a roaster the public tables may name (dec_roaster_state.is_public).
+    required: true
+    customProperties:
+    - {property: expression, value: link is not null and roaster.is_public}
+    - {property: default, value: false}
+  - name: origin_country
+    customProperties:
+    - {property: from, value: origin.origin_country}
+  - name: origin_country_code
+    customProperties:
+    - {property: from, value: origin.origin_country_code}
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Process, or unknown.
+    required: true
+    customProperties:
+    - {property: expression, value: market_process(attributes.process)}
+  - name: tasting_notes
+    customProperties:
+    - {property: from, value: attributes.tasting_notes}
+  - name: price_per_100g
+    customProperties:
+    - {property: from, value: price.price_per_100g}
+  - name: in_stock
+    required: true
+    customProperties:
+    - {property: from, value: stock.in_stock}
+  - name: catalog_status
+    required: true
+    customProperties:
+    - {property: from, value: stock.catalog_status}
+  - name: is_wholesale
+    customProperties:
+    - {property: from, value: attributes.is_wholesale}
+  - name: is_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'On sale or sold out for now: listed, and not the roaster''s archived back catalog (catalog_status archived).
+      The one definition of the current catalog (macro is_current).'
+    required: true
+    customProperties:
+    - {property: expression, value: 'is_current(stock.is_listed, catalog_status)'}
+  - name: is_retail_current
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_current and not a wholesale listing: the coffees the site, the roasters'' counts and the volume checks
+      count.'
+    required: true
+    customProperties:
+    - {property: expression, value: 'is_retail_current(stock.is_listed, catalog_status, is_wholesale)'}
+  - name: is_single_origin
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current, not a blend, and its origin country is known: the coffees the market tables count.'
+    required: true
+    customProperties:
+    - {property: expression, value: 'is_single_origin(stock.is_listed, catalog_status, is_wholesale, attributes.is_blend, origin_country)'}
+  - name: is_buyable
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_retail_current and in stock: what a person can buy now.'
+    required: true
+    customProperties:
+    - {property: expression, value: is_retail_current and in_stock}
+  - name: is_us_market
+    logicalType: boolean
+    physicalType: boolean
+    description: 'is_single_origin, from a US roaster that is no chain: the coffees mart_market counts.'
+    required: true
+    customProperties:
+    - {property: expression, value: is_single_origin and not roaster.is_chain and roaster.country = 'US'}
+    - {property: default, value: false}
+- name: dec_roaster_coffees
+  physicalName: dec_roaster_coffees
+  physicalType: table
+  description: >-
+    One row per roaster with a coffee in the catalog: how many it lists, has in stock and has archived.
+  customProperties:
+  - {property: source, value: dec_market_coffees}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: coffees_listed
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Coffees of the current catalog. A wholesale twin of a retail coffee is no further coffee.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_retail_current]}}
+  - name: coffees_in_stock
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Of them, the ones in stock.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_buyable]}}
+  - name: coffees_archived
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Coffees of the back catalog, wholesale ones left out.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where catalog_status = 'archived' and not is_wholesale)
+- name: dec_removed_bags
+  physicalName: dec_removed_bags
+  physicalType: table
+  description: >-
+    One row per bag size and run whose roaster's next complete fetch no longer had it. A partial fetch in between, of a catalog read only in part, can't show that a bag is gone, so it never removes one.
+  customProperties:
+  - {property: source, value: dec_price_observations}
+  - property: joins
+    value:
+      gone: {model: int_runs, 'on': {roaster_id: roaster_id, run_date: next_complete_run}}
+  - {property: filter, value: gone.run_date is not null and (next_run is null or next_run > next_complete_run)}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: variant_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: previous_price_run
+    description: >-
+      The run that saw it last.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: sourceField, value: run_date}
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: roaster_id
+  - name: run_date
+    description: >-
+      The run it was gone in.
+    required: true
+    customProperties:
+    - {property: from, value: gone.run_date}
+  - name: fetched_at
+    description: >-
+      When that run's catalog was fetched (UTC).
+    customProperties:
+    - {property: from, value: gone.fetched_at}
+  - name: previous_price_usd
+    description: >-
+      The price it was last seen at, USD.
+    customProperties:
+    - {property: sourceField, value: price_usd}
+- name: dec_market_notes
+  physicalName: dec_market_notes
+  physicalType: table
+  description: >-
+    One row per coffee that mart_market counts and tasting note it names.
+  customProperties:
+  - {property: source, value: dec_market_coffees}
+  - {property: filter, value: is_us_market}
+  - {property: elements, value: {of: tasting_notes, element: note, position: note_no}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: note_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The note's place among the coffee's, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: origin_country
+    required: true
+  - name: note
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The note.
+    required: true
+- name: dec_market_note_counts
+  physicalName: dec_market_note_counts
+  physicalType: table
+  description: >-
+    One row per origin and tasting note: how many of the origin's coffees name it, whatever their process.
+  customProperties:
+  - {property: source, value: dec_market_notes}
+  - {property: grain, value: [origin_country, note]}
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: note
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many name it.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: dec_market_top_notes
+  physicalName: dec_market_top_notes
+  physicalType: table
+  description: >-
+    One row per origin: its five commonest tasting notes.
+  customProperties:
+  - {property: source, value: dec_market_note_counts}
+  - {property: grain, value: [origin_country]}
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: notes
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The notes, the commonest first; of equally common ones, the first by name.
+    items: {logicalType: string}
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        list(note order by coffees desc, note asc)[1:5]
+- name: dec_public_newest_run
+  physicalName: dec_public_newest_run
+  physicalType: table
+  description: >-
+    One row: the newest run any public coffee was seen in.
+  customProperties:
+  - {property: source, value: dec_market_coffees}
+  - {property: filter, value: is_public}
+  - {property: grain, value: []}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: measure, value: {max: last_seen}}
+    - {property: keyMayBeEmpty, value: a build may have no public coffee}
 - name: dec_flags
   physicalName: dec_flags
   physicalType: table
