@@ -1,7 +1,5 @@
 # Working in this repo
 
-@AGENTS.md
-
 ## Heuristics and models are measured, not argued
 
 Classifying products, extracting origins, matching bags to coffees, choosing a Claude model or prompt: any change
