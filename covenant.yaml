@@ -231,11 +231,6 @@ rules:
     returns: BOOLEAN
     macro: is_open_source
     description: Known from a source whose data the public tables may carry, never OpenStreetMap alone
-  market_process:
-    arguments: [VARCHAR]
-    returns: VARCHAR
-    macro: market_process
-    description: The process a coffee counts under in the market tables
   origin_region_key:
     arguments: [VARCHAR]
     returns: VARCHAR

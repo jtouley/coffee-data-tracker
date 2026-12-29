@@ -13,11 +13,10 @@
 {# The refs below sit inside the var check (as_of_run); the three lines above declare them whatever the vars, so a
     test that calls this macro depends on its models in dbt's graph (docs/dbt/CONVENTION.md, section 5). #}
 {%- set share_halfwidth = min_share_halfwidth if min_share_halfwidth is not none else var('band_min_share_halfwidth') %}
-{%- set volume = ['listed_coffees', 'in_stock_coffees', 'roasters_with_coffee'] %}
 {%- if var('as_of_run') and not var('accept_volume_change') %}
 select
     r.metric, r.value as current_value, b.median_value, b.mad, b.builds,
-    r.metric in ({{ sql_strings(volume) }}) as is_volume,
+    r.metric in ('listed_coffees', 'in_stock_coffees', 'roasters_with_coffee') as is_volume,
     greatest(
         {{ var('band_k') }} * 1.4826 * b.mad,
         case

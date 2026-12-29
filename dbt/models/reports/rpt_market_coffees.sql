@@ -4,7 +4,7 @@ select
     cast(src."coffee_id" as varchar) as "coffee_id",
     cast(src."roaster_id" as varchar) as "roaster_id",
     cast(src."origin_country" as varchar) as "origin_country",
-    cast(({{ market_process("process") }}) as varchar) as "market_process",
+    cast((coalesce(process, 'unknown')) as varchar) as "market_process",
     cast(src."in_stock" as boolean) as "in_stock",
     cast(src."price_per_100g" as double) as "price_per_100g"
 from {{ ref('rpt_previous_coffees') }} as src
@@ -15,7 +15,7 @@ select
     cast(src."coffee_id" as varchar) as "coffee_id",
     cast(src."roaster_id" as varchar) as "roaster_id",
     cast(src."origin_country" as varchar) as "origin_country",
-    cast(({{ market_process("process") }}) as varchar) as "market_process",
+    cast((coalesce(process, 'unknown')) as varchar) as "market_process",
     cast(src."in_stock" as boolean) as "in_stock",
     cast(src."price_per_100g" as double) as "price_per_100g"
 from {{ ref('public_coffee') }} as src

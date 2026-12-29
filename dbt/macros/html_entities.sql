@@ -80,14 +80,8 @@ array_to_string(list_transform(
 {%- endif -%}
 {%- endmacro %}
 
-{#- Each element of a VARCHAR[] (null stays null). An element with no '&' is kept as it is, without decoding. -#}
-{% macro decode_html_entities_list(items, passes=3) -%}
-list_transform({{ items }}, lambda html_item: case
-    when contains(html_item, '&') then {{ decode_html_entities('html_item', passes) }} else html_item end)
-{%- endmacro %}
-
-{#- Each element of a VARCHAR[] through int_tag_map's tag_map: the same result as
-    decode_html_entities_list, for tags the map was built from (null stays null). -#}
+{#- Each element of a VARCHAR[] through int_tag_map's tag_map: the same result as decoding
+    each one, for tags the map was built from (null stays null). -#}
 {% macro decode_tags_with(items, tag_map) -%}
 list_transform({{ items }}, lambda html_item: coalesce({{ tag_map }}[html_item], html_item))
 {%- endmacro %}

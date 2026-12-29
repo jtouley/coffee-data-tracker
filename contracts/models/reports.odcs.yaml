@@ -231,10 +231,10 @@ schema:
   - property: source
     value:
     - model: rpt_previous_coffees
-      values: {side: previous, market_process: {expression: market_process(process)}}
+      values: {side: previous, market_process: {expression: "coalesce(process, 'unknown')"}}
       filter: is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)
     - model: public_coffee
-      values: {side: current, market_process: {expression: market_process(process)}}
+      values: {side: current, market_process: {expression: "coalesce(process, 'unknown')"}}
       filter: is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)
   properties:
   - name: side

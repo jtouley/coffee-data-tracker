@@ -7,7 +7,7 @@ select
     coalesce(cast((link is not null and j2."__j2_is_public") as boolean), false) as "is_public",
     cast(j3."__j3_origin_country" as varchar) as "origin_country",
     cast(j3."__j3_origin_country_code" as varchar) as "origin_country_code",
-    cast(({{ market_process('j4."__j4_process"') }}) as varchar) as "process",
+    coalesce(cast(j4."__j4_process" as varchar), 'unknown') as "process",
     cast(j4."__j4_tasting_notes" as varchar[]) as "tasting_notes",
     cast(j5."__j5_price_per_100g" as double) as "price_per_100g",
     cast(j6."__j6_in_stock" as boolean) as "in_stock",

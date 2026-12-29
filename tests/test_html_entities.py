@@ -128,15 +128,6 @@ def test_case_follows_html_unescape():
             )
 
 
-def test_a_list_decodes_each_tag_and_keeps_nulls(con):
-    expr = render("decode_html_entities_list('t')")
-    sql = f"select {expr} from (select ?::varchar[] as t)"
-    assert con.execute(sql, [["A &amp; B", None, "C"]]).fetchone()[0] == ["A & B", None, "C"]
-    assert con.execute(sql, [None]).fetchone()[0] is None
-    # A tag with no '&' is kept as it is (not decoded at all).
-    assert con.execute(sql, [["Kenya", "", "100% Arabica"]]).fetchone()[0] == ["Kenya", "", "100% Arabica"]
-
-
 @pytest.mark.parametrize(
     "rows",
     [
@@ -156,7 +147,7 @@ def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, row
         sql = (MODELS / f"{model}.sql").read_text().replace("base_snapshots", "snaps")
         con.execute(f"create or replace temp view {model} as {render_text(sql)}")
     by_map = render("decode_tags_with('s.tags', 'm.tag_map')")
-    by_row = render("decode_html_entities_list('s.tags')")
+    by_row = f"list_transform(s.tags, lambda t: {render("decode_html_entities('t')")})"
     got = con.execute(f"select {by_map} from snaps s cross join int_tag_map m order by i").fetchall()
     want = con.execute(f"select {by_row} from snaps s order by i").fetchall()
     assert got == want

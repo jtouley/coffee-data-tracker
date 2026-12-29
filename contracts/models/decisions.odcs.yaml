@@ -1358,7 +1358,8 @@ schema:
       Process, or unknown.
     required: true
     customProperties:
-    - {property: expression, value: market_process(attributes.process)}
+    - {property: from, value: attributes.process}
+    - {property: default, value: unknown}
   - name: tasting_notes
     customProperties:
     - {property: from, value: attributes.tasting_notes}
