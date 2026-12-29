@@ -302,6 +302,8 @@ models:
           A product seen in this run is listed now: the latest run, or any run since the latest complete
           (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs
           are all partial has every run current, so nothing it ever listed is delisted until a complete run lands.
+          Never true for a roaster once 4 crawled weeks (var unread_delist_weeks) have passed since the last week that
+          read any of its products.
         data_tests: [not_null]
   - name: stg_run_quality
     description: >-
@@ -850,7 +852,7 @@ models:
       - name: is_listed
         description: >-
           Listed now: seen in a current run of its roaster (stg_runs.is_current), so a partial run keeps the
-          products it didn't read listed.
+          products it didn't read listed. False once unread_delist_weeks weeks have passed without a read.
         data_tests: [not_null]
       - name: in_stock
         description: Listed now, with a variant available.
@@ -1045,7 +1047,7 @@ models:
         constraints: [{type: not_null}]
         data_tests: [not_null]
       - name: is_listed
-        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands."
+        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. False for every coffee of a roaster once four crawled weeks have passed since a fetch last read any of its products, until one that counts does."
         data_type: boolean
         constraints: [{type: not_null}]
         data_tests: [not_null]
@@ -1184,7 +1186,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_price_event
-    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
+    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}

@@ -7,12 +7,18 @@ Every host here is made up, and every name is resolved by a mocked resolver: not
 from __future__ import annotations
 
 import socket
+import ssl
+import threading
 from datetime import UTC, datetime, timedelta
 
 import httpcore
 import httpx
 import pytest
 import respx
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from coffeedata import http, netguard, registry, sitemap
 from coffeedata.adapters import generic, woocommerce
@@ -243,6 +249,106 @@ def test_robots_txt_on_a_private_address_is_unavailable_never_no_rules(dns):
         c.get("https://roaster.example/products")
     assert inner.connects == []
     assert not e.value.unreachable  # a refusal, not a host that is down
+
+
+# --- certificates, over a real handshake with a server of the test's own ---------------------------------------------
+
+
+class LocalBackend(httpcore.SyncBackend):
+    """Connects to the test's own server, whatever public address was vetted."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        return super().connect_tcp("127.0.0.1", self.port, timeout=timeout)
+
+
+def _certificate(subject: str, issuer=None) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
+    """A CA when no issuer is given, else a store's certificate with no Authority Key Identifier."""
+    key, now = ec.generate_private_key(ec.SECP256R1()), datetime.now(UTC)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)])
+    signed_by, signing_key = (issuer[0].subject, issuer[1]) if issuer else (name, key)
+    made = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(signed_by)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=not issuer, path_length=None), critical=True)
+    )
+    if issuer:
+        made = made.add_extension(x509.SubjectAlternativeName([x509.DNSName(subject)]), critical=False)
+    else:
+        made = made.add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        usage = dict.fromkeys(
+            ("digital_signature", "content_commitment", "key_encipherment", "data_encipherment"), False
+        )
+        usage |= {"key_agreement": False, "encipher_only": False, "decipher_only": False}
+        made = made.add_extension(x509.KeyUsage(key_cert_sign=True, crl_sign=True, **usage), critical=True)
+    return made.sign(signing_key, hashes.SHA256()), key
+
+
+def _pem(path, certificate, key=None):
+    text = certificate.public_bytes(serialization.Encoding.PEM)
+    if key:
+        text += key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    path.write_bytes(text)
+    return path
+
+
+@pytest.fixture
+def answered(tmp_path, monkeypatch, dns):
+    """What a store at roaster.example answers the crawler's transport, by the certificate its server shows."""
+
+    def ask(shown: str, *, trusted: bool = True) -> int:
+        ca = _certificate("the trusted issuer")
+        issuer = ca if trusted else _certificate("an unknown issuer")
+        monkeypatch.setenv("SSL_CERT_FILE", str(_pem(tmp_path / "ca.pem", ca[0])))
+        server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server.load_cert_chain(_pem(tmp_path / "store.pem", *_certificate(shown, issuer)))
+        dns["roaster.example"] = [PUBLIC_V4]
+        with socket.create_server(("127.0.0.1", 0)) as listening:
+
+            def serve():
+                try:
+                    with server.wrap_socket(listening.accept()[0], server_side=True) as stream:
+                        stream.recv(4096)
+                        stream.sendall(_ok())
+                except OSError:  # the client refused the certificate and hung up
+                    pass
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            transport = guarded_transport(httpx.Limits(), backend=LocalBackend(listening.getsockname()[1]))
+            try:
+                with httpx.Client(transport=transport) as client:
+                    return client.get("https://roaster.example/", timeout=10).status_code
+            finally:
+                thread.join(timeout=10)
+
+    return ask
+
+
+def test_a_store_whose_certificate_has_no_authority_key_identifier_is_read(answered):
+    """Python 3.13 refuses it by default ("Missing Authority Key Identifier"); 3.12 read it."""
+    assert answered("roaster.example") == 200
+
+
+@pytest.mark.parametrize(
+    ("shown", "trusted", "why"),
+    [
+        ("other.example", True, "Hostname mismatch"),
+        ("roaster.example", False, "unable to get local issuer certificate"),
+    ],
+)
+def test_a_certificate_for_another_name_or_of_an_unknown_issuer_is_refused(answered, shown, trusted, why):
+    with pytest.raises(httpx.ConnectError, match=why):
+        answered(shown, trusted=trusted)
 
 
 # --- IP literals and robots.txt redirects (respx: no transport at all) ---------------------------------------------

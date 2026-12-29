@@ -218,7 +218,8 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   huggingface-hub 2.8. DuckDB 2.0.1 rounds a half cent by the number's exact stored value, where 2.0.0 mostly rounded
   it as written: 6.795 is now 6.79 and was 6.80. On the lake of 2026-12-22 that moves one price in `public_coffee`
   and 25 figures in 22 rows of `public_market_weekly` by one cent. `release_changes` calls those 22 rows unexplained,
-  once.
+  once. Python 3.13 also refuses a certificate that names no Authority Key Identifier; the crawler still reads a store
+  that has one, and still refuses a wrong name or an unknown issuer.
 - **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
   3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
   ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores),
@@ -283,6 +284,29 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Fixed
 
+- Coffees of a store we can no longer read stayed listed and in stock at their old prices. A store with no product read
+  for 4 crawled weeks (`unread_delist_weeks`) now lists nothing, with no removal events. public-catalog contract 3.5.0;
+  measured in `eval/run_quality`.
+- A store the monthly probe moved to the generic crawl because its catalog API didn't answer that once no longer reads
+  as empty. When the generic crawl finds nothing, the WooCommerce or Square Online connector that last read the
+  store's products is asked in the same visit.
+- robots.txt is checked on where an address with `..` leads, encoded or not, as well as on the address as written:
+  `/product/../wp-admin/x` no longer passes a `Disallow: /wp-admin/`.
+- A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,
+  and its other coffees went unread. They are now read one by one from the sitemap, each at its own Store API address,
+  with the same ids, text and prices as the listing gives. No data contract changes.
+- WooCommerce catalogs are read past products a store counts but doesn't list. Such a store answers a page short, and
+  the crawler took that for the store's page size, or for the end, and never read its later coffees. When the
+  store's headers count more, a short page no longer ends a listing until every counted position was asked for (or
+  1,000 in a row, or 100 pages, show nothing new). A page that fails past that point keeps what was read, as partial.
+- The weekly usage check failed every week because the two IP-to-city files `config/geo.lock` pins were never uploaded,
+  and its issue blamed the Hub token (#267, #251). A new workflow, `usage-geo.yml`, prepares and uploads them
+  (`coffeedata geo-publish`, add only). A build that stops or fails a check now opens `prod:usage-build` with
+  the reason, the stale-events alert survives it, and a dataset that can't be listed is one line, not a traceback.
+  `config/geo.lock` now pins the uploaded files: DB-IP's December 2026 release and GeoNames of 2026-12-28.
+- The MCP server tells the assistant why a call failed: which field of a shot is wrong and what it takes, the grinders
+  Setup knows, DuckDB's message for a query, or that the catalog couldn't be read. It used to say only "Error executing
+  tool log_shot". An unexpected failure, such as storage, is still reported without its text (#357).
 - Roaster states and cities are cleaned before they are served. The site's State filter showed Michigan with 4
   roasters while the release had 52: discovery wrote Overture's ISO 3166-2 form (`US-MI`) and the seed the USPS
   code (`MI`), and the filter knew only the code. stg_registry now writes a US roaster's state as its USPS code

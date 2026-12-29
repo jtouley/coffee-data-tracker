@@ -1577,43 +1577,49 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
     failed (the search-text detector included). Prints counts only: dbt's output goes to --log-file (default
     build/usage-dbt.log, never the console), since a failing query's error could quote a search. With --alerts-out,
     writes the triage alerts for `python -m coffeedata.triage usage`: whether the dataset holds recent events
-    (usage_build.events_alert, from file names), and the detector's (counts and pattern names, never text; "not
-    measured" when the models didn't build). A dataset with no event at all is reported and not built: there is
-    nothing to build from. One that can't be listed writes no alerts and exits 1, saying why."""
+    (usage_build.events_alert, from file names), whether the reports were built and passed their checks (build_alert, with
+    the reason), and, when it ran, the detector's (counts and pattern names, never text). A dataset with no event at all is
+    reported and not built: there is nothing to build from. One that can't be listed writes no alerts and exits 1,
+    saying why."""
     import tempfile
 
-    import duckdb
-
-    from . import usage_build
+    from . import geo, usage_build
 
     try:
         stored = usage_build.events_state()
     except usage_build.NotListed as e:
         raise SystemExit(f"usage-build: the usage dataset's files couldn't be listed: {e}") from None
     events = usage_build.events_alert(stored, _today())
-    if stored["newest"] is None:
+
+    def write_alerts(*alerts: dict) -> None:
         if args.alerts_out:
-            args.alerts_out.write_text(json.dumps([events], indent=1))
+            args.alerts_out.write_text(json.dumps([events, *alerts], indent=1))
+
+    if stored["newest"] is None:
+        write_alerts()
         _print({"build": "not attempted: no event is stored", "events": events["summary"]})
         return True  # nothing failed here; the alert carries it
+    # what a build killed part-way leaves behind
+    write_alerts(usage_build.build_alert({usage_build.BUILT: usage_build.UNFINISHED}))
     catalog = None
     if args.catalog:
         catalog = {t: str((args.catalog / f"{t}.parquet").resolve()) for t in ("dim_roaster", "dim_coffee")}
     with tempfile.TemporaryDirectory() as target:
-        ok = usage_build.build(catalog=catalog, today=_today(), target=Path(target), log=args.log_file)
+        try:
+            ok = usage_build.build(catalog=catalog, today=_today(), target=Path(target), log=args.log_file)
+        except Exception as e:
+            reason = usage_build.build_failure(e)
+            write_alerts(usage_build.build_alert({usage_build.BUILT: reason}))
+            if isinstance(e, geo.GeoFileError):
+                raise SystemExit(f"usage-build: {reason}") from None
+            raise
         counts = usage_build.run_counts(Path(target))
-        db = usage_build.ROOT / usage_build.DB
-        found: list | None = None
-        if db.exists():
-            try:
-                found = usage_build.detector_counts(db, Path(target))
-            except (duckdb.Error, ValueError):
-                found = None
-    alert = usage_build.detector_alert(found)
-    if args.alerts_out:
-        args.alerts_out.write_text(json.dumps([events, alert], indent=1))
+        outcome, detector = usage_build.judge(ok, usage_build.ROOT / usage_build.DB, Path(target))
+    write_alerts(outcome, *([detector] if detector else []))
     _print({
-        "build": "passed" if ok else "failed", "dbt": counts, "detector": alert["summary"],
+        "build": "passed" if ok else "failed", "dbt": counts,
+        "reports": outcome["summary"] or "built",
+        "detector": detector["summary"] if detector else "not run",
         "events": events["summary"] or f"newest stored day {stored['newest']}",
     })  # fmt: skip
     return ok
@@ -1621,9 +1627,9 @@ def cmd_usage_build(args: argparse.Namespace) -> bool:
 
 def cmd_geo_update(args: argparse.Namespace) -> None:
     """Prepare a new pinned geo database (geo.py) from DB-IP's and GeoNames' downloads, measure what masking costs on
-    it, and print the lock entries; --write-lock replaces config/geo.lock (a reviewed PR's change). Uploading the two
-    files to the usage dataset's geo/ folder is the owner's step. With --old-geo, prints how many stored events would
-    change city."""
+    it, and print the lock entries; --write-lock replaces config/geo.lock (a reviewed PR's change). The usage-geo
+    workflow runs this and uploads the two files (geo-publish) before a PR pins them. With --old-geo, prints how many
+    stored events would change city."""
     from . import geo
 
     out = args.out
@@ -1650,6 +1656,18 @@ def cmd_geo_update(args: argparse.Namespace) -> None:
     print(text)
     if args.write_lock:
         geo.LOCK.write_text(text)
+
+
+def cmd_geo_publish(args: argparse.Namespace) -> None:
+    """Upload the two files geo-update prepared to the usage dataset ($COFFEEDATA_USAGE), adding only (geo.publish).
+    For the usage-geo workflow; the lock that pins them is a PR of its own, after this."""
+    from . import geo
+    from .usage_build import dataset
+
+    root = dataset()
+    if not root.startswith("hf://datasets/"):
+        raise SystemExit("geo-publish: COFFEEDATA_USAGE must be an hf://datasets/ address")
+    _print(geo.publish(root.removeprefix("hf://datasets/").strip("/"), args.out))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -2054,6 +2072,8 @@ def main(argv: list[str] | None = None) -> None:
         "--old-geo", type=Path, help="the locked DB-IP parquet, to count events whose city would change"
     )
     gu.add_argument("--write-lock", action="store_true", help="replace config/geo.lock")
+    gp = add("geo-publish", cmd_geo_publish, "upload geo-update's two files to the usage dataset (add only)")
+    gp.add_argument("--out", type=Path, default=Path("build/geo-update"), help="geo-update's --out folder")
 
     add("mcp", cmd_mcp, "run the MCP server over stdio")
 

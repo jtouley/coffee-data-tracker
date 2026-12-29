@@ -27,6 +27,7 @@ import contextlib
 import ipaddress
 import re
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Iterator
@@ -293,8 +294,14 @@ def guarded_transport(
     limits: httpx.Limits, backend: httpcore.NetworkBackend | None = None
 ) -> httpx.HTTPTransport:
     """httpx's own HTTP transport (its TLS settings, limits and error mapping), with GuardedBackend underneath.
-    `backend`: the backend GuardedBackend connects with (tests pass one that records what it was asked)."""
-    transport = httpx.HTTPTransport(limits=limits)
+    `backend`: the backend GuardedBackend connects with (tests pass one that records what it was asked).
+
+    Python 3.13 asks each certificate to keep RFC 5280 to the letter by default (VERIFY_X509_STRICT), so one with no
+    Authority Key Identifier, read until then, would be refused. A store's certificate isn't ours to mend: here the
+    issuer, the name and the dates are checked, as on 3.12, and the letter isn't."""
+    context = httpx.create_ssl_context()
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    transport = httpx.HTTPTransport(verify=context, limits=limits)
     pool = getattr(transport, "_pool", None)
     if not isinstance(pool, httpcore.ConnectionPool) or not hasattr(pool, "_network_backend"):
         raise RuntimeError("httpx's transport changed: the crawler's address guard can't be installed")
