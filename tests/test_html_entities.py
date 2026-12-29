@@ -113,7 +113,8 @@ def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, row
     """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (int_escaped_tags) and look
     tags up (int_tag_map, decode_tags_with): the same tags as decoding every row."""
     con.execute(
-        "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",
+        "create or replace temp table snaps as select 'r' as roaster_id, 'b' as batch_id, 'p' || i as product_id, * "
+        "from unnest(?::varchar[][]) with ordinality t(tags, i)",
         [rows],
     )
     for model in ("int_listed_tags", "int_escaped_tags", "int_tag_map"):
