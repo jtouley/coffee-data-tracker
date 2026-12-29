@@ -16,3 +16,18 @@ models:
     description: How many.
     data_tests:
     - not_null
+  data_tests:
+  - odcs_check:
+      name: odcs__profile_accepts__one_row
+      description: Exactly one row. mart_build_profile reads each figure from it once.
+      arguments:
+        measure_sql: select count(*) from {object}
+        condition: value = 1.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: profile_accepts
+          rule: one_row
+          dimension: completeness
+          column: null

@@ -219,6 +219,15 @@ schema:
     value:
       run: {model: int_build_run, 'on': {}}
   - {property: grain, value: []}
+  quality:
+  - name: one_row
+    description: >-
+      Exactly one row. mart_build_profile reads each figure from it once.
+    type: library
+    metric: rowCount
+    dimension: completeness
+    severity: error
+    mustBe: 1
   properties:
   - name: listed
     logicalType: integer
@@ -307,6 +316,15 @@ schema:
   customProperties:
   - {property: source, value: run_completeness}
   - {property: grain, value: []}
+  quality:
+  - name: one_row
+    description: >-
+      Exactly one row. mart_build_profile reads each figure from it once.
+    type: library
+    metric: rowCount
+    dimension: completeness
+    severity: error
+    mustBe: 1
   properties:
   - name: expected
     logicalType: integer
@@ -499,6 +517,15 @@ schema:
     value:
       newest: {model: profile_newest_run, 'on': {}}
   - {property: grain, value: []}
+  quality:
+  - name: one_row
+    description: >-
+      Exactly one row. mart_build_profile reads each figure from it once.
+    type: library
+    metric: rowCount
+    dimension: completeness
+    severity: error
+    mustBe: 1
   properties:
   - name: suspects
     logicalType: integer
@@ -518,6 +545,15 @@ schema:
   customProperties:
   - {property: source, value: run_overrides}
   - {property: grain, value: []}
+  quality:
+  - name: one_row
+    description: >-
+      Exactly one row. mart_build_profile reads each figure from it once.
+    type: library
+    metric: rowCount
+    dimension: completeness
+    severity: error
+    mustBe: 1
   properties:
   - name: overrides
     logicalType: integer

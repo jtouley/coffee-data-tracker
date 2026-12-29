@@ -1816,14 +1816,21 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
 
 
 def _tests_a_whole_key(test: dict) -> bool:
-    """A key of a contract that only warns is an odcs_check."""
-    return test["test_metadata"]["name"] == "unique_key" or test["config"]["meta"].get("rule") == "unique_key"
+    """A key of a contract that only warns is an odcs_check. A table of one row has no key: its contract holds it to
+    exactly one."""
+    asked = test["test_metadata"].get("kwargs") or {}
+    return (
+        test["test_metadata"]["name"] == "unique_key"
+        or test["config"]["meta"].get("rule") == "unique_key"
+        or (asked.get("measure_sql"), asked.get("condition"))
+        == ("select count(*) from {object}", "value = 1.0")
+    )
 
 
 def test_every_model_has_a_description_and_a_grain_test(lake, tmp_path):
     """docs/dbt/CONVENTION.md, sections 5 and 7, held for the next model too: every model of the public project has
-    a description and a grain test, either `unique_key` on the model or `unique` and `not_null` on one of its columns,
-    and no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
+    a description and a grain test: `unique_key` on the model, `unique` and `not_null` on one of its columns, or for
+    a table of one row the rule that it has exactly one. And no uniqueness test builds its key with || (a null part passes it). The generated base models (models/base/,
     which covenant generates) are the exception: they mirror append-only raw, one row per raw record, so they claim
     no key, and staging, which reads them, carries each table's grain test."""
     nodes = _manifest_nodes(lake, tmp_path, "parse")
