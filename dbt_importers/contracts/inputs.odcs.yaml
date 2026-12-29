@@ -1,0 +1,187 @@
+# Written for covenant (contracts.md): what the rules read from each lot.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-inputs
+name: 'Importers: what the rules read'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: The cells the SQL rules read, by lot.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_importer_cells_by_lot
+  physicalName: int_importer_cells_by_lot
+  physicalType: table
+  description: 'One row per lot with cells: the cells the rules read, by their page''s header (Royal, by kept field).'
+  customProperties:
+  - property: source
+    value: stg_importer_cells
+  - property: grain
+    value:
+    - week
+    - importer
+    - row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: ci_name
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Name.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Name')
+  - name: ci_notes
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Notes.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Notes')
+  - name: ci_origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Origin.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Origin')
+  - name: ci_process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Process.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Process')
+  - name: ci_certification
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Certification.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Certification')
+  - name: ia_product
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Product.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Product')
+  - name: ia_distinction
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell under the header Distinction.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'Distinction')
+  - name: royal_title
+    logicalType: string
+    physicalType: VARCHAR
+    description: Royal's title.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'title')
+  - name: royal_tags
+    logicalType: string
+    physicalType: VARCHAR
+    description: Royal's tags.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'tags')
+  - name: royal_product_type
+    logicalType: string
+    physicalType: VARCHAR
+    description: Royal's product_type.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'product_type')
+  - name: royal_body_text
+    logicalType: string
+    physicalType: VARCHAR
+    description: Royal's body_text.
+    customProperties:
+    - property: expression
+      value: max(cell_text) filter (where column_name = 'body_text')
+- name: int_importer_inputs
+  physicalName: int_importer_inputs
+  physicalType: table
+  description: 'What the Cafe Imports and InterAmerican rules read from each lot''s cells; null for any other importer.
+    One row per stored lot: a lot stored with no cells gets null inputs, so its rules abstain and it stays an offer.'
+  customProperties:
+  - property: source
+    value: stg_importer_lots
+  - property: joins
+    value:
+      of_cells:
+        model: int_importer_cells_by_lot
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: rule_name
+    logicalType: string
+    physicalType: VARCHAR
+    description: The lot's name (Cafe Imports' Name, InterAmerican's Product); grower, process and varieties read it.
+    customProperties:
+    - property: expression
+      value: case importer when 'cafe_imports' then of_cells.ci_name when 'interamerican' then of_cells.ia_product end
+  - name: rule_origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's origin, where it has one (Java is a variety except on an Indonesian lot).
+    customProperties:
+    - property: expression
+      value: case importer when 'cafe_imports' then of_cells.ci_origin end
+  - name: rule_text
+    logicalType: string
+    physicalType: VARCHAR
+    description: The free text altitude and harvest months are read from.
+    customProperties:
+    - property: expression
+      value: case importer when 'cafe_imports' then concat_ws(' ', nullif(of_cells.ci_name, ''), nullif(of_cells.ci_notes,
+        '')) when 'interamerican' then coalesce(of_cells.ia_product, '') end
+  - name: rule_stated_process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's process column, where it has one.
+    customProperties:
+    - property: expression
+      value: case importer when 'cafe_imports' then of_cells.ci_process end
+  - name: rule_cert_text
+    logicalType: string
+    physicalType: VARCHAR
+    description: Where certifications are stated.
+    customProperties:
+    - property: expression
+      value: case importer when 'cafe_imports' then of_cells.ci_certification when 'interamerican' then concat_ws(' ',
+        nullif(of_cells.ia_product, ''), nullif(of_cells.ia_distinction, '')) end

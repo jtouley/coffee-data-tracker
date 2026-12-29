@@ -3,8 +3,7 @@ version: 2
 models:
 - name: int_usage_location
   description: 'One row per event: the country, region and city the pinned DB-IP file gives its IP prefix''s
-    network address, and the city''s population from GeoNames (null under 50,000 or unknown). The only
-    model that reads ip_prefix.'
+    network address, and the city''s population from GeoNames (null under 50,000 or unknown).'
   config:
     contract:
       enforced: true

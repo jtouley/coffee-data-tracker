@@ -15,6 +15,8 @@ layers:
   intermediate: {dir: intermediate}
   marts: {dir: marts, constraints: true}
 contracted_layers: []
+layer_exceptions:
+  int_usage_roaster_weeks: "the roaster volume band judges the click-outs a report shows, so it reads the mart"
 build:
   private: true  # what dbt says can quote a search, so it stays in a file
   tests: after  # a failed check, the detector's above all, never stops a report from being built
@@ -29,6 +31,8 @@ settings:
   city_min_days: {type: INTEGER}
   city_min_week_events: {type: INTEGER}
   city_cell_min_events: {type: INTEGER}
+  geo_filler_slash32s: {type: INTEGER}
+  band_weeks: {type: INTEGER}
 rules:
   words_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: words_of, description: "The words of a text: what stands between what is no letter or digit"}
   searched_name: {arguments: [VARCHAR], returns: VARCHAR, macro: searched_name, description: A searched city or state as it is compared}
@@ -37,14 +41,16 @@ rules:
   is_named_city: {arguments: [VARCHAR], returns: BOOLEAN, macro: is_named_city, description: A city by its own name}
   a_persons: {arguments: [VARCHAR, BOOLEAN, VARCHAR], returns: BOOLEAN, macro: a_persons, description: "An event of one kind that is no bot's"}
   second_held_back: {arguments: [BIGINT, BIGINT], returns: BOOLEAN, macro: second_held_back, description: A second place to hold back beside a lone small one}
+  is_filler_range: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER], returns: BOOLEAN, macro: is_filler_range, description: "Whether a DB-IP row is filler, which names no network's place"}
+  city_name: {arguments: [VARCHAR], returns: VARCHAR, macro: city_name, description: A city's name without its neighbourhood}
 sql_functions: [strip_accents, to_json, concat, regexp_split_to_array]
 # What `covenant lint sql` lets through: the models that stay by hand. Each that is read later has a contract.
 sql:
   exceptions:
     - {kind: by_hand, model: stg_usage_events, what: parsing, reason: "types the raw rows and keeps one copy of an event in an order over the whole row, the address among it; covenant would need a base model that names the address"}
     - {kind: by_hand, model: stg_usage_ip_prefixes, what: parsing, reason: "the same copy of an event as stg_usage_events, its address alone; covenant would need a base model that names the address"}
-    - {kind: by_hand, model: stg_geo_cities, what: files, reason: "reads a file a build is handed; a raw contract would need the base model of the events too. Ephemeral, so no contract"}
-    - {kind: by_hand, model: stg_geo_ranges, what: files, reason: "reads a file a build is handed; ephemeral so that DB-IP is not stored, and so no contract. Its filler rule stays in int_usage_location for that"}
+    - {kind: by_hand, model: stg_geo_cities, what: files, reason: "reads a file a build is handed; a raw contract would need the base model of the events too"}
+    - {kind: by_hand, model: stg_geo_ranges, what: files, reason: "reads a file a build is handed; a raw contract would need the base model of the events too. Its filler rule is int_geo_ranges'"}
     - {kind: by_hand, model: stg_usage_catalog, what: parsing, reason: "reads the two release files a build is handed; a raw contract would need the base model of the events too"}
     - {kind: by_hand, model: ops_usage_build, what: parsing, reason: "rows from the variable geo_lock; handing it as a file would need the base model of the events too"}
-    - {kind: by_hand, model: int_usage_location, what: parsing, reason: "takes the masked address apart; as separate models its steps would each store it. DB-IP's filler rule is one of its steps, as stg_geo_ranges has no contract to read it from"}
+    - {kind: by_hand, model: int_usage_location_agreed, what: parsing, reason: "joins each block to the ranges it overlaps and keeps only what they agree on; a table between the two would list every place a visitor's block covers"}

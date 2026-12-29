@@ -1,0 +1,120 @@
+# Written for covenant (contracts.md): each stored lot once (by hand: it reads raw), and its cells one a row.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-staging
+name: 'Importers: the stored lots and their cells'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: What every rule reads.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: staging
+schema:
+- name: stg_importer_lots
+  physicalName: stg_importer_lots
+  physicalType: table
+  description: One row per stored lot (the importers dataset's raw layer, importer_raw), every stored week, read once
+    even when a week is both staged and published. Its cells are the page's, word for word.
+  properties:
+  - name: week
+    description: The Monday of the week the page was fetched.
+    primaryKey: true
+    primaryKeyPosition: 1
+    logicalType: date
+    physicalType: DATE
+    required: true
+  - name: fetched_at
+    logicalType: timestamp
+    physicalType: TIMESTAMP WITH TIME ZONE
+    description: When the page was fetched (UTC).
+  - name: importer
+    description: 'cafe_imports, interamerican or royal_coffee. A new importer only warns: its lots are derived with every
+      rule abstaining (int_importer_inputs gives it no inputs) until rules are written for it.'
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    quality:
+    - name: importer_known
+      type: sql
+      severity: warning
+      dimension: conformity
+      description: The importer is one the rules know.
+      query: select count(*) from {object} where importer not in ('cafe_imports', 'interamerican', 'royal_coffee')
+      mustBe: 0
+    logicalType: string
+    physicalType: VARCHAR
+  - name: source_url
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page the lot was read from.
+  - name: parser_version
+    logicalType: string
+    physicalType: VARCHAR
+    description: The version of the code that read the page.
+  - name: row
+    description: The lot's position on the page (Royal, in the listing) that week.
+    primaryKey: true
+    primaryKeyPosition: 3
+    logicalType: integer
+    physicalType: INTEGER
+    required: true
+  - name: url
+    logicalType: string
+    physicalType: VARCHAR
+    description: The lot's own page on the importer's site; null when its row links to none.
+  - name: cells
+    description: Every cell of the lot's row under the page's header (Royal, every kept field), verbatim.
+    logicalType: array
+    physicalType: STRUCT("column" VARCHAR, "text" VARCHAR)[]
+- name: stg_importer_cells
+  physicalName: stg_importer_cells
+  physicalType: table
+  description: One row per cell of each lot (column_name, the page's header; cell_text, verbatim, null when empty).
+  customProperties:
+  - property: source
+    value: stg_importer_lots
+  - property: elements
+    value:
+      of: cells
+      position: cell_index
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: cell_index
+    logicalType: integer
+    physicalType: BIGINT
+    description: The cell's place in the lot's row, from 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: column_name
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's header of the cell.
+    customProperties:
+    - property: expression
+      value: cells[cell_index]."column"
+  - name: cell_text
+    logicalType: string
+    physicalType: VARCHAR
+    description: The cell's text, verbatim; null when empty.
+    customProperties:
+    - property: expression
+      value: cells[cell_index]."text"

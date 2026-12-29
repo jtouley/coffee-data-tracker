@@ -1,0 +1,143 @@
+# Written for covenant (contracts.md): the usage project's the volume bands.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-bands
+name: 'Usage: the volume bands'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What the two volume-band warnings compare.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_usage_week_events
+  physicalName: int_usage_week_events
+  physicalType: table
+  description: 'One row per week: a person''s events in it (no bot''s).'
+  customProperties:
+  - property: source
+    value: int_usage_events
+  - property: filter
+    value: not bot
+  - property: grain
+    value:
+    - week
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: Events that week.
+    customProperties:
+    - property: measure
+      value: {count: rows}
+- name: int_usage_week_before
+  physicalName: int_usage_week_before
+  physicalType: table
+  description: 'Each week beside itself and each of the band_weeks weeks before it that has events: what a volume band
+    compares with.'
+  customProperties:
+  - property: source
+    value: int_usage_week_events
+  - property: pairs
+    value:
+      before:
+        model: int_usage_week_events
+        'on': {}
+  - property: filter
+    value: before.week <= week and before.week >= week - 7 * $band_weeks
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: before_week
+    description: The week beside it.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - property: from
+      value: before.week
+  - name: events
+  - name: before_events
+    description: Its events.
+    customProperties:
+    - property: from
+      value: before.events
+- name: int_usage_roaster_weeks
+  physicalName: int_usage_roaster_weeks
+  physicalType: table
+  description: 'One row per roaster and week: its click-outs, over every surface, device, source and place.'
+  customProperties:
+  - property: source
+    value: mart_roaster_clicks_weekly
+  - property: grain
+    value:
+    - week
+    - roaster_id
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: clicks
+    logicalType: integer
+    physicalType: bigint
+    description: Click-outs that week.
+    customProperties:
+    - property: measure
+      value:
+        sum: click_outs
+- name: int_usage_roaster_week_before
+  physicalName: int_usage_roaster_week_before
+  physicalType: table
+  description: Each roaster's week beside itself and each of its weeks among the band_weeks before it.
+  customProperties:
+  - property: source
+    value: int_usage_roaster_weeks
+  - property: pairs
+    value:
+      before:
+        model: int_usage_roaster_weeks
+        'on':
+          roaster_id: roaster_id
+  - property: filter
+    value: before.week <= week and before.week >= week - 7 * $band_weeks
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: before_week
+    description: The week beside it.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - property: from
+      value: before.week
+  - name: clicks
+  - name: before_clicks
+    description: Its click-outs.
+    customProperties:
+    - property: from
+      value: before.clicks

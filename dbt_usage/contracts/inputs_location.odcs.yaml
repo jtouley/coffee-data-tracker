@@ -10,17 +10,62 @@ tags:
 - internal
 - usage
 description:
-  purpose: The one table made from the address.
+  purpose: 'Where each event''s block is: the ranges, what they agree on, and the city''s population.'
   usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
   limitations: Made anew by each build. Numbers are directional (design section 4).
 customProperties:
-- {property: layer, value: intermediate}
+- property: layer
+  value: intermediate
 schema:
-- name: int_usage_location
-  physicalName: int_usage_location
+- name: int_geo_ranges
+  physicalName: int_geo_ranges
   physicalType: table
-  description: 'One row per event: the country, region and city the pinned DB-IP file gives its IP prefix''s network address,
-    and the city''s population from GeoNames (null under 50,000 or unknown). The only model that reads ip_prefix.'
+  description: 'One row per address range of the pinned DB-IP file, as the lookup reads it: DB-IP''s filler rows name
+    no network''s place, so they are unknown like its rows with no country (geo.is_filler), and a "City (Neighbourhood)"
+    name is cut to the city''s. No visitor''s data.'
+  customProperties:
+  - property: source
+    value: stg_geo_ranges
+  properties:
+  - name: ip_start
+    description: The range's first address, 32 hex digits.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: ip_end
+  - name: filler
+    logicalType: boolean
+    physicalType: boolean
+    description: A filler row.
+    customProperties:
+    - property: expression
+      value: is_filler_range(ip_start, ip_end, src.country, src.region, src.city, $geo_filler_slash32s)
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: ISO 3166-1 alpha-2; null when unknown.
+    customProperties:
+    - property: expression
+      value: case when filler then null else src.country end
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: Region (state) name.
+    customProperties:
+    - property: expression
+      value: case when filler then null else src.region end
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: City name without its neighbourhood.
+    customProperties:
+    - property: expression
+      value: case when filler then null else city_name(src.city) end
+- name: int_usage_location_agreed
+  physicalName: int_usage_location_agreed
+  physicalType: table
+  description: 'One row per event: the country, region and city that every range overlapping its IP prefix''s block agrees
+    on. By hand: the one model that reads ip_prefix.'
   properties:
   - name: event_id
     logicalType: string
@@ -32,16 +77,48 @@ schema:
   - name: country
     logicalType: string
     physicalType: varchar
-    description: ISO 3166-1 alpha-2 code where the prefix is routed; null when the file has no range for it.
+    description: Null unless all agree.
   - name: region
     logicalType: string
     physicalType: varchar
-    description: Region (state) name.
+    description: Null unless the country and it agree.
   - name: city
     logicalType: string
     physicalType: varchar
+    description: Null unless all three agree.
+  - name: city_key
+    logicalType: string
+    physicalType: varchar
+    description: The city in lower case, as GeoNames names are matched.
+- name: int_usage_location
+  physicalName: int_usage_location
+  physicalType: table
+  description: 'One row per event: the country, region and city the pinned DB-IP file gives its IP prefix''s network address,
+    and the city''s population from GeoNames (null under 50,000 or unknown).'
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    description: ISO 3166-1 alpha-2 code where the prefix is routed; null when the file has no range for it.
+  - name: region
+    description: Region (state) name.
+  - name: city
     description: City name. Where the IP block is routed, often the provider's nearest metro, not the visitor's town.
   - name: city_population
-    logicalType: integer
-    physicalType: bigint
     description: The city's GeoNames population when it is 50,000 or more; null otherwise.
+    customProperties:
+    - property: from
+      value: cities.population
+  customProperties:
+  - property: source
+    value: int_usage_location_agreed
+  - property: joins
+    value:
+      cities:
+        model: stg_geo_cities
+        'on':
+          country: country
+          region: region
+          city: city_key
