@@ -70,9 +70,11 @@ models:
     +materialized: table
     staging:
       # Over raw and the geo files, which are there only while a build runs: dbt writes these into what reads them,
-      # so none leaves a table. stg_usage_events is one because every later model reads it.
+      # so none leaves a table. stg_usage_events is one because every later model reads it, and stg_usage_catalog
+      # (a few thousand rows of the public release) because a contract promises it.
       +materialized: ephemeral
       stg_usage_events: {+materialized: table}
+      stg_usage_catalog: {+materialized: table}
 
 data_tests:
   coffeedata_usage:

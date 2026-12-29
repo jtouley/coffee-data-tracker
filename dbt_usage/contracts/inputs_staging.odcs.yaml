@@ -1,0 +1,187 @@
+# Written for covenant (contracts.md): the usage project's what sql by hand reads from the files.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-inputs-staging
+name: 'Usage: what SQL by hand reads from the files'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What the models after them are built from.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: staging}
+schema:
+- name: stg_usage_events
+  physicalName: stg_usage_events
+  physicalType: table
+  description: One row per event the collector stored (raw, design section 0), deduplicated by event_id, with every raw
+    column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_ip_prefixes).
+  properties:
+  - name: event_id
+    logicalType: string
+    physicalType: varchar
+    description: The collector's random id for the event; used only to drop retried copies.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: received_at
+    logicalType: timestamp
+    physicalType: timestamp
+    description: Server time the collector received the event, to the hour, UTC.
+    required: true
+  - name: received_date
+    logicalType: date
+    physicalType: date
+    description: received_at's UTC date; thresholds count distinct days of it.
+  - name: week
+    logicalType: date
+    physicalType: date
+    description: The Monday (UTC) of received_at's week; every report is weekly.
+  - name: event
+    logicalType: string
+    physicalType: varchar
+    description: page_view, search, filter_state or click_out (design section 2).
+    required: true
+    enum:
+    - value: page_view
+    - value: search
+    - value: filter_state
+    - value: click_out
+  - name: surface
+    logicalType: string
+    physicalType: varchar
+    description: Where the event was sent from (landing, catalog, privacy, terms, bot; app_search, app_coffee).
+    enum:
+    - value: landing
+    - value: catalog
+    - value: privacy
+    - value: terms
+    - value: bot
+    - value: app_search
+    - value: app_coffee
+  - name: release
+    logicalType: string
+    physicalType: varchar
+    description: The catalog build the page was showing.
+  - name: device
+    logicalType: string
+    physicalType: varchar
+    description: phone or desktop, from the viewport.
+    enum:
+    - value: phone
+    - value: desktop
+  - name: query
+    logicalType: string
+    physicalType: varchar
+    description: The search text as typed, capped at 100 characters by the collector. Never shown outside the marts' thresholds.
+  - name: cities
+    logicalType: array
+    physicalType: varchar[]
+    description: Catalog cities the page's parser read from the search.
+  - name: states
+    logicalType: array
+    physicalType: varchar[]
+    description: Catalog states the page's parser read from the search.
+  - name: origin
+    logicalType: string
+    physicalType: varchar
+    description: Origin filter.
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: Process filter.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: State filter.
+  - name: in_stock
+    logicalType: boolean
+    physicalType: boolean
+    description: In-stock filter.
+  - name: sort
+    logicalType: string
+    physicalType: varchar
+    description: The catalog's Sort select (roaster, asc, desc); null when left at its default.
+    enum:
+    - value: roaster
+    - value: asc
+    - value: desc
+  - name: results_n
+    logicalType: integer
+    physicalType: integer
+    description: How many results the page showed.
+  - name: zero_results
+    logicalType: boolean
+    physicalType: boolean
+    description: Whether it showed none.
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: For a click-out, the roaster whose store it leads to.
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: For a click-out to a coffee's page, its id.
+  - name: rank
+    logicalType: integer
+    physicalType: integer
+    description: For a click-out from a result list, the position.
+  - name: source
+    logicalType: string
+    physicalType: varchar
+    description: The traffic source the collector parsed on a load's first event; null on its later events.
+    enum:
+    - value: utm
+    - value: referrer
+    - value: direct
+    - value: internal
+  - name: referrer_domain
+    logicalType: string
+    physicalType: varchar
+    description: The referrer's host name.
+  - name: utm_source
+    logicalType: string
+    physicalType: varchar
+    description: utm_source.
+  - name: utm_medium
+    logicalType: string
+    physicalType: varchar
+    description: utm_medium.
+  - name: utm_campaign
+    logicalType: string
+    physicalType: varchar
+    description: utm_campaign.
+  - name: bot
+    logicalType: boolean
+    physicalType: boolean
+    description: The collector's bot flag (known bot user agent or navigator.webdriver); the marts leave these out.
+    required: true
+- name: stg_usage_catalog
+  physicalName: stg_usage_catalog
+  physicalType: table
+  description: One row per (kind, id) of the served release the build was given (kind roaster or coffee), with the text
+    its vocabulary comes from.
+  properties:
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: roaster or coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster's or coffee's id.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: words_text
+    logicalType: string
+    physicalType: varchar
+    description: The text its vocabulary words come from.

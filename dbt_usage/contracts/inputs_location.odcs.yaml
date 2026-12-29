@@ -1,0 +1,47 @@
+# Written for covenant (contracts.md): the usage project's the location lookup.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-inputs-location
+name: 'Usage: the location lookup'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The one table made from the address.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_location
+  physicalName: int_usage_location
+  physicalType: table
+  description: 'One row per event: the country, region and city the pinned DB-IP file gives its IP prefix''s network address,
+    and the city''s population from GeoNames (null under 50,000 or unknown). The only model that reads ip_prefix.'
+  properties:
+  - name: event_id
+    logicalType: string
+    physicalType: varchar
+    description: The event, as in stg_usage_events.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: ISO 3166-1 alpha-2 code where the prefix is routed; null when the file has no range for it.
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: Region (state) name.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: City name. Where the IP block is routed, often the provider's nearest metro, not the visitor's town.
+  - name: city_population
+    logicalType: integer
+    physicalType: bigint
+    description: The city's GeoNames population when it is 50,000 or more; null otherwise.

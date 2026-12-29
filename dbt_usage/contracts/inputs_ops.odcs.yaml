@@ -1,0 +1,42 @@
+# Written for covenant (contracts.md): the usage project's the geo files a build read.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-inputs-ops
+name: 'Usage: the geo files a build read'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What a build was made from.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: marts}
+schema:
+- name: ops_usage_build
+  physicalName: ops_usage_build
+  physicalType: table
+  description: One row per pinned geo file the build read (config/geo.lock), with its file, release and sha256.
+  properties:
+  - name: geo_key
+    logicalType: string
+    physicalType: varchar
+    description: The lock's key (dbip_city_lite, geonames_cities).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: file
+    logicalType: string
+    physicalType: varchar
+    description: The locked file.
+  - name: release
+    logicalType: string
+    physicalType: varchar
+    description: Its release date.
+  - name: sha256
+    logicalType: string
+    physicalType: varchar
+    description: Its sha256, checked before dbt ran.

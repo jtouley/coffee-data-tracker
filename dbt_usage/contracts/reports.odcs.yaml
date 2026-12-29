@@ -1,0 +1,444 @@
+# Written for covenant (contracts.md): the usage project's the weekly reports.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-reports
+name: 'Usage: the weekly reports'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What the owner reads.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: marts}
+schema:
+- name: mart_usage_page_views_weekly
+  physicalName: mart_usage_page_views_weekly
+  physicalType: table
+  description: One row per (week, surface, device) with the week's site page views, bots left out.
+  customProperties:
+  - {property: source, value: int_usage_event_labels}
+  - {property: grain, value: [week, surface, device]}
+  - {property: filter, value: is_page_view and not bot}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: surface
+    description: Where the page was viewed (landing, catalog, privacy, terms, bot), 'unknown' if not sent.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: device
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: page_views
+    logicalType: integer
+    physicalType: bigint
+    description: Page views.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: mart_usage_search_terms_weekly
+  physicalName: mart_usage_search_terms_weekly
+  physicalType: table
+  description: One row per (week, query), the threshold-passing normalized queries and a '(rare)' total, with searches
+    and zero-result searches.
+  customProperties:
+  - {property: source, value: int_usage_searches_shown}
+  - {property: grain, value: [week, query]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: query
+    description: The normalized query once it passes its days (3, or 5 with a word outside the vocabulary), else '(rare)'.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: searches
+    logicalType: integer
+    physicalType: bigint
+    description: Searches, bots left out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: zero_result_searches
+    logicalType: integer
+    physicalType: bigint
+    description: Searches that found nothing.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [zero_results]}}
+- name: mart_usage_filter_combos_weekly
+  physicalName: mart_usage_filter_combos_weekly
+  physicalType: table
+  description: One row per (week, origin, process, state, in_stock, sort), the threshold-passing filter combinations and
+    a '(rare)' total.
+  customProperties:
+  - {property: source, value: int_usage_filter_shown}
+  - {property: grain, value: [week, origin, process, state, in_stock, sort]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: origin
+    description: Origin filter, 'any' unset, '(rare)' for a combination below its days.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: process
+    description: Process filter, as origin.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: state
+    description: The catalog's State filter (a roaster's state), as origin.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: in_stock
+    description: '''yes'' when In stock was ticked, else ''any''; ''(rare)'' as origin.'
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: sort
+    description: Sort (roaster, asc, desc), 'default' unset; '(rare)' as origin.
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: result_views
+    logicalType: integer
+    physicalType: bigint
+    description: Search and filter_state events shown with the combination.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: zero_result_views
+    logicalType: integer
+    physicalType: bigint
+    description: Those that found nothing.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [zero_results]}}
+- name: mart_usage_places_weekly
+  physicalName: mart_usage_places_weekly
+  physicalType: table
+  description: One row per (week, place_type, place), catalog cities and states named in search text, threshold-passing,
+    and a '(rare)' total per type.
+  customProperties:
+  - {property: source, value: int_usage_places_shown}
+  - {property: grain, value: [week, place_type, place]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: place_type
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: place
+    description: The place as the page's parser read it, lowercased, or '(rare)'. A place searched for, not where the
+      visitor is.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: searches
+    logicalType: integer
+    physicalType: bigint
+    description: Searches, bots left out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: mart_usage_sources_weekly
+  physicalName: mart_usage_sources_weekly
+  physicalType: table
+  description: One row per (week, source_kind, source, utm_medium, utm_campaign), where visits came from, threshold-passing,
+    with landings.
+  customProperties:
+  - {property: source, value: int_usage_landings_shown}
+  - {property: grain, value: [week, source_kind, source, utm_medium, utm_campaign]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: source_kind
+    description: 'The collector''s source: utm, referrer, direct or internal.'
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: source
+    description: utm_source for utm, the referrer's domain for referrer ('(unnamed)' without one), else the kind; '(rare)'
+      below its days.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: utm_medium
+    description: utm_medium, 'none' unset; '(rare)' unless the whole combination passes.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: utm_campaign
+    description: utm_campaign, as utm_medium.
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: landings
+    logicalType: integer
+    physicalType: bigint
+    description: Page loads' first events from that source.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: mart_roaster_clicks_weekly
+  physicalName: mart_roaster_clicks_weekly
+  physicalType: table
+  description: One row per (week, roaster_id, surface, device, source, country, region), click-outs to a roaster's store;
+    never a city.
+  customProperties:
+  - {property: source, value: int_usage_roaster_click_rows}
+  - property: grain
+    value:
+    - week
+    - roaster_id
+    - surface
+    - device
+    - source
+    - country
+    - region
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    description: The roaster whose store the click led to, when it is a roaster of the served release; else '(unknown)'.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: surface
+    description: Where the click was made.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: device
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: source
+    description: The traffic source when the click was its load's first event and passes its days, '(rare)' below them,
+      else 'not recorded'.
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: country
+    description: The visitor's country (ISO 3166-1 alpha-2) where it passes its days, '(rare)' below them, 'unknown' when
+      the prefix's block resolves to no single country.
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: region
+    description: The visitor's region (state) where it passes its days, '(rare)' below them, 'unknown' when the block
+      resolves to no single region.
+    primaryKey: true
+    primaryKeyPosition: 7
+    required: true
+  - name: click_outs
+    logicalType: integer
+    physicalType: bigint
+    description: Click-outs, bots left out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: mart_coffee_clicks_weekly
+  physicalName: mart_coffee_clicks_weekly
+  physicalType: table
+  description: One row per (week, coffee_id), click-outs to a coffee's page and the median position it was clicked at.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: grain, value: [week, coffee_id]}
+  - {property: filter, value: 'a_persons(event, bot, ''click_out'') and coffee_id is not null'}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: coffee_id
+    description: The coffee whose page the click led to, when it is a coffee of the served release; else '(unknown)'.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: The roaster whose store the click led to, when it is a roaster of the served release; else '(unknown)'.
+    customProperties:
+    - {property: measure, value: {min: roaster_id}}
+  - name: click_outs
+    logicalType: integer
+    physicalType: bigint
+    description: Click-outs, bots left out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: median_rank
+    logicalType: number
+    physicalType: double
+    description: Median position in the result list; null when every click came from off a list.
+    customProperties:
+    - {property: measure, value: {quantile: rank, at: 0.5}}
+- name: mart_click_context_weekly
+  physicalName: mart_click_context_weekly
+  physicalType: table
+  description: One row per (week, roaster_id, context_kind, context_value), what led to a roaster's click-outs, threshold-passing,
+    and a '(rare)' total per kind.
+  customProperties:
+  - {property: source, value: int_usage_contexts_shown}
+  - {property: grain, value: [week, roaster_id, context_kind, context_value]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    description: The roaster whose store the click led to, when it is a roaster of the served release; else '(unknown)'.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: context_kind
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: context_value
+    description: The query, place or filter combination once it led to this roaster's clicks on enough days, else '(rare)'.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: click_outs
+    logicalType: integer
+    physicalType: bigint
+    description: Click-outs, bots left out.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: mart_usage_locations_weekly
+  physicalName: mart_usage_locations_weekly
+  physicalType: table
+  description: 'One row per (week, country, region, city), events and page views by the visitor''s place after the city
+    floors.. The week''s page views are published whole (mart_usage_page_views_weekly), so one place held back alone would
+    be that total less the places shown: when exactly one place is held back in a week, a second is held back too (complementary
+    suppression): a place that isn''t a named city (''other, <region>'', ''other'', ''unknown'') when there is one, so
+    the cities stay, else the place shown with the fewest page views. Two or more held back give only their sum, which
+    is at least city_cell_min_events each way (the second place''s page views and other events are both at least that),
+    never one place''s count.'
+  customProperties:
+  - {property: source, value: int_usage_location_ranked}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    description: The visitor's country (ISO 3166-1 alpha-2) where it passes its days, '(rare)' below them, 'unknown' when
+      the prefix's block resolves to no single country.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    description: The visitor's region (state) where it passes its days, '(rare)' below them, 'unknown' when the block
+      resolves to no single region.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    description: The visitor's city where it passes every floor, else 'other, <region>', 'other' or 'unknown'. Where the
+      IP block is routed, not where the visitor is.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: events
+    description: Events, bots left out.
+    required: true
+  - name: page_views
+    logicalType: integer
+    physicalType: bigint
+    description: Page views; null when they or the other events are under 10, so no small split shows, and for a second
+      place when only one is held back in a week, so the week's total less the places shown never gives one place's.
+    customProperties:
+    - property: expression
+      value: case when small or second_held_back(small_places, nth) then null else src.page_views end
+- name: mart_usage_city_facets_weekly
+  physicalName: mart_usage_city_facets_weekly
+  physicalType: table
+  description: One row per (week, country, region, city, facet, facet_value), one facet at a time beside the city, each
+    cell of 10 events or more; '(other)' holds the same values at every place, a place with a small cell has the facet
+    held back, and never one place alone in a week and facet.
+  customProperties:
+  - {property: source, value: int_usage_facet_merged}
+  - property: matching
+    value:
+    - model: int_usage_facet_places_ranked
+      'on':
+        week: week
+        country: country
+        region: region
+        city: city
+        facet: facet
+      rows: keep
+      where:
+      - is_kept
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    description: The visitor's country (ISO 3166-1 alpha-2) where it passes its days, '(rare)' below them, 'unknown' when
+      the prefix's block resolves to no single country.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: region
+    description: The visitor's region (state) where it passes its days, '(rare)' below them, 'unknown' when the block
+      resolves to no single region.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: city
+    description: The visitor's city where it passes every floor, else 'other, <region>', 'other' or 'unknown'. Where the
+      IP block is routed, not where the visitor is.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: facet_value
+    description: The facet's value, '(other)' for the cells under 10 merged, '(rare)' for a source below its days.
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: events
+    description: Events, bots left out.
+    required: true

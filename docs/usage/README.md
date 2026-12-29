@@ -53,8 +53,12 @@ Without it every word counts as unknown, so every query needs 5 days.
 | marts | `mart_click_context_weekly` | week, roaster_id, context_kind, context_value |
 | marts/ops | `ops_usage_build` | locked geo file |
 
-The staging models but `stg_usage_events` are ephemeral: dbt writes them into what reads them, so none leaves a table
-(the prefix stays in raw alone).
+Between these, covenant writes a model for each step of a report's rule (`int_usage_*`), from the contracts in
+`dbt_usage/contracts/`: each names its grain. The models by hand are in `covenant.yaml` under `sql.exceptions`, each
+with its reason. Some steps hold searches as typed; they are in the private database only, as `stg_usage_events` is.
+
+The staging models but `stg_usage_events` and `stg_usage_catalog` are ephemeral: dbt writes them into what reads them,
+so none leaves a table (the prefix stays in raw alone).
 
 Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combination, source, medium, campaign or
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last
@@ -92,11 +96,12 @@ real networks sit there as well, so they are kept; they rarely matter, since a /
 
 ## Tests
 
-dbt: enforced contracts on the marts, `unique`/`not_null` on every event model's `event_id`, `accepted_values` on event, surface, device, sort and
-source (the collector's values), grain tests on every mart, `usage_click_ids_known` (warn), `usage_events_are_fresh`
+dbt: enforced contracts on the marts and on every model covenant writes, a grain test on every model, the contracts'
+lists of values on event, surface, device, sort and source (the collector's values), `usage_click_ids_known` (warn), `usage_events_are_fresh`
 (warn, 3 days), `report_rows_meet_threshold`, `cities_meet_floors`, `no_city_with_query_or_roaster`,
 `ip_prefix_only_in_location`, `search_text_looks_personal` (error, `store_failures` off), `usage_rows_without_event_id`
-(warn), two volume bands (warn), and twelve unit tests (`models/unit_tests.yml`). The gates check by meaning:
+(warn), two volume bands (warn), a dbt unit test of the location lookup (`models/unit_tests.yml`) and eleven cases over
+several models each (`tests/usage_rules.yml`, run by `tests/unit_chain.py`). The gates check by meaning:
 `no_city_with_query_or_roaster` lists every mart's columns (a renamed or new column fails until reviewed),
 `report_rows_meet_threshold` also checks the source beside a roaster's clicks and a city, and `cities_meet_floors`
 recomputes each facet's total to catch a hidden cell, and fails a week with exactly one place's page views held back
