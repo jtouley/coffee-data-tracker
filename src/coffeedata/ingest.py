@@ -212,22 +212,39 @@ def recorded_kind(e: BaseException) -> str | None:
         return None
 
 
+def _may_pass(e: BaseException) -> bool:
+    """A failure that says nothing about the store's catalog: a block, a timeout, the deadline, a server error, or no
+    answer at all (robots.txt's included). A 404 or a body that isn't a catalog is an answer."""
+    return (
+        deferrable(e)
+        or blocked(e)
+        or stopped_by_deadline(e)
+        or any(
+            isinstance(c, httpx.TransportError | RobotsUnavailable)
+            or (isinstance(c, FetchError) and (c.status or 0) >= 500)
+            or (isinstance(c, httpx.HTTPStatusError) and c.response.status_code >= 500)
+            for c in causes(e)
+        )
+    )
+
+
 def _ask_before(client: PoliteClient, before: Roaster, res: Result) -> None:
     """The generic crawl read nothing from this store: ask the connector that last read products from it (`before`,
-    connectors_before), and count the fetch as that connector's if it reads any. A failure that may pass (a block, a
-    timeout, the deadline, a catalog read only in part) is the fetch's, handled by ingest_one as any other, so the
-    store is asked again. After any other, or nothing read, the generic crawl's empty answer stands."""
-    generic, res.roaster = res.roaster, before
+    connectors_before), and count the fetch as that connector's if it reads any. A failure that may pass (_may_pass),
+    or a catalog read only in part, is handled by ingest_one as any other, so the store is asked again, still as the
+    generic crawl's. After any other, or nothing read, the generic crawl's empty answer stands."""
     try:
         res.items = list({i.product_id: i for i in fetch_catalog(client, before)}.values())
-    except PartialCatalog:
+    except PartialCatalog as e:
+        if e.items:
+            res.roaster = before
         raise
     except Exception as e:  # noqa: BLE001 - logged; the store did answer the generic crawl, with nothing
-        if deferrable(e) or blocked(e) or stopped_by_deadline(e):
+        if _may_pass(e):
             raise
         log.warning("%s: read nothing as generic, and as %s: %s", before.roaster_id, before.adapter, e)
-    if not res.items:
-        res.roaster = generic
+    if res.items:
+        res.roaster = before
 
 
 def ingest_one(

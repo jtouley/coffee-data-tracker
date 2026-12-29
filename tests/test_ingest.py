@@ -159,21 +159,25 @@ def test_a_generic_crawl_that_reads_the_store_asks_nobody_else(lake, monkeypatch
     assert asked == [("generic", "moved.com")] and row == [("generic", "ok", 1, False)]
 
 
-@pytest.mark.parametrize("before", [[], ValueError("not JSON")])
+@pytest.mark.parametrize("before", [[], ValueError("not JSON"), FetchError("HTTP 404", status=404)])
 def test_the_empty_answer_stands_when_the_old_connector_reads_nothing_either(lake, monkeypatch, before):
     _moved(lake)
     row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": before})
     assert row == [("generic", "ok", 0, False)]
 
 
-@pytest.mark.parametrize("failure", [FetchError("HTTP 429", status=429), DeadlineReached("the run's deadline"),
+def _no_answer() -> FetchError:
+    e = FetchError("ConnectError https://moved.com/x")
+    e.__cause__ = httpx.ConnectError("reset")
+    return e
+
+
+@pytest.mark.parametrize("failure", [FetchError("HTTP 429", status=429), FetchError("HTTP 502", status=502), _no_answer(), DeadlineReached("the run's deadline"),
                                      PartialCatalog("0 of 100 products read", [])])  # fmt: skip
 def test_a_passing_failure_of_the_old_connector_is_the_fetchs(lake, monkeypatch, failure):
     _moved(lake)
     row, _ = _crawl(lake, monkeypatch, {"generic": [], "woocommerce": failure})
-    assert {r[:3] for r in row} == {
-        ("woocommerce", "error", 0)
-    }  # not an empty catalog: asked again this week
+    assert {r[:3] for r in row} == {("generic", "error", 0)}  # not an empty catalog: asked again this week
     assert "moved.com" not in ingest._done_and_tried(lake, "2026-11-02")[0]
 
 
@@ -207,3 +211,25 @@ def test_a_store_that_moved_to_another_platform_is_left_there(lake, platform):
 
 def test_only_connectors_without_a_platform_budget_are_asked_again():
     assert all(CONNECTORS[c].rps is None for c in ingest.ASKED_AGAIN)
+
+
+def test_a_blocked_fallback_is_retried_as_the_generic_crawls(lake, monkeypatch):
+    """A 429, then a 404 on the retry: the retry starts from the generic crawl again, whose empty answer stands."""
+    _moved(lake)
+    asked, answers = [], [FetchError("HTTP 429", status=429), FetchError("HTTP 404", status=404)]
+
+    def fetch(client, r, *a, **k):
+        asked.append(r.adapter)
+        if r.adapter == "generic":
+            return []
+        raise answers.pop(0)
+
+    monkeypatch.setattr(ingest, "fetch_catalog", fetch)
+    monkeypatch.setattr(ingest, "DEFERRED_ROUNDS", 1)
+    monkeypatch.setattr(ingest, "DEFERRED_BACKOFFS", (0.0,))
+    monkeypatch.setattr(ingest, "DEFERRED_SPREAD", 0.0)
+    ingest.run(lake, [MOVED], "2026-11-02", workers=1)
+    assert asked == ["generic", "woocommerce"] * 2
+    rows = lake.connect().execute(f"select adapter, status, products from {lake.scan('fetches')} "
+                                  "where run_date = '2026-11-02'").fetchall()  # fmt: skip
+    assert ("generic", "ok", 0) in rows and {a for a, *_ in rows} == {"generic"}
