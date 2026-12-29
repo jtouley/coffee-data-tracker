@@ -411,7 +411,8 @@ def test_no_step_of_a_job_command_can_fail_without_failing_the_job(tmp_path):
     assert (
         sum("coffeedata classify" in c and "coffeedata build" not in c for c in chains) >= 2
     )  # §5.5's backfill
-    assert any(c.startswith("coffeedata publish") for c in chains)  # §5.1 f: send a staged release
+    # §5.1 f: a failed publish keeps nothing of the build to send, so the runbook has no publish-only execution
+    assert not any(c.startswith("coffeedata publish") for c in chains)
     scripts = {f"job {name}": script for name, script in jobs.items()} | {f"runbook: {c}": c for c in chains}
     assert {where: h for where, script in scripts.items() if (h := _hidden_failures(script, tmp_path))} == {}
 
