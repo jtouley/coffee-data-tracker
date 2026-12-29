@@ -3,9 +3,12 @@ version: 2
 models:
 - name: int_run_manifest_roasters
   description: One row per run and roaster that a manifest of the run lists, over all of the run's manifests.
+    A roaster can be in several of a run's manifests (a resume, a retry). Its status and adapter are the
+    latest one's that gives them.
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_run_manifest_roasters
     contract_version: 1.0.0

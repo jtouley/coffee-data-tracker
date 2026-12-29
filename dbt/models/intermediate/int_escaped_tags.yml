@@ -2,11 +2,13 @@
 version: 2
 models:
 - name: int_escaped_tags
-  description: One row per distinct tag in the lake that holds a '&', with its HTML character references
-    decoded (macros/html_entities.sql).
+  description: 'One row per distinct tag in the lake that holds a ''&'', with its HTML character references
+    decoded (macros/html_entities.sql). Tags are decoded here and nowhere else, each once: a few thousand
+    of them, where the snapshots repeat them in every run.'
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_escaped_tags
     contract_version: 1.0.0

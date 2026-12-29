@@ -123,110 +123,208 @@ schema:
       Its first opt-out record's added_at; null when none is.
     customProperties:
     - {property: measure, value: {min: added_at, where: [opted_out]}}
+- name: int_registry_lists
+  physicalName: int_registry_lists
+  physicalType: table
+  description: >-
+    One row per roaster and list that names it: the seed list (stg_roaster_seed) and what the lake's records add (int_registry_added).
+  customProperties:
+  - property: source
+    value:
+    - model: stg_roaster_seed
+      columns: {is_open: is_open_source}
+      values: {list: seed}
+    - model: int_registry_added
+      columns: {is_open: has_open_source}
+      values: {list: lake}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: list
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      seed or lake.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: is_open
+    description: >-
+      The list knows it from a source the public tables may list.
+- name: int_registry_known
+  physicalName: int_registry_known
+  physicalType: table
+  description: >-
+    One row per roaster the registry knows, less the ones the build's snapshot flags not a roaster (var not_roasters; the admin's Sources page).
+  customProperties:
+  - {property: source, value: int_registry_lists}
+  - {property: filter, value: "not list_contains($not_roasters, roaster_id)"}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: is_open
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A source the public tables may list knows it.
+    required: true
+    customProperties:
+    - {property: measure, value: {any: is_open}}
+    - {property: default, value: false}
 - name: int_registry_picked
   physicalName: int_registry_picked
   physicalType: table
   description: >-
-    One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from open
-    sources only for a roaster one knows), before its city is cleaned. int_registry is this with the clean city.
+    One row per roaster the registry knows: the seed list and the lake's records joined, each value picked (from
+    open sources only for a roaster one knows), before its city is cleaned. int_registry is this with the clean
+    city. Field-level provenance (#90): a roaster known from an open source, in the seed or the lake, gets open
+    values only: per field the lake's newest, else the seed's when its sources are open. A later OpenStreetMap
+    record (ODbL) never replaces them, and a value only OpenStreetMap gave stays null. One known only from
+    OpenStreetMap never reaches the public tables; it keeps the lake's newest values, else the seed's.
+  customProperties:
+  - {property: source, value: int_registry_known}
+  - property: joins
+    value:
+      of_seed: {model: stg_roaster_seed, 'on': {roaster_id: roaster_id}}
+      of_lake: {model: int_registry_added, 'on': {roaster_id: roaster_id}}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+    customProperties:
+    - {property: from, value: of_seed.country}
+    - {property: default, value: US}
   - name: name_raw
     logicalType: string
     physicalType: varchar
     description: >-
       The name picked.
+    customProperties:
+    - property: expression
+      value: >-
+        case when not is_open then coalesce(of_lake.name, of_seed.name) when of_seed.is_open_source then coalesce(of_lake.open_name, of_seed.name) else of_lake.open_name end
   - name: city_raw
     logicalType: string
     physicalType: varchar
     description: >-
       The city picked, before int_city_tidied.
+    customProperties:
+    - property: expression
+      value: >-
+        case when not is_open then coalesce(of_lake.city, of_seed.city) when of_seed.is_open_source then coalesce(of_lake.open_city, of_seed.city) else of_lake.open_city end
   - name: state_raw
     logicalType: string
     physicalType: varchar
     description: >-
       The state picked, before macro usps_state.
+    customProperties:
+    - property: expression
+      value: >-
+        case when not is_open then coalesce(of_lake.state, of_seed.state) when of_seed.is_open_source then coalesce(of_lake.open_state, of_seed.state) else of_lake.open_state end
   - name: state
     logicalType: string
     physicalType: varchar
     description: >-
       Its USPS code for a US roaster (macro usps_state).
+    customProperties:
+    - {property: expression, value: "usps_state(state_raw, cast(country as varchar))"}
   - name: locations
     logicalType: integer
     physicalType: integer
     description: >-
       The most stores any record counted.
+    customProperties:
+    - {property: from, value: of_seed.locations}
+    - {property: default, value: [{from: of_lake.locations}, 1]}
   - name: opted_out
     logicalType: boolean
     physicalType: boolean
     description: >-
       A record says it asked not to be crawled.
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(of_lake.opted_out, false) or coalesce(of_seed.opted_out, false)
   - name: sources
     logicalType: string
     physicalType: varchar
     description: >-
       Where the seed knows it from (overture, curated), joined with +.
+    customProperties:
+    - property: expression
+      value: >-
+        concat_ws('+', of_seed.sources, of_lake.sources)
   - name: is_publishable
     logicalType: boolean
     physicalType: boolean
     description: >-
       Known from an open source (Overture, the curated seed, a manual add) and in the US.
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        is_open and country = 'US'
   - name: seed_host
-    logicalType: string
-    physicalType: varchar
     description: >-
       The host the seed list recorded (final_host), if any.
+    customProperties:
+    - {property: from, value: of_seed.seed_host}
   - name: seed_platform
-    logicalType: string
-    physicalType: varchar
     description: >-
       The platform the seed list recorded, if any.
+    customProperties:
+    - {property: from, value: of_seed.seed_platform}
   - name: seed_probed
-    logicalType: date
-    physicalType: date
     description: >-
       When the seed list's host was last probed, if recorded.
-  - name: country
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      ISO 3166-1 alpha-2, as the seed states it; US for a roaster the lake alone lists.
+    customProperties:
+    - {property: from, value: of_seed.seed_probed}
   - name: alias_of
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Hand-checked: another roaster_id that serves the same store.
+    customProperties:
+    - {property: from, value: of_seed.alias_of}
   - name: first_added
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
-    description: >-
-      Its first record's added_at.
+    customProperties:
+    - {property: from, value: of_lake.first_added}
   - name: opted_out_at
     logicalType: timestamp
     logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
     physicalType: timestamp with time zone
     description: >-
       Its first opt-out record's added_at; null when none is.
+    customProperties:
+    - property: expression
+      value: >-
+        case when of_seed.opted_out is not true then of_lake.opted_out_at end
 - name: int_city_tidied
   physicalName: int_city_tidied
   physicalType: table
   description: >-
     One row per roaster of the registry: its city tidied one step after another (whitespace, a trailing country or
-    state, one-case text, St), and the key it is looked up by among the Gazetteer's places.
+    state, one-case text, St), and the key it is looked up by among the Gazetteer's places. Only the roaster's own
+    state is taken off, its code or its name, after a comma or a space ("Detroit, MI", "Detroit Michigan"). WACO
+    becomes Waco; McKinney stays as written.
+  customProperties:
+  - {property: source, value: int_registry_picked}
+  - property: joins
+    value:
+      of_state: {model: usps_states, 'on': {code: state}}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster (int_registry_picked).
     primaryKey: true
@@ -234,13 +332,9 @@ schema:
     unique: true
     required: true
   - name: city_raw
-    logicalType: string
-    physicalType: varchar
     description: >-
       The city as picked.
   - name: state
-    logicalType: string
-    physicalType: varchar
     description: >-
       Its state's USPS code.
   - name: city_spaced
@@ -248,35 +342,128 @@ schema:
     physicalType: varchar
     description: >-
       city_raw with its whitespace tidied; null when it is empty.
+    customProperties:
+    - property: expression
+      value: >-
+        nullif(regexp_replace(trim(city_raw), '\s+', ' ', 'g'), '')
   - name: city_without_country
     logicalType: string
     physicalType: varchar
     description: >-
       city_spaced without a trailing ', USA'.
+    customProperties:
+    - property: expression
+      value: >-
+        regexp_replace(city_spaced, '(?i),\s*(usa|us|u\.s\.a?\.?|united states( of america)?)$', '')
   - name: city_without_state
     logicalType: string
     physicalType: varchar
     description: >-
       city_without_country without the roaster's own state at its end.
+    customProperties:
+    - property: expression
+      value: >-
+        nullif(trim(case when of_state.name is null then city_without_country else
+        regexp_replace(regexp_replace(city_without_country, '(,\s*|\s+)' || state || '\.?$', ''),
+        '(?i)(,\s*|\s+)' || of_state.name || '$', '') end), '')
+  - name: city_cased
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      city_without_state, in title case when it was all in capitals or all in lower case.
+    customProperties:
+    - property: expression
+      value: >-
+        case when city_without_state in (upper(city_without_state), lower(city_without_state)) then
+        array_to_string(list_transform(string_split(city_without_state, ' '), lambda w: upper(w[1]) || lower(w[2:])), ' ')
+        else city_without_state end
   - name: city_tidied
     logicalType: string
     physicalType: varchar
     description: >-
-      city_without_state in title case when it was all of one case, with St as 'St.'.
+      city_cased with 'St ' and 'Ste ' as 'St. ' and 'Ste. '.
+    customProperties:
+    - property: expression
+      value: >-
+        regexp_replace(city_cased, '(^| )(St|Ste) ', '\1\2. ', 'g')
   - name: city_key
     logicalType: string
     physicalType: varchar
     description: >-
       What a match compares (macro city_key).
+    customProperties:
+    - {property: expression, value: city_key(city_tidied)}
+- name: int_place_names
+  physicalName: int_place_names
+  physicalType: table
+  description: >-
+    One row per Gazetteer place (the us_places seed), with the key its name is compared by.
+  customProperties:
+  - {property: source, value: us_places}
+  properties:
+  - name: state
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: name
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: city_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The form in which two spellings of a place are one.
+    required: true
+    customProperties:
+    - {property: expression, value: city_key(name)}
+- name: int_place_keys
+  physicalName: int_place_keys
+  physicalType: table
+  description: >-
+    One row per state and key (city_key) of its Gazetteer places: the places that share it.
+  customProperties:
+  - {property: source, value: int_place_names}
+  - {property: grain, value: [state, city_key]}
+  properties:
+  - name: state
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: city_key
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: places
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many share it.
+    required: true
+    customProperties:
+    - {property: measure, value: {count_distinct: name}}
+  - name: place
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The first of them by name.
+    required: true
+    customProperties:
+    - {property: measure, value: {min: name}}
 - name: int_city_exact
   physicalName: int_city_exact
   physicalType: table
   description: >-
-    One row per roaster whose city, tidied, is a Gazetteer place of its state by key.
+    One row per roaster whose city, tidied, is a Gazetteer place of its state by key. Saint Louis, MO is St. Louis;
+    Mt Pleasant, SC is Mount Pleasant. Never a place in another state, and a roaster with no state has none.
+  customProperties:
+  - {property: source, value: int_city_tidied}
+  - property: joins
+    value:
+      found: {model: int_place_keys, 'on': {state: state, city_key: city_key}}
+  - {property: filter, value: found.places is not null}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster (int_city_tidied).
     primaryKey: true
@@ -284,27 +471,54 @@ schema:
     unique: true
     required: true
   - name: places
-    logicalType: integer
-    physicalType: bigint
     description: >-
       How many of the state's places share the key; int_registry takes the spelling of one alone.
     required: true
+    customProperties:
+    - {property: from, value: found.places}
   - name: place
-    logicalType: string
-    physicalType: varchar
     description: >-
       The place as the Gazetteer spells it; the first by name when several share the key.
     required: true
+    customProperties:
+    - {property: from, value: found.place}
+- name: int_city_candidates
+  physicalName: int_city_candidates
+  physicalType: table
+  description: >-
+    One row per roaster whose city has no exact place (int_city_exact) and place in its state that is like it (var city_fuzzy_min); none unless the var is set.
+  customProperties:
+  - {property: source, value: int_city_tidied}
+  - {property: matching, value: [{model: int_city_exact, 'on': {roaster_id: roaster_id}, rows: drop}]}
+  - {property: pairs, value: {near: {model: int_place_names, 'on': {state: state}}}}
+  - {property: filter, value: "jaro_winkler_similarity(city_key, near.city_key) >= $city_fuzzy_min"}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: state
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: place
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: from, value: near.name}
 - name: int_city_fuzzy
   physicalName: int_city_fuzzy
   physicalType: table
   description: >-
-    One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it isn't
-    set).
+    One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min; empty while it
+    isn't set). It isn't set: on the served release the match was wrong more often than right at every threshold
+    tried (eval/locations/README.md: Havertown read as Shavertown, Boise as Boise City).
+  customProperties:
+  - {property: source, value: int_city_candidates}
+  - {property: grain, value: [roaster_id]}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The roaster (int_city_tidied).
     primaryKey: true
@@ -317,12 +531,16 @@ schema:
     description: >-
       How many of the state's places are that similar; int_registry takes the spelling of one alone.
     required: true
+    customProperties:
+    - {property: measure, value: {count_distinct: place}}
   - name: place
     logicalType: string
     physicalType: varchar
     description: >-
       The place as the Gazetteer spells it; the first by name when there are several.
     required: true
+    customProperties:
+    - {property: measure, value: {min: place}}
 # Every roaster the registry knows (int_registry_picked), with its city cleaned here, the one place it is, so
 # dim_roaster, both public tables, the site and the app read the same values. The city is the one Gazetteer place of its
 # state that its key names, spelled as the Gazetteer does, or, only with var city_fuzzy_min, the one place spelled much

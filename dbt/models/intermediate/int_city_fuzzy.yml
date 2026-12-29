@@ -2,11 +2,14 @@
 version: 2
 models:
 - name: int_city_fuzzy
-  description: One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min;
-    empty while it isn't set).
+  description: 'One row per roaster with no exact place and one spelled much like its city (var city_fuzzy_min;
+    empty while it isn''t set). It isn''t set: on the served release the match was wrong more often than
+    right at every threshold tried (eval/locations/README.md: Havertown read as Shavertown, Boise as Boise
+    City).'
   config:
     contract:
       enforced: true
+    materialized: table
   meta:
     contract: int_city_fuzzy
     contract_version: 1.0.0

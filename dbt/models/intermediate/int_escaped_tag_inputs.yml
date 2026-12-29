@@ -2,9 +2,12 @@
 version: 2
 models:
 - name: int_escaped_tag_inputs
-  description: One row per roaster, product and version in the lake whose tags change when decoded, with
+  description: 'One row per roaster, product and version in the lake whose tags change when decoded, with
     the raw tags (what registry.py, enrich.py and verdict.py read) and the decoded tags (what the build
-    reads).
+    reads). The raw tags are what the Python readers of the lake see (registry.py, enrich.py, verdict.py),
+    the decoded ones what the build sees. The tags are decoded before the row is picked (int_decoded_records):
+    a window keeps every column it is given for every row, and int_tag_map''s one value holds thousands
+    of tags. Everything the version''s key is made from is the same in each of its records.'
   config:
     contract:
       enforced: true

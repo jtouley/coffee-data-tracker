@@ -152,6 +152,8 @@ vars:
   source_roasters: []
   # The registry roasters the build's snapshot flags not a roaster: int_registry drops them (cli._build).
   not_roasters: []
+  # The least similarity (Jaro-Winkler, 0 to 1) at which int_city_candidates takes a place for a city; empty: none, ever.
+  city_fuzzy_min: ""
   # The rule settings (coffeedata.rules.dbt_var: the flag_* models and readiness in dec_catalog_decided).
   # `coffeedata build` always passes them, from the build's snapshot or rules.DEFAULTS; these are those defaults,
   # for dbt run by hand and the unit tests (tests/test_flags.py checks they match).
@@ -200,6 +202,23 @@ models:
       int_product_rule_inputs: {+materialized: view}
       int_variant_grams_inputs: {+materialized: view}
       int_run_walk: {+materialized: view}
+      int_band_metrics: {+materialized: view}
+      int_build_accepts: {+materialized: view}
+      int_city_candidates: {+materialized: view}
+      int_coffee_notes: {+materialized: view}
+      int_decoded_records: {+materialized: view}
+      int_last_reset: {+materialized: view}
+      int_listed_tags: {+materialized: view}
+      int_manifest_listings: {+materialized: view}
+      int_origin_pieces: {+materialized: view}
+      int_origin_readings: {+materialized: view}
+      int_origin_unread: {+materialized: view}
+      int_origin_codes: {+materialized: view}
+      int_registry_known: {+materialized: view}
+      int_registry_lists: {+materialized: view}
+      int_run_builds: {+materialized: view}
+      int_uncounted_products: {+materialized: view}
+      int_uncounted_records: {+materialized: view}
     decisions:
       # What the owner decides about a roaster or a product; more than one mart reads each.
       +materialized: table

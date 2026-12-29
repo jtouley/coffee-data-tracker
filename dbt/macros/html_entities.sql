@@ -14,8 +14,8 @@
     same character (&AMP;, &LT;, &GT;, &QUOT;, &COPY;, &REG;, &TRADE;) are in the map as names of their own.
 
     A tag with no '&' has nothing to decode and is kept as it is. int_escaped_tags decodes each distinct tag that has
-    one once, and decode_tags_with looks tags up in the result (int_tag_map), so the build pays for the few escaped tags, not for every row:
-    decoding row by row, even skipping tags with no '&', took about 1s more per table on the lake of 2026-11-02
+    one once, and decode_tags_with looks tags up in the result (int_tag_map), so the build pays for the few escaped
+    tags, not for every row: decoding row by row, even skipping tags with no '&', took about 1s more per table on the lake of 2026-11-02
     (274k snapshot rows, 2.5k distinct escaped tags). -#}
 
 {% macro html_entity_names() -%}
@@ -50,8 +50,8 @@ map {
 array_to_string(list_transform(
     regexp_extract_all({{ text }}, '&#[0-9]+;|&#[xX][0-9a-fA-F]+;|&[A-Za-z][A-Za-z0-9]*;|[^&]+|&'),
     lambda tok: case
-        when not (tok ^@ '&' and tok[-1] = ';') then tok
-        when not (tok ^@ '&#') then coalesce({{ html_entity_names() }}[tok[2:-2]], tok)
+        when not (starts_with(tok, '&') and tok[-1] = ';') then tok
+        when not starts_with(tok, '&#') then coalesce({{ html_entity_names() }}[tok[2:-2]], tok)
         -- a number: its digits without leading zeros, at most 7 (more is past U+10FFFF), as a code point
         else list_transform([list_transform(
             [ltrim(case when lower(tok[3]) = 'x' then tok[4:-2] else tok[3:-2] end, '0')], lambda d: case

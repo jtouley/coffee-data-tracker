@@ -3,7 +3,9 @@ version: 2
 models:
 - name: int_build_marks
   description: One row per earlier build this one can be compared with, and whether the anomaly bands'
-    history starts again at it.
+    history starts again at it. A reset is a build let through with --accept-volume-change, or the first
+    to see one more accept override. Overrides are only ever appended, so the most seen before is the
+    one just before.
   config:
     contract:
       enforced: true
@@ -19,6 +21,8 @@ models:
   - name: run_date
     data_type: date
     description: The run it was of.
+    data_tests:
+    - not_null
   - name: built_at
     data_type: timestamp with time zone
     description: When the build ran (UTC).

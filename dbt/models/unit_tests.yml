@@ -757,6 +757,32 @@ unit_tests:
         - {run_date: 2026-11-02, roaster_id: pulled.com, expected_from: reconstructed}
         - {run_date: 2026-11-02, roaster_id: tried.com, expected_from: reconstructed}
 
+  - name: what_a_build_was_let_through_with
+    description: >-
+      int_build_accepts: the two metrics a reset goes by, of each build that recorded any metric. A row of another
+      kind with the same name is none, and a metric that was not recorded is empty.
+    model: int_build_accepts
+    given:
+      - input: ref('base_builds')
+        rows:
+          - {build_id: b1, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b2, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b2, kind: metric, unique_id: accepted_volume_change, value: 1}
+          - {build_id: b3, kind: metric, unique_id: accepted_overrides, value: 2}
+          - {build_id: b3, kind: metric, unique_id: accepted_volume_change, value: 0}
+          - {build_id: b4, kind: metric, unique_id: accepted_overrides, value: 3}
+          - {build_id: b5, kind: metric, unique_id: listed_coffees, value: 100}
+          - {build_id: b5, kind: node, unique_id: accepted_volume_change, value: 1}
+          - {build_id: b6, kind: metric, unique_id: accepted_volume_change, value: 1}
+    expect:
+      rows:
+        - {build_id: b1, accepted_overrides: 2.0, accepted_volume_change: null}
+        - {build_id: b2, accepted_overrides: 2.0, accepted_volume_change: 1.0}
+        - {build_id: b3, accepted_overrides: 2.0, accepted_volume_change: 0.0}
+        - {build_id: b4, accepted_overrides: 3.0, accepted_volume_change: null}
+        - {build_id: b5, accepted_overrides: null, accepted_volume_change: null}
+        - {build_id: b6, accepted_overrides: null, accepted_volume_change: 1.0}
+
   - name: the_bands_history_starts_again_at_a_reset
     description: >-
       int_build_marks and what follows: a build let through with --accept-volume-change is a reset, and so is the first to
@@ -775,17 +801,14 @@ unit_tests:
       - input: ref('int_build_run')
         rows:
           - {run_date: 2026-11-02}
-      - input: ref('base_builds')
+      - input: ref('int_build_accepts')
         rows:
-          - {build_id: b1, kind: metric, unique_id: accepted_overrides, value: 2}
-          - {build_id: b2, kind: metric, unique_id: accepted_overrides, value: 2}
-          - {build_id: b2, kind: metric, unique_id: accepted_volume_change, value: 1}
-          - {build_id: b3, kind: metric, unique_id: accepted_overrides, value: 2}
-          - {build_id: b3, kind: metric, unique_id: accepted_volume_change, value: 0}
-          - {build_id: b4, kind: metric, unique_id: accepted_overrides, value: 3}
-          - {build_id: b5, kind: metric, unique_id: listed_coffees, value: 100}
-          - {build_id: b5, kind: node, unique_id: accepted_volume_change, value: 1}
-          - {build_id: b6, kind: metric, unique_id: accepted_volume_change, value: 1}
+          - {build_id: b1, accepted_overrides: 2.0, accepted_volume_change: null}
+          - {build_id: b2, accepted_overrides: 2.0, accepted_volume_change: 1.0}
+          - {build_id: b3, accepted_overrides: 2.0, accepted_volume_change: 0.0}
+          - {build_id: b4, accepted_overrides: 3.0, accepted_volume_change: null}
+          - {build_id: b5, accepted_overrides: null, accepted_volume_change: null}
+          - {build_id: b6, accepted_overrides: null, accepted_volume_change: 1.0}
     expect:
       rows:
         - {build_id: b1, accepted_overrides: 2, is_reset: false}
@@ -794,14 +817,28 @@ unit_tests:
         - {build_id: b4, accepted_overrides: 3, is_reset: true}
         - {build_id: b5, accepted_overrides: null, is_reset: false}
 
-  - name: the_bands_history_is_one_build_a_run_since_the_reset
+  - name: the_run_the_bands_history_starts_at
     description: >-
-      int_band_builds: from the last reset on (it is the first build of the new history), before the run being built,
-      the latest build of each run (in the same second, the greater id), at most band_window runs.
-    model: int_band_builds
-    overrides:
-      vars:
-        band_window: 2
+      int_last_reset: the run of the last build that is a reset; a build before it is none.
+    model: int_last_reset
+    given:
+      - input: ref('int_build_marks')
+        rows:
+          - {build_id: old, run_date: 2026-10-05, built_at: "2026-10-05 12:00:00+00", is_reset: false}
+          - {build_id: reset, run_date: 2026-10-19, built_at: "2026-10-19 12:00:00+00", is_reset: true}
+          - {build_id: first, run_date: 2026-10-26, built_at: "2026-10-26 12:00:00+00", is_reset: false}
+          - {build_id: second_a, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
+          - {build_id: second_b, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
+          - {build_id: this_run, run_date: 2026-11-09, built_at: "2026-11-09 12:00:00+00", is_reset: false}
+    expect:
+      rows:
+        - {run_date: 2026-10-19}
+
+  - name: each_run_since_the_reset_has_one_build
+    description: >-
+      int_run_builds: from the last reset on (it is the first build of the new history), before the run being built,
+      the latest build of each run (in the same second, the greater id), counted back from the newest.
+    model: int_run_builds
     given:
       - input: ref('int_build_run')
         rows:
@@ -814,10 +851,75 @@ unit_tests:
           - {build_id: second_a, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
           - {build_id: second_b, run_date: 2026-11-02, built_at: "2026-11-02 12:00:00+00", is_reset: false}
           - {build_id: this_run, run_date: 2026-11-09, built_at: "2026-11-09 12:00:00+00", is_reset: false}
+      - input: ref('int_last_reset')
+        rows:
+          - {run_date: 2026-10-19}
+    expect:
+      rows:
+        - {run_date: 2026-10-19, build_id: reset, runs_back: 3}
+        - {run_date: 2026-10-26, build_id: first, runs_back: 2}
+        - {run_date: 2026-11-02, build_id: second_b, runs_back: 1}
+
+  - name: the_bands_history_is_one_build_a_run_since_the_reset
+    description: >-
+      int_band_builds: of the runs since the last reset, at most band_window, the newest first.
+    model: int_band_builds
+    overrides:
+      vars:
+        band_window: 2
+    given:
+      - input: ref('int_run_builds')
+        rows:
+          - {run_date: 2026-10-19, build_id: reset, runs_back: 3}
+          - {run_date: 2026-10-26, build_id: first, runs_back: 2}
+          - {run_date: 2026-11-02, build_id: second_b, runs_back: 1}
     expect:
       rows:
         - {build_id: first, run_date: 2026-10-26}
         - {build_id: second_b, run_date: 2026-11-02}
+
+  - name: no_city_is_guessed_by_likeness
+    description: >-
+      int_city_candidates: without var city_fuzzy_min no place is taken for being like the city.
+    model: int_city_candidates
+    given:
+      - input: ref('int_city_tidied')
+        rows:
+          - {roaster_id: near.coffee, state: PA, city_key: havertown}
+          - {roaster_id: exact.coffee, state: PA, city_key: shavertown}
+          - {roaster_id: away.coffee, state: OH, city_key: havertown}
+      - input: ref('int_place_names')
+        rows:
+          - {state: PA, name: Shavertown, city_key: shavertown}
+      - input: ref('int_city_exact')
+        rows:
+          - {roaster_id: exact.coffee, places: 1, place: Shavertown}
+    expect:
+      rows: []
+
+  - name: a_like_place_is_one_of_the_same_state
+    description: >-
+      int_city_candidates, with var city_fuzzy_min: a place of the roaster's own state that is like its city, for a
+      city that has no exact place.
+    model: int_city_candidates
+    overrides:
+      vars:
+        city_fuzzy_min: 0.9
+    given:
+      - input: ref('int_city_tidied')
+        rows:
+          - {roaster_id: near.coffee, state: PA, city_key: havertown}
+          - {roaster_id: exact.coffee, state: PA, city_key: shavertown}
+          - {roaster_id: away.coffee, state: OH, city_key: havertown}
+      - input: ref('int_place_names')
+        rows:
+          - {state: PA, name: Shavertown, city_key: shavertown}
+      - input: ref('int_city_exact')
+        rows:
+          - {roaster_id: exact.coffee, places: 1, place: Shavertown}
+    expect:
+      rows:
+        - {roaster_id: near.coffee, state: PA, place: Shavertown}
 
   - name: unavailable_stores_have_no_catalog_this_run
     description: >-
@@ -896,6 +998,31 @@ unit_tests:
         - {roaster_id: sg.com, ok: false, partial: false, partial_reason: null, challenge: siteground}
         - {roaster_id: later.com, ok: true, partial: false, partial_reason: null, challenge: null}
 
+  - name: every_tag_of_a_record_is_a_row
+    description: >-
+      int_listed_tags: each tag of each record, as often as it is listed; no tags and an empty list give none,
+      and an empty place in a list stays one.
+    model: int_listed_tags
+    given:
+      - input: ref('base_snapshots')
+        rows:
+          - {product_id: P, tags: "['Parts &amp; Equipment', 'Coffee &gt; Single Origin', 'Kenya']"}
+          - {product_id: Q, tags: "['Education &amp;amp; Display', 'Light &#8211; Medium', 'R&D', 'Parts &amp; Equipment']"}
+          - {product_id: R, tags: null}
+          - {product_id: S, tags: "[]"}
+          - {product_id: T, tags: "['Rwanda', NULL]"}
+    expect:
+      rows:
+        - {raw_tag: "Coffee &gt; Single Origin"}
+        - {raw_tag: "Education &amp;amp; Display"}
+        - {raw_tag: Kenya}
+        - {raw_tag: "Light &#8211; Medium"}
+        - {raw_tag: "Parts &amp; Equipment"}
+        - {raw_tag: "Parts &amp; Equipment"}
+        - {raw_tag: "R&D"}
+        - {raw_tag: Rwanda}
+        - {raw_tag: null}
+
   - name: escaped_tags_are_decoded_once_each
     description: >-
       int_escaped_tags decodes HTML entities in tags (decode_html_entities), as the real lake has them: WooCommerce's
@@ -904,12 +1031,16 @@ unit_tests:
       A bare '&' stays as it is, a tag without one isn't listed, and a tag of several products is listed once.
     model: int_escaped_tags
     given:
-      - input: ref('base_snapshots')
+      - input: ref('int_listed_tags')
         rows:
-          - {product_id: P, tags: "['Parts &amp; Equipment', 'Coffee &gt; Single Origin', 'Kenya']"}
-          - {product_id: Q, tags: "['Education &amp;amp; Display', 'Light &#8211; Medium', 'R&D', 'Parts &amp; Equipment']"}
-          - {product_id: R, tags: null}
-          - {product_id: S, tags: "[]"}
+          - {raw_tag: null}
+          - {raw_tag: "Coffee &gt; Single Origin"}
+          - {raw_tag: "Education &amp;amp; Display"}
+          - {raw_tag: Kenya}
+          - {raw_tag: "Light &#8211; Medium"}
+          - {raw_tag: "Parts &amp; Equipment"}
+          - {raw_tag: "Parts &amp; Equipment"}
+          - {raw_tag: "R&D"}
     expect:
       rows:
         - {raw_tag: "Parts &amp; Equipment", tag: "Parts & Equipment"}
@@ -1623,6 +1754,103 @@ unit_tests:
         - {roaster_id: quit.com, crawl_status: opted_out}
 
 
+  - name: a_manifest_that_says_no_time_is_the_latest
+    description: >-
+      int_manifest_listings: one row per manifest and roaster; of a roaster listed twice in one the greater values.
+      A manifest without its time or its id is ordered after the others.
+    model: int_manifest_listings
+    given:
+      - input: ref('stg_run_manifests')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: pending, adapter: generic, mode: full}
+          - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m2, started_at: "2026-11-02 07:00:00+00", status: active, adapter: null, mode: retry_failed}
+          - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: pending, adapter: shopify, mode: sample}
+          - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m2, started_at: "2026-11-02 06:00:00+00", status: active, adapter: generic, mode: sample}
+          - {run_date: 2026-11-02, roaster_id: twice.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: pending, adapter: shopify, mode: full}
+          - {run_date: 2026-11-02, roaster_id: twice.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: active, adapter: generic, mode: full}
+          - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: active, adapter: shopify, mode: full}
+          - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m0, started_at: null, status: no_coffee, adapter: null, mode: null}
+          - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", status: active, adapter: shopify, mode: only}
+          - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: null, started_at: "2026-11-02 06:00:00+00", status: pending, adapter: generic, mode: only}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: pending, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+        - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m2, started_at: "2026-11-02 07:00:00+00", is_full: false, status: active, adapter: null, listed_at: "2026-11-02 07:00:00+00", listed_as: m2}
+        - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: false, status: pending, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+        - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m2, started_at: "2026-11-02 06:00:00+00", is_full: false, status: active, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: m2}
+        - {run_date: 2026-11-02, roaster_id: twice.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: pending, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+        - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m0, started_at: null, is_full: false, status: no_coffee, adapter: null, listed_at: infinity, listed_as: m0}
+        - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: active, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+        - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: false, status: active, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+        - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: null, started_at: "2026-11-02 06:00:00+00", is_full: false, status: pending, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: "~"}
+
+  - name: a_roasters_status_is_the_latest_manifests_that_gives_one
+    description: >-
+      int_run_manifest_roasters: over a run's manifests, whether a full one lists the roaster, and the status and
+      the adapter each as the latest manifest gives it (in one second, the later id).
+    model: int_run_manifest_roasters
+    given:
+      - input: ref('int_manifest_listings')
+        rows:
+          - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: pending, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+          - {run_date: 2026-11-02, roaster_id: later.example, manifest_id: m2, started_at: "2026-11-02 07:00:00+00", is_full: false, status: active, adapter: null, listed_at: "2026-11-02 07:00:00+00", listed_as: m2}
+          - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: false, status: pending, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+          - {run_date: 2026-11-02, roaster_id: tie.example, manifest_id: m2, started_at: "2026-11-02 06:00:00+00", is_full: false, status: active, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: m2}
+          - {run_date: 2026-11-02, roaster_id: twice.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: pending, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+          - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m0, started_at: null, is_full: false, status: no_coffee, adapter: null, listed_at: infinity, listed_as: m0}
+          - {run_date: 2026-11-02, roaster_id: undated.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: true, status: active, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+          - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: m1, started_at: "2026-11-02 06:00:00+00", is_full: false, status: active, adapter: shopify, listed_at: "2026-11-02 06:00:00+00", listed_as: m1}
+          - {run_date: 2026-11-02, roaster_id: unnamed.example, manifest_id: null, started_at: "2026-11-02 06:00:00+00", is_full: false, status: pending, adapter: generic, listed_at: "2026-11-02 06:00:00+00", listed_as: "~"}
+    expect:
+      rows:
+        - {run_date: 2026-11-02, roaster_id: later.example, started_at: "2026-11-02 06:00:00+00", full_run: true, status: active, adapter: generic}
+        - {run_date: 2026-11-02, roaster_id: tie.example, started_at: "2026-11-02 06:00:00+00", full_run: false, status: active, adapter: generic}
+        - {run_date: 2026-11-02, roaster_id: twice.example, started_at: "2026-11-02 06:00:00+00", full_run: true, status: pending, adapter: shopify}
+        - {run_date: 2026-11-02, roaster_id: undated.example, started_at: "2026-11-02 06:00:00+00", full_run: true, status: no_coffee, adapter: shopify}
+        - {run_date: 2026-11-02, roaster_id: unnamed.example, started_at: "2026-11-02 06:00:00+00", full_run: false, status: pending, adapter: generic}
+
+  - name: a_place_record_that_says_no_time_is_the_latest
+    description: >-
+      stg_place_listings: one row per place and time; of two at one time the greater values, and a record without
+      its time is ordered after the others.
+    model: stg_place_listings
+    given:
+      - input: ref('base_candidates')
+        rows:
+          - {roaster_id: new.example, added_at: "2026-09-01 00:00:00+00", name: Old Name, tags: "['cafe']", locations: 5}
+          - {roaster_id: new.example, added_at: "2026-10-01 00:00:00+00", name: New Name, tags: null, locations: 2}
+          - {roaster_id: tie.example, added_at: "2026-09-01 00:00:00+00", name: Ab, tags: "['cafe']", locations: 1}
+          - {roaster_id: tie.example, added_at: "2026-09-01 00:00:00+00", name: Aa, tags: "['coffee_shop']", locations: 1}
+          - {roaster_id: undated.example, added_at: "2026-10-01 00:00:00+00", name: Dated, tags: "['cafe']", locations: 1}
+          - {roaster_id: undated.example, added_at: null, name: Undated, tags: null, locations: 3}
+          - {roaster_id: null, added_at: "2026-09-01 00:00:00+00", name: Nobody, tags: null, locations: 1}
+    expect:
+      rows:
+        - {roaster_id: new.example, added_at: "2026-09-01 00:00:00+00", name: Old Name, tags: "['cafe']", locations: 5, listed_at: "2026-09-01 00:00:00+00"}
+        - {roaster_id: new.example, added_at: "2026-10-01 00:00:00+00", name: New Name, tags: null, locations: 2, listed_at: "2026-10-01 00:00:00+00"}
+        - {roaster_id: tie.example, added_at: "2026-09-01 00:00:00+00", name: Ab, tags: "['coffee_shop']", locations: 1, listed_at: "2026-09-01 00:00:00+00"}
+        - {roaster_id: undated.example, added_at: "2026-10-01 00:00:00+00", name: Dated, tags: "['cafe']", locations: 1, listed_at: "2026-10-01 00:00:00+00"}
+        - {roaster_id: undated.example, added_at: null, name: Undated, tags: null, locations: 3, listed_at: infinity}
+
+  - name: a_place_has_its_newest_name
+    description: >-
+      stg_screen_places: the name and the tags, each from the newest record that gives it, and the most places any
+      record counted.
+    model: stg_screen_places
+    given:
+      - input: ref('stg_place_listings')
+        rows:
+          - {roaster_id: new.example, added_at: "2026-09-01 00:00:00+00", name: Old Name, tags: "['cafe']", locations: 5, listed_at: "2026-09-01 00:00:00+00"}
+          - {roaster_id: new.example, added_at: "2026-10-01 00:00:00+00", name: New Name, tags: null, locations: 2, listed_at: "2026-10-01 00:00:00+00"}
+          - {roaster_id: tie.example, added_at: "2026-09-01 00:00:00+00", name: Ab, tags: "['coffee_shop']", locations: 1, listed_at: "2026-09-01 00:00:00+00"}
+          - {roaster_id: undated.example, added_at: "2026-10-01 00:00:00+00", name: Dated, tags: "['cafe']", locations: 1, listed_at: "2026-10-01 00:00:00+00"}
+          - {roaster_id: undated.example, added_at: null, name: Undated, tags: null, locations: 3, listed_at: infinity}
+    expect:
+      rows:
+        - {roaster_id: new.example, name: New Name, tags: "['cafe']", locations: 5}
+        - {roaster_id: tie.example, name: Ab, tags: "['coffee_shop']", locations: 1}
+        - {roaster_id: undated.example, name: Undated, tags: "['cafe']", locations: 3}
+
   - name: a_refusal_is_no_answer_about_a_site
     description: >-
       int_site_probes leaves out a probe that a pause or an unreadable robots.txt stopped; a site's own error stays.
@@ -1645,20 +1873,48 @@ unit_tests:
   - name: the_last_probe_is_the_newest_answer_and_the_last_good_one_the_newest_ok
     description: >-
       A store whose newest probe failed keeps the host its last ok probe found (int_last_good_probe), and still counts
-      as probed at the newer time (int_last_probe). An older failure stands behind a newer ok probe.
+      as probed at the newer time (int_last_probe). An older failure stands behind a newer ok probe. Of two
+      probes in one second it is the first by status.
     model: int_last_probe
     given:
       - input: ref('int_site_probes')
         rows:
-          - {roaster_id: down.example, probed_at: 2026-10-01 06:00:00, status: ok, probes_back: 1}
-          - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503, probes_back: 1}
-          - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok, probes_back: 1}
-          - {roaster_id: up.example, probed_at: 2026-10-01 06:00:00, status: ok, probes_back: 2}
-          - {roaster_id: up.example, probed_at: 2026-10-01 07:00:00, status: http_503, probes_back: 1}
+          - {roaster_id: down.example, probed_at: 2026-10-01 06:00:00, status: ok}
+          - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503}
+          - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok}
+          - {roaster_id: up.example, probed_at: 2026-10-01 06:00:00, status: ok}
+          - {roaster_id: up.example, probed_at: 2026-10-01 07:00:00, status: http_503}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: ok, final_host: b.example, platform: shopify}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: ok, final_host: a.example, platform: generic}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: http_503}
     expect:
       rows:
         - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503}
         - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok}
+        - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: http_503}
+
+  - name: of_two_ok_probes_in_one_second_the_first_by_host_is_kept
+    description: >-
+      int_last_good_probe: the newest ok probe; a tie in time goes by the values, so the same lake always gives the same
+      row.
+    model: int_last_good_probe
+    given:
+      - input: ref('int_site_probes')
+        rows:
+          - {roaster_id: down.example, probed_at: 2026-10-01 06:00:00, status: ok}
+          - {roaster_id: down.example, probed_at: 2026-10-08 06:00:00, status: http_503}
+          - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, status: ok}
+          - {roaster_id: up.example, probed_at: 2026-10-01 06:00:00, status: ok}
+          - {roaster_id: up.example, probed_at: 2026-10-01 07:00:00, status: http_503}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: ok, final_host: b.example, platform: shopify}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: ok, final_host: a.example, platform: generic}
+          - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, status: http_503}
+    expect:
+      rows:
+        - {roaster_id: down.example, probed_at: 2026-10-01 06:00:00, final_host: null, platform: null}
+        - {roaster_id: up.example, probed_at: 2026-10-08 06:00:00, final_host: null, platform: null}
+        - {roaster_id: tie.example, probed_at: 2026-10-08 06:00:00, final_host: a.example, platform: generic}
+
   - name: streaks_count_the_last_runs
     description: >-
       int_roaster_fetch_history: failures are counted over the last 3 runs only (var max_failures), and the first run
@@ -1927,13 +2183,11 @@ unit_tests:
         - {coffee_id: "new:A", roaster_id: new}
 
 
-  - name: flavor_categories_come_from_the_lexicon
+  - name: a_note_the_lexicon_knows_has_its_category
     description: >-
-      int_coffee_flavors: each tasting note looked up in the flavor_lexicon seed (rows copied from it), the distinct
-      categories sorted. A note the seed doesn't list adds nothing, and a product with no notes, or none known, has no
-      row: dim_coffee gives it an empty list, never null (tests/test_dbt.py). (The lookup is case-sensitive today:
-      flavor_lookup_ignores_case, a suspected bug.)
-    model: int_coffee_flavors
+      int_coffee_notes: each tasting note looked up in the flavor_lexicon seed; one the seed does not list has no
+      row.
+    model: int_coffee_notes
     given:
       - input: ref('int_coffee_attributes')
         rows:
@@ -1949,6 +2203,31 @@ unit_tests:
           - {note: milk chocolate, category: chocolate}
           - {note: lemon, category: citrus}
           - {note: jasmine, category: floral}
+    expect:
+      rows:
+        - {coffee_id: "r:F1", note_no: 1, note: milk chocolate, category: chocolate}
+        - {coffee_id: "r:F1", note_no: 2, note: blackberry, category: berry}
+        - {coffee_id: "r:F1", note_no: 3, note: chocolate, category: chocolate}
+        - {coffee_id: "r:F1", note_no: 4, note: lemon, category: citrus}
+        - {coffee_id: "r:F2", note_no: 1, note: lemon, category: citrus}
+        - {coffee_id: "r:F2", note_no: 2, note: jasmine, category: floral}
+
+  - name: flavor_categories_come_from_the_lexicon
+    description: >-
+      int_coffee_flavors: of the notes the flavor_lexicon seed knows (int_coffee_notes), the distinct
+      categories sorted. A note the seed doesn't list adds nothing, and a product with no notes, or none known, has no
+      row: dim_coffee gives it an empty list, never null (tests/test_dbt.py). (The lookup is case-sensitive today:
+      flavor_lookup_ignores_case, a suspected bug.)
+    model: int_coffee_flavors
+    given:
+      - input: ref('int_coffee_notes')
+        rows:
+          - {coffee_id: "r:F1", note_no: 1, note: milk chocolate, category: chocolate}
+          - {coffee_id: "r:F1", note_no: 2, note: blackberry, category: berry}
+          - {coffee_id: "r:F1", note_no: 3, note: chocolate, category: chocolate}
+          - {coffee_id: "r:F1", note_no: 4, note: lemon, category: citrus}
+          - {coffee_id: "r:F2", note_no: 1, note: lemon, category: citrus}
+          - {coffee_id: "r:F2", note_no: 2, note: jasmine, category: floral}
     expect:
       rows:
         - {coffee_id: "r:F1", flavor_categories: "['berry', 'chocolate', 'citrus']"}
@@ -2109,7 +2388,7 @@ unit_tests:
     description: >-
       A tasting note matches the flavor lexicon whatever its case ('Lemon' is lemon). Today the lookup is exact, so a
       capitalised note (Claude's or a tag's) gets no category.
-    model: int_coffee_flavors
+    model: int_coffee_notes
     config:
       tags: [suspected_bug]
     given:
@@ -2122,7 +2401,8 @@ unit_tests:
           - {note: jasmine, category: floral}
     expect:
       rows:
-        - {coffee_id: "r:F1", flavor_categories: "['citrus', 'floral']"}
+        - {coffee_id: "r:F1", note: Lemon, category: citrus}
+        - {coffee_id: "r:F1", note: Jasmine, category: floral}
 
 
   - name: a_bag_with_no_shots_has_none_in_window
@@ -2333,32 +2613,11 @@ unit_tests:
         - {raw_value: " brazil ", spelling_key: brazil}
         - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
 
-  - name: an_origin_the_seed_lacks_is_split_into_parts
+  - name: a_seed_spelling_is_looked_up_without_case
     description: >-
-      int_origin_parts: a spelling the seed has is never split (Trinidad and Tobago is one country); any other is split
-      on commas, ampersands, slashes, brackets and the word "and", never inside a word (Andes).
-    model: int_origin_parts
+      int_origin_names: the origin_country_iso seed by the key a spelling is looked up by.
+    model: int_origin_names
     given:
-      - input: ref('int_origin_spellings')
-        rows:
-          - {raw_value: "Brazil", spelling_key: "brazil"}
-          - {raw_value: "Puerto Rico", spelling_key: "puerto rico"}
-          - {raw_value: "New Guinea", spelling_key: "new guinea"}
-          - {raw_value: "Tanzania", spelling_key: "tanzania"}
-          - {raw_value: "Trinidad and Tobago", spelling_key: "trinidad and tobago"}
-          - {raw_value: "Brasil", spelling_key: "brasil"}
-          - {raw_value: "Democratic Republic Of Congo", spelling_key: "democratic republic of congo"}
-          - {raw_value: "Việt Nam", spelling_key: "việt nam"}
-          - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
-          - {raw_value: "Kenya, Hawaii (Usa)", spelling_key: "kenya, hawaii (usa)"}
-          - {raw_value: "Colombia & Peru", spelling_key: "colombia & peru"}
-          - {raw_value: "Colombia/Costa Rica", spelling_key: "colombia/costa rica"}
-          - {raw_value: "Central America And Indonesia", spelling_key: "central america and indonesia"}
-          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", spelling_key: "uganda, kenya, rwanda, burundi"}
-          - {raw_value: "East Africa", spelling_key: "east africa"}
-          - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
-          - {raw_value: "Narnia", spelling_key: "narnia"}
-          - {raw_value: "Andes", spelling_key: "andes"}
       - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
         rows:
           - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
@@ -2381,6 +2640,145 @@ unit_tests:
           - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+    expect:
+      rows:
+        - {spelling_key: brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+        - {spelling_key: brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+        - {spelling_key: burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+        - {spelling_key: central america, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {spelling_key: colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+        - {spelling_key: costa rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
+        - {spelling_key: democratic republic of congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+        - {spelling_key: east africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {spelling_key: hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+        - {spelling_key: indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+        - {spelling_key: kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
+        - {spelling_key: new guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {spelling_key: peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+        - {spelling_key: puerto rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+        - {spelling_key: rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
+        - {spelling_key: tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+        - {spelling_key: trinidad and tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+        - {spelling_key: uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
+        - {spelling_key: usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+        - {spelling_key: việt nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+
+  - name: an_origin_the_seed_lacks_may_be_a_list
+    description: >-
+      int_origin_unread: a spelling the seed has is never split (Trinidad and Tobago is one country); any other is
+      split on commas, ampersands, slashes, brackets and the word "and", never inside a word (Andes).
+    model: int_origin_unread
+    given:
+      - input: ref('int_origin_spellings')
+        rows:
+          - {raw_value: "Brazil", spelling_key: "brazil"}
+          - {raw_value: "Puerto Rico", spelling_key: "puerto rico"}
+          - {raw_value: "New Guinea", spelling_key: "new guinea"}
+          - {raw_value: "Tanzania", spelling_key: "tanzania"}
+          - {raw_value: "Trinidad and Tobago", spelling_key: "trinidad and tobago"}
+          - {raw_value: "Brasil", spelling_key: "brasil"}
+          - {raw_value: "Democratic Republic Of Congo", spelling_key: "democratic republic of congo"}
+          - {raw_value: "Việt Nam", spelling_key: "việt nam"}
+          - {raw_value: "Hawaii, Usa", spelling_key: "hawaii, usa"}
+          - {raw_value: "Kenya, Hawaii (Usa)", spelling_key: "kenya, hawaii (usa)"}
+          - {raw_value: "Colombia & Peru", spelling_key: "colombia & peru"}
+          - {raw_value: "Colombia/Costa Rica", spelling_key: "colombia/costa rica"}
+          - {raw_value: "Central America And Indonesia", spelling_key: "central america and indonesia"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", spelling_key: "uganda, kenya, rwanda, burundi"}
+          - {raw_value: "East Africa", spelling_key: "east africa"}
+          - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
+          - {raw_value: "Narnia", spelling_key: "narnia"}
+          - {raw_value: "Andes", spelling_key: "andes"}
+      - input: ref('int_origin_names')
+        rows:
+          - {spelling_key: brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: democratic republic of congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {spelling_key: east africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: new guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: puerto rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+          - {spelling_key: tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+          - {spelling_key: trinidad and tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+          - {spelling_key: việt nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+    expect:
+      rows:
+        - {raw_value: Andes, parts: "['Andes']"}
+        - {raw_value: Central America And Indonesia, parts: "['Central America', 'Indonesia']"}
+        - {raw_value: "Colombia & Peru", parts: "['Colombia', 'Peru']"}
+        - {raw_value: "Colombia/Costa Rica", parts: "['Colombia', 'Costa Rica']"}
+        - {raw_value: "Hawaii, Usa", parts: "['Hawaii', 'Usa']"}
+        - {raw_value: "Kenya, Hawaii (Usa)", parts: "['Kenya', 'Hawaii', 'Usa', '']"}
+        - {raw_value: Narnia, parts: "['Narnia']"}
+        - {raw_value: "Peru, Atlantis", parts: "['Peru', 'Atlantis']"}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", parts: "['Uganda', 'Kenya', 'Rwanda', 'Burundi']"}
+
+  - name: each_piece_of_a_spelling_is_a_row
+    description: >-
+      int_origin_pieces: the pieces by their place, the empty one after a closing bracket too.
+    model: int_origin_pieces
+    given:
+      - input: ref('int_origin_unread')
+        rows:
+          - {raw_value: Andes, parts: "['Andes']"}
+          - {raw_value: Central America And Indonesia, parts: "['Central America', 'Indonesia']"}
+          - {raw_value: "Colombia & Peru", parts: "['Colombia', 'Peru']"}
+          - {raw_value: "Colombia/Costa Rica", parts: "['Colombia', 'Costa Rica']"}
+          - {raw_value: "Hawaii, Usa", parts: "['Hawaii', 'Usa']"}
+          - {raw_value: "Kenya, Hawaii (Usa)", parts: "['Kenya', 'Hawaii', 'Usa', '']"}
+          - {raw_value: Narnia, parts: "['Narnia']"}
+          - {raw_value: "Peru, Atlantis", parts: "['Peru', 'Atlantis']"}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", parts: "['Uganda', 'Kenya', 'Rwanda', 'Burundi']"}
+    expect:
+      rows:
+        - {raw_value: Andes, part_no: 1, part: Andes}
+        - {raw_value: Central America And Indonesia, part_no: 1, part: Central America}
+        - {raw_value: Central America And Indonesia, part_no: 2, part: Indonesia}
+        - {raw_value: "Colombia & Peru", part_no: 1, part: Colombia}
+        - {raw_value: "Colombia & Peru", part_no: 2, part: Peru}
+        - {raw_value: "Colombia/Costa Rica", part_no: 1, part: Colombia}
+        - {raw_value: "Colombia/Costa Rica", part_no: 2, part: Costa Rica}
+        - {raw_value: "Hawaii, Usa", part_no: 1, part: Hawaii}
+        - {raw_value: "Hawaii, Usa", part_no: 2, part: Usa}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 1, part: Kenya}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 2, part: Hawaii}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 3, part: Usa}
+        - {raw_value: "Kenya, Hawaii (Usa)", part_no: 4, part: ""}
+        - {raw_value: Narnia, part_no: 1, part: Narnia}
+        - {raw_value: "Peru, Atlantis", part_no: 1, part: Peru}
+        - {raw_value: "Peru, Atlantis", part_no: 2, part: Atlantis}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 1, part: Uganda}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 2, part: Kenya}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 3, part: Rwanda}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 4, part: Burundi}
+
+  - name: an_origin_the_seed_lacks_is_split_into_parts
+    description: >-
+      int_origin_parts: the pieces that hold text, by the key the seed is looked up by. An empty one is none, and the
+      others keep their place.
+    model: int_origin_parts
+    given:
+      - input: ref('int_origin_pieces')
+        rows:
+          - {raw_value: Andes, part_no: 1, part: Andes}
+          - {raw_value: Central America And Indonesia, part_no: 1, part: Central America}
+          - {raw_value: Central America And Indonesia, part_no: 2, part: Indonesia}
+          - {raw_value: "Colombia & Peru", part_no: 1, part: Colombia}
+          - {raw_value: "Colombia & Peru", part_no: 2, part: Peru}
+          - {raw_value: "Colombia/Costa Rica", part_no: 1, part: Colombia}
+          - {raw_value: "Colombia/Costa Rica", part_no: 2, part: Costa Rica}
+          - {raw_value: "Hawaii, Usa", part_no: 1, part: Hawaii}
+          - {raw_value: "Hawaii, Usa", part_no: 2, part: Usa}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 1, part: Kenya}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 2, part: Hawaii}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 3, part: Usa}
+          - {raw_value: "Kenya, Hawaii (Usa)", part_no: 4, part: ""}
+          - {raw_value: Narnia, part_no: 1, part: Narnia}
+          - {raw_value: "Peru, Atlantis", part_no: 1, part: Peru}
+          - {raw_value: "Peru, Atlantis", part_no: 2, part: Atlantis}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 1, part: Uganda}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 2, part: Kenya}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 3, part: Rwanda}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", part_no: 4, part: Burundi}
     expect:
       rows:
         - {raw_value: "Hawaii, Usa", part_no: 1, spelling_key: "hawaii"}
@@ -2403,12 +2801,11 @@ unit_tests:
         - {raw_value: "Narnia", part_no: 1, spelling_key: "narnia"}
         - {raw_value: "Andes", part_no: 1, spelling_key: "andes"}
 
-  - name: an_origin_list_names_one_country_or_several
+  - name: what_the_seed_says_of_a_lists_parts
     description: >-
-      int_origin_lists: a list of several countries is multiple, never its first; a list naming one country twice is
-      that country, keeping the sub-national place; a country beside a continent is multiple; one part, or a part the
-      seed doesn't know, is unmapped.
-    model: int_origin_lists
+      int_origin_readings: how many parts a spelling has, how many of them the seed does not know or knows as no
+      country, and what those that are countries share.
+    model: int_origin_readings
     given:
       - input: ref('int_origin_parts')
         rows:
@@ -2430,28 +2827,56 @@ unit_tests:
           - {raw_value: "Peru, Atlantis", part_no: 1, spelling_key: "peru"}
           - {raw_value: "Peru, Atlantis", part_no: 2, spelling_key: "atlantis"}
           - {raw_value: "Narnia", part_no: 1, spelling_key: "narnia"}
-      - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
+      - input: ref('int_origin_names')
         rows:
-          - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
-          - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
-          - {raw_value: Colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
-          - {raw_value: Costa Rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
-          - {raw_value: Democratic Republic of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
-          - {raw_value: Hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
-          - {raw_value: Indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
-          - {raw_value: Kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
-          - {raw_value: Peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
-          - {raw_value: Puerto Rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
-          - {raw_value: Rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
-          - {raw_value: Burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
-          - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
-          - {raw_value: Trinidad and Tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
-          - {raw_value: Uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
-          - {raw_value: Usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
-          - {raw_value: Việt Nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
-          - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-          - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-          - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+          - {spelling_key: central america, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {spelling_key: costa rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
+          - {spelling_key: democratic republic of congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {spelling_key: east africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {spelling_key: indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+          - {spelling_key: kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
+          - {spelling_key: new guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {spelling_key: puerto rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+          - {spelling_key: rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
+          - {spelling_key: tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+          - {spelling_key: trinidad and tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+          - {spelling_key: uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
+          - {spelling_key: usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+          - {spelling_key: việt nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+    expect:
+      rows:
+        - {raw_value: Central America And Indonesia, parts: 2, unknown_parts: 0, other_parts: 1, countries: 1, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+        - {raw_value: "Colombia & Peru", parts: 2, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+        - {raw_value: "Colombia/Costa Rica", parts: 2, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+        - {raw_value: "Hawaii, Usa", parts: 2, unknown_parts: 0, other_parts: 0, countries: 1, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+        - {raw_value: "Kenya, Hawaii (Usa)", parts: 3, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: Hawaii}
+        - {raw_value: Narnia, parts: 1, unknown_parts: 1, other_parts: 0, countries: 0, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Peru, Atlantis", parts: 2, unknown_parts: 1, other_parts: 0, countries: 1, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", parts: 4, unknown_parts: 0, other_parts: 0, countries: 4, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+
+  - name: an_origin_list_names_one_country_or_several
+    description: >-
+      int_origin_lists: a list of several countries is multiple, never its first; a list naming one country twice is
+      that country, keeping the sub-national place; a country beside a continent is multiple; one part, or a part the
+      seed doesn't know, is unmapped.
+    model: int_origin_lists
+    given:
+      - input: ref('int_origin_readings')
+        rows:
+          - {raw_value: Central America And Indonesia, parts: 2, unknown_parts: 0, other_parts: 1, countries: 1, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+          - {raw_value: "Colombia & Peru", parts: 2, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {raw_value: "Colombia/Costa Rica", parts: 2, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {raw_value: "Hawaii, Usa", parts: 2, unknown_parts: 0, other_parts: 0, countries: 1, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {raw_value: "Kenya, Hawaii (Usa)", parts: 3, unknown_parts: 0, other_parts: 0, countries: 2, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: Hawaii}
+          - {raw_value: Narnia, parts: 1, unknown_parts: 1, other_parts: 0, countries: 0, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Peru, Atlantis", parts: 2, unknown_parts: 1, other_parts: 0, countries: 1, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", parts: 4, unknown_parts: 0, other_parts: 0, countries: 4, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
     expect:
       rows:
         - {raw_value: "Hawaii, Usa", list_kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
@@ -2463,16 +2888,15 @@ unit_tests:
         - {raw_value: "Peru, Atlantis", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
         - {raw_value: "Narnia", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
 
-  - name: origin_spellings_resolve_to_iso_3166_1
+  - name: an_origin_spelling_is_one_country_or_none
     description: >-
       Tricky origin spellings from the 2026-11-09 release (eval/origin_iso), resolved by the real origin_country_iso
       seed: a spelling and its accented or Portuguese form are one country; the ISO short name is ISO's, however
       awkward; Puerto Rico is its own country; a list of several countries is multiple, never its first; a list naming
       one country twice is that country, keeping the sub-national place; a continent, alone or in a list, has no
       country; a country whose name has "and" in it isn't split; New Guinea, shared by two countries, has none; an unknown spelling is unmapped, never title-cased into a
-      country. With var origin_names common (the default), display_name is the origin_display_name
-      seed's name where it has one, else the ISO short name.
-    model: int_origin_country
+      country.
+    model: int_origin_codes
     given:
       - input: ref('int_origin_spellings')
         rows:
@@ -2493,6 +2917,28 @@ unit_tests:
           - {raw_value: "East Africa", spelling_key: "east africa"}
           - {raw_value: "Peru, Atlantis", spelling_key: "peru, atlantis"}
           - {raw_value: "Narnia", spelling_key: "narnia"}
+      - input: ref('int_origin_names')
+        rows:
+          - {spelling_key: brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {spelling_key: burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
+          - {spelling_key: central america, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
+          - {spelling_key: costa rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
+          - {spelling_key: democratic republic of congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {spelling_key: east africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {spelling_key: indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
+          - {spelling_key: kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
+          - {spelling_key: new guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {spelling_key: peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {spelling_key: puerto rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+          - {spelling_key: rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
+          - {spelling_key: tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+          - {spelling_key: trinidad and tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+          - {spelling_key: uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
+          - {spelling_key: usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+          - {spelling_key: việt nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
       - input: ref('int_origin_lists')
         rows:
           - {raw_value: "Hawaii, Usa", list_kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
@@ -2503,28 +2949,51 @@ unit_tests:
           - {raw_value: "Uganda, Kenya, Rwanda, Burundi", list_kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: "Peru, Atlantis", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: "Narnia", list_kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-      - input: ref('origin_country_iso')  # rows as in config/seeds/origin_country_iso.csv
+    expect:
+      rows:
+        - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+        - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+        - {raw_value: Central America And Indonesia, kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Colombia & Peru", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Colombia/Costa Rica", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: Democratic Republic Of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+        - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Hawaii, Usa", kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+        - {raw_value: "Kenya, Hawaii (Usa)", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: Narnia, kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: "Peru, Atlantis", kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: Puerto Rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
+        - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
+        - {raw_value: Trinidad and Tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
+        - {raw_value: "Uganda, Kenya, Rwanda, Burundi", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+        - {raw_value: Việt Nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
+
+  - name: origin_spellings_resolve_to_iso_3166_1
+    description: >-
+      int_origin_country, for the spellings of an_origin_spelling_is_one_country_or_none: with var origin_names common
+      (the default), display_name is the origin_display_name seed's name where it has one, else the ISO short name.
+    model: int_origin_country
+    given:
+      - input: ref('int_origin_codes')
         rows:
-          - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
           - {raw_value: Brasil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
-          - {raw_value: Colombia, kind: country, alpha2: CO, alpha3: COL, iso_short_name: Colombia, region: null}
-          - {raw_value: Costa Rica, kind: country, alpha2: CR, alpha3: CRI, iso_short_name: Costa Rica, region: null}
-          - {raw_value: Democratic Republic of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
-          - {raw_value: Hawaii, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
-          - {raw_value: Indonesia, kind: country, alpha2: ID, alpha3: IDN, iso_short_name: Indonesia, region: null}
-          - {raw_value: Kenya, kind: country, alpha2: KE, alpha3: KEN, iso_short_name: Kenya, region: null}
-          - {raw_value: Peru, kind: country, alpha2: PE, alpha3: PER, iso_short_name: Peru, region: null}
+          - {raw_value: Brazil, kind: country, alpha2: BR, alpha3: BRA, iso_short_name: Brazil, region: null}
+          - {raw_value: Central America And Indonesia, kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Colombia & Peru", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Colombia/Costa Rica", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: Democratic Republic Of Congo, kind: country, alpha2: CD, alpha3: COD, iso_short_name: "Congo, The Democratic Republic of the", region: null}
+          - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Hawaii, Usa", kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: Hawaii}
+          - {raw_value: "Kenya, Hawaii (Usa)", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: Narnia, kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
+          - {raw_value: "Peru, Atlantis", kind: unmapped, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: Puerto Rico, kind: country, alpha2: PR, alpha3: PRI, iso_short_name: Puerto Rico, region: null}
-          - {raw_value: Rwanda, kind: country, alpha2: RW, alpha3: RWA, iso_short_name: Rwanda, region: null}
-          - {raw_value: Burundi, kind: country, alpha2: BI, alpha3: BDI, iso_short_name: Burundi, region: null}
           - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
           - {raw_value: Trinidad and Tobago, kind: country, alpha2: TT, alpha3: TTO, iso_short_name: Trinidad and Tobago, region: null}
-          - {raw_value: Uganda, kind: country, alpha2: UG, alpha3: UGA, iso_short_name: Uganda, region: null}
-          - {raw_value: Usa, kind: country, alpha2: US, alpha3: USA, iso_short_name: United States, region: null}
+          - {raw_value: "Uganda, Kenya, Rwanda, Burundi", kind: multiple, alpha2: null, alpha3: null, iso_short_name: null, region: null}
           - {raw_value: Việt Nam, kind: country, alpha2: VN, alpha3: VNM, iso_short_name: Viet Nam, region: null}
-          - {raw_value: Central America, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-          - {raw_value: East Africa, kind: not_a_country, alpha2: null, alpha3: null, iso_short_name: null, region: null}
-          - {raw_value: New Guinea, kind: ambiguous, alpha2: null, alpha3: null, iso_short_name: null, region: null}
       - input: ref('origin_display_name')  # rows as in config/seeds/origin_display_name.csv
         rows:
           - {alpha2: CD, display_name: DR Congo}
@@ -2558,12 +3027,7 @@ unit_tests:
     overrides:
       vars: {origin_names: iso}
     given:
-      - input: ref('int_origin_spellings')
-        rows:
-          - {raw_value: Tanzania, spelling_key: tanzania}
-      - input: ref('int_origin_lists')
-        rows: []
-      - input: ref('origin_country_iso')
+      - input: ref('int_origin_codes')
         rows:
           - {raw_value: Tanzania, kind: country, alpha2: TZ, alpha3: TZA, iso_short_name: "Tanzania, United Republic of", region: null}
       - input: ref('origin_display_name')
@@ -2614,6 +3078,57 @@ unit_tests:
         - {roaster_id: prefixed.coffee, open_name: null, open_city: null, open_state: null, name: Prefixed Import, city: Bangor, state: ME, sources: manual-osm-import, has_open_source: false}
 
 
+  - name: a_roaster_is_in_one_list_or_in_both
+    description: >-
+      int_registry_lists: the seed list and what the lake adds, one below the other, each saying whether it is an
+      open source.
+    model: int_registry_lists
+    given:
+      - input: ref('stg_roaster_seed')
+        rows:
+          # curated in the seed, then found by OpenStreetMap: the seed's values stay
+          - {roaster_id: seeded.coffee, name: Seeded Roasters, city: Durham, state: NC, sources: curated, is_open_source: true, locations: 1, opted_out: false, country: null}
+          - {roaster_id: abroad.coffee, name: Abroad, city: Sydney, state: null, sources: curated, is_open_source: true, locations: 1, opted_out: false, country: AU}
+      - input: ref('int_registry_added')
+        rows:
+          - {roaster_id: seeded.coffee, open_name: null, open_city: null, open_state: null, name: Seeded OSM, city: Raleigh, state: VA, sources: osm, has_open_source: false}
+          - {roaster_id: overture.coffee, open_name: Overture Roasters, open_city: null, open_state: US-OR, name: OSM Roasters, city: Portland, state: WA, sources: osm+overture, has_open_source: true}
+          - {roaster_id: osmonly.coffee, open_name: null, open_city: null, open_state: null, name: OSM Only, city: Augusta, state: ME, sources: osm, has_open_source: false}
+          - {roaster_id: abroad.coffee, open_name: A, open_city: Sydney, open_state: US-CA, name: A, city: Sydney, state: US-CA, sources: overture, has_open_source: true}
+    expect:
+      rows:
+        - {roaster_id: abroad.coffee, list: lake, is_open: true}
+        - {roaster_id: abroad.coffee, list: seed, is_open: true}
+        - {roaster_id: osmonly.coffee, list: lake, is_open: false}
+        - {roaster_id: overture.coffee, list: lake, is_open: true}
+        - {roaster_id: seeded.coffee, list: lake, is_open: false}
+        - {roaster_id: seeded.coffee, list: seed, is_open: true}
+
+  - name: a_roaster_flagged_as_none_is_dropped
+    description: >-
+      int_registry_known: one row per roaster, open when one of its lists is; a roaster the snapshot flags not a
+      roaster (var not_roasters) is left out.
+    model: int_registry_known
+    overrides:
+      vars:
+        not_roasters: [flagged.coffee]
+    given:
+      - input: ref('int_registry_lists')
+        rows:
+          - {roaster_id: abroad.coffee, list: lake, is_open: true}
+          - {roaster_id: abroad.coffee, list: seed, is_open: true}
+          - {roaster_id: osmonly.coffee, list: lake, is_open: false}
+          - {roaster_id: overture.coffee, list: lake, is_open: true}
+          - {roaster_id: seeded.coffee, list: lake, is_open: false}
+          - {roaster_id: seeded.coffee, list: seed, is_open: true}
+          - {roaster_id: flagged.coffee, list: seed, is_open: true}
+    expect:
+      rows:
+        - {roaster_id: abroad.coffee, is_open: true}
+        - {roaster_id: osmonly.coffee, is_open: false}
+        - {roaster_id: overture.coffee, is_open: true}
+        - {roaster_id: seeded.coffee, is_open: true}
+
   - name: registry_values_come_from_open_sources
     description: >-
       Field-level provenance (#90), int_registry_picked. A roaster known from an open source (Overture, the curated
@@ -2634,6 +3149,12 @@ unit_tests:
           - {roaster_id: overture.coffee, open_name: Overture Roasters, open_city: null, open_state: US-OR, name: OSM Roasters, city: Portland, state: WA, sources: osm+overture, has_open_source: true}
           - {roaster_id: osmonly.coffee, open_name: null, open_city: null, open_state: null, name: OSM Only, city: Augusta, state: ME, sources: osm, has_open_source: false}
           - {roaster_id: abroad.coffee, open_name: A, open_city: Sydney, open_state: US-CA, name: A, city: Sydney, state: US-CA, sources: overture, has_open_source: true}
+      - input: ref('int_registry_known')
+        rows:
+          - {roaster_id: abroad.coffee, is_open: true}
+          - {roaster_id: osmonly.coffee, is_open: false}
+          - {roaster_id: overture.coffee, is_open: true}
+          - {roaster_id: seeded.coffee, is_open: true}
     expect:
       rows:
         - {roaster_id: seeded.coffee, name_raw: Seeded Roasters, city_raw: Durham, state_raw: NC, state: NC, sources: curated+osm, country: US, is_publishable: true}
@@ -2676,6 +3197,42 @@ unit_tests:
         - {roaster_id: empty.coffee, city_tidied: null, city_key: null}
 
 
+  - name: a_place_has_a_key_its_spellings_share
+    description: >-
+      int_place_names: the Gazetteer's places by the key a city is matched by (macro city_key).
+    model: int_place_names
+    given:
+      - input: ref('us_places')
+        rows:
+          - {state: MO, name: St. Louis}
+          - {state: OR, name: Portland}
+          - {state: OR, name: Mount Pleasant}
+          - {state: OR, name: Mt. Pleasant}
+    expect:
+      rows:
+        - {state: MO, name: St. Louis, city_key: stlouis}
+        - {state: OR, name: Mount Pleasant, city_key: mtpleasant}
+        - {state: OR, name: Mt. Pleasant, city_key: mtpleasant}
+        - {state: OR, name: Portland, city_key: portland}
+
+  - name: places_of_a_state_that_share_a_key_are_counted
+    description: >-
+      int_place_keys: the places of one state with one key, and the first of them; the same name in another state is
+      another.
+    model: int_place_keys
+    given:
+      - input: ref('int_place_names')
+        rows:
+          - {state: MO, name: St. Louis, city_key: stlouis}
+          - {state: OR, name: Mount Pleasant, city_key: mtpleasant}
+          - {state: OR, name: Mt. Pleasant, city_key: mtpleasant}
+          - {state: OR, name: Portland, city_key: portland}
+    expect:
+      rows:
+        - {state: MO, city_key: stlouis, places: 1, place: St. Louis}
+        - {state: OR, city_key: mtpleasant, places: 2, place: Mount Pleasant}
+        - {state: OR, city_key: portland, places: 1, place: Portland}
+
   - name: a_city_is_matched_in_its_own_state_only
     description: >-
       int_city_exact: the Gazetteer's place whose key is the city's, in the roaster's own state; several places that
@@ -2688,12 +3245,11 @@ unit_tests:
           - {roaster_id: portland.coffee, state: ME, city_key: portland}
           - {roaster_id: twins.coffee, state: OR, city_key: mtpleasant}
           - {roaster_id: nowhere.coffee, state: null, city_key: portland}
-      - input: ref('us_places')
+      - input: ref('int_place_keys')
         rows:
-          - {state: MO, name: St. Louis}
-          - {state: OR, name: Portland}
-          - {state: OR, name: Mount Pleasant}
-          - {state: OR, name: Mt. Pleasant}
+          - {state: MO, city_key: stlouis, places: 1, place: St. Louis}
+          - {state: OR, city_key: mtpleasant, places: 2, place: Mount Pleasant}
+          - {state: OR, city_key: portland, places: 1, place: Portland}
     expect:
       rows:
         - {roaster_id: seed.coffee, places: 1, place: St. Louis}

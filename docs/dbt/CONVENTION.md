@@ -51,8 +51,8 @@ a flag (`int_run_quality.counted`).
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
-(`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics (`int_build_marks`, `int_metric_bands`) from the
-lake's raw `builds` records directly (`base_builds`). And what is about a change reads the served release: `release_changes`, a report-only model run after the gate, which
+(`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics (`int_build_accepts`, `int_band_metrics`)
+from the lake's raw `builds` records directly (`base_builds`). And what is about a change reads the served release: `release_changes`, a report-only model run after the gate, which
 compares this build's public tables with it, and `flag_verdict_flip`. No model that feeds a release table reads either.
 
 **The per-build columns.** `release_build_id` names the build a row came from, so it differs between two builds by
@@ -310,7 +310,7 @@ Not yet met, each for a change of its own:
 | 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
 | 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_escaped_tags`, `int_escaped_tag_inputs`, `int_fetch_product_inputs`; over builds: `int_past_builds`, `int_build_marks`, `int_metric_bands`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and seven intermediate models (over snapshots: `int_snapshots`, `int_listed_tags`, `int_decoded_records`, `int_uncounted_records`; over builds: `int_past_builds`, `int_build_accepts`, `int_band_metrics`) read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` |
 | 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
 | 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |

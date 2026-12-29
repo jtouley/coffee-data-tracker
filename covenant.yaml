@@ -81,10 +81,13 @@ remote:
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
-sql_functions: [concat_ws, flatten, list, list_bool_or, list_median, md5, min_by, string_agg, strip_accents, struct_pack, to_json]
+# row: how DuckDB reads the two names of a lambda (macro cleaned_variants), and nothing else here.
+sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
 settings:
   as_of_run: {type: DATE, may_be_empty: true}
+  band_window: {type: INTEGER}
   chain_store_threshold: {type: INTEGER}
+  city_fuzzy_min: {type: DOUBLE, may_be_empty: true}
   compared_cell_columns: {type: "VARCHAR[]", var: compared_columns.public_market_weekly}
   compared_coffee_columns: {type: "VARCHAR[]", var: compared_columns.public_coffee}
   compared_event_columns: {type: "VARCHAR[]", var: compared_columns.public_price_event}
@@ -92,6 +95,8 @@ settings:
   crawl_slo_target: {type: "DECIMAL(9, 6)"}
   crawl_slo_window_runs: {type: INTEGER}
   max_failures: {type: INTEGER}
+  not_roasters: {type: "VARCHAR[]"}
+  origin_names: {type: VARCHAR}
   owner_user_id: {type: VARCHAR}
   screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
   screen_verdict_model: {type: VARCHAR, may_be_empty: true}
@@ -103,6 +108,41 @@ settings:
   verdict_definition: {type: VARCHAR, may_be_empty: true}
   verdict_model: {type: VARCHAR, may_be_empty: true}
 rules:
+  city_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: city_key
+    description: What two spellings of one city share
+  cleaned_variants:
+    arguments: ["STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR)[]", VARCHAR]
+    returns: "STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]"
+    macro: cleaned_variants
+    description: A product's options as the marts read them, priced in US dollars only, for a store of that country
+  decode_html_entities:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: decode_html_entities
+    description: A text with its HTML character references decoded
+  decode_tags_with:
+    arguments: ["VARCHAR[]", "MAP(VARCHAR, VARCHAR)"]
+    returns: "VARCHAR[]"
+    macro: decode_tags_with
+    description: Tags with each one that a map of tag to decoded tag holds put in its decoded form
+  product_input_hash:
+    arguments: [VARCHAR, VARCHAR, "VARCHAR[]", VARCHAR, "INTEGER[]"]
+    returns: VARCHAR
+    macro: product_input_hash
+    description: A product version's key, over its title, type, raw tags, description hash and its options' grams
+  usps_state:
+    arguments: [VARCHAR, VARCHAR]
+    returns: VARCHAR
+    macro: usps_state
+    description: A state as its two-letter code, for a roaster of that country
+  variant_grams_key:
+    arguments: [VARCHAR, VARCHAR, "VARCHAR[]", VARCHAR, "STRUCT(title VARCHAR, price DOUBLE, grams INTEGER)[]"]
+    returns: VARCHAR
+    macro: variant_grams_key
+    description: What the bag-weight rules read of a product, over its title, description hash, raw tags, handle and options
   is_current:
     arguments: [BOOLEAN, VARCHAR]
     returns: BOOLEAN
@@ -187,9 +227,6 @@ rules:
 sql:
   exceptions:
     - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
-    - {kind: by_hand, model: int_origin_parts, what: parsing, reason: takes a spelling of several origins apart}
-    - {kind: by_hand, model: int_city_tidied, what: parsing, reason: "strips a city's state and country, one step after another"}
-    - {kind: by_hand, model: int_escaped_tags, what: parsing, reason: decodes the HTML entities in a tag}
     - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
     - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}
     - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}

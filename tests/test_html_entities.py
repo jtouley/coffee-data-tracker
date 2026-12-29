@@ -116,7 +116,7 @@ def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, row
         "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",
         [rows],
     )
-    for model in ("int_escaped_tags", "int_tag_map"):
+    for model in ("int_listed_tags", "int_escaped_tags", "int_tag_map"):
         sql = (MODELS / f"{model}.sql").read_text().replace("base_snapshots", "snaps")
         con.execute(f"create or replace temp view {model} as {render_text(sql)}")
     by_map = render("decode_tags_with('s.tags', 'm.tag_map')")
@@ -126,10 +126,16 @@ def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, row
     assert got == want
 
 
-@pytest.mark.parametrize("model", ["int_fetch_product_inputs", "int_escaped_tag_inputs"])
-def test_no_row_carries_the_tag_map_through_a_window(model):
+@pytest.mark.parametrize(
+    "steps, model",
+    [
+        (["int_uncounted_records", "int_uncounted_products"], "int_fetch_product_inputs"),
+        (["int_decoded_records"], "int_escaped_tag_inputs"),
+    ],
+)
+def test_no_row_carries_the_tag_map_through_a_window(steps, model):
     """int_tag_map is one value that holds every escaped tag. A model that picks rows with a window has to pick before
-    it decodes, or the window keeps the whole map once per row: over the real lake that was more than 10 GB, where the
+    it decodes, or to read them decoded (`steps`, views, as the build has it), or the window keeps the whole map once per row: over the real lake that was more than 10 GB, where the
     build has 6 (dbt_project's memory_limit). 40,000 rows and 5,000 tags would be some 10 GB here."""
     products = (MODELS.parents[1] / "macros" / "products.sql").read_text()
     con = duckdb.connect(config={"memory_limit": "600MB", "threads": 2, "max_temp_directory_size": "0B"})
@@ -144,6 +150,8 @@ def test_no_row_carries_the_tag_map_through_a_window(model):
         from range(40000) t(i);
         create table stg_fetches as select 'r' || i as roaster_id, 'b' as batch_id, 'ok' as status,
             null::integer as coffees from range(100) t(i)""")  # fmt: skip
+    for step in steps:
+        con.execute(f"create view {step} as {render_text(products + (MODELS / f'{step}.sql').read_text())}")
     con.execute(f"create table made as {render_text(products + (MODELS / f'{model}.sql').read_text())}")
     want = "[Kenya, tag number 7 & more]"
     assert con.execute("select tags::varchar from made where product_id = 'p7'").fetchall()[0] == (want,)

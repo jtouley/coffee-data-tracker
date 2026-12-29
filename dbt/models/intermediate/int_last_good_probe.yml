@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: int_last_good_probe
-  description: 'One row per roaster an ok probe reached: the newest one.'
+  description: 'One row per roaster an ok probe reached: the newest one, and of two in one second the
+    first by host and platform.'
   config:
     contract:
       enforced: true

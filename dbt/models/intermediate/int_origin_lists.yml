@@ -3,7 +3,10 @@ version: 2
 models:
 - name: int_origin_lists
   description: 'One row per origin spelling read as a list of places (int_origin_parts), with what the
-    parts say together: one country named by all of them, several places, or a part nobody knows.'
+    parts say together: one country named by all of them, several places, or a part nobody knows. Several
+    origins, or a country beside a region or an ambiguous place, are a blend or a multi-origin offer (extract.py''s
+    rule for a title naming several countries), never one country. "Hawaii, Usa" is one: every part is
+    of the same country.'
   config:
     contract:
       enforced: true

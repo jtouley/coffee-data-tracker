@@ -399,15 +399,51 @@ schema:
       value: >-
         case when not is_listed then 'delisted' when price.any_available and is_preorder(tags, run_date) then 'preorder'
         when price.any_available then 'available' when is_past_offering(tags) then 'archived' else 'sold_out' end
+- name: int_coffee_notes
+  physicalName: int_coffee_notes
+  physicalType: table
+  description: >-
+    One row per tasting note of a product that the flavor wheel knows (the flavor_lexicon seed).
+  customProperties:
+  - {property: source, value: int_coffee_attributes}
+  - {property: elements, value: {of: tasting_notes, element: note, position: note_no}}
+  - property: joins
+    value:
+      flavor: {model: flavor_lexicon, 'on': {note: note}}
+  - {property: filter, value: flavor.category is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: note_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The place of the note among the product's notes, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: note
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The note.
+    required: true
+  - name: category
+    required: true
+    customProperties:
+    - {property: from, value: flavor.category}
 - name: int_coffee_flavors
   physicalName: int_coffee_flavors
   physicalType: table
   description: >-
     One row per product with at least one tasting note in the flavor_lexicon seed: the categories its notes fall in.
+  customProperties:
+  - {property: source, value: int_coffee_notes}
+  - {property: grain, value: [coffee_id]}
   properties:
   - name: coffee_id
-    logicalType: string
-    physicalType: varchar
     description: >-
       The product (int_coffee_attributes).
     primaryKey: true
@@ -421,6 +457,10 @@ schema:
       The distinct categories, in alphabetical order.
     items: {logicalType: string}
     required: true
+    customProperties:
+    - property: expression
+      value: >-
+        list(distinct category order by category)
 - name: int_origin_captured
   physicalName: int_origin_captured
   physicalType: table
@@ -494,24 +534,95 @@ schema:
     required: true
     customProperties:
     - {property: expression, value: lower(trim(raw_value))}
-- name: int_origin_parts
-  physicalName: int_origin_parts
+- name: int_origin_names
+  physicalName: int_origin_names
   physicalType: table
   description: >-
-    One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split on
-    commas, ampersands, slashes, brackets and the word "and".
+    One row per origin spelling the origin_country_iso seed has, by how it is looked up: trimmed, in lower case.
+  customProperties:
+  - {property: source, value: origin_country_iso}
   properties:
-  - name: raw_value
+  - name: spelling_key
     logicalType: string
     physicalType: varchar
     description: >-
-      The origin as captured, unchanged.
+      The spelling, trimmed and in lower case.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - {property: expression, value: lower(trim(raw_value))}
+  - name: kind
+  - name: alpha2
+  - name: alpha3
+  - name: iso_short_name
+  - name: region
+- name: int_origin_unread
+  physicalName: int_origin_unread
+  physicalType: table
+  description: >-
+    One row per origin spelling the origin_country_iso seed does not have as a whole, so perhaps a list.
+  customProperties:
+  - {property: source, value: int_origin_spellings}
+  - {property: matching, value: [{model: int_origin_names, 'on': {spelling_key: spelling_key}, rows: drop}]}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: parts
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The spelling split on , & / ( ) and the word "and".
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        regexp_split_to_array(raw_value, '(?i)\s*(?:,|&|/|\(|\)|\band\b)\s*')
+- name: int_origin_pieces
+  physicalName: int_origin_pieces
+  physicalType: table
+  description: >-
+    One row per piece of an origin spelling that int_origin_unread split, the empty ones too.
+  customProperties:
+  - {property: source, value: int_origin_unread}
+  - {property: elements, value: {of: parts, element: part, position: part_no}}
+  properties:
+  - name: raw_value
     primaryKey: true
     primaryKeyPosition: 1
     required: true
   - name: part_no
     logicalType: integer
     physicalType: bigint
+    description: >-
+      Its place in the spelling, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: part
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The piece, as it stands there.
+- name: int_origin_parts
+  physicalName: int_origin_parts
+  physicalType: table
+  description: >-
+    One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split
+    on commas, ampersands, slashes, brackets and the word "and". Examples: "Colombia, Ethiopia", "Colombia/Costa
+    Rica", "Central America And Indonesia", "Kenya, Hawaii (Usa)". "Trinidad and Tobago" is in the seed, one
+    country, never split.
+  customProperties:
+  - {property: source, value: int_origin_pieces}
+  - {property: filter, value: trim(part) <> ''}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: part_no
     description: >-
       The part's place in the spelling, from 1; an empty part keeps its number and has no row.
     primaryKey: true
@@ -523,18 +634,110 @@ schema:
     description: >-
       The part trimmed and in lower case.
     required: true
+    customProperties:
+    - {property: expression, value: lower(trim(part))}
+- name: int_origin_readings
+  physicalName: int_origin_readings
+  physicalType: table
+  description: >-
+    One row per origin spelling read part by part (int_origin_parts), with what the origin_country_iso seed says of its parts.
+  customProperties:
+  - {property: source, value: int_origin_parts}
+  - property: joins
+    value:
+      named: {model: int_origin_names, 'on': {spelling_key: spelling_key}}
+  - {property: grain, value: [raw_value]}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many parts it has.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: unknown_parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the seed does not know.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where named.kind is null)
+  - name: other_parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the seed knows as no country.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where named.kind <> 'country')
+  - name: countries
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many countries its parts are of.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(distinct named.alpha2)
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The alpha-2 code its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.alpha2)
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The alpha-3 code its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.alpha3)
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO short name its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.iso_short_name)
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national regions of its parts, each once.
+    customProperties:
+    - property: expression
+      value: >-
+        string_agg(distinct named.region, ', ' order by named.region)
 - name: int_origin_lists
   physicalName: int_origin_lists
   physicalType: table
   description: >-
     One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one
-    country named by all of them, several places, or a part nobody knows.
+    country named by all of them, several places, or a part nobody knows. Several origins, or a country beside a
+    region or an ambiguous place, are a blend or a multi-origin offer (extract.py's rule for a title naming several
+    countries), never one country. "Hawaii, Usa" is one: every part is of the same country.
+  customProperties:
+  - {property: source, value: int_origin_readings}
   properties:
   - name: raw_value
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The origin as captured, unchanged.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -549,47 +752,124 @@ schema:
     - value: country
     - value: multiple
     - value: unmapped
+    customProperties:
+    - property: expression
+      value: >-
+        case when parts < 2 or unknown_parts > 0 then 'unmapped' when countries = 1 and other_parts = 0 then 'country' else 'multiple' end
   - name: alpha2
     logicalType: string
     physicalType: varchar
     description: >-
       ISO 3166-1 alpha-2 code of the one country; null unless list_kind is country.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.alpha2 end
   - name: alpha3
     logicalType: string
     physicalType: varchar
     description: >-
       Its alpha-3 code.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.alpha3 end
   - name: iso_short_name
     logicalType: string
     physicalType: varchar
     description: >-
       Its ISO 3166-1 English short name.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.iso_short_name end
   - name: region
     logicalType: string
     physicalType: varchar
     description: >-
       The sub-national places the parts name, in alphabetical order.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.region end
+- name: int_origin_codes
+  physicalName: int_origin_codes
+  physicalType: table
+  description: >-
+    One row per origin spelling: the origin_country_iso seed's reading of the whole of it, else its reading as a list (int_origin_lists).
+  customProperties:
+  - {property: source, value: int_origin_spellings}
+  - property: joins
+    value:
+      whole: {model: int_origin_names, 'on': {spelling_key: spelling_key}}
+      listed: {model: int_origin_lists, 'on': {raw_value: raw_value}}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the spelling is; unmapped when neither reading says.
+    required: true
+    customProperties:
+    - {property: from, value: whole.kind}
+    - {property: default, value: [{from: listed.list_kind}, unmapped]}
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 alpha-2 code, for one country.
+    customProperties:
+    - {property: from, value: whole.alpha2}
+    - {property: default, value: {from: listed.alpha2}}
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 alpha-3 code, for one country.
+    customProperties:
+    - {property: from, value: whole.alpha3}
+    - {property: default, value: {from: listed.alpha3}}
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 short name, for one country.
+    customProperties:
+    - {property: from, value: whole.iso_short_name}
+    - {property: default, value: {from: listed.iso_short_name}}
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national region the spelling names, if it does.
+    customProperties:
+    - {property: from, value: whole.region}
+    - {property: default, value: {from: listed.region}}
 - name: int_origin_country
   physicalName: int_origin_country
   physicalType: table
   description: >-
-    One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows), resolved
-    to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any sub-national
-    region the spelling names; multiple for a list of several places (a blend or a multi-origin offer); not_a_country or
-    ambiguous as the seed lists them; unmapped for anything else.
+    One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows),
+    resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any
+    sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer);
+    not_a_country or ambiguous as the seed lists them; unmapped for anything else. Never a guess: a spelling neither
+    reading knows has no code, origin_countries_are_mapped warns of it in dim_coffee, and triage opens an issue.
+  customProperties:
+  - {property: source, value: int_origin_codes}
+  - property: joins
+    value:
+      shown: {model: origin_display_name, 'on': {alpha2: alpha2}}
   properties:
   - name: raw_value
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The origin as captured, unchanged.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
     required: true
   - name: kind
-    logicalType: string
-    physicalType: varchar
     description: >-
       What the spelling is: country, one of the kinds the seed or int_origin_lists names for text that is no one
       country, or unmapped.
@@ -601,23 +881,15 @@ schema:
     - value: ambiguous
     - value: unmapped
   - name: alpha2
-    logicalType: string
-    physicalType: varchar
     description: >-
       ISO 3166-1 alpha-2 code; null unless kind is country.
   - name: alpha3
-    logicalType: string
-    physicalType: varchar
     description: >-
       ISO 3166-1 alpha-3 code; null unless kind is country.
   - name: iso_short_name
-    logicalType: string
-    physicalType: varchar
     description: >-
       ISO 3166-1 English short name; null unless kind is country.
   - name: region
-    logicalType: string
-    physicalType: varchar
     description: >-
       The sub-national place the spelling names (Hawaii, Sumatra), if any.
   - name: display_name
@@ -625,6 +897,11 @@ schema:
     physicalType: varchar
     description: >-
       What the site shows: the origin_display_name seed's name under var origin_names common, else iso_short_name.
+    customProperties:
+    - property: expression
+      value: >-
+        case $origin_names when 'common' then coalesce(shown.display_name, iso_short_name) when 'iso' then iso_short_name
+        else error('var origin_names is neither iso nor common') end
 # One row per product that names an origin: the origin as ISO 3166-1 (int_origin_country). The short name and code are
 # null when the captured value isn't one country (a blend's list, a continent, an unmapped spelling). A sub-national
 # place the spelling names (Hawaii) fills origin_region when the extraction gave none.

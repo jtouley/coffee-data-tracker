@@ -6,7 +6,8 @@ models:
     Claude rows), resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes,
     short name and any sub-national region the spelling names; multiple for a list of several places (a
     blend or a multi-origin offer); not_a_country or ambiguous as the seed lists them; unmapped for anything
-    else.'
+    else. Never a guess: a spelling neither reading knows has no code, origin_countries_are_mapped warns
+    of it in dim_coffee, and triage opens an issue.'
   config:
     contract:
       enforced: true

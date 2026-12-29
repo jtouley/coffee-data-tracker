@@ -3,7 +3,8 @@ version: 2
 models:
 - name: int_site_probes
   description: 'One row per probe that says something about its site: stg_probes without the ones a pause
-    or an unreadable robots.txt stopped.'
+    or an unreadable robots.txt stopped. Those (http_429, http_430, pause_<code>: discover._refused) are
+    no answer, so they don''t count as probes and the next probe run tries the roaster again.'
   config:
     contract:
       enforced: true
@@ -31,10 +32,6 @@ models:
     data_type: varchar
     description: The store platform the probe found (shopify, woocommerce, squarespace, square_online,
       generic).
-  - name: probes_back
-    data_type: bigint
-    description: 1 for the newest of the roaster's ok probes, and 1 for the newest of its other ones (int_last_good_probe,
-      int_last_probe).
   data_tests:
   - odcs_check:
       name: odcs__int_site_probes__unique_key

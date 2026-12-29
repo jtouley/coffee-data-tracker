@@ -21,7 +21,7 @@ country, must be 0.
 The mapping was frozen before any label existed: `origin_country_iso.csv` sha256
 `f39259734a10839748a44dd83b447ea3fda70dae9812f6d010f5c6267eea1840`, `origin_iso.sql` sha256
 `7ce95f188a45ce73bd7bbc2b989531143a130cd7383c226dfd24a4767a102598` (commit of the first draft of the change). The rule has since moved, unchanged, from that macro to
-`int_origin_parts`, `int_origin_lists` and `int_origin_country`; the floor test scores it there.
+`int_origin_country` and the models it reads (`contracts/models/coffees.odcs.yaml`); the floor test scores it there.
 
 ## Data
 

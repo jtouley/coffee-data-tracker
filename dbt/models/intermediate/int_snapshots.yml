@@ -4,7 +4,9 @@ models:
 - name: int_snapshots
   description: 'One row per roaster, counted run and product: what the store listed at the fetch that
     counts for the week, with prices in USD only, tags decoded, and a bag the store doesn''t call sold
-    out read as available.'
+    out read as available. Tags are decoded here, since some stores'' APIs return them HTML-escaped; the
+    lake keeps the raw value, and input_hash stays over it, so stored verdicts and enrichments still join.
+    payload_hash is fetch metadata of the lake (real changes, repeated fetches) and in no mart.'
   config:
     contract:
       enforced: true

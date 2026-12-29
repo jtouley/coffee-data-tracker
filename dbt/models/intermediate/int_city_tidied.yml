@@ -4,7 +4,8 @@ models:
 - name: int_city_tidied
   description: 'One row per roaster of the registry: its city tidied one step after another (whitespace,
     a trailing country or state, one-case text, St), and the key it is looked up by among the Gazetteer''s
-    places.'
+    places. Only the roaster''s own state is taken off, its code or its name, after a comma or a space
+    ("Detroit, MI", "Detroit Michigan"). WACO becomes Waco; McKinney stays as written.'
   config:
     contract:
       enforced: true
@@ -32,9 +33,12 @@ models:
   - name: city_without_state
     data_type: varchar
     description: city_without_country without the roaster's own state at its end.
+  - name: city_cased
+    data_type: varchar
+    description: city_without_state, in title case when it was all in capitals or all in lower case.
   - name: city_tidied
     data_type: varchar
-    description: city_without_state in title case when it was all of one case, with St as 'St.'.
+    description: city_cased with 'St ' and 'Ste ' as 'St. ' and 'Ste. '.
   - name: city_key
     data_type: varchar
     description: What a match compares (macro city_key).

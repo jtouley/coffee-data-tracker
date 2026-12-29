@@ -98,7 +98,12 @@ DERIVED_KEYS = (
         "coffee_id",
         "`roaster_id || ':' || product_id`: the roaster's normalized domain, a colon, the store's product id. "
         "There is no separate fetch or product table: the roaster is the prefix of every coffee_id.",
-        (("dbt/models/intermediate/int_snapshots.sql", "s.roaster_id || ':' || s.product_id as coffee_id"),),
+        (
+            (
+                "dbt/models/intermediate/int_snapshots.sql",
+                "(roaster_id || ':' || product_id) as varchar) as \"coffee_id\"",
+            ),
+        ),
     ),
     (
         "variant_id",

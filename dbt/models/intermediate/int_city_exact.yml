@@ -2,7 +2,9 @@
 version: 2
 models:
 - name: int_city_exact
-  description: One row per roaster whose city, tidied, is a Gazetteer place of its state by key.
+  description: One row per roaster whose city, tidied, is a Gazetteer place of its state by key. Saint
+    Louis, MO is St. Louis; Mt Pleasant, SC is Mount Pleasant. Never a place in another state, and a roaster
+    with no state has none.
   config:
     contract:
       enforced: true

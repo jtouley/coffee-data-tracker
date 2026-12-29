@@ -35,8 +35,12 @@ ROOT = Path(__file__).parent.parent
 PER_BUILD_MODELS = (
     "stg_builds",
     "int_past_builds",
+    "int_build_accepts",
     "int_build_marks",
+    "int_last_reset",
+    "int_run_builds",
     "int_band_builds",
+    "int_band_metrics",
     "int_metric_bands",
     "base_builds",
     "base_serving_log",

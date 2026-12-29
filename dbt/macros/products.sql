@@ -1,8 +1,8 @@
 {#- The product-version key over a snapshots row: everything the classifier and the extraction rules read
     (int_products runs them once per value). Same expression as coffeedata.products.INPUT_HASH_SQL. -#}
-{% macro product_input_hash(s) -%}
-md5(to_json(struct_pack({{ s }}.title, {{ s }}.product_type, {{ s }}.tags, {{ s }}.body_hash,
-                        grams := list_transform({{ s }}.variants, lambda v: v.grams))))
+{% macro product_input_hash(title, product_type, tags, body_hash, grams) -%}
+md5(to_json(struct_pack(title := {{ title }}, product_type := {{ product_type }}, tags := {{ tags }},
+                        body_hash := {{ body_hash }}, grams := {{ grams }})))
 {%- endmacro %}
 
 {#- A product's options as the marts read them, over a snapshots row's variants and its roaster's country:
@@ -28,8 +28,7 @@ list_transform({{ variants }}, lambda v, i: struct_update(v,
 {#- What coffeedata.bag_weight reads to give each variant its grams, over a snapshots row: the product title, the
     description, the tags, the URL handle, and each option's title, price and stored grams (int_variant_grams runs
     it once per value). -#}
-{% macro variant_grams_key(s) -%}
-md5(to_json(struct_pack({{ s }}.title, {{ s }}.body_hash, {{ s }}.tags, {{ s }}.handle,
-                        options := list_transform({{ s }}.variants,
-                            lambda v: struct_pack(title := v.title, price := v.price_usd, grams := v.grams)))))
+{% macro variant_grams_key(title, body_hash, tags, handle, options) -%}
+md5(to_json(struct_pack(title := {{ title }}, body_hash := {{ body_hash }}, tags := {{ tags }},
+                        handle := {{ handle }}, options := {{ options }})))
 {%- endmacro %}

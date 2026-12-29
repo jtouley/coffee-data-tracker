@@ -1,6 +1,6 @@
 {#- How a roaster's city is read, so that dim_roaster, public_roaster and the site's city labels and search show the same
     name: int_city_tidied tidies it, int_city_exact and int_city_fuzzy find it among the Census Gazetteer's places of
-    the roaster's state (seeds us_places and usps_states), and int_registry decides. The measured rule and its numbers
+    the roaster's state (int_place_names, int_place_keys, int_city_candidates), and int_registry decides. The measured rule and its numbers
     are in eval/locations/README.md. -#}
 
 {#- The text a match compares: lower case, accents and punctuation (. ' ʻ ’) dropped, hyphens, commas and slashes as

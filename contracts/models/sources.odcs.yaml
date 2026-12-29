@@ -429,18 +429,73 @@ schema:
       Hand-checked: another roaster_id that serves the same store.
     customProperties:
     - {property: expression, value: "nullif(lower(trim(alias_of)), '')"}
-- name: stg_screen_places
-  physicalName: stg_screen_places
+- name: stg_place_listings
+  physicalName: stg_place_listings
   physicalType: table
   description: >-
-    One row per place of the discovery source list (raw candidates), with its newest name: the roaster screen tells a
-    product's vendor from the store's own name with it. Private, as stg_screens.
+    One row per place and time the discovery source list (raw candidates) added it: its name, tags and store count then.
+  customProperties:
+  - {property: source, value: candidates}
+  - {property: filter, value: roaster_id is not null}
+  - {property: grain, value: [roaster_id, added_at]}
   properties:
   - name: roaster_id
     logicalType: string
     physicalType: varchar
     description: >-
       The place's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: added_at
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record of the source list may not say when it was added}
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its name; of two at one time, the greater by text.
+    customProperties:
+    - {property: measure, value: {max: name}}
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      Its Overture tags; of two at one time, the greater list.
+    items: {logicalType: string}
+    customProperties:
+    - {property: measure, value: {max: tags}}
+  - name: locations
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The most places a record counted.
+    customProperties:
+    - {property: measure, value: {max: locations}}
+  - name: listed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When it was added. A record that does not say so is taken as the latest.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(added_at, timestamptz 'infinity')
+- name: stg_screen_places
+  physicalName: stg_screen_places
+  physicalType: table
+  description: >-
+    One row per place of the discovery source list (raw candidates), with its newest name: the roaster screen tells a
+    product's vendor from the store's own name with it. Private, as stg_screens.
+  customProperties:
+  - {property: source, value: stg_place_listings}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -450,17 +505,23 @@ schema:
     physicalType: varchar
     description: >-
       The place's name, from its newest source-list record.
+    customProperties:
+    - {property: measure, value: {last: name, by: [listed_at], where: [has name]}}
   - name: tags
     logicalType: array
     physicalType: varchar[]
     description: >-
       The Overture tags its places carry (coffee_roastery, coffee_shop, cafe).
     items: {logicalType: string}
+    customProperties:
+    - {property: measure, value: {last: tags, by: [listed_at], where: [has tags]}}
   - name: locations
     logicalType: integer
     physicalType: integer
     description: >-
       The most places any source-list record counted for the domain.
+    customProperties:
+    - {property: measure, value: {max: locations}}
 - name: stg_bodies
   physicalName: stg_bodies
   physicalType: table

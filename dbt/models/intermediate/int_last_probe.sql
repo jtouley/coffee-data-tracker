@@ -4,7 +4,6 @@ select distinct
     cast(src."probed_at" as timestamp with time zone) as "probed_at",
     cast(src."status" as varchar) as "status"
 from {{ ref('int_site_probes') }} as src
-where probes_back = 1
 qualify
     rank() over (
         partition by src."roaster_id"
