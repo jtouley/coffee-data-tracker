@@ -525,9 +525,9 @@ def test_its_address_is_refused_anywhere_but_the_scheduled_workflow(context, tmp
     assert res[0]["status"] == "failed" and "NotAllowedHere" in res[0]["error"] and calls == []
 
 
-def test_royals_address_is_only_in_the_scheduled_step_of_the_importers_workflow():
-    """No test, fixture, script, config or other workflow names the store, and the one place that does hands it to
-    the snapshot step only on a scheduled run. The roaster crawl doesn't list it either."""
+@pytest.mark.every_file
+def test_only_the_importers_workflow_names_royals_address():
+    """No doc, test, fixture, script, config or other workflow names the store."""
     files = subprocess.run(
         ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.split()
@@ -536,6 +536,10 @@ def test_royals_address_is_only_in_the_scheduled_step_of_the_importers_workflow(
     )
     assert naming == [".github/workflows/importers.yml"]
 
+
+def test_royals_address_is_only_in_the_scheduled_step_of_the_importers_workflow():
+    """The one place that names the store hands it to the snapshot step only on a scheduled run. The roaster crawl
+    doesn't list it either."""
     wf = yaml.safe_load((ROOT / ".github/workflows/importers.yml").read_text())
     assert set(wf[True]) == {"schedule", "workflow_dispatch"}
     steps = [s for job in wf["jobs"].values() for s in job["steps"]]

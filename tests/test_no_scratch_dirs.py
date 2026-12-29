@@ -39,6 +39,7 @@ def test_other_paths_pass(path):
     assert not re.search(_hook()["files"], path)
 
 
+@pytest.mark.every_file
 def test_no_tracked_file_is_scratch():
     files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     pattern = re.compile(_hook()["files"])

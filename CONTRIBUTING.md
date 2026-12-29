@@ -67,6 +67,9 @@ make fmt       # ruff fix and format over src, app and tests
   the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
   the lint) with `REQUIRE_BROWSER=1`. Run `make lint` before every push, so CI fails only on real test failures;
   a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
+- A pull request that changes only docs that nothing reads runs the lint and no other test but the three that open every
+  tracked file. `scripts/docs_only.py` decides; its `READ` list names the docs that a test or a build opens, and a
+  test that opens one missing from it fails (`tests/docguard.py`). A push to `main` always runs everything.
 - A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
   one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or
   `lakehelp.old_file` must have the columns its contract requires (`tests/conftest.py`); `write_release`,

@@ -22,6 +22,7 @@ def _tracked() -> list[Path]:
     return [ROOT / p for p in out.decode().split("\0") if p]
 
 
+@pytest.mark.every_file
 def test_nothing_outside_eval_names_the_dev_labels_dataset():
     named = []
     for path in _tracked():

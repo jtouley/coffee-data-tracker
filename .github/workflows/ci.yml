@@ -10,6 +10,8 @@ permissions:
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A pull request that changes only docs nothing reads (scripts/docs_only.py) runs the lint and no tests: `test` and
+# `smoke` are required, so they still run and pass, with their steps skipped. A push to main always runs everything.
 jobs:
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
   # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
@@ -36,27 +38,40 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 2}
+      # A pull request is checked out as its merge with the base branch, so HEAD^1 is that base. Only for main: one
+      # stacked on another branch can move to main without a new run, and that branch's code comes with it.
+      - id: changed
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: python3 -I scripts/docs_only.py HEAD^1 HEAD >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.12"}
       - run: uv sync --locked  # fails if uv.lock is out of date
+      - if: steps.changed.outputs.docs_only == 'true'
+        name: docs only, so run just the tests that read every tracked file
+        run: make test-docs
       # Playwright and axe for the browser test (tests/test_app_browser.py), which must run here, not skip.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - if: steps.changed.outputs.docs_only != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
       # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
-      - id: pw
+      - if: steps.changed.outputs.docs_only != 'true'
+        id: pw
         working-directory: tests/browser
         run: bash ../../scripts/playwright_browser.sh prepare
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - if: steps.changed.outputs.docs_only != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - run: bash ../../scripts/playwright_browser.sh install
+      - if: steps.changed.outputs.docs_only != 'true'
+        run: bash ../../scripts/playwright_browser.sh install
         working-directory: tests/browser
-      - run: make test-only      # every test but the smoke job's; the lint job runs the hooks
+      - if: steps.changed.outputs.docs_only != 'true'
+        run: make test-only      # every test but the smoke job's; the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
@@ -84,36 +99,42 @@ jobs:
         part: [dbt, ingest, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {persist-credentials: false, fetch-depth: 2}
+      - id: changed  # as in the test job
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: python3 -I scripts/docs_only.py HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.docs_only != 'true'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.12"}
-      - run: uv sync --locked
+      - if: steps.changed.outputs.docs_only != 'true'
+        run: uv sync --locked
       # DuckDB's httpfs (dbt's profile loads it) is installed before the tests, which then make no outside request.
-      - if: matrix.part != 'ingest'
+      - if: matrix.part != 'ingest' && steps.changed.outputs.docs_only != 'true'
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
-      - if: matrix.part == 'dbt'
+      - if: matrix.part == 'dbt' && steps.changed.outputs.docs_only != 'true'
         name: the contracts and the dbt files generated from them are what make contracts writes
         run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/
-      - if: matrix.part == 'web'
+      - if: matrix.part == 'web' && steps.changed.outputs.docs_only != 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
       # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
-      - if: matrix.part == 'web'
+      - if: matrix.part == 'web' && steps.changed.outputs.docs_only != 'true'
         id: pw
         working-directory: tests/browser
         run: bash ../../scripts/playwright_browser.sh prepare
-      - if: matrix.part == 'web'
+      - if: matrix.part == 'web' && steps.changed.outputs.docs_only != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - if: matrix.part == 'web'
+      - if: matrix.part == 'web' && steps.changed.outputs.docs_only != 'true'
         working-directory: tests/browser
         run: bash ../../scripts/playwright_browser.sh install
-      - run: make smoke PART=${{ matrix.part }}
+      - if: steps.changed.outputs.docs_only != 'true'
+        run: make smoke PART=${{ matrix.part }}
         env:  # a missing dbt or browser fails the part instead of skipping it
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"

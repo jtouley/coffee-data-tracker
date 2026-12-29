@@ -10,6 +10,8 @@ from coffeedata.adapters import shopify, squarespace, woocommerce
 from coffeedata.lake import Lake
 from coffeedata.models import Roaster
 
+from . import docguard
+
 # The accuracy floors' report and annotations (tests/evalfloor.py, docs/TRIAGE.md).
 from .evalfloor import (  # noqa: F401
     pytest_itemcollected,
@@ -20,6 +22,7 @@ from .evalfloor import (  # noqa: F401
 )
 
 FIX = Path(__file__).parent / "fixtures"
+docguard.install()  # before any test module is imported
 
 
 def load(name: str):
@@ -155,6 +158,14 @@ def _dbt_runs_are_marked(request, monkeypatch):
         init(self, args, *a, **kw)
 
     monkeypatch.setattr(subprocess.Popen, "__init__", checked)
+
+
+@pytest.fixture(autouse=True)
+def _only_every_file_tests_open_unread_docs(request):
+    """See tests/docguard.py."""
+    docguard.allow(request.node.get_closest_marker("every_file") is not None)
+    yield
+    docguard.allow(False)
 
 
 @pytest.fixture

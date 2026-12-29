@@ -92,6 +92,7 @@ pythonpath = ["."]
 markers = [
     "smoke: the fast CI smoke suite (`make smoke`): dbt, ingestion and web, on recorded fixtures, no network",
     "dbt: builds dbt over a fixture lake (lakehelp.needs_dbt; `make test-dbt`); set from the dbt_installed fixture",
+    "every_file: reads every tracked file, docs included, so CI runs it on a docs-only pull request too",
     "private_eval: an accuracy floor over private lake inputs (eval/floor_inputs.py); CI's eval-floors job runs these",
 ]
 

@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint test test-only check-dbt test-dbt smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint test test-only test-docs check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -77,6 +77,9 @@ test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest
 
 test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
 	$(UNIT_TESTS)
+
+test-docs:  ## the tests that read every tracked file (the `every_file` marker): all that CI's test job runs when only docs changed
+	uv run pytest -q -m every_file
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
 	tests/test_dbt_codegen.py
