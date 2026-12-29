@@ -10,6 +10,34 @@ models:
     contract: int_listed_tags
     contract_version: 1.0.0
   columns:
+  - name: roaster_id
+    data_type: varchar
+    description: The roaster's normalized domain.
+    data_tests:
+    - not_null
+  - name: batch_id
+    data_type: varchar
+    description: 'The write batch: one per checkpoint of a job, shared by a fetch''s row and its snapshots.'
+    data_tests:
+    - not_null
+  - name: product_id
+    data_type: varchar
+    description: The store's product id.
+    data_tests:
+    - not_null
+  - name: place
+    data_type: bigint
+    description: Its place in the product's list, from 1.
+    data_tests:
+    - not_null
   - name: raw_tag
     data_type: varchar
     description: The tag, not decoded; null where the store sent none in the list.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - roaster_id
+        - batch_id
+        - product_id
+        - place
