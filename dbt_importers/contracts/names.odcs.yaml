@@ -1,0 +1,431 @@
+# Written for covenant (contracts.md): an InterAmerican name taken apart, and what it states.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-names
+name: 'Importers: what a product name states'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: an InterAmerican name taken apart, and what it states.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_name_marks
+  physicalName: int_name_marks
+  physicalType: table
+  description: 'One row per InterAmerican lot with a name: what the patterns find in it.'
+  customProperties:
+  - property: source
+    value: int_importer_inputs
+  - property: filter
+    value: importer = 'interamerican' and coalesce(rule_name, '') <> ''
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: product
+    description: The product name.
+    customProperties:
+    - property: sourceField
+      value: rule_name
+  - name: country_mentions
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Every country or alias it names, in order.
+    customProperties:
+    - property: expression
+      value: regexp_extract_all(rule_name, of_patterns.country_re, 1, 'i')
+  - name: region_mentions
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Every region it names, in order.
+    customProperties:
+    - property: expression
+      value: regexp_extract_all(rule_name, of_patterns.region_re, 1, 'i')
+  - name: is_blend
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: It calls itself a blend.
+    customProperties:
+    - property: expression
+      value: regexp_matches(rule_name, of_patterns.blend_re, 'i')
+  - name: leads_with_country
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: It starts with a country or alias.
+    customProperties:
+    - property: expression
+      value: regexp_matches(rule_name, of_patterns.country_lead_re, 'i')
+  - name: process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The process words, in order; Decaf for a decaffeinated lot.
+    customProperties:
+    - property: expression
+      value: case when regexp_matches(rule_name, of_patterns.decaf_re, 'i') then 'Decaf' else stated_process(rule_name,
+        of_patterns.anaerobic_process_re, of_patterns.honey_re, of_patterns.natural_process_re, of_patterns.washed_process_re)
+        end
+  - name: grades
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The grade and preparation words.
+    customProperties:
+    - property: expression
+      value: grade_forms(regexp_extract_all(rule_name, of_patterns.grade_re, 1))
+  - name: numbers
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The screen size ranges written.
+    customProperties:
+    - property: expression
+      value: regexp_extract_all(rule_name, of_patterns.screen_re, 0)
+- name: int_name_country_mentions
+  physicalName: int_name_country_mentions
+  physicalType: table
+  description: One row per country or alias a name names.
+  customProperties:
+  - property: source
+    value: int_name_marks
+  - property: elements
+    value:
+      of: country_mentions
+      element: mention
+      position: position
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: BIGINT
+    description: Its place among them, from 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: mention
+    logicalType: string
+    physicalType: VARCHAR
+    description: The words as written.
+  - name: country
+    logicalType: string
+    physicalType: VARCHAR
+    description: The country they stand for, or null.
+    customProperties:
+    - property: expression
+      value: of_patterns.country_of[lower(mention)]
+  - name: counts
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: False for an alias that is also a variety, a farm name or two countries.
+    customProperties:
+    - property: expression
+      value: not (list_contains(of_patterns.alias_names, lower(mention)) and not list_contains(of_patterns.title_place_ok,
+        lower(mention)))
+- name: int_name_region_mentions
+  physicalName: int_name_region_mentions
+  physicalType: table
+  description: One row per region a name names.
+  customProperties:
+  - property: source
+    value: int_name_marks
+  - property: elements
+    value:
+      of: region_mentions
+      element: mention
+      position: position
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: BIGINT
+    description: Its place among them, from 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: mention
+    logicalType: string
+    physicalType: VARCHAR
+    description: The words as written.
+  - name: country
+    logicalType: string
+    physicalType: VARCHAR
+    description: The country they stand for, or null.
+    customProperties:
+    - property: expression
+      value: of_patterns.region_of[lower(mention)]
+- name: int_name_origin
+  physicalName: int_name_origin
+  physicalType: table
+  description: 'One row per lot whose name names a country: the country the name leads with when it names no other; null
+    for a blend or a name that does not start with one.'
+  customProperties:
+  - property: source
+    value: int_name_country_mentions
+  - property: grain
+    value:
+    - week
+    - importer
+    - row
+  - property: joins
+    value:
+      of_name:
+        model: int_name_marks
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The country.
+    customProperties:
+    - property: expression
+      value: case when bool_or(of_name.is_blend) then null when not bool_or(of_name.leads_with_country) then null when
+        not bool_or(position = 1 and counts and country is not null) then null when count(distinct country) filter (where
+        counts) = 1 then min(country) filter (where counts) end
+- name: int_name_region_words
+  physicalName: int_name_region_words
+  physicalType: table
+  description: 'Every mention that may name a region, one below the other: one-country regions (rank 1) and country names
+    or aliases (rank 2).'
+  customProperties:
+  - property: source
+    value:
+    - model: int_name_country_mentions
+      values:
+        rank: 2
+    - model: int_name_region_mentions
+      values:
+        rank: 1
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: mention
+  - name: country
+  - name: rank
+    description: 1 for a region, 2 for a country name or alias.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+    logicalType: integer
+    physicalType: INTEGER
+- name: int_name_region
+  physicalName: int_name_region
+  physicalType: table
+  description: 'One row per lot with a region or country mention: the words that may name its region. First a one-country
+    region of the lot''s country (rank 1), else one of its aliases after the leading word (rank 2).'
+  customProperties:
+  - property: source
+    value: int_name_region_words
+  - property: grain
+    value:
+    - week
+    - importer
+    - row
+  - property: joins
+    value:
+      of_origin:
+        model: int_name_origin
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: regions
+    logicalType: integer
+    physicalType: BIGINT
+    description: How many different regions of the lot's country it names.
+    customProperties:
+    - property: expression
+      value: count(distinct lower(mention)) filter (where rank = 1 and country = of_origin.origin)
+  - name: region_word
+    logicalType: string
+    physicalType: VARCHAR
+    description: The first of them.
+    customProperties:
+    - property: expression
+      value: (list(mention order by rank, position) filter (where rank = 1 and country = of_origin.origin))[1]
+  - name: aliases
+    logicalType: integer
+    physicalType: BIGINT
+    description: How many different aliases of its country follow the first word.
+    customProperties:
+    - property: expression
+      value: count(distinct lower(mention)) filter (where rank = 2 and country = of_origin.origin and position > 1 and
+        lower(mention) <> lower(of_origin.origin))
+  - name: alias_word
+    logicalType: string
+    physicalType: VARCHAR
+    description: The first of them.
+    customProperties:
+    - property: expression
+      value: (list(mention order by rank, position) filter (where rank = 2 and country = of_origin.origin and position
+        > 1 and lower(mention) <> lower(of_origin.origin)))[1]
+  - name: named
+    logicalType: string
+    physicalType: VARCHAR
+    description: 'The region the name gives: its one region; with none, its one alias.'
+    customProperties:
+    - property: expression
+      value: case when regions = 1 then region_word when regions = 0 and aliases = 1 then alias_word end
+  - name: names_another
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: It names a region of another country.
+    customProperties:
+    - property: expression
+      value: bool_or(rank = 1 and country is not null and country is distinct from of_origin.origin)
+- name: int_importer_name_rules
+  physicalName: int_importer_name_rules
+  physicalType: table
+  description: 'What an InterAmerican product name states, where its table has no column for it ("Brazil Oberon 17/18
+    Natural"). origin: the catalog''s country when the name leads with it and names no other; null for a blend or a misspelling.
+    region: as the name writes it, a region of that country, else an alias of it that is not the leading word; null when
+    it gives none, several, one of another country, or a farm named after one. process: the catalog''s process words,
+    in order; "Decaf" for a decaffeinated lot. grade: the grade and preparation words, in order. screen: a screen size
+    range when there is exactly one.'
+  customProperties:
+  - property: source
+    value: int_name_marks
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+      of_region:
+        model: int_name_region
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: origin
+    description: The country the name leads with.
+    customProperties:
+    - property: from
+      value: int_name_origin.origin
+  - name: region
+    logicalType: string
+    physicalType: VARCHAR
+    description: A region of that country.
+    customProperties:
+    - property: expression
+      value: case when not of_region.names_another and not farm_named(product, of_patterns.farm_word_re, of_region.named)
+        then of_region.named end
+  - name: process
+  - name: grade
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Grade and preparation words.
+    customProperties:
+    - property: expression
+      value: first_of_each(grades)
+  - name: screen
+    logicalType: string
+    physicalType: VARCHAR
+    description: Screen size range.
+    customProperties:
+    - property: expression
+      value: screen_range(numbers)

@@ -1,0 +1,80 @@
+# Written for covenant (contracts.md): the one rule for a stated altitude.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-altitude
+name: 'Importers: the altitude rule'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: the one rule for a stated altitude.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_lot_altitudes_read
+  physicalName: int_lot_altitudes_read
+  physicalType: table
+  description: Every lot's altitude figures as read, from each importer's marks.
+  customProperties:
+  - property: source
+    value:
+    - model: int_importer_marks
+    - model: int_royal_marks
+  properties:
+  - name: week
+    description: The lot's week.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    description: Its importer.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    description: Its row.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: altitude_lo
+    description: The lower figure, metres.
+  - name: altitude_hi
+    description: The higher figure, metres.
+- name: int_lot_altitude
+  physicalName: int_lot_altitude
+  physicalType: table
+  description: 'One row per lot whose figures are an altitude coffee grows at: 300-3,000 m, the lower first.'
+  customProperties:
+  - property: source
+    value: int_lot_altitudes_read
+  - property: filter
+    value: altitude_fits(altitude_lo, altitude_hi)
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: altitude_min_m
+    description: Lowest stated altitude, metres.
+    customProperties:
+    - property: sourceField
+      value: altitude_lo
+  - name: altitude_max_m
+    description: Highest stated altitude, metres.
+    customProperties:
+    - property: sourceField
+      value: altitude_hi

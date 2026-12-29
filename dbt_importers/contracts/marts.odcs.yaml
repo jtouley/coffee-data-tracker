@@ -1,0 +1,243 @@
+# Written for covenant (contracts.md): every stored lot as an offer.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-offers
+name: 'Importers: every lot as an offer'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: The private view of the importers' offers.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: marts
+schema:
+- name: importer_offers
+  physicalName: importer_offers
+  physicalType: table
+  description: 'Every stored lot, every week, as an offer: the fields its page states and our model''s normalized values,
+    derived from raw at this build. The rules abstain (null) when the text doesn''t settle a value. Cafe Imports: its
+    table''s columns and int_importer_rules. InterAmerican: its table has no origin, region or process column, so its
+    product name''s fill them, with grade and screen; the rest as Cafe Imports. Royal Coffee: its title is the name; everything
+    else is int_royal_rules'', from its title, tags and labelled text.'
+  customProperties:
+  - property: source
+    value: stg_importer_lots
+  - property: matching
+    value:
+    - model: int_importer_stated
+      'on':
+        week: week
+        importer: importer
+        row: row
+      rows: keep
+    - model: int_importer_rules
+      'on':
+        week: week
+        importer: importer
+        row: row
+      rows: keep
+  - property: joins
+    value:
+      of_stated:
+        model: int_importer_stated
+        'on':
+          week: week
+          importer: importer
+          row: row
+      of_rules:
+        model: int_importer_rules
+        'on':
+          week: week
+          importer: importer
+          row: row
+      of_name:
+        model: int_importer_name_rules
+        'on':
+          week: week
+          importer: importer
+          row: row
+      of_royal:
+        model: int_royal_rules
+        'on':
+          week: week
+          importer: importer
+          row: row
+      of_version:
+        model: stg_importer_vocab
+        'on':
+          kind:
+            value: rules_version
+          term:
+            value: rules_version
+      of_royal_version:
+        model: stg_importer_vocab
+        'on':
+          kind:
+            value: rules_version
+          term:
+            value: royal_rules_version
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: fetched_at
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: url
+  - name: lot_id
+    logicalType: string
+    physicalType: VARCHAR
+    description: The lot's number.
+    customProperties:
+    - property: expression
+      value: coalesce(of_stated.lot_id, of_royal.lot_id)
+  - name: name
+    customProperties:
+    - property: from
+      value: of_stated.name
+  - name: origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: 'The page''s origin (Cafe Imports, as written: "Sumatra"), the country an InterAmerican name leads with,
+      or Royal''s labelled or title country, in the catalog''s spelling.'
+    customProperties:
+    - property: expression
+      value: coalesce(of_stated.origin, of_name.origin, of_royal.origin)
+  - name: region
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's region, or the one an InterAmerican name or a Royal "Region:" label gives, as written.
+    customProperties:
+    - property: expression
+      value: coalesce(of_stated.region, of_name.region, of_royal.region)
+  - name: process
+    logicalType: string
+    physicalType: VARCHAR
+    description: 'The process as stated: Cafe Imports'' column; the process words of an InterAmerican name ("Natural",
+      "Honey Natural", "Decaf"); Royal''s "Process:" label.'
+    customProperties:
+    - property: expression
+      value: coalesce(of_stated.process, of_name.process, of_royal.process)
+  - name: grade
+    customProperties:
+    - property: from
+      value: of_name.grade
+    description: InterAmerican's grade and preparation words ("G1", "SHB", "EP", "EP10", "AA", "Supremo").
+  - name: screen
+    customProperties:
+    - property: from
+      value: of_name.screen
+    description: InterAmerican's screen size range ("17/18").
+  - name: status
+    customProperties:
+    - property: from
+      value: of_stated.status
+  - name: est_arrival
+    customProperties:
+    - property: from
+      value: of_stated.est_arrival
+  - name: warehouse
+    logicalType: string
+    physicalType: VARCHAR
+    description: The warehouse.
+    customProperties:
+    - property: expression
+      value: coalesce(of_stated.warehouse, of_royal.warehouse)
+  - name: bags
+    customProperties:
+    - property: from
+      value: of_stated.bags
+  - name: bag_size
+    customProperties:
+    - property: from
+      value: of_stated.bag_size
+  - name: bag_kg
+    customProperties:
+    - property: from
+      value: of_stated.bag_kg
+  - name: process_type
+    logicalType: string
+    physicalType: VARCHAR
+    description: washed, natural, honey or anaerobic, in the catalog's model; null when unclear or decaf.
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.process_type else of_rules.process_type end
+    enum:
+    - value: washed
+    - value: natural
+    - value: honey
+    - value: anaerobic
+  - name: varieties
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The catalog's variety names.
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.varieties else of_rules.varieties end
+  - name: altitude_min_m
+    logicalType: integer
+    physicalType: INTEGER
+    description: Lowest stated altitude, metres.
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.altitude_min_m else of_rules.altitude_min_m end
+  - name: altitude_max_m
+    logicalType: integer
+    physicalType: INTEGER
+    description: Highest stated altitude, metres.
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.altitude_max_m else of_rules.altitude_max_m end
+  - name: harvest_months
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Stated harvest months.
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.harvest_months else of_rules.harvest_months end
+  - name: grower_type
+    customProperties:
+    - property: from
+      value: of_rules.grower_type
+  - name: grower_name
+    customProperties:
+    - property: from
+      value: of_rules.grower_name
+  - name: certifications
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: 'The modeled certifications claimed (organic, fair_trade, rainforest_alliance); null when unknown. Royal
+      never marks one absent: one it doesn''t claim is unknown, never "not certified".'
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal.certifications else of_rules.certifications end
+  - name: not_certified
+    customProperties:
+    - property: from
+      value: of_rules.not_certified
+    description: Those the page marks absent (Cafe Imports' "nft", "norg"); null when it marks none.
+  - name: rules_version
+    logicalType: string
+    physicalType: VARCHAR
+    description: importer_rules.RULES_VERSION, or ROYAL_RULES_VERSION for Royal.
+    required: true
+    customProperties:
+    - property: expression
+      value: case when importer = 'royal_coffee' then of_royal_version.value else of_version.value end
+  - name: problems
+    customProperties:
+    - property: from
+      value: of_stated.problems

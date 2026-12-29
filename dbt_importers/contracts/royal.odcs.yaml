@@ -1,0 +1,894 @@
+# Written for covenant (contracts.md): Royal's text one part a row, its labels, and what our model decides from them.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-royal
+name: 'Importers: Royal Coffee''s text taken apart and read'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: Royal's text one part a row, its labels, and what our model decides from them.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_royal_texts
+  physicalName: int_royal_texts
+  physicalType: table
+  description: One row per tags or body cell of a Royal lot, with its non-empty lines.
+  customProperties:
+  - property: source
+    value: stg_importer_cells
+  - property: filter
+    value: importer = 'royal_coffee' and column_name in ('tags', 'body_text')
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: cell_index
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: source_order
+    logicalType: integer
+    physicalType: INTEGER
+    description: '1 for the tags, 2 for the body: the tags come first.'
+    customProperties:
+    - property: expression
+      value: case when column_name = 'tags' then 1 else 2 end
+  - name: lines
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The cell's lines, stripped.
+    customProperties:
+    - property: expression
+      value: lines(cell_text)
+- name: int_royal_lines
+  physicalName: int_royal_lines
+  physicalType: table
+  description: One row per line, split where a label can start.
+  customProperties:
+  - property: source
+    value: int_royal_texts
+  - property: elements
+    value:
+      of: lines
+      element: line
+      position: line_no
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: cell_index
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: line_no
+    logicalType: integer
+    physicalType: BIGINT
+    description: The line's place in the cell, from 1.
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: source_order
+  - name: line
+    logicalType: string
+    physicalType: VARCHAR
+    description: The line.
+  - name: split
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Its parts.
+    customProperties:
+    - property: expression
+      value: label_parts(line, of_patterns.royal_part_break_re)
+- name: int_royal_parts
+  physicalName: int_royal_parts
+  physicalType: table
+  description: One row per part of a line.
+  customProperties:
+  - property: source
+    value: int_royal_lines
+  - property: elements
+    value:
+      of: split
+      element: raw_part
+      position: part_no
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: cell_index
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: line_no
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: part_no
+    logicalType: integer
+    physicalType: BIGINT
+    description: The part's place in the line, from 1.
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: raw_part
+    logicalType: string
+    physicalType: VARCHAR
+    description: The part as split.
+  - name: part
+    logicalType: string
+    physicalType: VARCHAR
+    description: The part, stripped.
+    customProperties:
+    - property: expression
+      value: strip(raw_part)
+  - name: position
+    logicalType: array
+    physicalType: BIGINT[]
+    description: 'Where it stands: tags before body, line, part.'
+    customProperties:
+    - property: expression
+      value: list_value(source_order, line_no, part_no)
+- name: int_royal_label_matches
+  physicalName: int_royal_label_matches
+  physicalType: table
+  description: 'One row per part and label pattern that fits it (importer_rules.ROYAL_LABELS): the one place those patterns
+    run.'
+  customProperties:
+  - property: source
+    value: int_royal_parts
+  - property: pairs
+    value:
+      label:
+        model: stg_importer_vocab
+        'on': {}
+  - property: filter
+    value: label.kind = 'royal_label' and regexp_matches(part, label.value, 'i')
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: cell_index
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: line_no
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: part_no
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: kind
+    primaryKey: true
+    primaryKeyPosition: 7
+    required: true
+    customProperties:
+    - property: from
+      value: label.kind
+  - name: label
+    description: The label's name.
+    primaryKey: true
+    primaryKeyPosition: 8
+    required: true
+    customProperties:
+    - property: from
+      value: label.term
+  - name: label_value
+    logicalType: string
+    physicalType: VARCHAR
+    description: What it says, without a trailing full stop, semicolon, comma or colon.
+    customProperties:
+    - property: expression
+      value: unpunctuated(regexp_extract(part, label.value, 1, 'i'))
+    required: true
+  - name: position
+- name: int_royal_labels
+  physicalName: int_royal_labels
+  physicalType: table
+  description: 'Royal''s "Label: value" pairs from its tags and body lines, in order, each once per label.'
+  customProperties:
+  - property: source
+    value: int_royal_label_matches
+  - property: filter
+    value: label_value <> ''
+  - property: latest
+    value:
+      key:
+      - week
+      - importer
+      - row
+      - label
+      - label_value
+      order:
+      - position
+      - cell_index
+      - line_no
+      - part_no
+      - kind
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: label
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: label_value
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: position
+- name: int_royal_label_lists
+  physicalName: int_royal_label_lists
+  physicalType: table
+  description: 'One row per Royal lot with a label: each label''s values, in order.'
+  customProperties:
+  - property: source
+    value: int_royal_labels
+  - property: grain
+    value:
+    - week
+    - importer
+    - row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: process_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The process labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'process')
+  - name: region_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The region labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'region')
+  - name: origin_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The origin labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'origin')
+  - name: variety_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The variety labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'variety')
+  - name: altitude_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The altitude labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'altitude')
+  - name: harvest_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The harvest labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'harvest')
+  - name: certification_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The certification labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'certification')
+  - name: warehouse_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The warehouse labels.
+    customProperties:
+    - property: expression
+      value: list(label_value order by position, label, label_value) filter (where label = 'warehouse')
+- name: int_royal_marks
+  physicalName: int_royal_marks
+  physicalType: table
+  description: 'One row per Royal lot with cells: its texts, its labels, and what the patterns find in them.'
+  customProperties:
+  - property: source
+    value: int_importer_cells_by_lot
+  - property: filter
+    value: importer = 'royal_coffee'
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+      of_labels:
+        model: int_royal_label_lists
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: title
+    logicalType: string
+    physicalType: VARCHAR
+    description: The title, empty when there is none.
+    customProperties:
+    - property: sourceField
+      value: royal_title
+    - property: default
+      value: ''
+  - name: tags
+    description: The tags cell.
+    customProperties:
+    - property: sourceField
+      value: royal_tags
+  - name: product_type
+    description: The store's product type.
+    customProperties:
+    - property: sourceField
+      value: royal_product_type
+  - name: body_text
+    description: The body text.
+    customProperties:
+    - property: sourceField
+      value: royal_body_text
+  - name: plain_tags
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The tags that are not a label.
+    customProperties:
+    - property: expression
+      value: unlabelled_lines(royal_tags)
+  - name: process_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The process labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.process_labels, [])
+  - name: region_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The region labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.region_labels, [])
+  - name: origin_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The origin labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.origin_labels, [])
+  - name: variety_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The variety labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.variety_labels, [])
+  - name: altitude_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The altitude labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.altitude_labels, [])
+  - name: harvest_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The harvest labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.harvest_labels, [])
+  - name: certification_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The certification labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.certification_labels, [])
+  - name: warehouse_labels
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The warehouse labels, [] when none.
+    customProperties:
+    - property: expression
+      value: coalesce(of_labels.warehouse_labels, [])
+  - name: lot_id
+    logicalType: string
+    physicalType: VARCHAR
+    description: 'The lot number in the title: null for none, two, or a year.'
+    customProperties:
+    - property: expression
+      value: title_lot_number(title, of_patterns.royal_lot_re, of_patterns.royal_year_re)
+  - name: warehouse_found
+    logicalType: array
+    physicalType: STRUCT("part" VARCHAR, "name" VARCHAR)[]
+    description: The title's parts that name a warehouse.
+    customProperties:
+    - property: expression
+      value: warehouse_parts(title, of_patterns.royal_title_parts_re, of_patterns.royal_warehouse_re)
+  - name: warehouse
+    logicalType: string
+    physicalType: VARCHAR
+    description: The warehouse, when title and labels agree.
+    customProperties:
+    - property: expression
+      value: agreed_warehouse(warehouse_found, warehouse_labels, of_patterns.royal_not_a_name_re, of_patterns.royal_negated_re)
+  - name: region
+    logicalType: string
+    physicalType: VARCHAR
+    description: The region label's value.
+    customProperties:
+    - property: expression
+      value: one_value(region_labels)
+  - name: process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The process label's value.
+    customProperties:
+    - property: expression
+      value: one_value(process_labels)
+  - name: labelled_origins
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Each origin label's country, '?' for one the catalog does not know.
+    customProperties:
+    - property: expression
+      value: labelled_countries(origin_labels, of_patterns.country_of)
+  - name: process_tags
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The tags that are a process word and nothing else.
+    customProperties:
+    - property: expression
+      value: process_tags(plain_tags, of_patterns.anaerobic_process_re, of_patterns.royal_honey_re, of_patterns.natural_process_re,
+        of_patterns.washed_process_re)
+  - name: label_kinds
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Each process label's process, '?' where one names none or several.
+    customProperties:
+    - property: expression
+      value: process_kinds_of(process_labels, of_patterns.anaerobic_process_re, of_patterns.royal_honey_re, of_patterns.natural_process_re,
+        of_patterns.washed_process_re)
+  - name: title_kind
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one process the title names.
+    customProperties:
+    - property: expression
+      value: process_kind(title, of_patterns.anaerobic_process_re, of_patterns.royal_honey_re, of_patterns.natural_process_re,
+        of_patterns.washed_process_re)
+  - name: free_kinds
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The processes the title and the process tags name.
+    customProperties:
+    - property: expression
+      value: free_kinds(title, process_tags, of_patterns.anaerobic_process_re, of_patterns.royal_honey_re, of_patterns.natural_process_re,
+        of_patterns.washed_process_re)
+  - name: says_decaf
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: Some text of the lot says decaf.
+    customProperties:
+    - property: expression
+      value: regexp_matches(concat_ws(' ', title, tags, product_type, body_text), of_patterns.royal_decaf_re, 'i')
+  - name: says_anaerobic
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: A label, the title or a process tag says anaerobic or carbonic.
+    customProperties:
+    - property: expression
+      value: regexp_matches(array_to_string(list_concat([title], process_tags, process_labels), ' '), of_patterns.anaerobic_process_re,
+        'i')
+  - name: label_process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one process the labels agree on.
+    customProperties:
+    - property: expression
+      value: case when len(label_kinds) = 1 and label_kinds[1] <> '?' then label_kinds[1] end
+  - name: title_unclear
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: The title has a process word, and names no one process.
+    customProperties:
+    - property: expression
+      value: title_kind is null and (regexp_matches(title, of_patterns.honey_process_re, 'i') or regexp_matches(title,
+        of_patterns.natural_process_re, 'i') or regexp_matches(title, of_patterns.washed_process_re, 'i'))
+  - name: unlabelled_process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one process the title and the process tags name.
+    customProperties:
+    - property: expression
+      value: case when not coalesce(title_unclear, false) and len(free_kinds) = 1 then free_kinds[1] end
+  - name: labelled_origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one country the origin labels name, when the catalog knows it.
+    customProperties:
+    - property: expression
+      value: case when len(labelled_origins) = 1 and list_contains(of_patterns.country_names, labelled_origins[1]) then
+        labelled_origins[1] end
+  - name: variety_matches
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The variety names in the variety labels.
+    customProperties:
+    - property: expression
+      value: variety_matches(variety_labels, of_patterns.varietal_re)
+  - name: has_unknown_variety
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: A label names a variety the catalog does not know; empty without a label.
+    customProperties:
+    - property: expression
+      value: variety_unknown(variety_labels, of_patterns.varietal_re, of_patterns.royal_variety_filler_re)
+  - name: altitude_label
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one altitude label's value.
+    customProperties:
+    - property: expression
+      value: one_value(altitude_labels)
+    - property: default
+      value: ''
+  - name: harvest_label
+    logicalType: string
+    physicalType: VARCHAR
+    description: The one harvest label's value.
+    customProperties:
+    - property: expression
+      value: one_value(harvest_labels)
+    - property: default
+      value: ''
+  - name: altitude_lo
+    logicalType: integer
+    physicalType: INTEGER
+    description: The lower altitude, metres.
+    customProperties:
+    - property: expression
+      value: comma_metres(regexp_extract(altitude_label, of_patterns.royal_altitude_re, 1, 'i'))
+  - name: altitude_hi
+    logicalType: integer
+    physicalType: INTEGER
+    description: The higher, or the lower again.
+    customProperties:
+    - property: expression
+      value: coalesce(comma_metres(regexp_extract(altitude_label, of_patterns.royal_altitude_re, 2, 'i')), altitude_lo)
+  - name: first_month
+    logicalType: integer
+    physicalType: BIGINT
+    description: The first harvest month, 0 for January.
+    customProperties:
+    - property: expression
+      value: month_index(regexp_extract(harvest_label, of_patterns.royal_harvest_re, 1, 'i'))
+  - name: last_month
+    logicalType: integer
+    physicalType: BIGINT
+    description: The last, or the first again.
+    customProperties:
+    - property: expression
+      value: coalesce(month_index(regexp_extract(harvest_label, of_patterns.royal_harvest_re, 2, 'i')), first_month)
+  - name: cert_sources
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The certification labels, the plain tags and the title.
+    customProperties:
+    - property: expression
+      value: list_concat(certification_labels, plain_tags, [title])
+  - name: names_other_certification
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: One names a program we don't model, or negates a modeled one.
+    customProperties:
+    - property: expression
+      value: any_matches(cert_sources, of_patterns.other_certs_re, of_patterns.royal_cert_negated_re)
+  - name: says_fto
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: One says FTO.
+    customProperties:
+    - property: expression
+      value: any_has(cert_sources, of_patterns.royal_fto_re)
+  - name: has_unknown_certification
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: A certification label holds words we don't know.
+    customProperties:
+    - property: expression
+      value: unknown_certification(certification_labels, of_patterns.royal_fto_re, of_patterns.royal_organic_re, of_patterns.royal_fair_trade_re,
+        of_patterns.royal_rainforest_alliance_re, of_patterns.royal_cert_filler_re)
+  - name: organic
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: Organic is claimed.
+    customProperties:
+    - property: expression
+      value: claimed(certification_labels, plain_tags, title, of_patterns.royal_organic_re)
+  - name: fair_trade
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: Fair trade is claimed.
+    customProperties:
+    - property: expression
+      value: claimed(certification_labels, plain_tags, title, of_patterns.royal_fair_trade_re)
+  - name: rainforest_alliance
+    logicalType: boolean
+    physicalType: BOOLEAN
+    description: Rainforest Alliance is claimed.
+    customProperties:
+    - property: expression
+      value: claimed(certification_labels, plain_tags, title, of_patterns.royal_rainforest_alliance_re)
+- name: int_royal_title_countries
+  physicalName: int_royal_title_countries
+  physicalType: table
+  description: One row per Royal lot and country name its title has, of those that mean one place there.
+  customProperties:
+  - property: source
+    value: int_royal_marks
+  - property: pairs
+    value:
+      country:
+        model: stg_importer_vocab
+        'on': {}
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+  - property: filter
+    value: country.kind = 'country_name' and (country.value2 is null or list_contains(of_patterns.title_place_ok, lower(country.term)))
+      and has_word(title, country.term)
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: kind
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+    customProperties:
+    - property: from
+      value: country.kind
+  - name: term
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+    customProperties:
+    - property: from
+      value: country.term
+  - name: value
+    customProperties:
+    - property: from
+      value: country.value
+- name: int_royal_title_origin
+  physicalName: int_royal_title_origin
+  physicalType: table
+  description: One row per Royal lot whose title names a country.
+  customProperties:
+  - property: source
+    value: int_royal_title_countries
+  - property: grain
+    value:
+    - week
+    - importer
+    - row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: found
+    logicalType: integer
+    physicalType: BIGINT
+    description: How many different countries the title names.
+    customProperties:
+    - property: measure
+      value:
+        count_distinct: value
+  - name: country
+    description: The first of them.
+    customProperties:
+    - property: measure
+      value:
+        min: value
+    logicalType: string
+    physicalType: VARCHAR
+- name: int_royal_rules
+  physicalName: int_royal_rules
+  physicalType: table
+  description: 'Royal Coffee''s values, from each product''s title, tags, body text and labelled values. Built only from
+    invented products; each abstains (null) when unsure: no label, two values that disagree, a negation, a unit or wording
+    it doesn''t know. origin: an "Origin:" label''s country, else the one country the title names. process_type: decaf
+    anywhere abstains, anaerobic in a label, the title or a process tag wins, else "Process:" labels decide when there
+    are any (all must agree), else the title and the process tags, which must name one between them. certifications: claimed
+    by labels, tags and the title; null when nothing claims one, when any names a program we don''t model or negates a
+    modeled one, and for a bare "FTO" unless fair trade and organic are both claimed.'
+  customProperties:
+  - property: source
+    value: int_royal_marks
+  - property: joins
+    value:
+      of_patterns:
+        model: int_importer_patterns
+        'on': {}
+      of_title:
+        model: int_royal_title_origin
+        'on':
+          week: week
+          importer: importer
+          row: row
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: lot_id
+  - name: warehouse
+  - name: origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The country.
+    customProperties:
+    - property: expression
+      value: case when len(origin_labels) > 0 then labelled_origin when of_title.found = 1 then of_title.country end
+  - name: region
+  - name: process
+  - name: process_type
+    logicalType: string
+    physicalType: VARCHAR
+    description: washed, natural, honey or anaerobic.
+    customProperties:
+    - property: expression
+      value: case when says_decaf then null when says_anaerobic then 'anaerobic' when len(process_labels) > 0 then label_process
+        else unlabelled_process end
+    enum:
+    - value: washed
+    - value: natural
+    - value: honey
+    - value: anaerobic
+  - name: varieties
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The catalog's variety names.
+    customProperties:
+    - property: expression
+      value: case when coalesce(has_unknown_variety, true) then null else catalog_varieties(variety_matches, of_patterns.variety_of,
+        false) end
+  - name: altitude_min_m
+    customProperties:
+    - property: from
+      value: int_lot_altitude.altitude_min_m
+  - name: altitude_max_m
+    customProperties:
+    - property: from
+      value: int_lot_altitude.altitude_max_m
+  - name: harvest_months
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Stated harvest months.
+    customProperties:
+    - property: expression
+      value: case when first_month is null then null else month_range(first_month, last_month) end
+  - name: certifications
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The modeled certifications claimed.
+    customProperties:
+    - property: expression
+      value: case when coalesce(names_other_certification, false) or coalesce(has_unknown_certification, false) then null
+        when coalesce(says_fto, false) and not (coalesce(organic, false) and coalesce(fair_trade, false)) then null else
+        certification_list(organic, fair_trade, rainforest_alliance) end
