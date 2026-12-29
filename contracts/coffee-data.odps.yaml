@@ -251,17 +251,14 @@ customProperties:
           Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 109 coffees changed
           (eval/origin/README.md).
       - topic: coffees of a store we no longer read
-        decided: "2026-12-28"
+        decided: "2026-12-29"
         outcome: >-
-          is_listed and in_stock held for good for a store that closed, moved or refuses us: a failed fetch, and a
-          week held out as suspect, both leave the last catalog in place, and nothing ended that. A store with no
-          accepted read of any product for four crawled weeks now lists nothing, with no removal events: whether it closed, moved or
-          can't be read any more, nobody saw its coffees removed. A suspect week that read some products counts once
-          the drop has lasted three weeks (before, only when a person accepted it). An empty catalog is suspect at
-          any store size and never counts by itself, so a small store that reads empty once no longer has its
-          coffees removed and relisted; past price events lose those rows. public-catalog contract 3.5.0, a minor
-          version: is_listed's meaning is stated more fully and fewer coffees are listed; no table, column, type,
-          enum or rule changed, so Snowflake needs no migrate. Measured in eval/run_quality.
+          is_listed and in_stock held for good for a store that closed, moved or refuses us: a failed fetch, and an
+          empty one held out as suspect, both leave the last catalog in place, and nothing ended that. A store with no
+          product read for four crawled weeks now lists nothing, with no removal events: whether it closed, moved or
+          can't be read any more, nobody saw its coffees removed. public-catalog contract 3.5.0, a minor version:
+          is_listed's meaning is stated more fully and fewer coffees are listed; no table, column, type, enum or rule
+          changed, so Snowflake needs no migrate. Measured in eval/run_quality.
 team:
   name: registry.coffee
   members:

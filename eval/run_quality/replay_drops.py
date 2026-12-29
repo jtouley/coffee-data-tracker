@@ -35,7 +35,7 @@ class Spell(NamedTuple):
     weeks: int
     came_back: bool
     delisted_at_once: bool = (
-        False  # main: an empty read of a store with fewer than MIN_PRODUCTS counts at once
+        False  # today: an empty read of a store with fewer than MIN_PRODUCTS counts at once
     )
 
     @property
@@ -85,25 +85,25 @@ def unread_spells(products: list[int | None]) -> list[Spell]:
     return out + ([Spell(gone, False, at_once)] if gone else [])
 
 
-def score(spells: list[Spell], accept: int | None, main: bool = False) -> str:
-    """Store-weeks listed wrongly by a rule that ends the old listing in the accept'th week of a spell (None: never)."""
+def score(spells: list[Spell], accept: int | None, at_once: bool = False) -> str:
+    """Store-weeks listed wrongly by a rule that ends the old listing in the accept'th week of a spell (None: never).
+    at_once: an empty read of a store with fewer than MIN_PRODUCTS still ends it at once, as today."""
     known = [s for s in spells if s.known]
     kept = dropped = 0
     for s in known:
-        end = 0 if main and s.delisted_at_once else s.weeks if accept is None else min(s.weeks, accept - 1)
+        end = 0 if at_once and s.delisted_at_once else s.weeks if accept is None else min(s.weeks, accept - 1)
         kept, dropped = (kept, dropped + s.weeks - end) if s.came_back else (kept + end, dropped)
     return f"wrong {wilson(kept + dropped, sum(s.weeks for s in known))}: kept {kept}, taken off {dropped}"
 
 
-def report(title: str, found: dict[str, list[Spell]]) -> None:
+def report(title: str, found: dict[str, list[Spell]], rules: dict[str, tuple[int | None, bool]]) -> None:
     print(f"\n== {title}")
     for name in SETS:
         spells = [s for s in found[name] if s.known]
         print(f"{name}: {len(spells)} spells, {sum(s.came_back for s in spells)} came back; "
               f"{len(found[name]) - len(spells)} too recent")  # fmt: skip
-        print("  main:", score(found[name], None, main=True))
-        for n in (2, 3, 4, 5):
-            print(f"  ended in week {n}:", score(found[name], n))
+        for rule, (accept, at_once) in rules.items():
+            print(f"  {rule}:", score(found[name], accept, at_once))
     every = [s for name in SETS for s in found[name]]
     for n in range(1, 6):
         lasted = [s for s in every if s.weeks >= n]
@@ -122,8 +122,13 @@ def main(root: str) -> None:
     for roaster_id, weeks in stores.items():
         short[split(roaster_id)] += short_spells([n for n, partial in weeks if n and not partial])
         unread[split(roaster_id)] += unread_spells([n for n, _ in weeks])
-    report("short weeks (suspect_accept_weeks)", short)
-    report("weeks with nothing read (unread_delist_weeks)", unread)
+    weeks = (2, 3, 4, 5)
+    report("weeks with nothing read (unread_delist_weeks)", unread,
+           {"before": (None, True), **{f"ended in week {n}": (n, True) for n in weeks},
+            "held back, empty reads held at any size": (None, False),
+            **{f"held back, that and ended in week {n}": (n, False) for n in weeks}})  # fmt: skip
+    report("held back: short weeks", short,
+           {"before": (None, False), **{f"ended in week {n}": (n, False) for n in weeks}})  # fmt: skip
 
 
 if __name__ == "__main__":

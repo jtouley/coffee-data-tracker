@@ -16,59 +16,51 @@ split grouped by roaster, labels made against a written definition of a good bat
 the sealed test set with Wilson intervals. Turning it on without that is not allowed; when it is turned on, add its
 measured count to the running total above.
 
-## When a short, empty or missing week counts (2026-12-28)
+## When a store we can't read stops being listed (2026-12-29)
 
-`stg_run_walk` holds a week out of history when it came back far too short (`suspect_run`). Until this change nothing
-but a person's override ended that, so a store whose catalog shrank for good kept its old coffees listed and in stock;
-so did one whose fetches all fail. An empty read of a store with under 20 products was never held, so one bad read
-removed its coffees and the next relisted them. Now a short week counts once the drop has lasted
-`suspect_accept_weeks` (3) weeks; an empty one is held at any size and never counts by itself; and a store
-with no week that counts for `unread_delist_weeks` (4) crawled weeks lists nothing, with no removal events.
+A failed fetch, and an empty one `stg_run_walk` holds out as suspect, leave the last catalog in place, and nothing but
+a person's override ended that: a store that closed, moved or refuses us stayed listed and in stock for good. Now a
+store with no product read for `unread_delist_weeks` (4) crawled weeks lists nothing, with no removal events: the
+records can't tell a closed store from one we can't read any more, so nothing may say its coffees were removed.
 
-**Why an empty read is no read, not a new catalog.** At six of the eight stores with 20 or more products that
-now read empty, the crawl had moved to the generic adapter after a probe, which finds nothing there. The records
-can't tell a closed store from one we can't read any more, so nothing may say its coffees were removed.
-
-**The reference** is what the store did next, not a label: a spell of short (or unread) weeks either ended in a normal
-read, or lasted 4 weeks and hasn't ended, or is left out as too recent. It says a store didn't come back to us, not
-why. The error is a store-week listed wrongly: `kept`, the old listing stood in a spell that never ended; `taken off`,
-it ended in one that did. The replay times each rule alone: it doesn't model
-a spell that mixes short and unread weeks, or an override.
+**The reference** is what the store did next, not a label: a spell of weeks with nothing read either ended in a read,
+or lasted 4 weeks and hasn't ended, or is left out as too recent. It says a store didn't come back to us, not why. The
+error is a store-week listed wrongly: `kept`, the old listing stood in a spell that never ended; `taken off`, it ended
+in one that did. The replay doesn't model overrides.
 
 **This isn't a full evaluation (CLAUDE.md steps 2 to 7).** Roasters are split by
 `sha256("run-quality-drops-1:<roaster_id>") % 10` (0-5 train, 6-7 validation, 8-9 test), but the test set isn't sealed:
-totals over all the history had been seen before the split was drawn. There are no labels, few spells, and the weeks
-of one store aren't independent, so the intervals are too narrow. History: 2026-10-26 to 2026-12-21.
+totals over all the history had been seen before the split was drawn, and an earlier version of this change was scored
+on it. There are no labels, few spells, and the weeks of one store aren't independent, so the intervals are too
+narrow. History: 2026-10-26 to 2026-12-21.
 
-Nothing read (every fetch failed, or empty), Wilson 95% intervals:
+**The owner made an exception to CLAUDE.md's measuring rule for this one rule, the 4 weeks (2026-12-29)**: it ships
+without a sealed test or independent labels. The exception doesn't cover the two rules held back below.
+
+Store-weeks wrong, Wilson 95% intervals:
 
 | The old listing ends | Train (165 spells) | Validation (60) | Test (57) | Kept / taken off, all sets |
 |---|---|---|---|---|
 | Before: never, or at once if empty and under 20 products | 36/225, 16% [12, 21] | 20/95, 21% [14, 30] | 5/78, 6% [3, 14] | 39 / 22 |
-| in week 2 | 43/225, 19% [15, 25] | 17/95, 18% [11, 27] | 11/78, 14% [8, 24] | 15 / 56 |
-| in week 3 | 18/225, 8% [5, 12] | 12/95, 13% [7, 21] | 8/78, 10% [5, 19] | 30 / 8 |
-| **in week 4 (this change)** | 20/225, 9% [6, 13] | 18/95, 19% [12, 28] | 10/78, 13% [7, 22] | 45 / 3 |
-| in week 5 | 25/225, 11% [8, 16] | 24/95, 25% [18, 35] | 12/78, 15% [9, 25] | 60 / 1 |
+| as before, or in week 3 | 25/225, 11% [8, 16] | 11/95, 12% [7, 20] | 5/78, 6% [3, 14] | 16 / 25 |
+| **as before, or in week 4 (this change)** | 27/225, 12% [8, 17] | 14/95, 15% [9, 23] | 5/78, 6% [3, 14] | 24 / 22 |
+| as before, or in week 5 | 32/225, 14% [10, 19] | 17/95, 18% [11, 27] | 5/78, 6% [3, 14] | 32 / 22 |
 
-Of the spells that lasted 2 weeks or more 48 of 80 came back, 3 or more 5 of 29, 4 or more 2 of 17 (12% [3, 34]).
-Week 4 takes a store off wrongly least often (3 store-weeks against 22) short of waiting longer still. **On the test
-set it has more errors in all than before (10 against 5)**: all but one are gone coffees kept for the three weeks it
-waits, where before a small store's empty read counted at once. The table also stops at the end of the history, while
-before this change a store kept its listing for good.
+Of the spells that lasted 3 weeks or more 5 of 29 came back, 4 or more 2 of 17 (12% [3, 34]). Week 3 scores a little
+better in all, but takes more stores off wrongly.
 
-Short, but not empty (stores that usually have 20 products or more): only 6 spells are old enough to judge and none
-is in the test set. Ending them in week 3 leaves 8 of 23 store-weeks wrong against 21 before, none of them taken off
-wrongly. Of 12 spells 2 came back, both after one week; none of the 8 that lasted two. At one of the stores the
-adapter had changed too, so some of its removal events may be products the new adapter doesn't find.
+**Held back until scored on weeks nobody has seen.** Two more rules were measured with this one and left out. Their settings
+are frozen as written here, for one score on crawls after 2026-12-28:
+- *An empty read is held out at a store of any size* (today one under 20 products is delisted at once). With week 4:
+  20/225 on train, 18/95 on validation, 10/78 on test: better than this change on train only.
+- *A far too short week counts once the drop has lasted 3 weeks.* Wrong 8 of 23 store-weeks against 21, but on 6
+  spells, none in the test set.
 
 ```sh
 python eval/run_quality/replay_drops.py <lake copy>   # prints totals only
 ```
 
-**On the 2026-12-21 lake**, full builds of the code before and after, every gate test passing in both: 578 coffees at
-20 stores are no longer listed (359 at 11 stores with nothing read for 4 weeks, 219 at 9 whose catalog shrank), 45 at 6
-small stores are listed again (empty for a week or two), and 32 coffees at 3 stores appear that were only in held-out
-weeks. Listed coffees last seen before that week: 1,198 before, 512 after.
+@@LAKE@@
 
 ## #93: the fetch-health check's re-fetches (fetch-health), if re-fetch were on
 

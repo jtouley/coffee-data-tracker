@@ -77,8 +77,7 @@ def test_a_finished_pass_is_judged_with_the_gates_rules_and_lists_what_to_fetch_
     assert [(e["roaster_id"], e["reasons"], e["rules"]) for e in out["repull"]] == [
         ("s00.com", ["suspect"], ["suspect_runs_need_review"]),
         ("s01.com", ["failed"], ["run_ok_rate"]),
-        # an empty week after one with products fails both rules; it is listed once
-        ("s02.com", ["empty", "suspect"], ["run_ok_rate", "suspect_runs_need_review"]),
+        ("s02.com", ["empty"], ["run_ok_rate"]),
     ]
     assert out["repull"][0]["products"] == 5 and out["repull"][0]["baseline_products"] == 30
     # Never a build, a release, a served mart or a merge: the lake's tables are as they were.
@@ -764,7 +763,7 @@ def test_mains_fetch_states_are_each_mapped_on_purpose(tmp_path, monkeypatch):
     # scope exists: a challenge is an ordinary failure.
     assert [f["scope"] for f in out["systemic"]] == ["run"]
     assert [(e["roaster_id"], e["reasons"], e.get("challenge")) for e in out["repull"]] == [
-        ("s00.com", ["suspect"], None), ("s01.com", ["failed"], None), ("s02.com", ["empty", "suspect"], None),
+        ("s00.com", ["suspect"], None), ("s01.com", ["failed"], None), ("s02.com", ["empty"], None),
         ("s32.com", ["failed"], "siteground"), ("s33.com", ["failed"], None),
     ]  # fmt: skip
     assert out["held_back"] == 0

@@ -9,8 +9,7 @@ What it runs is the gate's own rules, not a copy of them: dbt builds run_complet
 what they read) into a scratch database and runs three of the gate's singular tests with their failing rows stored:
 - run_ok_rate and adapter_ok_rate, with var attempted_only (the roasters a crawl pass has reached: a roaster a pass
   left for its resume slot is not a failure yet), the same thresholds as the build;
-- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks, or
-  none after a week with some).
+- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
 dbt reads the lake plus a copy of the connector partitions (raw/connector=*/run_date=<week>/, which dbt's globs never
 see) laid out as one more lake root. Only fetches and run_manifests are copied: every column judged here comes from
 them (and earlier weeks); snapshots and bodies are what the build classifies.
@@ -18,8 +17,7 @@ them (and earlier weeks); snapshots and bodies are what the build classifies.
 The list (`repull`): per roaster, the rows a named gate rule counts as not ok, less partial fetches, and nothing
 else (RULES): `failed` (no ok fetch) and `empty` (an ok fetch with no products, for a roaster known to have a
 catalog), the rows run_ok_rate counts against the run (run_completeness has_catalog, attempted, not catalog_ok) less
-the partial ones (below); `suspect`, a failing row of suspect_runs_need_review for the checked week. An empty
-fetch of a store whose last counted week had products is both, and listed once. Each entry
+the partial ones (below); `suspect`, a failing row of suspect_runs_need_review for the checked week. Each entry
 records its rules by name (`rules`). Anything the rules can't tell is left alone (CLAUDE.md: abstain).
 
 Main's fetch states, each mapped on purpose (run_completeness carries them):

@@ -6,8 +6,8 @@ unit_tests:
   - name: suspect_run_boundaries
     description: >-
       Suspect means below suspect_drop_ratio (0.5) of the median of the last counted weeks, once that median is at
-      least suspect_min_products (20); or an empty catalog after a week that wasn't, at any size. No history is never
-      suspect, and neither is a partial run (a catalog read only in part is short by design).
+      least suspect_min_products (20). No history is never suspect, and neither is a partial run (a catalog read only
+      in part is short by design).
     model: stg_run_quality
     given:
       - input: ref('stg_run_walk')
@@ -17,10 +17,7 @@ unit_tests:
           - {run_date: 2026-10-07, products: 118, history: "[30]"}  # a catalog that grew: never suspect
           - {run_date: 2026-10-12, products: 20, history: "[40, 40, 40, 40]"}  # exactly half: not below it
           - {run_date: 2026-10-19, products: 19, history: "[40, 40, 40, 40]"}
-          - {run_date: 2026-10-26, products: 1, history: "[19, 19, 19, 19]"}  # too small a store to judge
-          - {run_date: 2026-10-27, products: 0, history: "[19, 19, 19, 19]"}  # but an empty read is judged at any size
-          - {run_date: 2026-10-28, products: 0, history: "[0]"}  # no news: it was empty before
-          - {run_date: 2026-10-29, products: 0, history: "[0, 0, 0, 30]"}  # the week before counts, not the median
+          - {run_date: 2026-10-26, products: 0, history: "[19, 19, 19, 19]"}  # too small a store to judge
           - {run_date: 2026-11-02, products: 9, history: "[20, 20, 20, 20]"}  # the minimum median is enough
           - {run_date: 2026-11-09, products: 17, history: "[10, 30, 40, 100]"}  # median 35, not the mean (45)
           - {run_date: 2026-11-16, products: 18, history: "[10, 30, 40, 100]"}
@@ -33,9 +30,6 @@ unit_tests:
         - {run_date: 2026-10-12, baseline_products: 40, suspect: false}
         - {run_date: 2026-10-19, baseline_products: 40, suspect: true}
         - {run_date: 2026-10-26, baseline_products: 19, suspect: false}
-        - {run_date: 2026-10-27, baseline_products: 19, suspect: true}
-        - {run_date: 2026-10-28, baseline_products: 0, suspect: false}
-        - {run_date: 2026-10-29, baseline_products: 0, suspect: true}
         - {run_date: 2026-11-02, baseline_products: 20, suspect: true}
         - {run_date: 2026-11-09, baseline_products: 35, suspect: true}
         - {run_date: 2026-11-16, baseline_products: 35, suspect: false}
@@ -186,27 +180,29 @@ unit_tests:
   - name: a_roaster_not_read_for_four_weeks_lists_nothing
     description: >-
       Roaster a is read every week from 09-28 to 11-09 but 10-26, when nobody is, so that week counts against no one.
-      Four weeks (unread_delist_weeks) after its last counted week, 10-05, roaster b has no current run; three weeks
-      after, c still has one. A held-out week changes neither: e is b and d is c, each with one on 11-09. Nor does a
-      partial week that read nothing (f, off the list like b).
+      Four weeks (unread_delist_weeks) after its last read, 10-05, roaster b has no current run; three weeks after, c
+      still has one. A held-out week that read some products (d) keeps the old listing; one a person rejected (e), an
+      empty one held out (f) and a partial one that read nothing (g) don't.
     model: stg_runs
     given:
       - input: ref('stg_run_quality')
         rows:
-          - {roaster_id: a, run_date: 2026-09-28, partial: false, counted: true, products: 9}
-          - {roaster_id: a, run_date: 2026-10-05, partial: false, counted: true, products: 9}
-          - {roaster_id: a, run_date: 2026-10-12, partial: false, counted: true, products: 9}
-          - {roaster_id: a, run_date: 2026-10-19, partial: false, counted: true, products: 9}
-          - {roaster_id: a, run_date: 2026-11-02, partial: false, counted: true, products: 9}
-          - {roaster_id: a, run_date: 2026-11-09, partial: false, counted: true, products: 9}
-          - {roaster_id: b, run_date: 2026-10-05, partial: false, counted: true, products: 9}
-          - {roaster_id: c, run_date: 2026-10-12, partial: false, counted: true, products: 9}
-          - {roaster_id: d, run_date: 2026-10-12, partial: false, counted: true, products: 9}
-          - {roaster_id: d, run_date: 2026-11-09, partial: false, counted: false, products: 5}
-          - {roaster_id: e, run_date: 2026-10-05, partial: false, counted: true, products: 9}
-          - {roaster_id: e, run_date: 2026-11-09, partial: false, counted: false, products: 5}
-          - {roaster_id: f, run_date: 2026-10-05, partial: false, counted: true, products: 9}
-          - {roaster_id: f, run_date: 2026-11-09, partial: true, counted: true, products: 0}
+          - {roaster_id: a, run_date: 2026-09-28, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-12, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-10-19, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-02, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: a, run_date: 2026-11-09, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: b, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: c, run_date: 2026-10-12, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: d, run_date: 2026-11-09, partial: false, counted: false, products: 5, override_action: null}
+          - {roaster_id: e, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: e, run_date: 2026-11-09, partial: false, counted: false, products: 5, override_action: reject}
+          - {roaster_id: f, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: f, run_date: 2026-11-09, partial: false, counted: false, products: 0, override_action: null}
+          - {roaster_id: g, run_date: 2026-10-05, partial: false, counted: true, products: 9, override_action: null}
+          - {roaster_id: g, run_date: 2026-11-09, partial: true, counted: true, products: 0, override_action: null}
     expect:
       rows:
         - {roaster_id: a, run_date: 2026-09-28, is_latest_run: false, is_current: false}
@@ -217,10 +213,11 @@ unit_tests:
         - {roaster_id: a, run_date: 2026-11-09, is_latest_run: true, is_current: true}
         - {roaster_id: b, run_date: 2026-10-05, is_latest_run: true, is_current: false}
         - {roaster_id: c, run_date: 2026-10-12, is_latest_run: true, is_current: true}
-        - {roaster_id: d, run_date: 2026-10-12, is_latest_run: true, is_current: true}
+        - {roaster_id: d, run_date: 2026-10-05, is_latest_run: true, is_current: true}
         - {roaster_id: e, run_date: 2026-10-05, is_latest_run: true, is_current: false}
-        - {roaster_id: f, run_date: 2026-10-05, is_latest_run: false, is_current: false}
-        - {roaster_id: f, run_date: 2026-11-09, is_latest_run: true, is_current: false}
+        - {roaster_id: f, run_date: 2026-10-05, is_latest_run: true, is_current: false}
+        - {roaster_id: g, run_date: 2026-10-05, is_latest_run: false, is_current: false}
+        - {roaster_id: g, run_date: 2026-11-09, is_latest_run: true, is_current: false}
 
   - name: fetch_coffees_are_recorded_else_counted
     description: >-

@@ -579,7 +579,7 @@ schema:
     - property: enforcedBy
       value: dbt adapter_ok_rate
   - id: suspect_runs_need_review
-    description: a roaster's product count doesn't collapse against its baseline without review.
+    description: a roaster's product count doesn't collapse against its baseline unless accepted.
     type: custom
     engine: dbt
     implementation: tests/suspect_runs_need_review.sql
@@ -670,4 +670,4 @@ customProperties:
 - property: interfaceFingerprint
   value: 3437ab2505ea2ba8
 - property: docsFingerprint
-  value: 5cd3c52e5e16e7e4
+  value: 581ea08c195d3593

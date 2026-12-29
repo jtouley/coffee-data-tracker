@@ -687,7 +687,7 @@ QUALITY: dict[str, list[dict]] = {
          "rule": "each adapter's ok share is above its floor (unavailable and crashed stores left out)",
          "engine": "dbt", "implementation": "tests/adapter_ok_rate.sql", "enforced_by": "dbt adapter_ok_rate"},
         {"id": "suspect_runs_need_review", "tables": ["fetches"], "dimension": "consistency", "severity": "warning",
-         "rule": "a roaster's product count doesn't collapse against its baseline without review",
+         "rule": "a roaster's product count doesn't collapse against its baseline unless accepted",
          "engine": "dbt", "implementation": "tests/suspect_runs_need_review.sql",
          "enforced_by": "dbt suspect_runs_need_review (warn)"},
     ],
