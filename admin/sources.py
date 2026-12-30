@@ -11,6 +11,7 @@ import json
 import os
 import threading
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -39,13 +40,18 @@ CHAIN_CODES = ("chain", "to_chain", "to_not_chain", "not_chain")
 # The places a check couldn't settle, for the owner to decide (the Needs review view): what it found and why that
 # wasn't enough. Evidence only: the owner's answer is a flag in the control plane, never an edit here.
 REVIEW_FILE = Path(__file__).parent / "review_places.json"
-REVIEW_FIELDS = ("roaster_id", "name", "city", "state", "found", "why")
+REVIEW_FIELDS = ("roaster_id", "name", "city", "state", "found", "why", "checked")
 
 
 def review_places(path: Path = REVIEW_FILE) -> tuple[dict, ...]:
     """The review list, checked: every field filled, one row per normalized storefront domain."""
     rows = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ValueError(f"{path.name}: not a list of places")
     for r in rows:
+        date.fromisoformat(
+            str(r.get("checked") or "1")
+        )  # the day the evidence was read; ValueError when it isn't one
         d = str(r.get("roaster_id") or "")
         if (set(r) != set(REVIEW_FIELDS) or not all(isinstance(v, str) and v.strip() for v in r.values())
                 or d != normalize_domain(d) or not is_storefront_host(d)):  # fmt: skip
@@ -219,7 +225,7 @@ class SourceList:
                 reg as ({reg})
                 select coalesce(k.roaster_id, g.roaster_id, v.roaster_id) as roaster_id,
                        coalesce(g.name, k.name, v.name) as name, coalesce(g.city, k.city, v.city) as city,
-                       coalesce(g.state, k.state, v.state) as state, k.website, v.found, v.why,
+                       coalesce(g.state, k.state, v.state) as state, k.website, v.found, v.why, v.checked,
                        case when list_contains(k.tags, 'coffee_roastery') then 'coffee_roastery'
                             when list_contains(k.tags, 'coffee_shop') then 'coffee_shop'
                             when list_contains(k.tags, 'cafe') then 'cafe' end as tag,
@@ -255,7 +261,7 @@ class SourceList:
         try:
             _flags(con, flags or {})
             cur = con.execute(
-                f"""select p.roaster_id, p.name, p.city, p.state, p.website, p.found, p.why, p.listed, p.in_registry,
+                f"""select p.roaster_id, p.name, p.city, p.state, p.website, p.found, p.why, p.checked, p.listed, p.in_registry,
                            f.batch_id, {STATUS if flags is not None else "null::varchar"} as status
                     from places p left join flags f using (roaster_id) where p.why is not null order by 2, 1"""
             )
@@ -265,6 +271,7 @@ class SourceList:
             con.close()
         for r in rows:
             r["url"] = safe_url(r["website"]) or store_url(r["roaster_id"])
+            r["checked"] = f"{date.fromisoformat(r['checked']):%d %b %Y}"
         return {"rows": rows, "review": True, "left": sum(r["status"] == "needs review" for r in rows)}
 
     def search(self, served: str | None, f: SourceFilters, flags: dict[str, dict] | None,
@@ -330,8 +337,9 @@ class SourceList:
             counts = {k: dict(con.execute(f"select coalesce({k}, ''), count(*) from {view} group by 1").fetchall())
                       for k in ("status", "change", "chain")}  # fmt: skip
             latest_run, served_build = con.execute("select * from meta").fetchone() or (None, None)
+            reviewed = _one(con, f"select count(*) from {view} where why is not null") if known else 0
             meta = {"latest_run": latest_run, "served": served_build}
             return {"total": total, "matching": matching, "rows": rows, "facets": facets, "counts": counts,
-                    "meta": meta, "page": f.page, "pages": max(1, -(-matching // PAGE))}  # fmt: skip
+                    "meta": meta, "reviewed": reviewed, "page": f.page, "pages": max(1, -(-matching // PAGE))}  # fmt: skip
         finally:
             con.close()

@@ -362,6 +362,8 @@ table.places { width: 100%; font-size: 0.9375rem; line-height: 1.45; margin-top:
 table.places :is(th, td) { padding-block: 12px; }
 table.places tbody th { white-space: normal; min-width: 9rem; font-weight: 600; }
 table.places tbody th .meta { display: block; font-weight: 400; }
+table.places tbody th:focus { outline: 2px solid var(--accent); outline-offset: 4px; }
+.sources-review a.back { min-height: 44px; display: inline-flex; align-items: center; }
 table.places td.site { white-space: nowrap; }
 table.places td.call { white-space: nowrap; min-width: 0; width: 1%; }
 table.places td.call .inline-form + .inline-form .btn { margin-inline-start: 8px; }

@@ -571,7 +571,7 @@ const errors = [];
       await page.goto(`${cfg.act}/sources`);
       await settled(page);
       const main = await page.textContent("main");
-      assert.match(main, /to review of .* places/);
+      assert.match(main, /unmarked of .* places/);
       assert.match(main, /roasters from the registry · 0 flagged as roasters/);
       assert.match(main, /Unreviewed/);
       assert.equal(await page.locator("table.sources tbody form[data-now]:visible").count(), 0, "no action button on a row");
@@ -602,7 +602,7 @@ const errors = [];
     await check("Sources: Needs review lists each unclear place with its site and the evidence; an answer shows, can be undone and changed", async () => {
       await page.goto(`${cfg.act}/sources`);
       await settled(page);
-      assert.match(await page.textContent("[data-needs-review]"), /2 places need your review/);
+      assert.match(await page.textContent("[data-needs-review]"), /couldn’t settle 2 places/);
       await page.click("[data-needs-review] a");
       await page.waitForURL(/view=review/);
       await settled(page);
@@ -621,9 +621,10 @@ const errors = [];
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
       await page.setViewportSize({ width: 1280, height: 900 });
       await row.getByRole("button", { name: "Roaster: Pine Street Cafe", exact: true }).click();
-      await toast(page, /Marked 1 place as a roaster\./);
+      await toast(page, /^Marked Pine Street Cafe as a roaster\./);
       await page.waitForFunction(() => /^1 of 2 left/.test(document.querySelector("[data-answer]")?.textContent.trim()));
       assert.match(await row.textContent(), /Roaster/);
+      await page.waitForFunction(() => document.activeElement?.closest("[data-review]")?.dataset.review === "pine-street.example"); // focus stays with the place
       await shoot(page, "sources-review-one");
       await page.click("[data-result] [data-undo]");
       await page.waitForFunction(() => /^2 of 2 left/.test(document.querySelector("[data-answer]")?.textContent.trim()));
@@ -632,8 +633,9 @@ const errors = [];
         await page.waitForFunction((x) => /Not a roaster/.test(document.querySelector(`[data-review='${x}.example'] .mark`)?.textContent || ""), id);
       }
       assert.equal(await answer(), "All 2 reviewed");
+      assert.match(await page.textContent("main"), /next draft you publish on Release/);
       await shoot(page, "sources-review-done");
-      await row.getByRole("button", { name: "Change: Pine Street Cafe" }).click();
+      await row.getByRole("button", { name: "Clear answer: Pine Street Cafe" }).click();
       await page.waitForFunction(() => /^1 of 2 left/.test(document.querySelector("[data-answer]")?.textContent.trim()));
     });
 
@@ -657,12 +659,13 @@ const errors = [];
       await page.evaluate((items) => fetch("/api/sources/flags", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
         body: JSON.stringify({ key: "other-tab-review", flag: "not_roaster", items }) }), stale);
       await row.getByRole("button", { name: "Roaster: Pine Street Cafe", exact: true }).click();
-      await toast(page, /flagged since the page was loaded/);
+      await toast(page, /^Not saved: already answered in another tab/);
+      await page.waitForFunction(() => /Not a roaster/.test(document.querySelector("[data-review='pine-street.example'] .mark")?.textContent || "")); // the page caught up
       await shoot(page, "sources-review-conflict", true);
       await page.reload(); // clear both answers, so the checks after this one count only their own flags
       await settled(page);
       for (const left of [1, 2]) {
-        await page.getByRole("button", { name: /^Change:/ }).first().click();
+        await page.getByRole("button", { name: /^Clear answer:/ }).first().click();
         await page.waitForFunction((n) => new RegExp(`^${n} of 2 left`).test(document.querySelector("[data-answer]")?.textContent.trim()), left);
       }
       for (const down of ["off", "down"]) { // read-only, or no control plane: the places, no answers, no buttons
@@ -670,6 +673,7 @@ const errors = [];
         assert.equal(await p.locator("[data-review]").count(), 2);
         assert.equal(await p.locator("[data-review] .btn").count(), 0);
         assert.match(await p.textContent("[data-answer]"), /flags can’t be read now/);
+        assert.match(await p.textContent("main"), /You can’t answer right now/);
         await shoot(p, `sources-review-${down}`);
         await ctx.close();
       }

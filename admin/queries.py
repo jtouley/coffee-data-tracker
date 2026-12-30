@@ -15,6 +15,7 @@ from typing import Any
 from coffeedata import control, quality
 from coffeedata.connectors import CONNECTORS
 from coffeedata.lake import Lake, no_files
+from coffeedata.registry import load_seed
 
 # A build passed when its gate row says so and no node failed: quality.builds' rule (and dbt stg_builds'), checked
 # against it in tests/test_admin.py, written here once so the admin reads it through the request's connection.
@@ -745,6 +746,21 @@ def registry_ids(lake: Lake, con, build_id: str) -> set[str] | None:
         return None
     return {r[0] for r in con.execute(
         f"select roaster_id from read_parquet('{f.replace(chr(39), chr(39) * 2)}', hive_partitioning = false)").fetchall()}  # fmt: skip
+
+
+def unlisted(lake: Lake, con, places: list[str]) -> list[str]:
+    """Those of `places` in neither the lake's registry, the seed nor the discovery list: no probe or crawl would find
+    them (registry.current adds a flagged place from `candidates` only)."""
+    found = {r["roaster_id"] for r in load_seed()}
+    for table in ("registry", "candidates"):
+        try:
+            found |= {r[0] for r in con.execute(
+                f"select distinct roaster_id from {lake.scan(table)} where list_contains(?, roaster_id)", [places]
+            ).fetchall()}  # fmt: skip
+        except Exception as e:  # noqa: BLE001 - duckdb.IOException; the table has no files yet
+            if not (no_files(e) or "HTTP 404" in str(e)):
+                raise
+    return [p for p in places if p not in found]
 
 
 def to_json(value: Any) -> str:

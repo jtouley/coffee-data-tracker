@@ -60,9 +60,9 @@ def _serve(app, port: int):
 TO_REVIEW = (
     {"roaster_id": "north-harbor-coffee-and-provisions.example", "name": "North Harbor Coffee & Provisions Company",
      "city": "Boiling Spring Lakes", "state": "NC", "found": "Sells coffee under its own name. Its site says “small-batch roasted”.",
-     "why": "The bags say “roasted in the Carolinas”, but not who roasts them."},
+     "why": "The bags say “roasted in the Carolinas”, but not who roasts them.", "checked": "2026-12-30"},
     {"roaster_id": "pine-street.example", "name": "Pine Street Cafe", "city": "Bend", "state": "OR",
-     "found": "A café that sells coffee under its own name.", "why": "The site doesn’t say who roasts the coffee."},
+     "found": "A café that sells coffee under its own name.", "why": "The site doesn’t say who roasts the coffee.", "checked": "2026-12-30"},
 )  # fmt: skip
 
 

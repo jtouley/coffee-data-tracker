@@ -128,7 +128,7 @@
 {# A flag write, posted at once with Undo in the outcome line (admin.js data-now): for the selected rows (the action
    bar, `data-picks`) or for one place (its ⋯ menu, or its line in Needs review: `name` then says which in the button's label). #}
 {% macro flag(value, label, items=none, cls="text", name="") -%}
-<form class="inline-form" data-write="/api/sources/flags" data-now{% if items is none %} data-picks{% endif %}>
+<form class="inline-form" data-write="/api/sources/flags" data-now{% if items is none %} data-picks{% endif %}{% if name %} data-name="{{ name }}"{% endif %}>
   <input type="hidden" name="key" value="{{ new_key() }}"><input type="hidden" name="flag" value="{{ value }}"><input type="hidden" name="items" value='{{ (items or []) | tojson }}' data-json>
   <button class="btn {{ cls }} inline" type="submit" data-busy="Flagging…"{% if name %} aria-label="{{ label }}: {{ name }}"{% endif %}>{{ label }}</button>
 </form>
