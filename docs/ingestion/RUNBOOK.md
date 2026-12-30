@@ -873,6 +873,9 @@ release. If the publish is what failed, go to **f**.
    gh workflow run weekly -f rollback_to=<build_id>
    ```
 
+   A log that says `it is not served before these tests pass` names a check that had nothing to look at, such as
+   `coverage_claims_match_build` when no claim was read from `marketplace/LISTING.md`. Mend that and build again.
+
 **c. The crawl was bad** (an outage, blocks, roasters not attempted). Up to 4 h per crawl, plus merge and build.
 
 A crawl asks only roasters **without an `ok` or `unavailable` fetch this week**. It repairs failed, skipped and
