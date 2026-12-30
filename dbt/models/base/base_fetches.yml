@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: fetches
-    contract_version: 1.11.0
+    contract_version: 1.12.0
   columns:
   - name: run_date
     data_type: date
@@ -25,6 +25,8 @@ models:
   - name: fetched_at
     data_type: timestamp with time zone
     description: When the attempt started (UTC).
+    data_tests:
+    - not_null
   - name: roaster_id
     data_type: varchar
     description: The roaster's normalized domain.
@@ -105,6 +107,12 @@ models:
       copy at most 30 days old, used because the live file was unreachable: its time, status and age in
       seconds); null before raw 1.7.0.'
   data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - batch_id
+        - roaster_id
+        - fetched_at
   - odcs_check:
       name: odcs__fetches__enum_status
       description: Every status is one the contract lists; another is new, to review.

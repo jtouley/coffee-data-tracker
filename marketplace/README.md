@@ -88,9 +88,9 @@ wholesale (not `PUBLIC_COFFEE`'s rows), and `roasters_with_coffee` the roasters 
 - `coverage_claims_name_metrics` fails the build when a claim names a metric the profile doesn't have: that's a
   bug in the claim or the profile, not drift.
 - A claim whose text isn't in the copy, or has no number, fails CI
-  (`test_the_listings_coverage_claims_parse_and_point_at_their_copy`). In a build it's logged and skipped, and
-  a missing `LISTING.md` is logged and checks nothing: the ingest image copies the file, but the check never
-  stops a build.
+  (`test_the_listings_coverage_claims_parse_and_point_at_their_copy`). In a build it's logged and skipped. A
+  build that could read no claim at all (a missing `LISTING.md`, or none that parses) is kept and not served:
+  nothing compared the copy with it. The ingest image copies the file.
 
 Both results are in the build's record (`builds/`, like every other check) and in the job log.
 

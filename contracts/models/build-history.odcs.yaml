@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-build-history
 name: Coffee Data build history
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -139,18 +139,14 @@ schema:
     description: >-
       How many accept overrides the lake held.
     customProperties:
-    - property: expression
-      value: >-
-        max(value) filter (where unique_id = 'accepted_overrides')
+    - {property: measure, value: {max: value, where: {unique_id: accepted_overrides}}}
   - name: accepted_volume_change
     logicalType: number
     physicalType: double
     description: >-
       Above 0 when it was let through with --accept-volume-change.
     customProperties:
-    - property: expression
-      value: >-
-        max(value) filter (where unique_id = 'accepted_volume_change')
+    - {property: measure, value: {max: value, where: {unique_id: accepted_volume_change}}}
 - name: int_earlier_runs
   physicalName: int_earlier_runs
   physicalType: table

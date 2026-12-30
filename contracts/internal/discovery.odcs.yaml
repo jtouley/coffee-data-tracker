@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-discovery
-version: 1.2.0
+version: 1.2.1
 name: Coffee Data internal discovery contract
 status: active
 domain: coffee
@@ -85,6 +85,8 @@ schema:
     - property: enforcedBy
       value: the writers (Lake.write, Lake.write_partition write new files only)
   customProperties:
+  - property: noKey
+    value: a later record of the same roaster is a new row
   - property: lakeGlob
     value: registry/*/*.parquet
 - name: candidates
@@ -154,6 +156,8 @@ schema:
     - property: enforcedBy
       value: the writers (Lake.write, Lake.write_partition write new files only)
   customProperties:
+  - property: noKey
+    value: no rows yet, so whether a run can record a place twice is not known
   - property: lakeGlob
     value: candidates/*/*.parquet
 - name: probes
@@ -242,6 +246,8 @@ schema:
     - property: enforcedBy
       value: the writers (Lake.write, Lake.write_partition write new files only)
   customProperties:
+  - property: noKey
+    value: a re-probe of the same roaster is a new row
   - property: lakeGlob
     value: probes/*/*.parquet
 authoritativeDefinitions:

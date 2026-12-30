@@ -26,7 +26,7 @@ def staged(folder: Path, project: Path) -> dict[str, str]:
 def compiled(project: Path, work: Path, variables: dict, database: str = "usage") -> dict:
     """The project's manifest with every model's SQL compiled under `variables`. The relations in it are named
     <database>.main.<model>, after the file it is compiled for: an empty build/<database>.duckdb of `work`,
-    the path the project accepts (macros/private_target.sql). `database` is the project's own: usage or importers."""
+    the path the project accepts (only_into in its covenant.yaml). `database` is the project's own: usage or importers."""
     (work / "build").mkdir(parents=True, exist_ok=True)
     run = [sys.executable, "-m", "dbt.cli.main", "compile", "--project-dir", str(project), "--profiles-dir",
            str(project), "--target-path", str(work), "--log-path", str(work), "--no-partial-parse",

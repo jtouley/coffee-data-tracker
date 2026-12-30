@@ -678,7 +678,7 @@ SCHEDULE_ONLY = (ROYAL,)
 DBT_PROJECT = "dbt_importers"
 # The private database's one name and place, relative to the checkout (ROOT), wherever the command runs from: the
 # build writes nowhere else but covenant's folder beside it while it runs (BUILDS), and the project itself refuses any
-# other target (dbt_importers/macros/private_target.sql).
+# other target (only_into in dbt_importers/covenant.yaml).
 DB = "build/importers.duckdb"
 BUILDS = "build/importers-build"
 # Where dbt's output goes by default: never the console (importers.build).

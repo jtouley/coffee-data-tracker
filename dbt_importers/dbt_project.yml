@@ -15,9 +15,9 @@ macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target"]
 
-# Before anything is built: the target is the private database and nothing else (macros/private_target.sql).
+# Before anything is built: the target is the private database and nothing else (only_into in covenant.yaml).
 on-run-start:
-  - "{{ refuse_unless_private_target() }}"
+  - "{{ covenant_only_into() }}"
 
 models:
   coffeedata_importers:

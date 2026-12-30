@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: dec_origin_region_spellings
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: origin_country
     data_type: varchar

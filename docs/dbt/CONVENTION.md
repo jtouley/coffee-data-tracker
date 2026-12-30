@@ -179,8 +179,9 @@ there. With nothing served, or a copy that is gone, such a model has no rows and
   - A model with a contract has its key there (`primaryKey`), and covenant writes the test
     ([section 6](#6-contracts)): `unique_key` for a row that is there twice, and `not_null` on each part for a null.
     Only a key with a part that may be empty has `may_be_empty`.
-  - A table that holds one row has no key. Its contract has the rule `one_row` (`rowCount`, `mustBe: 1`), which also
-    fails on an empty table.
+  - A table that holds one row has no key. Its contract says `grain: []`, and covenant writes the test (`one_row`), which
+    also fails on an empty table.
+  - A raw table whose rows can repeat has no key either. Its contract says why (`noKey`).
   - Never `unique` over `a || '|' || b`. A null part makes the whole expression null, and `unique` skips nulls, so
     the rows most likely to be wrong pass. It also reads `('a|b', 'c')` and `('a', 'b|c')` as one key.
 - **A test holds this.** `tests/test_dbt.py::test_every_model_has_a_description_and_a_grain_test` reads the
@@ -196,6 +197,10 @@ there. With nothing served, or a copy that is gone, such a model has no rows and
   `-- depends_on: {{ ref('run_completeness') }}`. Without that line dbt sees the dependency only when the var is
   set, so lineage, `--select model+` and the build order would depend on runtime vars. The same goes for a ref
   inside a macro the test calls.
+- **A test with nothing to judge says so.** dbt passes a test whose query gives no row, also when the var it needs is
+  empty. Such a test gives `{{ covenant_not_evaluated('what is missing') }}` there, and before a query that needs rows
+  to judge stands `covenant_judges_if` (without them it was not evaluated) or `covenant_skips_if` (without them there is
+  nothing to do). covenant holds a build whose error test was not evaluated; one that warns is only named.
 - **No silent drops.** A row-removing `where` in staging, intermediate, a dimension or a fact names a flag that
   stays visible downstream, or is a null-key filter with a warn test that counts what it removes.
 

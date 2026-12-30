@@ -18,6 +18,7 @@ contracted_layers: []
 layer_exceptions:
   int_usage_roaster_weeks: "the roaster volume band judges the click-outs a report shows, so it reads the mart"
 build:
+  only_into: [build/usage.duckdb, build/usage-build]  # never a public database, by hand or by covenant
   private: true  # what dbt says can quote a search, so it stays in a file
   tests: after  # a failed check, the detector's above all, never stops a report from being built
   command: coffeedata usage-build

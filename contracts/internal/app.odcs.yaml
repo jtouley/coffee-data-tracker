@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-app
-version: 1.2.0
+version: 1.2.1
 name: Coffee Data internal app contract
 status: active
 domain: coffee
@@ -136,6 +136,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a correction or a retraction is a new record of the same shot_id
   - property: lakeGlob
     value: shots/*.parquet
 - name: equipment
@@ -215,6 +217,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a correction is a new record of the same equipment_id
   - property: lakeGlob
     value: equipment/*.parquet
 - name: bags
@@ -290,6 +294,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a correction is a new record of the same bag_id
   - property: lakeGlob
     value: bags/*.parquet
 authoritativeDefinitions:

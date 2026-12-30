@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: screen_products
-    contract_version: 1.5.0
+    contract_version: 1.5.1
   columns:
   - name: screen_id
     data_type: varchar

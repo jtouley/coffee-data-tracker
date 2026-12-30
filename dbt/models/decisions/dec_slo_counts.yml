@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: dec_slo_counts
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: run_date
     data_type: date

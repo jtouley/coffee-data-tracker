@@ -3,7 +3,7 @@ select
     cast(src."user_id" as varchar) as "user_id",
     cast(src."bag_id" as varchar) as "bag_id",
     cast(count(*) as bigint) as "shot_count",
-    cast((count(*) filter (where extraction_time_bucket = 'target')) as bigint) as "shots_in_window",
+    cast(count(*) filter (where src."extraction_time_bucket" = 'target') as bigint) as "shots_in_window",
     cast(min(src."brewed_at") as timestamp with time zone) as "first_shot_at",
     cast(max(src."brewed_at") as timestamp with time zone) as "last_shot_at",
     cast((round(cast(avg(rating) as decimal(38, 8)), 2)) as double) as "avg_rating",

@@ -71,7 +71,7 @@ inputPorts:
         description: How product catalogs are read and attributed.
   # The lake's own tables that the public ones are made from. Their contracts are public, their rows are not.
   - name: fetches
-    version: 1.11.0
+    version: 1.12.0
     contractId: fetches
     tags: [product-catalogs]
     customProperties:
@@ -81,7 +81,7 @@ inputPorts:
           went: read, read in part or not, and how many products and coffees it held. That decides a roaster's status
           and last read, and whether a coffee is still listed. The record itself, with its errors, is not published.
   - name: snapshots
-    version: 1.11.0
+    version: 1.12.0
     contractId: snapshots
     tags: [product-catalogs]
     customProperties:
@@ -90,7 +90,7 @@ inputPorts:
           Each product as its store listed it on a read, kept privately. The public tables take the facts a shopper
           sees: its name, link, bags, prices, whether it is in stock, and when it was first and last seen.
   - name: bodies
-    version: 1.11.0
+    version: 1.12.0
     contractId: bodies
     tags: [product-catalogs]
     customProperties:
@@ -99,7 +99,7 @@ inputPorts:
           The stores' product descriptions, kept privately. They help to tell whether a product is a coffee and what
           it is made of. The text is not published.
   - name: enrichments
-    version: 1.3.0
+    version: 1.3.1
     contractId: enrichments
     tags: [product-catalogs]
     customProperties:
@@ -108,7 +108,7 @@ inputPorts:
           What was read out of each description: origin, process, varietals, elevation, roast, tasting notes. These
           are published, with how they were read (attributes_source).
   - name: verdicts
-    version: 1.2.1
+    version: 1.2.2
     contractId: verdicts
     tags: [product-catalogs]
     customProperties:
@@ -117,7 +117,7 @@ inputPorts:
           Claude's answer to whether a product is a coffee. It decides which products are published, and is not
           published itself.
   - name: registry
-    version: 1.2.0
+    version: 1.2.1
     contractId: registry
     tags: [roaster-discovery]
     customProperties:
@@ -126,7 +126,7 @@ inputPorts:
           The roasters that discovery found or the owner added. The public tables take a roaster's name, city and
           state from its open sources only, and leave out one that opted out.
   - name: candidates
-    version: 1.2.0
+    version: 1.2.1
     contractId: candidates
     tags: [roaster-discovery]
     customProperties:
@@ -135,7 +135,7 @@ inputPorts:
           The places a discovery run read. Only one that the owner flagged as a roaster is used, as a row of registry
           is.
   - name: probes
-    version: 1.2.0
+    version: 1.2.1
     contractId: probes
     tags: [roaster-discovery]
     customProperties:
@@ -144,7 +144,7 @@ inputPorts:
           The checks of a roaster's site. The public tables take its platform and whether it answers from them, and
           they show which addresses are one store. The addresses are not published.
   - name: run_overrides
-    version: 1.2.1
+    version: 1.3.0
     contractId: run_overrides
     tags: [product-catalogs]
     customProperties:

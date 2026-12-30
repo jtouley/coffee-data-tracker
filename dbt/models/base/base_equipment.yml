@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: equipment
-    contract_version: 1.2.0
+    contract_version: 1.2.1
   columns:
   - name: equipment_id
     data_type: varchar

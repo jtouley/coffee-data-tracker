@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-decisions
 name: Coffee Data decisions
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -1695,9 +1695,7 @@ schema:
       How many families of rules support taking it off.
     required: true
     customProperties:
-    - property: expression
-      value: >-
-        count(distinct family) filter (where polarity = 'supports')
+    - {property: measure, value: {count_distinct: family, where: {polarity: supports}}}
   - name: supports
     logicalType: integer
     physicalType: bigint
@@ -1705,9 +1703,7 @@ schema:
       How many flags support taking it off.
     required: true
     customProperties:
-    - property: expression
-      value: >-
-        count(*) filter (where polarity = 'supports')
+    - {property: measure, value: {count: rows, where: {polarity: supports}}}
   - name: doubts
     logicalType: integer
     physicalType: bigint
@@ -1715,9 +1711,7 @@ schema:
       How many flags doubt that.
     required: true
     customProperties:
-    - property: expression
-      value: >-
-        count(*) filter (where polarity = 'doubts')
+    - {property: measure, value: {count: rows, where: {polarity: doubts}}}
   - name: restores
     logicalType: integer
     physicalType: bigint
@@ -1725,9 +1719,7 @@ schema:
       How many flags ask to put it back.
     required: true
     customProperties:
-    - property: expression
-      value: >-
-        count(*) filter (where polarity = 'restore')
+    - {property: measure, value: {count: rows, where: {polarity: restore}}}
   - name: evidence_hash
     logicalType: string
     physicalType: varchar
@@ -2327,35 +2319,35 @@ schema:
     description: >-
       Those the run left as unavailable.
     customProperties:
-    - {property: expression, value: "count(*) filter (where outcome = 'unavailable')"}
+    - {property: measure, value: {count: rows, where: {outcome: unavailable}}}
   - name: quarantined
     logicalType: integer
     physicalType: bigint
     description: >-
       Those the run left as quarantined.
     customProperties:
-    - {property: expression, value: "count(*) filter (where outcome = 'quarantined')"}
+    - {property: measure, value: {count: rows, where: {outcome: quarantined}}}
   - name: challenged
     logicalType: integer
     physicalType: bigint
     description: >-
       Those the run left as challenged.
     customProperties:
-    - {property: expression, value: "count(*) filter (where outcome = 'challenged')"}
+    - {property: measure, value: {count: rows, where: {outcome: challenged}}}
   - name: failed
     logicalType: integer
     physicalType: bigint
     description: >-
       Those the run left as failed.
     customProperties:
-    - {property: expression, value: "count(*) filter (where outcome = 'failed')"}
+    - {property: measure, value: {count: rows, where: {outcome: failed}}}
   - name: not_attempted
     logicalType: integer
     physicalType: bigint
     description: >-
       Those the run left as not_attempted.
     customProperties:
-    - {property: expression, value: "count(*) filter (where outcome = 'not_attempted')"}
+    - {property: measure, value: {count: rows, where: {outcome: not_attempted}}}
   - name: is_build_run
     logicalType: boolean
     physicalType: boolean

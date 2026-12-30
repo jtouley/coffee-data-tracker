@@ -174,7 +174,8 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
     comment, one `metric: text` line per number) are within 15% (`claim_tolerance`) of this build's
     `mart_build_profile`. It only warns, and `coffeedata build` prints the file and line to update, with the
     build's number rounded for the copy;
-    `coverage_claims_name_metrics` fails the build if a claim names a metric the profile doesn't have;
+    `coverage_claims_name_metrics` fails the build if a claim names a metric the profile doesn't have, and holds one
+    for which no claim could be read;
   - the facts-only guardrail and the enforced dbt contracts on the public tables.
 
   [covenant](https://github.com/jtouley/covenant) makes the build (`src/coffeedata/build.py`, `covenant.yaml`). It

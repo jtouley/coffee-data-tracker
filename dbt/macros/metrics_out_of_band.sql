@@ -13,7 +13,11 @@
 {# The refs below sit inside the var check (as_of_run); the three lines above declare them whatever the vars, so a
     test that calls this macro depends on its models in dbt's graph (docs/dbt/CONVENTION.md, section 5). #}
 {%- set share_halfwidth = min_share_halfwidth if min_share_halfwidth is not none else var('band_min_share_halfwidth') %}
-{%- if var('as_of_run') and not var('accept_volume_change') %}
+{%- if var('accept_volume_change') %}
+{{ covenant_skips_if('true', 'the change of volume was accepted for this build') }}
+select 1 as skipped where false
+{%- elif var('as_of_run') %}
+{{ covenant_skips_if('not exists (from ' ~ ref('int_metric_bands') ~ ' where builds >= ' ~ var('band_min_builds') ~ ')', 'too few builds passed before this one for a band') }}
 select
     r.metric, r.value as current_value, b.median_value, b.mad, b.builds,
     r.metric in ('listed_coffees', 'in_stock_coffees', 'roasters_with_coffee') as is_volume,
@@ -39,6 +43,6 @@ where
             and o.value > (select max(accepted_overrides) from {{ ref('int_build_marks') }})
     )
 {% else %}
-select 1 as skipped where false
+{{ covenant_not_evaluated('no run was named to check (as_of_run)') }}
 {% endif %}
 {%- endmacro %}

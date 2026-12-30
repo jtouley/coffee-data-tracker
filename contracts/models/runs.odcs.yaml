@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-runs
 name: Coffee Data runs and records
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: coffee
 tags:
@@ -1182,7 +1182,7 @@ schema:
     description: >-
       The most products an ok attempt read in the run.
     customProperties:
-    - {property: expression, value: max(products) filter (where status = 'ok')}
+    - {property: measure, value: {max: products, where: {status: ok}}}
   - name: read_catalog
     logicalType: boolean
     physicalType: boolean

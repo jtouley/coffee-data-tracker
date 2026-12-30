@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-verdict
-version: 1.2.1
+version: 1.2.2
 name: Coffee Data internal verdict contract
 status: active
 domain: coffee
@@ -66,6 +66,8 @@ schema:
     - property: enforcedBy
       value: the writer (verdict.py writes new files only)
   customProperties:
+  - property: noKey
+    value: a new model or definition decides the same input_hash again, as a new row
   - property: lakeGlob
     value: verdicts/*/*.parquet
 - name: verdict_batches

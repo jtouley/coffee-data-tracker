@@ -36,7 +36,7 @@ from .importers import MAIN_DB, PUBLIC_FOLDERS, SERVED_DB
 
 DBT_PROJECT = "dbt_usage"
 # The private database's one name and place, relative to the checkout; the project refuses any other but the one
-# covenant builds, in its own folder beside it while it runs (BUILDS; dbt_usage/macros/private_target.sql).
+# covenant builds, in its own folder beside it while it runs (BUILDS; only_into in dbt_usage/covenant.yaml).
 DB = "build/usage.duckdb"
 BUILDS = "build/usage-build"
 # Where the locked geo files are kept between builds (not committed: build/ is ignored).

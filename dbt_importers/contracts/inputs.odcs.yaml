@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: importers-inputs
 name: 'Importers: what the rules read'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -47,78 +47,67 @@ schema:
     physicalType: VARCHAR
     description: The cell under the header Name.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Name')
+    - {property: measure, value: {max: cell_text, where: {column_name: Name}}}
   - name: ci_notes
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Notes.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Notes')
+    - {property: measure, value: {max: cell_text, where: {column_name: Notes}}}
   - name: ci_origin
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Origin.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Origin')
+    - {property: measure, value: {max: cell_text, where: {column_name: Origin}}}
   - name: ci_process
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Process.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Process')
+    - {property: measure, value: {max: cell_text, where: {column_name: Process}}}
   - name: ci_certification
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Certification.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Certification')
+    - {property: measure, value: {max: cell_text, where: {column_name: Certification}}}
   - name: ia_product
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Product.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Product')
+    - {property: measure, value: {max: cell_text, where: {column_name: Product}}}
   - name: ia_distinction
     logicalType: string
     physicalType: VARCHAR
     description: The cell under the header Distinction.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'Distinction')
+    - {property: measure, value: {max: cell_text, where: {column_name: Distinction}}}
   - name: royal_title
     logicalType: string
     physicalType: VARCHAR
     description: Royal's title.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'title')
+    - {property: measure, value: {max: cell_text, where: {column_name: title}}}
   - name: royal_tags
     logicalType: string
     physicalType: VARCHAR
     description: Royal's tags.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'tags')
+    - {property: measure, value: {max: cell_text, where: {column_name: tags}}}
   - name: royal_product_type
     logicalType: string
     physicalType: VARCHAR
     description: Royal's product_type.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'product_type')
+    - {property: measure, value: {max: cell_text, where: {column_name: product_type}}}
   - name: royal_body_text
     logicalType: string
     physicalType: VARCHAR
     description: Royal's body_text.
     customProperties:
-    - property: expression
-      value: max(cell_text) filter (where column_name = 'body_text')
+    - {property: measure, value: {max: cell_text, where: {column_name: body_text}}}
 - name: int_importer_inputs
   physicalName: int_importer_inputs
   physicalType: table

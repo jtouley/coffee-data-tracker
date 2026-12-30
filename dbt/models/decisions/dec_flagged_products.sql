@@ -2,10 +2,10 @@
 select
     cast(src."coffee_id" as varchar) as "coffee_id",
     cast(min(src."roaster_id") as varchar) as "roaster_id",
-    cast((count(distinct family) filter (where polarity = 'supports')) as bigint) as "supports_families",
-    cast((count(*) filter (where polarity = 'supports')) as bigint) as "supports",
-    cast((count(*) filter (where polarity = 'doubts')) as bigint) as "doubts",
-    cast((count(*) filter (where polarity = 'restore')) as bigint) as "restores",
+    cast(count(distinct src."family") filter (where src."polarity" = 'supports') as bigint) as "supports_families",
+    cast(count(*) filter (where src."polarity" = 'supports') as bigint) as "supports",
+    cast(count(*) filter (where src."polarity" = 'doubts') as bigint) as "doubts",
+    cast(count(*) filter (where src."polarity" = 'restore') as bigint) as "restores",
     cast((md5(min(roaster_id) || '|' || string_agg(rule || ':' || direction || ':' || coalesce(evidence_key, ''), '|' order by rule, direction, evidence_key))) as varchar) as "evidence_hash"
 from {{ ref('dec_flags') }} as src
 group by

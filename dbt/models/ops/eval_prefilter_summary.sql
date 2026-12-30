@@ -2,9 +2,9 @@
 select
     cast(src."direction" as varchar) as "direction",
     cast(count(src."coffee_id") as bigint) as "products",
-    cast((count(coffee_id) filter (where claude = 'coffee')) as bigint) as "claude_coffee",
-    cast((count(coffee_id) filter (where claude = 'not_coffee')) as bigint) as "claude_not_coffee",
-    cast((count(coffee_id) filter (where claude = 'no_verdict')) as bigint) as "no_verdict",
+    cast(count(src."coffee_id") filter (where src."claude" = 'coffee') as bigint) as "claude_coffee",
+    cast(count(src."coffee_id") filter (where src."claude" = 'not_coffee') as bigint) as "claude_not_coffee",
+    cast(count(src."coffee_id") filter (where src."claude" = 'no_verdict') as bigint) as "no_verdict",
     cast(count(src."coffee_id") filter (where src."is_coffee_after") as bigint) as "back_in_catalog"
 from {{ ref('eval_prefilter_moves') }} as src
 group by

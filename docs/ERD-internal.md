@@ -1693,9 +1693,10 @@ erDiagram
     }
     base_bodies
     base_builds {
-        varchar build_id
+        varchar build_id PK
         varchar invocation_id
-        varchar unique_id
+        varchar kind PK
+        varchar unique_id PK
         varchar ci_run_id
     }
     base_candidates {
@@ -1713,8 +1714,9 @@ erDiagram
         varchar user_id
     }
     base_fetches {
-        varchar batch_id
-        varchar roaster_id
+        varchar batch_id PK
+        timestamp_with_time_zone fetched_at PK
+        varchar roaster_id PK
         struct_list http_statuses "nested: base_fetches__http_statuses"
         struct_list blocks "nested: base_fetches__blocks"
         struct_list crawl_delays "nested: base_fetches__crawl_delays"
@@ -1825,7 +1827,9 @@ erDiagram
         varchar roaster_id
     }
     base_serving_log {
-        varchar build_id
+        timestamp_with_time_zone served_at PK
+        varchar action PK
+        varchar build_id PK
         varchar previous_build_id
         varchar ci_run_id
     }
@@ -1852,23 +1856,23 @@ erDiagram
 |---|---|---|---|---|---|
 | `base_bags` | base | 13 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
 | `base_bodies` | base | 3 | Not stated in the model's description. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
-| `base_builds` | base | 25 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
+| `base_builds` | base | 25 | Not stated in the model's description. | unique_key: build_id, kind, unique_id | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
 | `base_candidates` | base | 11 | The discovery source list: every place a discovery run read, roasters and cafes alike, one row per website domain and run. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
 | `base_chain_overrides` | base | 2 | Not stated in the model's description. | unique_key: roaster_id | [contracts/internal/chains.odcs.yaml](../contracts/internal/chains.odcs.yaml) |
 | `base_enrichments` | base | 17 | Not stated in the model's description. | none tested | [contracts/internal/enrichment.odcs.yaml](../contracts/internal/enrichment.odcs.yaml) |
 | `base_equipment` | base | 14 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
-| `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | unique_key: batch_id, roaster_id, fetched_at | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
 | `base_keyword_filters` | base | 4 | The owner's keyword filters (coffeedata.classify.KeywordFilter), one row per filter of the build's snapshot or of the served build's. | unique_key: field, phrase | [contracts/internal/prefilter.odcs.yaml](../contracts/internal/prefilter.odcs.yaml) |
 | `base_owner_decisions` | base | 4 | The owner's include and exclude decisions a build applies, one row per subject, from the snapshot it was handed (docs/design/admin-registry.md, 2.4), whose digest coffeedata.decisions checked first. | unique_key: subject_kind, subject | [contracts/internal/decisions.odcs.yaml](../contracts/internal/decisions.odcs.yaml) |
 | `base_probes` | base | 9 | Not stated in the model's description. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
 | `base_registry` | base | 11 | Roasters added to the registry by discovery (overture-&lt;release&gt;, osm) or by hand (manual), one row per record. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
 | `base_roaster_list` | base | 15 | The hand-kept and Overture-derived roasters the registry starts from, one row per roaster. | unique_key: roaster_id | [contracts/internal/roasters.odcs.yaml](../contracts/internal/roasters.odcs.yaml) |
-| `base_run_manifests` | base | 9 | What an ingest set out to fetch, written before its first request: one row per roaster. | none tested | [contracts/internal/manifest.odcs.yaml](../contracts/internal/manifest.odcs.yaml) |
+| `base_run_manifests` | base | 9 | What an ingest set out to fetch, written before its first request: one row per roaster. | unique_key (warn, not a key): manifest_id, roaster_id | [contracts/internal/manifest.odcs.yaml](../contracts/internal/manifest.odcs.yaml) |
 | `base_run_overrides` | base | 6 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
 | `base_screen_products` | base | 11 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
 | `base_screen_verdicts` | base | 8 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
 | `base_screens` | base | 23 | Not stated in the model's description. | none tested | [contracts/internal/screen.odcs.yaml](../contracts/internal/screen.odcs.yaml) |
-| `base_serving_log` | base | 9 | One row per serve, publish, rollback or re-export: which release customers got, when, why, from whom, and what it replaced. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
+| `base_serving_log` | base | 9 | One row per serve, publish, rollback or re-export: which release customers got, when, why, from whom, and what it replaced. | unique_key: served_at, build_id, action | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
 | `base_shots` | base | 23 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
 | `base_verdicts` | base | 5 | Not stated in the model's description. | none tested | [contracts/internal/verdict.odcs.yaml](../contracts/internal/verdict.odcs.yaml) |
 
@@ -1880,17 +1884,17 @@ erDiagram
 | `base_bags.coffee_id` | no |
 | `base_bags.photo_id` | no |
 | `base_bags.user_id` | no |
-| `base_builds.build_id` | no |
+| `base_builds.build_id` | yes |
 | `base_builds.ci_run_id` | no |
 | `base_builds.invocation_id` | no |
-| `base_builds.unique_id` | no |
+| `base_builds.unique_id` | yes |
 | `base_candidates.roaster_id` | no |
 | `base_enrichments.product_id` | no |
 | `base_enrichments.roaster_id` | no |
 | `base_equipment.equipment_id` | no |
 | `base_equipment.user_id` | no |
-| `base_fetches.batch_id` | no |
-| `base_fetches.roaster_id` | no |
+| `base_fetches.batch_id` | yes |
+| `base_fetches.roaster_id` | yes |
 | `base_owner_decisions.decision_id` | no |
 | `base_probes.batch_id` | no |
 | `base_probes.roaster_id` | no |
@@ -1907,7 +1911,7 @@ erDiagram
 | `base_screens.batch_id` | no |
 | `base_screens.roaster_id` | no |
 | `base_screens.screen_id` | no |
-| `base_serving_log.build_id` | no |
+| `base_serving_log.build_id` | yes |
 | `base_serving_log.ci_run_id` | no |
 | `base_serving_log.previous_build_id` | no |
 | `base_shots.bag_id` | no |

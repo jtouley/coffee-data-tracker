@@ -18,5 +18,6 @@ from (
 )
 where '{{ var("verdict_model") }}' <> '' and listed > 0 and verdict_share < {{ var('min_verdict_share') }}
 {% else %}
+{{ covenant_skips_if('true', 'this build may do with the rules alone (require_verdicts)') }}
 select 1 as skipped where false
 {% endif %}

@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-manifest
-version: 1.6.0
+version: 2.0.0
 name: Coffee Data internal manifest contract
 status: active
 domain: coffee
@@ -31,7 +31,16 @@ schema:
   - name: manifest_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
     description: One ingest invocation.
+    customProperties:
+    - property: promises
+      value:
+        required:
+          severity: warning
+          reason: the crawl success SLO it feeds measures and never blocks (docs/TRIAGE.md)
   - name: started_at
     logicalType: timestamp
     logicalTypeOptions:
@@ -42,7 +51,16 @@ schema:
   - name: roaster_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
     description: The roaster's normalized domain.
+    customProperties:
+    - property: promises
+      value:
+        required:
+          severity: warning
+          reason: the crawl success SLO it feeds measures and never blocks (docs/TRIAGE.md)
   - name: status
     logicalType: string
     physicalType: string
@@ -69,6 +87,11 @@ schema:
     physicalType: string
     description: The code that wrote it.
   customProperties:
+  - property: promises
+    value:
+      primaryKey:
+        severity: warning
+        reason: the crawl success SLO it feeds measures and never blocks (docs/TRIAGE.md)
   - property: lakeGlob
     value: run_manifests/*/*.parquet
 - name: job_manifests

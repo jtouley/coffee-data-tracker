@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: builds
-    contract_version: 1.2.1
+    contract_version: 1.3.0
   columns:
   - name: build_id
     data_type: varchar
@@ -99,3 +99,10 @@ models:
   - name: verdicts_in_flight
     data_type: bigint
     description: Product versions still awaiting Claude's verdict, so classified by the rules.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - build_id
+        - kind
+        - unique_id

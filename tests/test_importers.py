@@ -816,9 +816,9 @@ def test_importer_models_are_built_only_in_their_own_project_and_database():
     outputs = profile[private["profile"]]["outputs"]
     assert [o["path"] for o in outputs.values()] == ["{{ env_var('COVENANT_WAREHOUSE') }}"]
     # ... and the project refuses, before building anything, any value but its one fixed file
-    assert private["on-run-start"] == ["{{ refuse_unless_private_target() }}"]
-    macro = (root / "dbt_importers/macros/private_target.sql").read_text()
-    assert f"set fixed = '{importers.DB}'" in macro
+    assert private["on-run-start"] == ["{{ covenant_only_into() }}"]
+    allowed = yaml.safe_load((root / "dbt_importers/covenant.yaml").read_text())["build"]["only_into"]
+    assert allowed == [importers.DB, importers.BUILDS]
     assert importers.DB == "build/importers.duckdb"
     assert importers.DB not in (importers.MAIN_DB, importers.SERVED_DB)
     from coffeedata import cli as cli_module
@@ -979,7 +979,10 @@ def test_an_interrupted_builds_work_tables_never_stop_the_next(tmp_path):
         )  # fmt: skip
         assert (r.returncode == 0) is ok, r.stdout[-2000:]
         if not ok:
-            assert "holds tables the importers project doesn't own (dim_coffee__dbt_tmp)" in r.stdout
+            assert (
+                "holds tables that are not of the project coffeedata_importers: dim_coffee__dbt_tmp"
+                in r.stdout
+            )
 
 
 @needs_dbt

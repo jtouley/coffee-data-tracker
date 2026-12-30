@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: dec_flagged_products
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: coffee_id
     data_type: varchar

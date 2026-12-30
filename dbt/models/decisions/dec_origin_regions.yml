@@ -14,7 +14,7 @@ models:
       enforced: true
   meta:
     contract: dec_origin_regions
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: region_country
     data_type: varchar

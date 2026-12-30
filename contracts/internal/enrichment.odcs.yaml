@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-enrichment
-version: 1.3.0
+version: 1.3.1
 name: Coffee Data internal enrichment contract
 status: active
 domain: coffee
@@ -121,6 +121,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a description can be read again; staging takes one row for each
   - property: lakeGlob
     value: enrichments/*/*/*.parquet
 authoritativeDefinitions:

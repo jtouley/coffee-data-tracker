@@ -17,9 +17,9 @@ test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target"]
 
-# Before anything is built: the target is the private database and nothing else (macros/private_target.sql).
+# Before anything is built: the target is the private database and nothing else (only_into in covenant.yaml).
 on-run-start:
-  - "{{ refuse_unless_private_target() }}"
+  - "{{ covenant_only_into() }}"
 
 vars:
   # The day of the build, for the freshness warning (empty: no check). Never the wall clock inside a model.

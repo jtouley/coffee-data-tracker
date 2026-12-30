@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: int_earlier_runs
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: roaster_id
     data_type: varchar

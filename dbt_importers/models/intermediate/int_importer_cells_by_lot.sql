@@ -3,17 +3,17 @@ select
     cast(src."week" as date) as "week",
     cast(src."importer" as varchar) as "importer",
     cast(src."row" as integer) as "row",
-    cast((max(cell_text) filter (where column_name = 'Name')) as varchar) as "ci_name",
-    cast((max(cell_text) filter (where column_name = 'Notes')) as varchar) as "ci_notes",
-    cast((max(cell_text) filter (where column_name = 'Origin')) as varchar) as "ci_origin",
-    cast((max(cell_text) filter (where column_name = 'Process')) as varchar) as "ci_process",
-    cast((max(cell_text) filter (where column_name = 'Certification')) as varchar) as "ci_certification",
-    cast((max(cell_text) filter (where column_name = 'Product')) as varchar) as "ia_product",
-    cast((max(cell_text) filter (where column_name = 'Distinction')) as varchar) as "ia_distinction",
-    cast((max(cell_text) filter (where column_name = 'title')) as varchar) as "royal_title",
-    cast((max(cell_text) filter (where column_name = 'tags')) as varchar) as "royal_tags",
-    cast((max(cell_text) filter (where column_name = 'product_type')) as varchar) as "royal_product_type",
-    cast((max(cell_text) filter (where column_name = 'body_text')) as varchar) as "royal_body_text"
+    cast(max(src."cell_text") filter (where src."column_name" = 'Name') as varchar) as "ci_name",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Notes') as varchar) as "ci_notes",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Origin') as varchar) as "ci_origin",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Process') as varchar) as "ci_process",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Certification') as varchar) as "ci_certification",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Product') as varchar) as "ia_product",
+    cast(max(src."cell_text") filter (where src."column_name" = 'Distinction') as varchar) as "ia_distinction",
+    cast(max(src."cell_text") filter (where src."column_name" = 'title') as varchar) as "royal_title",
+    cast(max(src."cell_text") filter (where src."column_name" = 'tags') as varchar) as "royal_tags",
+    cast(max(src."cell_text") filter (where src."column_name" = 'product_type') as varchar) as "royal_product_type",
+    cast(max(src."cell_text") filter (where src."column_name" = 'body_text') as varchar) as "royal_body_text"
 from {{ ref('stg_importer_cells') }} as src
 group by
     src."week",

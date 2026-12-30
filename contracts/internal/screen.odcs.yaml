@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-screen
-version: 1.5.0
+version: 1.5.1
 name: Coffee Data internal screen contract
 status: active
 domain: coffee
@@ -178,6 +178,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a flush retried after a partial write stores a screen again; staging takes one row for each screen_id
   - property: lakeGlob
     value: screens/*/*.parquet
 - name: screen_products
@@ -275,6 +277,9 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a flush retried after a partial write stores a product again; staging takes one row for each screen_id and
+      product_id
   - property: lakeGlob
     value: screen_products/*/*.parquet
 - name: screen_verdict_batches
@@ -407,6 +412,8 @@ schema:
     dimension: consistency
     severity: error
   customProperties:
+  - property: noKey
+    value: a new model or definition decides the same screen again, as a new row
   - property: lakeGlob
     value: screen_verdicts/*/*.parquet
 authoritativeDefinitions:

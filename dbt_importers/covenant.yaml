@@ -20,6 +20,7 @@ layers:
   marts: {dir: marts}
 contracted_layers: []
 build:
+  only_into: [build/importers.duckdb, build/importers-build]  # never a public database, by hand or by covenant
   private: true  # what dbt says can quote a lot's value, so it stays in a file
   tests: with  # what reads a model whose check failed isn't built: no database is kept then
   unit_tests: false  # the tests run them (importers.build(unit_tests=True))

@@ -184,7 +184,7 @@ def variables(lake: Lake, extra: Mapping[str, Any] | None = None) -> dict[str, A
         # verdicts_cover_catalog: fails a build with no verdict model, or too few listed coffees decided by one,
         # unless rules only is explicitly allowed (cmd_build's --allow-rules-only overrides this).
         "require_verdicts": not verdict.rules_only_allowed(lake.url),
-        "coverage_claims": quality.coverage_claims(strict=False),  # never stops a build
+        "coverage_claims": quality.coverage_claims(strict=False),  # none read: covenant holds the build
         "rules": rules.dbt_var(None),  # cmd_build passes the snapshot's settings
     } | dict(extra or {})
 

@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-ops
 name: Coffee Data ops tables
-version: 1.2.0
+version: 1.3.0
 status: active
 domain: coffee
 tags:
@@ -219,15 +219,6 @@ schema:
     value:
       run: {model: int_build_run, 'on': {}}
   - {property: grain, value: []}
-  quality:
-  - name: one_row
-    description: >-
-      Exactly one row. mart_build_profile reads each figure from it once.
-    type: library
-    metric: rowCount
-    dimension: completeness
-    severity: error
-    mustBe: 1
   properties:
   - name: listed
     logicalType: integer
@@ -316,15 +307,6 @@ schema:
   customProperties:
   - {property: source, value: run_completeness}
   - {property: grain, value: []}
-  quality:
-  - name: one_row
-    description: >-
-      Exactly one row. mart_build_profile reads each figure from it once.
-    type: library
-    metric: rowCount
-    dimension: completeness
-    severity: error
-    mustBe: 1
   properties:
   - name: expected
     logicalType: integer
@@ -517,15 +499,6 @@ schema:
     value:
       newest: {model: profile_newest_run, 'on': {}}
   - {property: grain, value: []}
-  quality:
-  - name: one_row
-    description: >-
-      Exactly one row. mart_build_profile reads each figure from it once.
-    type: library
-    metric: rowCount
-    dimension: completeness
-    severity: error
-    mustBe: 1
   properties:
   - name: suspects
     logicalType: integer
@@ -545,15 +518,6 @@ schema:
   customProperties:
   - {property: source, value: run_overrides}
   - {property: grain, value: []}
-  quality:
-  - name: one_row
-    description: >-
-      Exactly one row. mart_build_profile reads each figure from it once.
-    type: library
-    metric: rowCount
-    dimension: completeness
-    severity: error
-    mustBe: 1
   properties:
   - name: overrides
     logicalType: integer
@@ -936,25 +900,19 @@ schema:
     physicalType: bigint
     description: Of them, the ones Claude calls coffee.
     customProperties:
-    - property: expression
-      value: >-
-        count(coffee_id) filter (where claude = 'coffee')
+    - {property: measure, value: {count: coffee_id, where: {claude: coffee}}}
   - name: claude_not_coffee
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones Claude calls not coffee.
     customProperties:
-    - property: expression
-      value: >-
-        count(coffee_id) filter (where claude = 'not_coffee')
+    - {property: measure, value: {count: coffee_id, where: {claude: not_coffee}}}
   - name: no_verdict
     logicalType: integer
     physicalType: bigint
     description: Of them, the ones with no verdict yet, or an unsure one.
     customProperties:
-    - property: expression
-      value: >-
-        count(coffee_id) filter (where claude = 'no_verdict')
+    - {property: measure, value: {count: coffee_id, where: {claude: no_verdict}}}
   - name: back_in_catalog
     logicalType: integer
     physicalType: bigint

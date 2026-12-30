@@ -151,10 +151,10 @@ erDiagram
     }
     base_snapshots {
         date run_date
-        varchar batch_id
+        varchar batch_id PK
         timestamp_with_time_zone fetched_at
-        varchar roaster_id
-        varchar product_id
+        varchar roaster_id PK
+        varchar product_id PK
         varchar title
         struct_list variants "nested: base_snapshots__variants"
         boolean is_coffee
@@ -192,7 +192,7 @@ erDiagram
 | `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `fct_shot` | personal | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique_key: shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `dim_equipment` | personal | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique_key: equipment_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
-| `base_snapshots` | base | 18 | One row per fetch batch and product: every product a store listed at that fetch, coffee or not. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `base_snapshots` | base | 18 | One row per fetch batch and product: every product a store listed at that fetch, coffee or not. | unique_key: batch_id, roaster_id, product_id | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
 
 ## Derived keys
 
@@ -226,6 +226,7 @@ Declared on the models in this diagram:
 
 | Invariant | Test | Severity | Declared in |
 |---|---|---|---|
+| `base_snapshots` has one row per (batch_id, roaster_id, product_id) | `unique_key` | error | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
 | `dim_coffee` has one row per (coffee_id) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
 | `dim_equipment` has one row per (equipment_id) | `unique_key` | error | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
 | `dim_roaster.canonical_roaster_id` is a `dim_roaster.roaster_id` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
@@ -254,9 +255,9 @@ nested or external value (a variant, a build, a user).
 
 | Column | Part of the entity's key |
 |---|---|
-| `base_snapshots.batch_id` | no |
-| `base_snapshots.product_id` | no |
-| `base_snapshots.roaster_id` | no |
+| `base_snapshots.batch_id` | yes |
+| `base_snapshots.product_id` | yes |
+| `base_snapshots.roaster_id` | yes |
 | `dim_coffee.product_id` | no |
 | `dim_coffee.release_build_id` | no |
 | `dim_coffee.roaster_id` | no |

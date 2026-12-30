@@ -1138,10 +1138,10 @@ def test_coverage_claims_pass_inside_the_tolerance_warn_outside_it_and_fail_on_a
     assert "names coffees_listed, which mart_build_profile doesn't have" in msg
 
 
-def test_a_build_from_a_directory_without_marketplace_warns_and_is_still_recorded(
-    lake, monkeypatch, tmp_path, caplog
+def test_a_build_that_read_no_coverage_claim_is_recorded_and_not_served(
+    lake, monkeypatch, tmp_path, caplog, capfd
 ):
-    """The ingest image before LISTING.md was copied in: the build runs, warns and records its release."""
+    """An ingest image without LISTING.md: nothing compared the copy with the build, so it can't pass quietly."""
     from coffeedata import cli
 
     image = tmp_path / "image"  # the checkout without marketplace/
@@ -1159,7 +1159,9 @@ def test_a_build_from_a_directory_without_marketplace_warns_and_is_still_recorde
     args = argparse.Namespace(
         db=str(tmp_path / "coffee.duckdb"), run_date="2026-10-26", accept_volume_change=False
     )
-    assert cli.cmd_build(args) is True
+    assert cli.cmd_build(args) is False
     assert "coverage claims not checked: " in caplog.text and "LISTING.md can't be read" in caplog.text
-    [(build_id, _, _)] = quality.builds(Lake())
-    assert quality.served(Lake())["build_id"] == build_id
+    said = "".join(capfd.readouterr())
+    assert "coverage_claims_name_metrics" in said and "no claim of the listing was read" in said
+    [(_, _, passed)] = quality.builds(Lake())
+    assert not passed and quality.served(Lake()) is None

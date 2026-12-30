@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: int_tag_map
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: escaped_tags
     data_type: bigint
@@ -24,3 +24,17 @@ models:
       arguments:
         columns:
         - escaped_tags
+  - odcs_check:
+      name: odcs__int_tag_map__one_row
+      description: One row holds the figures of the whole source.
+      arguments:
+        measure_sql: select abs(count(*) - 1) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: error
+        meta:
+          contract: int_tag_map
+          rule: one_row
+          dimension: conformity
+          column: null

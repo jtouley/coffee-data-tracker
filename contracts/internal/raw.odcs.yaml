@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-raw
-version: 1.11.0
+version: 1.12.0
 name: Coffee Data internal raw contract
 status: active
 domain: coffee
@@ -30,6 +30,9 @@ schema:
   - name: batch_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
     description: 'The write batch: one per checkpoint of a job, shared by a fetch''s row and its snapshots.'
   - name: fetched_at
     logicalType: timestamp
@@ -41,10 +44,16 @@ schema:
   - name: roaster_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
     description: The roaster's normalized domain.
   - name: product_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
     description: The store's product id.
   - name: handle
     logicalType: string
@@ -144,7 +153,7 @@ schema:
 - name: bodies
   physicalName: bodies
   physicalType: table
-  description: Product descriptions as text, once per distinct description (body_hash).
+  description: Product descriptions as text. A description can be stored more than once; staging takes the first row of each body_hash.
   properties:
   - name: body_hash
     logicalType: string
@@ -167,6 +176,8 @@ schema:
     dimension: conformity
     severity: error
   customProperties:
+  - property: noKey
+    value: a description can be stored more than once; staging takes the first row of each body_hash
   - property: lakeGlob
     value: bodies/*/*.parquet
 - name: fetches
@@ -182,6 +193,8 @@ schema:
   - name: batch_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 1
     required: true
     description: 'The write batch: one per checkpoint of a job, shared by a fetch''s row and its snapshots.'
   - name: fetched_at
@@ -190,10 +203,15 @@ schema:
       timezone: true
       defaultTimezone: UTC
     physicalType: timestamp[s, tz=UTC]
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
     description: When the attempt started (UTC).
   - name: roaster_id
     logicalType: string
     physicalType: string
+    primaryKey: true
+    primaryKeyPosition: 2
     required: true
     description: The roaster's normalized domain.
   - name: adapter

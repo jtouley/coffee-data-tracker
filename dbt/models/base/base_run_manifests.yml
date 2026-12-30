@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: run_manifests
-    contract_version: 1.6.0
+    contract_version: 2.0.0
   columns:
   - name: run_date
     data_type: date
@@ -39,6 +39,49 @@ models:
     data_type: varchar
     description: The code that wrote it.
   data_tests:
+  - odcs_check:
+      name: odcs__run_manifests__unique_key
+      description: One row per "manifest_id", "roaster_id".
+      arguments:
+        measure_sql: select count(*) from (select 1 from {object} group by "manifest_id", "roaster_id"
+          having count(*) > 1)
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: warn
+        meta:
+          contract: run_manifests
+          rule: unique_key
+          dimension: conformity
+          column: null
+  - odcs_check:
+      name: odcs__run_manifests__not_null_manifest_id
+      description: Every row has a manifest_id.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "manifest_id" is null) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: warn
+        meta:
+          contract: run_manifests
+          rule: not_null_manifest_id
+          dimension: conformity
+          column: manifest_id
+  - odcs_check:
+      name: odcs__run_manifests__not_null_roaster_id
+      description: Every row has a roaster_id.
+      arguments:
+        measure_sql: select count(*) FILTER (WHERE "roaster_id" is null) from {object}
+        condition: value = 0.0
+        nothing_to_judge: false
+      config:
+        severity: warn
+        meta:
+          contract: run_manifests
+          rule: not_null_roaster_id
+          dimension: conformity
+          column: roaster_id
   - odcs_check:
       name: odcs__run_manifests__enum_mode
       description: Every mode is one the contract lists; another is new, to review.

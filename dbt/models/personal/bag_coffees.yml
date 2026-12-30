@@ -8,7 +8,7 @@ models:
       enforced: true
   meta:
     contract: bag_coffees
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: bag_id
     data_type: varchar

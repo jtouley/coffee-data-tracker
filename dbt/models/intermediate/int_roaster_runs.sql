@@ -7,7 +7,7 @@ select
     cast(min(src."fetched_at") as timestamp with time zone) as "first_at",
     cast(max(src."fetched_at") as timestamp with time zone) as "last_at",
     cast(last(src."adapter" order by src."fetched_at" asc, src."adapter" asc) filter (where src."adapter" is not null) as varchar) as "adapter",
-    cast((max(products) filter (where status = 'ok')) as integer) as "products",
+    cast(max(src."products") filter (where src."status" = 'ok') as integer) as "products",
     coalesce(cast((max(products) filter (where status = 'ok') > 0) as boolean), false) as "read_catalog",
     cast((bool_or(status = 'ok') and coalesce(max(products) filter (where status = 'ok') > 0, true)) as boolean) as "catalog_ok",
     cast((bool_or(status = 'unavailable') and not bool_or(status = 'ok')) as boolean) as "unavailable",

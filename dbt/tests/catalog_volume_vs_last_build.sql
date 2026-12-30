@@ -4,6 +4,13 @@
 -- A pipeline-wide break must not be published: listed coffees, in-stock coffees and roasters may move at most
 -- volume_tolerance from the release customers get now (var baseline_build; after a rollback that is not the newest
 -- passing build), or else the last build whose tests all passed. The first build has nothing to compare with.
+{% if var('accept_volume_change') %}
+{{ covenant_skips_if('true', 'the change of volume was accepted for this build') }}
+{% elif var('baseline_build') %}
+{{ covenant_judges_if("exists (from " ~ ref('base_builds') ~ " where kind = 'metric' and value > 0 and build_id = '" ~ var('baseline_build') ~ "')", 'the build to compare with has no figures on record') }}
+{% else %}
+{{ covenant_skips_if('not exists (from ' ~ ref('int_past_builds') ~ ')', 'no build passed before this one') }}
+{% endif %}
 with last_build as (
     {% if var('baseline_build') %}
     select '{{ var("baseline_build") }}' as build_id

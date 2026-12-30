@@ -798,8 +798,9 @@ def test_the_usage_project_builds_only_into_its_own_database():
     profile = yaml.safe_load((REPO / "dbt_usage/profiles.yml").read_text())
     outputs = profile[private["profile"]]["outputs"]
     assert [o["path"] for o in outputs.values()] == ["{{ env_var('COVENANT_WAREHOUSE') }}"]
-    assert private["on-run-start"] == ["{{ refuse_unless_private_target() }}"]
-    assert f"set fixed = '{usage_build.DB}'" in (REPO / "dbt_usage/macros/private_target.sql").read_text()
+    assert private["on-run-start"] == ["{{ covenant_only_into() }}"]
+    allowed = yaml.safe_load((REPO / "dbt_usage/covenant.yaml").read_text())["build"]["only_into"]
+    assert allowed == [usage_build.DB, usage_build.BUILDS]
     # no failing row of any test is ever stored (the detector's would be search text)
     assert private["data_tests"]["coffeedata_usage"]["+store_failures"] is False
     assert "store_failures=false" in (REPO / "dbt_usage/tests/search_text_looks_personal.sql").read_text()

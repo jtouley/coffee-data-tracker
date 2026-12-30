@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: dial_in_recipes
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: user_id
     data_type: varchar

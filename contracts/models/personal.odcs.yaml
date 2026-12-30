@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-personal
 name: Coffee Data personal marts
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -438,9 +438,7 @@ schema:
       Of them, the ones in the target time (fct_shot.extraction_time_bucket).
     required: true
     customProperties:
-    - property: expression
-      value: >-
-        count(*) filter (where extraction_time_bucket = 'target')
+    - {property: measure, value: {count: rows, where: {extraction_time_bucket: target}}}
   - name: first_shot_at
     logicalType: timestamp
     physicalType: timestamp with time zone

@@ -18,19 +18,19 @@ description:
 tags: [internal]
 inputPorts:  # the lake's own tables and the files a build is handed, all internal; a list of config/seeds is no input, but the one a snapshot can replace is
   - name: raw
-    version: 1.11.0
+    version: 1.12.0
     contractId: coffee-data-internal-raw
   - name: discovery
-    version: 1.2.0
+    version: 1.2.1
     contractId: coffee-data-internal-discovery
   - name: enrichment
-    version: 1.3.0
+    version: 1.3.1
     contractId: coffee-data-internal-enrichment
   - name: verdict
-    version: 1.2.1
+    version: 1.2.2
     contractId: coffee-data-internal-verdict
   - name: run-overrides
-    version: 1.2.1
+    version: 1.3.0
     contractId: run_overrides
   - name: decisions
     version: 1.0.0

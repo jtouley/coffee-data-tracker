@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: profile_run
-    contract_version: 1.2.0
+    contract_version: 1.3.0
   columns:
   - name: expected
     data_type: bigint
@@ -45,15 +45,15 @@ models:
   data_tests:
   - odcs_check:
       name: odcs__profile_run__one_row
-      description: Exactly one row. mart_build_profile reads each figure from it once.
+      description: One row holds the figures of the whole source.
       arguments:
-        measure_sql: select count(*) from {object}
-        condition: value = 1.0
+        measure_sql: select abs(count(*) - 1) from {object}
+        condition: value = 0.0
         nothing_to_judge: false
       config:
         severity: error
         meta:
           contract: profile_run
           rule: one_row
-          dimension: completeness
+          dimension: conformity
           column: null

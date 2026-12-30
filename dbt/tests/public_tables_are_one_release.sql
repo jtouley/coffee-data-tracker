@@ -20,5 +20,5 @@ group by all
 {% if not loop.last %}union all{% endif %}
 {%- endfor %}
 {% else %}
-select 1 as skipped where false
+{{ covenant_not_evaluated('there is no build to compare with (COVENANT_BUILD_ID, as_of_run)') }}
 {% endif %}
