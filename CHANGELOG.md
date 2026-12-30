@@ -18,6 +18,11 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- Pages for a coffee origin, an origin and process, a process, a roast, a flavor, and the roasters of a state and
+  a city, with a hub for each kind (`/origins/`, `/processes/`, `/roasts/`, `/flavors/`, `/roasters/`), and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
+  the site's own definitions of what is in stock and what is a single origin, exist only where there are enough
+  coffees, and are in `sitemap.xml`. The home page and the catalog link the hubs and
+  the reports. `catalog.json` is unchanged.
 - Add many roasters at once: the "Add several roasters" form, or `coffeedata add-roaster --list <file>`, takes one
   roaster a line. A list with a line that can't be used adds nothing. Neither this nor the one-roaster form fetches the
   site of a roaster that opted out. The forms ignore the footer Claude Code adds to an issue it opens.

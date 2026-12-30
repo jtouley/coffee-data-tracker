@@ -87,6 +87,7 @@ SITE_VIEWS = (
 # - SINGLE_ORIGIN: LISTED, not a blend, origin known. The origin count and all three charts (in stock by origin, by
 #   process, and the median price by origin). Over the same roasters it selects public_market_weekly's coffees
 #   (tests/test_dbt.py checks the two cell for cell).
+# The pages generated from the release (browse.py, research.py) read both as flags on the catalog's rows, never as rules of their own.
 # dbt states the same two rules once, as macros (dbt/macros/catalog_rules.sql: is_current, is_single_origin), which
 # int_current_catalog, public_market_weekly and release_changes use; the site reads its views with these strings.
 LISTED = "is_listed and catalog_status <> 'archived' and not is_wholesale"
@@ -189,7 +190,7 @@ PAGES = (
     "terms/",
     "bot/",
     "delete-account/",
-)  # every page the site writes, for sitemap.xml
+)  # every permanent page, for sitemap.xml; build() adds the pages it generates from the release
 
 
 def links(public_export: str | None = None, site_url: str | None = None) -> dict[str, str | None]:
@@ -371,12 +372,12 @@ def security_txt(site: str, built: datetime) -> str:
     )
 
 
-def sitemap_xml(site: str, lastmod: dict[str, str]) -> str:
+def sitemap_xml(site: str, lastmod: dict[str, str], pages: tuple[str, ...] = PAGES) -> str:
     urls = "".join(
         f"  <url><loc>{escape(site + '/' + page)}</loc>"
         + (f"<lastmod>{lastmod[page]}</lastmod>" if page in lastmod else "")
         + "</url>\n"
-        for page in PAGES
+        for page in pages
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -418,8 +419,14 @@ def _jsonable(v: object) -> object:
     return str(v)
 
 
+# Columns the catalog query reads for the generated pages (browse.py, research.py) and that stay out of catalog.json.
+PAGE_COLUMNS = ("listed", "single_origin", "origin_iso", "is_decaf")
+
+
 def build(db: Path, out: Path) -> Path:
     import duckdb
+
+    from . import browse, research  # they read this module, so it can't import them as it loads
 
     con = duckdb.connect(str(db), read_only=True)
     for view in SITE_VIEWS:
@@ -432,6 +439,8 @@ def build(db: Path, out: Path) -> Path:
         from site_coffee where {SINGLE_ORIGIN} and in_stock and price_per_100g is not null
         group by 1 having count(*) >= 5 order by n desc limit 12""",
     )
+    for r in origin_price:
+        r["med"] = float(research.cents(r["med"]))  # to the cent as the generated pages round it
     processes = _q(
         con,
         f"""
@@ -477,7 +486,9 @@ def build(db: Path, out: Path) -> Path:
                c.first_seen,
                -- Added after main's columns, so readers that look columns up by position or name keep working:
                -- the stable roaster key, and the roaster's city as public_roaster stores it.
-               c.roaster_id, r.city as roaster_city
+               c.roaster_id, r.city as roaster_city,
+               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, the ISO name to group by, and decaf.
+               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso, c.is_decaf
         from site_coffee c join public_roaster r using (roaster_id)
         where c.is_listed and not c.is_wholesale
         -- Each roaster's coffees together, in a stable order; the page sorts the names A–Z in the reader's locale.
@@ -566,6 +577,7 @@ def build(db: Path, out: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     link = links()
     jsonld = jsonld_script(dataset_jsonld(release, link))
+    pages = browse.write(out, release, catalog, link, env)
     landing = env.get_template("landing.html").render(
         totals=totals,
         registry=sum(coverage["registry"].values()),
@@ -579,6 +591,7 @@ def build(db: Path, out: Path) -> Path:
         public_tables=len(public.PUBLIC_TABLES),
         generated=f"{generated:%B} {generated.day}, {generated:%Y}",
         jsonld=jsonld,
+        pages=pages,
         usage=usage("landing", release, collector),
     )
     (out / "index.html").write_text(with_csp(landing, collector))
@@ -608,7 +621,7 @@ def build(db: Path, out: Path) -> Path:
     (out / "bot" / "index.html").write_text(with_csp(bot, collector))
     cat = out / "catalog"
     cat.mkdir(exist_ok=True)
-    cols = list(catalog[0]) if catalog else []
+    cols = [c for c in catalog[0] if c not in PAGE_COLUMNS] if catalog else []
     data = json.dumps(
         {
             # Which release this is and under what licence; the page's script reads only columns and rows.
@@ -643,6 +656,7 @@ def build(db: Path, out: Path) -> Path:
         data_key=hashlib.sha256(data.encode()).hexdigest()[:12],
         state_titles=STATE_TITLES,
         state_words=STATE_WORDS,
+        pages=pages,
         usage=usage("catalog", release, collector),
     )
     (cat / "index.html").write_text(with_csp(html, collector))
@@ -663,7 +677,9 @@ def build(db: Path, out: Path) -> Path:
                 "terms/": legal_day,
                 "bot/": bot_day,
                 "delete-account/": "2026-12-19",
+                **pages,
             },
+            (*PAGES, *pages),
         )
     )
     return out / "index.html"

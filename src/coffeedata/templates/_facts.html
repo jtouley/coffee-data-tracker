@@ -1,0 +1,40 @@
+{# A generated page's shared parts (browse.py): the counts and what the data can't tell. -#}
+{% macro tile(n, label) %}<div class="tile"><div class="n">{{ n }}</div><div class="l">{{ label }}</div></div>{% endmacro %}
+
+{% macro shares(column, rows, share="Share") %}<table><thead><tr><th scope="col">{{ column }}</th><th scope="col" class="num">In stock</th><th scope="col" class="num">{{ share }}</th></tr></thead><tbody>
+  {% for m in rows %}<tr><th scope="row">{% if m.path %}<a href="{{ root }}{{ m.path }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}<span class="track" aria-hidden="true"><span style="width:{{ m.width }}%"></span></span></th><td class="num">{{ "{:,}".format(m.n) }}</td><td class="num">{{ m.share }}</td></tr>
+  {% endfor %}</tbody></table>{% endmacro %}
+
+{% macro origins_of(origins, in_stock) %}{% if origins.rows | length > 1 %}<section>
+  <h2 class="serif">Where the coffee comes from</h2>
+  <p class="note">{% if origins.stated[0] < in_stock %}{{ "{:,}".format(origins.stated[0]) }} of the {{ "{:,}".format(in_stock) }} coffees in stock ({{ origins.stated[1] }}) are single origins that name a country. {% endif %}{% if origins.of > origins.rows | length %}The {{ origins.rows | length }} most common of {{ origins.of }} origins:{% endif %}</p>
+  {{ shares("Origin", origins.rows, "Share of these") }}
+</section>{% endif %}{% endmacro %}
+
+{# The coffees in stock. `columns`: which of origin and process to show; a page about one leaves it out. #}
+{% macro coffees(table, columns) %}
+  <h2 class="serif">Coffees in stock</h2>
+  <table><caption>{% if table.rows | length < table.total %}{{ table.rows | length }} of {{ "{:,}".format(table.total) }}, picked at random for this release with as many roasters as fit, by roaster A to Z.{% else %}All {{ table.total }}, by roaster A to Z.{% endif %} Each links to the roaster’s own page. $/100 g is each coffee’s cheapest bag by weight, often the largest bag.</caption>
+  <thead><tr><th scope="col">Coffee</th>{% for c in columns %}<th scope="col" class="lg">{{ c | capitalize }}</th>{% endfor %}<th scope="col" class="num">$/100&nbsp;g</th></tr></thead><tbody>
+  {% for c in table.rows %}{% set about = {"origin": c.origin_country if c.single_origin else none, "process": c.process} %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url | referral }}" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<span class="sub">{{ c.roaster_name }}{% if c.roaster_state %} · {{ c.roaster_state }}{% endif %}{% if c.catalog_status == "preorder" %} · preorder{% endif %}</span>
+  {%- set small = [about[columns[0]] if columns else none, about[columns[1]] if columns | length > 1 else none] | select | join(" · ") %}{% if small %}<span class="sub sm">{{ small }}</span>{% endif %}</th>
+  {%- for col in columns %}<td class="lg">{{ about[col] or "" }}</td>{% endfor %}<td class="num">{{ "%.2f" | format(c.price_per_100g) if c.price_per_100g else "" }}</td></tr>
+  {% endfor %}</tbody></table>
+{% endmacro %}
+
+{# Every other kind of page this release has. `here` is this page's own hub. #}
+{% macro elsewhere(written, reports, here) %}
+{% for path, name in [("origins/", "Coffee by origin"), ("processes/", "Coffee by process"), ("roasts/", "Coffee by roast"), ("flavors/", "Coffee by flavor"), ("decaf/", "Decaf coffee"), ("roasters/", "Roasters by state")] if path in written and path != here %}<li><a href="{{ root }}{{ path }}">{{ name }}</a></li>
+{% endfor %}{% endmacro %}
+
+{% macro limits(coverage) %}
+<section>
+  <h2 class="serif">What this data can’t tell you</h2>
+  <ul class="limits">
+    <li>It’s a sample, not a census: the online stores of {{ "{:,}".format(coverage.roasters) }} US roasters. Coffee sold only in a café, and stores we can’t read, aren’t here.</li>
+    <li>Rules and AI read origin, process, roast, decaf and tasting notes from the roaster’s own text, so some are missing or wrong: a flavored coffee named “Hawaiian Hazelnut” can count as a United States coffee. Of the {{ "{:,}".format(coverage.in_stock) }} coffees in stock in this release, {{ "{:,}".format(coverage.single) }} are single origins that name a country. Blends and coffees with no stated origin aren’t counted under an origin.</li>
+    <li>Similar processes share a name: honey includes pulped natural, semi-washed and wet-hulled (common in Indonesia), and anaerobic includes carbonic maceration and co-ferments.</li>
+    <li>Each store is shown as we last read it, on or before the release date, and may have changed since. The roaster’s own page is right.</li>
+  </ul>
+</section>
+{% endmacro %}
