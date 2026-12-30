@@ -1,4 +1,5 @@
-"""Pages for a coffee origin, an origin and process, and a state's roasters, with the /origins/ and /roasters/ hubs.
+"""Pages for a coffee origin, an origin and process, a process, a roast, a flavor and decaf, and for the roasters of a
+state and a city, with a hub for each kind.
 
 They are generated from the served release: the rows site.build reads for catalog.json, with the site's own two
 definitions as flags (site.LISTED as `listed`, site.SINGLE_ORIGIN as `single_origin`), so a page and the home page can't
@@ -15,7 +16,7 @@ import re
 import shutil
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from datetime import date
 from functools import partial
@@ -29,11 +30,25 @@ from . import research, site
 
 # An origin, or an origin and process, has a page from this many coffees in stock and roasters selling them.
 MIN_COFFEES, MIN_ROASTERS = 20, 10
-MIN_STATE_ROASTERS = 5  # a state has a page from this many roasters with coffee in stock
+MIN_PLACE_ROASTERS = 5  # a state or a city has a page from this many roasters with coffee in stock
+# Roasters write thousands of tasting notes, many nearly the same, so a flavor needs far more coffees than an origin.
+MIN_FLAVOR = (100, 30)
+# Notes without a page: words for quality or feel rather than a flavor ("clean coffee" is a search for something else),
+# and the bare word where the page for its other form ("fruity") says the same.
+NOT_FLAVORS = {"balanced", "bright", "clean", "creamy", "rich", "smooth", "sweet", "cream", "fruit", "nut"}
 MAX_COFFEES, MAX_ROASTERS = 50, 300  # the longest tables a page carries; the catalog has the rest
-MAX_ORIGINS = 10  # origins in a state's mix
+MAX_MIX = 10  # the most origins, or flavors, a page's mix lists
 # The processes with a page: extract.py's, less "other", which is a remainder and not something to look for.
 PROCESSES = ("washed", "natural", "honey", "anaerobic")
+ROASTS = ("light", "medium", "dark")
+FOLDERS = (
+    "origins",
+    "processes",
+    "roasts",
+    "flavors",
+    "decaf",
+    "roasters",
+)  # what write() owns under the site root
 
 # A page's address must not move when the release changes how it spells a country (dbt's origin_names), so it comes
 # from the ISO name; these are the ones whose common name is what people look for.
@@ -100,9 +115,9 @@ def facts(rows: list[dict]) -> dict:
     }
 
 
-def has_page(rows: list[dict]) -> bool:
+def has_page(rows: list[dict], coffees: int = MIN_COFFEES, sellers: int = MIN_ROASTERS) -> bool:
     stock = in_stock(rows)
-    return len(stock) >= MIN_COFFEES and roasters(stock) >= MIN_ROASTERS
+    return len(stock) >= coffees and roasters(stock) >= sellers
 
 
 def pick(rows: list[dict], n: int, release: str) -> list[dict]:
@@ -158,8 +173,14 @@ def roaster_table(rows: list[dict]) -> dict:
     return {"rows": table[:MAX_ROASTERS], "total": len(table)}
 
 
+def common(names: Iterable[str]) -> str:
+    """The commonest spelling, the first in order on a tie."""
+    counts = Counter(names)
+    return min(counts, key=lambda n: (-counts[n], n))
+
+
 class Group(NamedTuple):
-    """The coffees of one page: an origin, an origin and process, or a state."""
+    """The coffees of one page, whatever it groups them by."""
 
     path: str
     name: str
@@ -200,15 +221,66 @@ class Pages:
             }
         )
         self.state_pages = {
-            c: g for c, g in self.states.items() if roasters(in_stock(g.rows)) >= MIN_STATE_ROASTERS
+            c: g for c, g in self.states.items() if roasters(in_stock(g.rows)) >= MIN_PLACE_ROASTERS
+        }
+        self.city_pages = self._az(
+            {(code, slug): g for code, state in self.state_pages.items() for slug, g in self._cities(state)}
+        )
+        self.processes = self._stated("processes", "process", PROCESSES, self.single)
+        self.roasts = self._stated("roasts", "roast_level", ROASTS, self.listed)
+        self.noted = [r for r in self.listed if r["tasting_notes"]]
+        self.flavors = self._flavors()
+        decaf = [r for r in self.listed if r["is_decaf"]]
+        self.decaf = Group("decaf/", "Decaf", decaf) if has_page(decaf) else None
+        self.decaf_origins = {
+            iso: Group(f"decaf/{origin_slug(iso)}/", f"Decaf {g.name}", rows)
+            for iso, g in self.origins.items()
+            if self.decaf and has_page(rows := [r for r in g.rows if r["is_decaf"]])
         }
 
     @staticmethod
-    def _az(groups: dict[str, Group]) -> dict[str, Group]:
+    def _cities(state: Group) -> list[tuple[str, Group]]:
+        """The state's cities with enough roasters. None for a city with all of the state's roasters (Washington, DC):
+        its page would be the state's again."""
+        by_city: dict[str, list[dict]] = defaultdict(list)
+        for r in state.rows:
+            if slug := slugify(r["roaster_city"] or ""):
+                by_city[slug].append(r)
+        return [
+            (slug, Group(f"{state.path}{slug}/", f"{common(r['roaster_city'] for r in g)}, {state.name}", g))
+            for slug, g in by_city.items()
+            if roasters(in_stock(g)) >= MIN_PLACE_ROASTERS and roasters(g) < roasters(state.rows)
+        ]
+
+    @staticmethod
+    def _stated(folder: str, column: str, values: tuple[str, ...], rows: list[dict]) -> dict[str, Group]:
+        """A page for each value roasters state, in the order given."""
+        groups = {v: [r for r in rows if r[column] == v] for v in values}
+        return {v: Group(f"{folder}/{v}/", v.capitalize(), g) for v, g in groups.items() if has_page(g)}
+
+    def _flavors(self) -> dict[str, Group]:
+        """By the note's slug, so "crème brûlée" and "creme brulee" are one page, named by the commoner spelling."""
+        by_note: dict[str, dict[str, dict]] = defaultdict(dict)
+        spelled: dict[str, list[str]] = defaultdict(list)
+        for r in self.noted:
+            for note in r["tasting_notes"]:
+                if slug := slugify(note):
+                    by_note[slug][r["coffee_id"]] = r
+                    spelled[slug].append(note)
+        return self._az(
+            {
+                slug: Group(f"flavors/{slug}/", common(spelled[slug]), list(g.values()))
+                for slug, g in by_note.items()
+                if slug not in NOT_FLAVORS and has_page(list(g.values()), *MIN_FLAVOR)
+            }
+        )
+
+    @staticmethod
+    def _az(groups: dict) -> dict:
         return dict(sorted(groups.items(), key=lambda kv: sort_key(kv[1].name)))
 
 
-def neighbours(pages: dict[str, Group], key: str) -> list[Group]:
+def neighbours(pages: dict, key: object) -> list[Group]:
     """The pages before and after this one, A to Z."""
     keys = list(pages)
     i = keys.index(key)
@@ -257,6 +329,7 @@ def origin_page(pages: Pages, iso: str) -> dict:
         "process": None,
         "near": neighbours(pages.origin_pages, iso),
         "report": iso in ("Ethiopia", "Kenya"),
+        "decaf": pages.decaf_origins[iso].path if iso in pages.decaf_origins else None,
     }
 
 
@@ -282,32 +355,159 @@ def process_page(pages: Pages, iso: str, process: str) -> dict:
     }
 
 
-def state_page(pages: Pages, code: str) -> dict:
-    state = pages.state_pages[code]
-    f = facts(state.rows)
-    single = [r for r in state.rows if r["single_origin"]]
+def origin_mix(pages: Pages, rows: list[dict]) -> dict:
+    """Where a page's coffees come from: its single origins in stock, by country."""
+    single = [r for r in rows if r["single_origin"]]
     origins = mix(
         single,
         lambda r: r["origin_iso"],
         lambda iso: pages.origins[iso].name,
         lambda iso: pages.origin_pages[iso].path if iso in pages.origin_pages else None,
     )
+    stated = len(in_stock(single))
+    return {
+        "rows": origins[:MAX_MIX],
+        "of": len(origins),
+        "stated": (stated, percent(stated, len(in_stock(rows)))),
+    }
+
+
+def flavor_mix(pages: Pages, rows: list[dict], leave_out: str = "") -> list[dict]:
+    """The flavors with a page that a page's coffees in stock name most. One coffee can name several."""
+    stock = in_stock(rows)
+    counts = Counter(slug for r in stock for slug in {slugify(n) for n in r["tasting_notes"] or ()})
+    named = [(slug, n) for slug, n in counts.items() if slug in pages.flavors and slug != leave_out]
+    named.sort(key=lambda kv: (-kv[1], kv[0]))
+    return [
+        {
+            "name": pages.flavors[slug].name.capitalize(),
+            "n": n,
+            "share": percent(n, len(stock)),
+            "width": round(100 * n / len(stock), 1),
+            "path": pages.flavors[slug].path,
+        }
+        for slug, n in named[:MAX_MIX]
+    ]
+
+
+def coffees_page(pages: Pages, group: Group, **page) -> dict:
+    """What the process, roast, flavor and decaf pages share: counts, origins, flavors and the coffees."""
+    f = facts(group.rows)
+    return {
+        "template": "coffees.html",
+        "group": group,
+        "facts": f,
+        "lead": f"{f['in_stock']:,} {page.pop('what')} in stock from {f['roasters']:,} US roasters",
+        "origins": origin_mix(pages, group.rows),
+        "flavors": flavor_mix(pages, group.rows, page.pop("flavor", "")),
+        "table": coffee_table(group.rows, pages.release),
+        "single": False,
+    } | page
+
+
+def by_process_page(pages: Pages, process: str) -> dict:
+    group = pages.processes[process]
+    return coffees_page(
+        pages,
+        group,
+        h1=f"{group.name} coffee",
+        title=f"{group.name} process coffee from US roasters",
+        what=f"single-origin coffees listed as {process},",
+        crumbs=[("Processes", "processes/"), (group.name, group.path)],
+        near=[g for p, g in pages.processes.items() if p != process],
+        single=True,  # as the home page's process chart counts them
+    )
+
+
+def roast_page(pages: Pages, roast: str) -> dict:
+    group = pages.roasts[roast]
+    return coffees_page(
+        pages,
+        group,
+        h1=f"{group.name} roast coffee",
+        title=f"{group.name} roast coffee from US roasters",
+        what=f"coffees listed as {roast} roast,",
+        partial="Roasters choose these words themselves, so one roaster’s medium can be another’s dark.",
+        crumbs=[("Roasts", "roasts/"), (group.name, group.path)],
+        near=[g for r, g in pages.roasts.items() if r != roast],
+    )
+
+
+def flavor_page(pages: Pages, slug: str) -> dict:
+    group = pages.flavors[slug]
+    return coffees_page(
+        pages,
+        group,
+        h1=f"Coffee with {group.name} notes",
+        title=f"{group.name.capitalize()} coffee: tasting notes at US roasters",
+        what=f"coffees with {group.name} among their tasting notes,",
+        partial="The notes are roasters’ own, shortened. Most describe the coffee’s taste, but some name an added"
+        " flavoring, so check the roaster’s page.",
+        flavor=slug,
+        crumbs=[("Flavors", "flavors/"), (group.name.capitalize(), group.path)],
+        near=neighbours(pages.flavors, slug),
+    )
+
+
+def decaf_page(pages: Pages, iso: str | None = None) -> dict:
+    group = pages.decaf_origins[iso] if iso else pages.decaf
+    assert group is not None  # plan() lists it only when there is one
+    crumbs = [("Decaf", "decaf/")]
+    return coffees_page(
+        pages,
+        group,
+        h1=f"{group.name} coffee",
+        title=f"{group.name} coffee from US roasters",
+        what=f"single-origin decaf coffees from {pages.origins[iso].name}," if iso else "decaf coffees",
+        partial="We don’t record how a coffee was decaffeinated yet. The roaster’s page often says.",
+        crumbs=[*crumbs, (pages.origins[iso].name, group.path)] if iso else crumbs,
+        near=[g for i, g in pages.decaf_origins.items() if i != iso],
+        single=bool(iso),
+    )
+
+
+def place_page(pages: Pages, place: Group, **page) -> dict:
+    """What a state's and a city's page share: the counts, the roasters and where their coffee comes from."""
+    f = facts(place.rows)
     return {
         "template": "roasters.html",
-        "group": state,
+        "group": place,
         "facts": f,
-        "h1": f"{state.name} coffee roasters",
-        "title": f"Coffee roasters in {state.name}",
-        "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} {state.name} roasters",
-        "partial": f"These are the roasters whose online stores we can read so far, not every roaster in {state.name}.",
-        "crumbs": [("Roasters", "roasters/"), (state.name, state.path)],
-        "about": {"@type": "State", "name": state.name},
-        "mix": origins[:MAX_ORIGINS],
-        "origins": len(origins),
-        "stated": (len(in_stock(single)), percent(len(in_stock(single)), f["in_stock"])),
-        "table": roaster_table(state.rows),
-        "near": neighbours(pages.state_pages, code),
-    }
+        "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} {place.name} roasters",
+        "partial": f"These are the roasters whose online stores we can read so far, not every roaster in {place.name}.",
+        "origins": origin_mix(pages, place.rows),
+        "table": roaster_table(place.rows),
+    } | page
+
+
+def city_page(pages: Pages, code: str, slug: str) -> dict:
+    city, state = pages.city_pages[code, slug], pages.state_pages[code]
+    name = city.name.removesuffix(f", {state.name}")
+    return place_page(
+        pages,
+        city,
+        h1=f"{city.name} coffee roasters",
+        title=f"Coffee roasters in {city.name}",
+        crumbs=[("Roasters", "roasters/"), (state.name, state.path), (name, city.path)],
+        about={"@type": "City", "name": name, "containedInPlace": {"@type": "State", "name": state.name}},
+        state=state,
+        near=[state, *(g for (c, s), g in pages.city_pages.items() if c == code and s != slug)],
+    )
+
+
+def state_page(pages: Pages, code: str) -> dict:
+    state = pages.state_pages[code]
+    return place_page(
+        pages,
+        state,
+        h1=f"{state.name} coffee roasters",
+        title=f"Coffee roasters in {state.name}",
+        crumbs=[("Roasters", "roasters/"), (state.name, state.path)],
+        about={"@type": "State", "name": state.name},
+        state=state,
+        cities=[g for (c, _), g in pages.city_pages.items() if c == code],
+        near=neighbours(pages.state_pages, code),
+    )
 
 
 def hub_rows(groups: dict[str, Group]) -> list[dict]:
@@ -322,7 +522,8 @@ def origins_hub(pages: Pages) -> dict:
     f = facts(pages.single)
     return {
         "template": "hub.html",
-        "kind": "origins",
+        "column": "Origin",
+        "az": True,
         "h1": "Coffee by origin",
         "title": "Coffee by origin, from US roasters",
         "lead": f"{f['in_stock']:,} single-origin coffees in stock from {f['roasters']:,} US roasters, in"
@@ -339,7 +540,8 @@ def roasters_hub(pages: Pages) -> dict:
     f = facts(pages.listed)
     return {
         "template": "hub.html",
-        "kind": "states",
+        "column": "State",
+        "az": True,
         "h1": "Coffee roasters by state",
         "title": "US coffee roasters by state",
         "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} US roasters",
@@ -351,6 +553,64 @@ def roasters_hub(pages: Pages) -> dict:
         "total": {"name": "All roasters in the registry", "facts": f},
         "rest": [g.name for code, g in pages.states.items() if code not in pages.state_pages],
     }
+
+
+def simple_hub(rows: list[dict], groups: dict[str, Group], column: str, total: str, **page) -> dict:
+    """The hub of the processes, the roasts or the flavors: `rows` are the coffees that state one at all."""
+    f = facts(rows)
+    return {
+        "template": "hub.html",
+        "column": column,
+        "lead": f"{f['in_stock']:,} {page.pop('what')} in stock from {f['roasters']:,} US roasters",
+        "table": hub_rows(groups),
+        "children": {},
+        "total": {"name": total, "facts": f},
+        "rest": [],
+    } | page
+
+
+def processes_hub(pages: Pages) -> dict:
+    return simple_hub(
+        [r for r in pages.single if r["process"]],
+        pages.processes,
+        "Process",
+        "All single origins with a process",
+        what="single-origin coffees that state a process,",
+        h1="Coffee by process",
+        title="Washed, natural, honey and anaerobic coffee",
+        partial="The process is how picked coffee fruit becomes dried seeds, ready to roast. The last row also counts processes"
+        " without a page here.",
+        crumbs=[("Processes", "processes/")],
+    )
+
+
+def roasts_hub(pages: Pages) -> dict:
+    return simple_hub(
+        [r for r in pages.listed if r["roast_level"]],
+        pages.roasts,
+        "Roast",
+        "All coffees with a roast",
+        what="coffees that state a roast,",
+        h1="Coffee by roast",
+        title="Light, medium and dark roast coffee",
+        partial="Roasters choose these words themselves, so one roaster’s medium can be another’s dark.",
+        crumbs=[("Roasts", "roasts/")],
+    )
+
+
+def flavors_hub(pages: Pages) -> dict:
+    return simple_hub(
+        pages.noted,
+        pages.flavors,
+        "Flavor",
+        "All coffees with tasting notes",
+        what="coffees with tasting notes,",
+        h1="Coffee by flavor",
+        title="Coffee by tasting note, from US roasters",
+        partial="A coffee with several notes counts under each, so the rows add up to more than the total.",
+        az=True,
+        crumbs=[("Flavors", "flavors/")],
+    )
 
 
 def jsonld(page: dict, url: str, day: str, home: str) -> dict:
@@ -402,9 +662,21 @@ def plan(pages: Pages) -> dict[str, Callable[[], dict]]:
         todo.append(("origins/", partial(origins_hub, pages)))
     if pages.state_pages:
         todo.append(("roasters/", partial(roasters_hub, pages)))
+    for groups, folder, hub, make in (
+        (pages.processes, "processes/", processes_hub, by_process_page),
+        (pages.roasts, "roasts/", roasts_hub, roast_page),
+        (pages.flavors, "flavors/", flavors_hub, flavor_page),
+    ):
+        if groups:
+            todo.append((folder, partial(hub, pages)))
+            todo += [(g.path, partial(make, pages, key)) for key, g in groups.items()]
+    if pages.decaf:
+        todo.append((pages.decaf.path, partial(decaf_page, pages)))
+        todo += [(g.path, partial(decaf_page, pages, iso)) for iso, g in pages.decaf_origins.items()]
     todo += [(g.path, partial(origin_page, pages, iso)) for iso, g in pages.origin_pages.items()]
     todo += [(g.path, partial(process_page, pages, *key)) for key, g in pages.process_pages.items()]
     todo += [(g.path, partial(state_page, pages, code)) for code, g in pages.state_pages.items()]
+    todo += [(g.path, partial(city_page, pages, *key)) for key, g in pages.city_pages.items()]
     if twice := [path for path, n in Counter(path for path, _ in todo).items() if n > 1]:
         raise ValueError(f"two pages share an address: {twice}")
     return dict(todo)
@@ -413,6 +685,7 @@ def plan(pages: Pages) -> dict[str, Callable[[], dict]]:
 # The rest of each page's meta description, after its counts and date.
 DESCRIPTIONS = {
     "origin.html": "Each coffee links to its roaster, with sold-out counts and what the data leaves out.",
+    "coffees.html": "Each coffee links to its roaster, with where they come from and how they taste.",
     "roasters.html": "Every roaster with coffee listed, A to Z, with its city and a link to its store.",
     "hub.html": "Read once a week from roasters’ own online stores.",
 }
@@ -421,7 +694,7 @@ DESCRIPTIONS = {
 def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environment) -> dict[str, str]:
     """Write every page the release supports, the price reports included, and remove the ones it no longer does.
     Returns each page's path and date, for the sitemap and the links to them."""
-    for folder in ("origins", "roasters"):
+    for folder in FOLDERS:
         shutil.rmtree(out / folder, ignore_errors=True)
     day = release.get("release_run_date") or ""
     pages = Pages(rows if day and release.get("release_build_id") else [], day)

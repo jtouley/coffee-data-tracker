@@ -31,6 +31,7 @@ COFFEE = {
     "is_listed": ("boolean", True),
     "is_wholesale": ("boolean", False),
     "is_blend": ("boolean", False),
+    "is_decaf": ("boolean", False),
 }
 
 

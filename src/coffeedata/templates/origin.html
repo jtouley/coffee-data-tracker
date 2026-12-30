@@ -16,17 +16,10 @@
 {% else %}<section>
   <h2 class="serif">How it’s processed</h2>
   <p class="note">{{ "{:,}".format(stated[0]) }} of the {{ "{:,}".format(facts.in_stock) }} coffees in stock ({{ stated[1] }}) state a process we can read.</p>
-  <table><thead><tr><th scope="col">Process</th><th scope="col" class="num">In stock</th><th scope="col" class="num">Share</th></tr></thead><tbody>
-  {% for m in mix %}<tr><th scope="row">{% if m.path %}<a href="{{ root }}{{ m.path }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}<span class="track" aria-hidden="true"><span style="width:{{ m.width }}%"></span></span></th><td class="num">{{ "{:,}".format(m.n) }}</td><td class="num">{{ m.share }}</td></tr>
-  {% endfor %}</tbody></table>
+  {{ f.shares("Process", mix) }}
 </section>{% endif %}
 <section>
-  <h2 class="serif">Coffees in stock</h2>
-  <table><caption>{% if table.rows | length < table.total %}{{ table.rows | length }} of {{ "{:,}".format(table.total) }}, picked at random for this release with as many roasters as fit, by roaster A to Z.{% else %}All {{ table.total }}, by roaster A to Z.{% endif %} Each links to the roaster’s own page. $/100 g is each coffee’s cheapest bag by weight, often the largest bag.</caption>
-  <thead><tr><th scope="col">Coffee</th>{% if not process %}<th scope="col" class="lg">Process</th>{% endif %}<th scope="col" class="num">$/100&nbsp;g</th></tr></thead><tbody>
-  {% for c in table.rows %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url | referral }}" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<span class="sub">{{ c.roaster_name }}{% if c.roaster_state %} · {{ c.roaster_state }}{% endif %}{% if c.catalog_status == "preorder" %} · preorder{% endif %}</span>{% if not process and c.process %}<span class="sub sm">{{ c.process }}</span>{% endif %}</th>
-  {%- if not process %}<td class="lg">{{ c.process or "" }}</td>{% endif %}<td class="num">{{ "%.2f" | format(c.price_per_100g) if c.price_per_100g else "" }}</td></tr>
-  {% endfor %}</tbody></table>
+  {{ f.coffees(table, [] if process else ["process"]) }}
   <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread.
     <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee: choose {{ origin.name }} under Origin{% if process %} and {{ process }} under Process{% endif %}. It also lists blends that name {{ origin.name }}, which this page leaves out.</p>
 </section>
@@ -36,8 +29,9 @@
   <ul class="links">
     {% if process %}<li><a href="{{ root }}{{ origin.path }}">All {{ origin.name }} coffee</a></li>{% endif %}
     {% for g in near or [] %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }} coffee</a></li>{% endfor %}
+    {% if decaf and not process %}<li><a href="{{ root }}{{ decaf }}">Decaf {{ origin.name }} coffee</a></li>{% endif %}
     <li><a href="{{ root }}origins/">All origins</a></li>
-    {% if "roasters/" in written %}<li><a href="{{ root }}roasters/">Roasters by state</a></li>{% endif %}
+    {{ f.elsewhere(written, reports, "origins/") }}
     {% if report and "research/ethiopia-vs-kenya/" in reports %}<li><a href="{{ root }}research/ethiopia-vs-kenya/">Ethiopia and Kenya prices compared</a></li>{% endif %}
   </ul>
 </section>

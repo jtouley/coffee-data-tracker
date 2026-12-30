@@ -28,11 +28,12 @@ The weekly workflow builds the site and deploys it with `actions/deploy-pages`; 
 | `/catalog/` | `src/coffeedata/templates/index.html` |
 | `/catalog/catalog.json` | `dim_coffee` (listed coffees) |
 | `/origins/`, `/origins/<origin>/`, `/origins/<origin>/<process>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `origin.html` |
-| `/roasters/`, `/roasters/<state>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `roasters.html` |
+| `/processes/`, `/roasts/`, `/flavors/`, each with `<name>/` below; `/decaf/`, `/decaf/<origin>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `coffees.html` |
+| `/roasters/`, `/roasters/<state>/`, `/roasters/<state>/<city>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `roasters.html` |
 | `/research/<report>/` | `src/coffeedata/research.py` with `templates/research.html` |
 | `/privacy/`, `/terms/` | `templates/privacy.html`, `templates/terms.html` (layout `_legal.html`); bump `LEGAL_UPDATED` in `site.py` when either changes |
 
-The origin, state and research pages come from the same rows as `catalog.json`, so which of them exist can change with
+The generated pages come from the same rows as `catalog.json`, so which of them exist can change with
 each release: a page needs enough coffees (the minimums are at the top of `browse.py` and `research.py`), and one that
 falls below is left out of the build, the links (the home page's and the catalog's included) and `sitemap.xml`. Its old address then answers 404. Nothing needs doing.
 

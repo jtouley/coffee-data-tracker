@@ -28,10 +28,10 @@ def build(tmp_path: Path, rows: list[dict], **kwargs) -> Path:
 
 
 def generated(out: Path) -> set[str]:
-    """The addresses of the pages under /origins/ and /roasters/."""
+    """The addresses of the pages browse.py writes."""
     return {
         f"{p.parent.relative_to(out).as_posix()}/"
-        for top in ("origins", "roasters")
+        for top in browse.FOLDERS
         for p in (out / top).rglob("*")
         if p.name == "index.html"
     }
@@ -96,6 +96,9 @@ def test_the_pages_a_release_supports(built):
         "origins/ethiopia/washed/",
         "origins/kenya/",
         "origins/kenya/washed/",
+        "processes/",
+        "processes/natural/",
+        "processes/washed/",
         "roasters/",
         "roasters/district-of-columbia/",
         "roasters/michigan/",
@@ -187,7 +190,7 @@ def test_no_page_gives_a_median_or_compares_prices(built):
     assert label in html_of(built, "catalog/")
     for path in generated(built):
         html = unescape(html_of(built, path)).replace("\xa0", " ")
-        rows = path.startswith("origins/") and path != "origins/"
+        rows = path == "decaf/" or (not path.startswith("roasters/") and path.count("/") > 1)
         assert (label in html) == rows
         rest = html.replace(label, "").replace(">$/100 g</th>", "")
         assert not re.search(r"\$ ?\d|/100 g|per 100 g|median|middle half|average|cheapest", rest, re.I), path
@@ -295,6 +298,8 @@ def test_a_page_below_its_threshold_goes_with_its_links(tmp_path):
         "origins/",
         "origins/kenya/",
         "origins/kenya/washed/",
+        "processes/",
+        "processes/washed/",
         "roasters/",
         "roasters/michigan/",
     }
@@ -370,6 +375,75 @@ def test_added_roasters_reach_the_pages_hub_and_sitemap_by_themselves(tmp_path):
     assert "from 20 US roasters" in hub and 'href="../roasters/ohio/"' in hub
     assert f"{SITE}/roasters/ohio/" in (out / "sitemap.xml").read_text()
     assert "from 20 US roasters" in html_of(out, "origins/kenya/")
+
+
+def flavored(n: int, sellers: int, *notes: str, **kwargs) -> list[dict]:
+    return [r | {"tasting_notes": list(notes)} for r in coffees(n, sellers, **kwargs)]
+
+
+def test_a_flavor_needs_many_coffees_and_one_spelling(tmp_path):
+    n, sellers = browse.MIN_FLAVOR
+    rows = [
+        *flavored(n - 20, sellers, "peach", "peach", "clean"),  # twice on one coffee counts once
+        *flavored(20, 5, "Peach", roaster_state="OH"),
+        *flavored(n - 1, sellers, "plum", roaster_state="NC"),
+        *flavored(n + 9, sellers - 1, "lime", roaster_state="PA"),
+        *flavored(9, 9, "peach", roaster_state="NY", in_stock=False, catalog_status="sold_out"),
+    ]
+    out = build(tmp_path, rows)
+
+    assert {p for p in generated(out) if p.startswith("flavors/")} == {"flavors/", "flavors/peach/"}
+    html = html_of(out, "flavors/peach/")
+    assert tiles(html) == [str(n), str(sellers + 5), "9"]
+    assert "Coffee with peach notes</h1>" in html
+
+
+def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path):
+    peach = flavored(
+        120, 40, "peach", "jasmine", origin_country="Ethiopia", process="washed", roast_level="light"
+    )
+    decaf = coffees(30, 15, origin_country="Colombia", is_decaf=True, roast_level="dark", roaster_state="OH")
+    blend = coffees(25, 12, is_blend=True, is_decaf=True, process="washed", roaster_state="NC")
+    out = build(tmp_path, [*peach, *decaf, *blend])
+
+    assert {p for p in generated(out) if not p.startswith(("origins/", "roasters/"))} == {
+        "processes/", "processes/washed/", "roasts/", "roasts/light/", "roasts/dark/",
+        "flavors/", "flavors/jasmine/", "flavors/peach/", "decaf/", "decaf/colombia/",
+    }  # fmt: skip
+    assert tiles(html_of(out, "decaf/"))[:2] == ["55", "27"]  # blends included
+    assert tiles(html_of(out, "decaf/colombia/"))[:2] == ["30", "15"]
+    assert tiles(html_of(out, "processes/washed/"))[:2] == ["120", "40"]  # single origins only
+    assert tiles(html_of(out, "roasts/dark/"))[:2] == ["30", "15"]
+    also = html_of(out, "flavors/peach/").split("Also in their tasting notes")[1].split("</section>")[0]
+    assert "Jasmine" in also and "Peach" not in also
+    assert 'href="../../decaf/colombia/"' in html_of(out, "origins/colombia/")
+    small = build(
+        tmp_path / "later", [*coffees(20, 10, origin_country="Colombia", is_decaf=True)[:19], *peach]
+    )
+    assert not (small / "decaf").exists()
+
+
+def test_a_city_has_a_page_unless_it_is_the_whole_state(tmp_path):
+    ohio = coffees(12, 12, roaster_state="OH")
+    dc = coffees(6, 6, roaster_state="DC")
+    cities = {
+        r["roaster_id"]: "Columbus" if i < 5 else "Akron" if i < 9 else None for i, r in enumerate(ohio)
+    }
+    cities |= {r["roaster_id"]: "Washington" for r in dc}
+    out = build(tmp_path, [*ohio, *dc], cities=cities)
+
+    assert {p for p in generated(out) if p.startswith("roasters/")} == {
+        "roasters/", "roasters/ohio/", "roasters/ohio/columbus/", "roasters/district-of-columbia/",
+    }  # fmt: skip
+    html = html_of(out, "roasters/ohio/columbus/")
+    assert tiles(html)[:2] == ["5", "5"] and "not every roaster in Columbus, Ohio" in html
+    assert [c["name"] for c in jsonld(html)["breadcrumb"]["itemListElement"]][1:] == [
+        "Roasters",
+        "Ohio",
+        "Columbus",
+    ]
+    assert 'href="../../roasters/ohio/columbus/"' in html_of(out, "roasters/ohio/")
+    assert ">City</th>" in html_of(out, "roasters/ohio/") and ">City</th>" not in html
 
 
 def test_every_country_and_state_has_an_address_of_its_own():

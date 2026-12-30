@@ -9,25 +9,23 @@
 <section>
   <h2 class="serif">Roasters</h2>
   <table><caption>{% if table.rows | length < table.total %}The first {{ table.rows | length }} of {{ table.total }} roasters with coffee listed, A to Z.{% else %}All {{ table.total }} roasters with coffee listed, A to Z.{% endif %} Each links to the roaster’s own store.</caption>
-  <thead><tr><th scope="col">Roaster</th><th scope="col" class="lg">City</th><th scope="col" class="num">In stock</th></tr></thead><tbody>
-  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city %}<span class="sub sm">{{ r.city }}</span>{% endif %}</th><td class="lg">{{ r.city or "" }}</td><td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
+  <thead><tr><th scope="col">Roaster</th>{% if group.path == state.path %}<th scope="col" class="lg">City</th>{% endif %}<th scope="col" class="num">In stock</th></tr></thead><tbody>
+  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city and group.path == state.path %}<span class="sub sm">{{ r.city }}</span>{% endif %}</th>{% if group.path == state.path %}<td class="lg">{{ r.city or "" }}</td>{% endif %}<td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
   {% endfor %}</tbody></table>
-  <p class="note"><a href="{{ root }}catalog/">Open the catalog</a> to search and sort their coffees: choose {{ group.name }} under State.</p>
+  <p class="note"><a href="{{ root }}catalog/">Open the catalog</a> to search and sort their coffees: choose {{ state.name }} under State{% if group.path != state.path %} and search for the city{% endif %}.</p>
 </section>
-{% if mix %}<section>
-  <h2 class="serif">Where their coffee comes from</h2>
-  <p class="note">{{ "{:,}".format(stated[0]) }} of the {{ "{:,}".format(facts.in_stock) }} coffees in stock ({{ stated[1] }}) are single origins that name a country.{% if origins > mix | length %} The {{ mix | length }} most common of {{ origins }} origins:{% endif %}</p>
-  <table><thead><tr><th scope="col">Origin</th><th scope="col" class="num">In stock</th><th scope="col" class="num">Share of these</th></tr></thead><tbody>
-  {% for m in mix %}<tr><th scope="row">{% if m.path %}<a href="{{ root }}{{ m.path }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}<span class="track" aria-hidden="true"><span style="width:{{ m.width }}%"></span></span></th><td class="num">{{ "{:,}".format(m.n) }}</td><td class="num">{{ m.share }}</td></tr>
-  {% endfor %}</tbody></table>
+{% if cities %}<section>
+  <h2 class="serif">Cities</h2>
+  <ul class="links">{% for g in cities %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }}</a></li>{% endfor %}</ul>
 </section>{% endif %}
+{{ f.origins_of(origins, facts.in_stock) }}
 {{ f.limits(coverage) }}
 <section>
   <h2 class="serif">Keep looking</h2>
   <ul class="links">
     {% for g in near %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }} roasters</a></li>{% endfor %}
     <li><a href="{{ root }}roasters/">All states</a></li>
-    {% if "origins/" in written %}<li><a href="{{ root }}origins/">Coffee by origin</a></li>{% endif %}
+    {{ f.elsewhere(written, reports, "roasters/") }}
   </ul>
 </section>
 {% endblock %}

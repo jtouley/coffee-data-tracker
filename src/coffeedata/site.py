@@ -420,7 +420,7 @@ def _jsonable(v: object) -> object:
 
 
 # Columns the catalog query reads for the generated pages (browse.py, research.py) and that stay out of catalog.json.
-PAGE_COLUMNS = ("listed", "single_origin", "origin_iso")
+PAGE_COLUMNS = ("listed", "single_origin", "origin_iso", "is_decaf")
 
 
 def build(db: Path, out: Path) -> Path:
@@ -487,8 +487,8 @@ def build(db: Path, out: Path) -> Path:
                -- Added after main's columns, so readers that look columns up by position or name keep working:
                -- the stable roaster key, and the roaster's city as public_roaster stores it.
                c.roaster_id, r.city as roaster_city,
-               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, and the ISO name to group by.
-               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso
+               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, the ISO name to group by, and decaf.
+               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso, c.is_decaf
         from site_coffee c join public_roaster r using (roaster_id)
         where c.is_listed and not c.is_wholesale
         -- Each roaster's coffees together, in a stable order; the page sorts the names A–Z in the reader's locale.

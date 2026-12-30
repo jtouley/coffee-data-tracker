@@ -1,0 +1,29 @@
+{# A process, a roast, a flavor or decaf (browse.py's coffees_page). -#}
+{% extends "_page.html" %}
+{% import "_facts.html" as f with context %}
+{% block body %}
+<div class="tiles">
+  {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ (coverage.share_of_single(facts.in_stock) ~ " of all single origins" if single else coverage.share_of_all(facts.in_stock) ~ " of all in the registry")) }}
+  {{ f.tile("{:,}".format(facts.roasters), "roasters selling them") }}
+  {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ (coverage.single_sold_out ~ " across all single origins)" if single else coverage.sold_out ~ " across the registry)")) }}
+</div>
+{{ f.origins_of(origins, facts.in_stock) }}
+{% if flavors %}<section>
+  <h2 class="serif">{{ "Also in their tasting notes" if crumbs[0][1] == "flavors/" else "How they taste" }}</h2>
+  <p class="note">The flavors these coffees’ tasting notes name most. One coffee can name several.</p>
+  {{ f.shares("Flavor", flavors, "Share of all here") }}
+</section>{% endif %}
+<section>
+  {{ f.coffees(table, ["origin"] if crumbs[0][1] == "processes/" else ["process"] if crumbs[0][1] == "decaf/" and single else ["origin", "process"]) }}
+  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread. <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee.</p>
+</section>
+{{ f.limits(coverage) }}
+<section>
+  <h2 class="serif">Keep looking</h2>
+  <ul class="links">
+    {% if crumbs | length > 1 %}<li><a href="{{ root }}{{ crumbs[0][1] }}">All {{ crumbs[0][0] | lower }}</a></li>{% endif %}
+    {% for g in near %}<li><a href="{{ root }}{{ g.path }}">{{ g.name | capitalize if crumbs[0][1] == "flavors/" else g.name }}{% if crumbs[0][1] == "roasts/" %} roast{% endif %}</a></li>{% endfor %}
+    {{ f.elsewhere(written, reports, crumbs[0][1]) }}
+  </ul>
+</section>
+{% endblock %}

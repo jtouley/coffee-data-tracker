@@ -1,5 +1,5 @@
 {# Links from the home page and the catalog to the pages each release generates (browse.py, research.py): only the ones
    in `pages`, which site.build wrote. `root` is the path back to the site root. -#}
-{% for path, name in [("origins/", "Coffee by origin"), ("roasters/", "Roasters by state"), ("research/coffee-price-index/", "Coffee price index"), ("research/cost-per-espresso/", "Cost per espresso"), ("research/ethiopia-vs-kenya/", "Ethiopia vs Kenya prices")] if path in pages -%}
-{% if loop.first %}<ul class="explore" aria-label="Browse by origin, state or price report">{% endif %}<li><a href="{{ root }}{{ path }}">{{ name }}</a></li>{% if loop.last %}</ul>{% endif %}
+{% for path, name in [("origins/", "Coffee by origin"), ("processes/", "Coffee by process"), ("roasts/", "Coffee by roast"), ("flavors/", "Coffee by flavor"), ("decaf/", "Decaf coffee"), ("roasters/", "Roasters by state"), ("research/coffee-price-index/", "Coffee price index"), ("research/cost-per-espresso/", "Cost per espresso"), ("research/ethiopia-vs-kenya/", "Ethiopia vs Kenya prices")] if path in pages -%}
+{% if loop.first %}<ul class="explore" aria-label="Browse the catalog">{% endif %}<li><a href="{{ root }}{{ path }}">{{ name }}</a></li>{% if loop.last %}</ul>{% endif %}
 {%- endfor %}
