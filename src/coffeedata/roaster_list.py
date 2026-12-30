@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
 from . import discover, registry
-from .lake import Lake
+from .lake import Lake, retry_transient
 
 LINE = "website, name, state, city"
-# After this long no more sites are asked. A roaster not asked is still added, and the weekly probe asks it.
-PROBE_BUDGET_S = 15 * 60.0
+# After this long no more sites are asked. A roaster not asked is still added, and the weekly probe asks it. Short,
+# because the form's run holds the workflow's `lake` concurrency group, where GitHub keeps only one waiting run.
+PROBE_BUDGET_S = 5 * 60.0
+MAX_ROASTERS = 300  # so the reply's table fits in one GitHub comment
+SHARED_HOSTS = tuple(r["host"] for r in registry._shared_hosts())
+HOSTNAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 
 
 class ListError(ValueError):
@@ -46,7 +51,17 @@ def parse(text: str) -> list[Entry]:
         raise ListError("; ".join(bad))  # one line: the form's reply shows only the last lines of an error
     if not out:
         raise ListError("the list is empty")
+    if len(out) > MAX_ROASTERS:
+        raise ListError(f"{len(out)} roasters, and one list takes at most {MAX_ROASTERS}")
     return list(out.values())
+
+
+def domain_of(website: str) -> str:
+    """The website's roaster_id. Raises ValueError unless it is a plain hostname that can be a roaster's own store."""
+    domain = registry.normalize_domain(website)
+    if not HOSTNAME.fullmatch(domain) or not registry.is_storefront_host(domain):
+        raise ValueError(f"not a roaster website: {website!r}")
+    return domain
 
 
 def _entry(line: str) -> Entry:
@@ -55,41 +70,96 @@ def _entry(line: str) -> Entry:
     if len(fields) not in (3, 4):
         raise ValueError(f"expected {LINE} (a name with a comma goes in quotes)")
     website, name, state, city = (*fields, "")[:4]
-    domain = registry.normalize_domain(website)
-    if not registry.is_storefront_host(domain):
-        raise ValueError(f"not a roaster website: {website!r}")
+    domain = domain_of(website)
     if not name:
         raise ValueError("the name is missing")
+    # "Example, Co., OR" without quotes would read as Colorado; and dbt's gate refuses a city like "Kansas City MO"
+    if city and city.split()[-1].upper() in discover.US_STATES:
+        raise ValueError(f"{city!r} has a state in the city's place (a name with a comma goes in quotes)")
     code = discover.state_code(state)
     if not code:
         raise ValueError("the state is missing")
     return Entry(domain, name, code, city)
 
 
+@dataclass
+class Known:
+    """The roasters the registry has: the sources each came from, which opted out, and whose each other address is."""
+
+    sources: dict[str, set[str]] = field(default_factory=dict)
+    opted_out: set[str] = field(default_factory=set)
+    owner: dict[str, set[str]] = field(
+        default_factory=dict
+    )  # a host a roaster's site resolved to -> roaster_ids
+
+    def add(self, rid: str, sources: set[str], opted_out: bool) -> None:
+        self.sources.setdefault(rid, set()).update(sources - {""})
+        if opted_out:
+            self.opted_out.add(rid)
+
+    def resolves(self, rid: str, host: str | None) -> None:
+        key = registry.host_key(host or "")
+        if key and key != rid and registry.is_storefront_host(key) and not _shared(key):
+            self.owner.setdefault(key, set()).add(rid)
+
+    def stores(self, rid: str) -> list[str]:
+        """The roaster_ids this address is known under: its own, and any whose site it is."""
+        return [rid, *sorted(self.owner.get(rid, set()))]
+
+    def has_opted_out(self, rid: str) -> bool:
+        return any(s in self.opted_out for s in self.stores(rid))
+
+
+def _shared(host: str) -> bool:
+    """A host many unrelated domains resolve to (dbt's seed shared_hosts) says nothing about whose store it is."""
+    return any(host == h or host.endswith("." + h) for h in SHARED_HOSTS)
+
+
+def known(lake: Lake) -> Known:
+    """Read from the seed and the lake's registry and probes."""
+    out = Known()
+    for r in registry.load_seed():
+        out.add(r["roaster_id"], set(r["sources"].split("+")), r["opted_out"] == "true")
+        out.resolves(r["roaster_id"], r["final_host"])
+        out.resolves(r["roaster_id"], r.get("alias_of"))
+
+    def read() -> tuple[list, list]:
+        con = lake.connect()
+        return (
+            con.execute(f"select roaster_id, coalesce(source, ''), coalesce(opted_out, false) "
+                        f"from {lake.scan('registry')} where roaster_id is not null").fetchall(),
+            con.execute(f"select distinct roaster_id, final_host from {lake.scan('probes')} "
+                        "where status = 'ok' and roaster_id is not null").fetchall(),
+        )  # fmt: skip
+
+    rows, probes = retry_transient(read)
+    for rid, source, opted_out in rows:
+        out.add(rid, {source}, opted_out)
+    for rid, host in probes:
+        out.resolves(rid, host)
+    return out
+
+
 def skipped(lake: Lake, ids: list[str]) -> dict[str, str]:
     """Of these roasters, the ones not to add, with the reason: opted out, flagged not a roaster by the owner, or in
-    the registry already. One the registry knows only from OpenStreetMap isn't skipped: such a roaster is never
-    published (dbt's is_publishable), and adding it gives it a source of its own."""
-    opted_out = {r["roaster_id"] for r in registry.load_seed() if r["opted_out"] == "true"}
-    sources: dict[str, set[str]] = {}
-    for r in registry.load_seed():
-        sources.setdefault(r["roaster_id"], set()).update(r["sources"].split("+"))
-    rows = lake.connect().execute(
-        f"select roaster_id, source, opted_out from {lake.scan('registry')} where roaster_id is not null"
-    )
-    for rid, source, out in rows.fetchall():
-        sources.setdefault(rid, set()).add(source or "")
-        if out:
-            opted_out.add(rid)
-    flagged, not_roasters = registry.source_flags(lake)
+    the registry already, under this address or another of the same store. One the registry knows only from
+    OpenStreetMap isn't skipped: such a roaster is never published (dbt's is_publishable), and adding it gives it a
+    source of its own. Raises RuntimeError if the owner's flags can't be read: adding without them could fetch a site
+    the owner ruled out."""
+    doc = registry.read_served(lake)
+    if doc is False:
+        raise RuntimeError("the admin's published flags couldn't be read; try again")
+    flagged, not_roasters = registry.source_flags(lake, doc)
+    k = known(lake)
     why = {}
     for rid in ids:
-        if rid in opted_out:
+        stores = k.stores(rid)
+        if k.has_opted_out(rid):
             why[rid] = "opted out"
-        elif rid in not_roasters:
+        elif not not_roasters.isdisjoint(stores):
             why[rid] = "marked not a roaster in the admin"
-        elif rid in flagged or sources.get(rid, set()) - {"osm", ""}:
-            why[rid] = "already in the registry"
+        elif has := [s for s in stores if s in flagged or k.sources.get(s, set()) - {"osm"}]:
+            why[rid] = "already in the registry" + ("" if rid in has else f" as {has[0]}")
     return why
 
 
@@ -101,7 +171,7 @@ def report(entries: list[Entry], why: dict[str, str], probes: dict[str, dict] | 
         head += " Nothing was written, and no site was asked."
     elif n:
         head += " The next weekly run reads their catalogs."
-    lines = [head, "", "| Roaster | Website | Result |", "|---|---|---|"]
+    lines = [head, "", "| Roaster | Website | Place | Result |", "|---|---|---|---|"]
     for e in entries:
         if e.roaster_id in why:
             result = f"not added: {why[e.roaster_id]}"
@@ -111,5 +181,10 @@ def report(entries: list[Entry], why: dict[str, str], probes: dict[str, dict] | 
             result = "added; its site wasn't asked yet, so the weekly probe asks it"
         else:
             result = f"added; probe `{p['status']}`, platform `{p['platform'] or 'unknown'}`"
-        lines.append(f"| {e.name.replace('|', '/')} | `{e.roaster_id}` | {result} |")
+        place = ", ".join(filter(None, [e.city, e.state]))
+        lines.append(f"| {_cell(e.name)} | `{e.roaster_id}` | {_cell(place)} | {result} |")
     return "\n".join(lines)
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "/")

@@ -68,6 +68,12 @@ def test_the_list_is_read():
         ("a.example, A, Ontario", "not a US state"),
         ("a.example, A, ", "the state is missing"),
         ("a.example, , OR", "the name is missing"),
+        ("a.example, Hex Coffee, Co., OR", "a name with a comma goes in quotes"),
+        ("a.example, Wash, Washington, DC", "a name with a comma goes in quotes"),
+        ("a.example, A, KS, Kansas City MO", "has a state in the city's place"),
+        ("[a.example](https://a.example), A, OR", "not a roaster website"),
+        ("St. Mark Coffee, stmark.example, OR", "not a roaster website"),
+        ("info@a.example, A, OR", "not a roaster website"),
         ("www.newroaster.example, Again, OR", "newroaster.example is already on line 2"),
     ],
 )
@@ -99,21 +105,29 @@ def test_the_roasters_are_recorded_in_one_file_and_probed_once(asked, tmp_path, 
     assert new.roaster.platform == "shopify"
     out = capsys.readouterr().out
     assert "Added 3 of 3 roasters" in out
-    assert "| New Roaster | `newroaster.example` | added; probe `ok`, platform `shopify` |" in out
-    assert "`slow.example` | added; its site wasn't asked yet" in out
+    assert (
+        "| New Roaster | `newroaster.example` | Portland, OR | added; probe `ok`, platform `shopify` |" in out
+    )
+    assert "`slow.example` | OR | added; its site wasn't asked yet" in out
 
 
 def test_a_roaster_that_opted_out_is_never_added_or_fetched(asked, tmp_path, capsys):
     known(source="manual", roaster_id="newroaster.example", opted_out=True)
     run(tmp_path, LIST)
     assert asked == ["second.example"]
-    assert "`newroaster.example` | not added: opted out" in capsys.readouterr().out
-    # the one-roaster form too
+    assert "`newroaster.example` | Portland, OR | not added: opted out" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "website", ["newroaster.example", "me@newroaster.example", "newroaster.example#shop"]
+)
+def test_the_one_roaster_form_never_fetches_an_opted_out_site(website, asked, tmp_path):
+    known(source="manual", roaster_id="newroaster.example", opted_out=True)
     form = tmp_path / "issue.md"
-    form.write_text("### Name\n\nNew Roaster\n\n### Website\n\nnewroaster.example\n\n### State\n\nOR\n")
-    with pytest.raises(SystemExit, match="opted out"):
+    form.write_text(f"### Name\n\nNew Roaster\n\n### Website\n\n{website}\n\n### State\n\nOR\n")
+    with pytest.raises(SystemExit, match="opted out|not a roaster website"):
         cli.main(["add-roaster", "--file", str(form)])
-    assert asked == ["second.example"]
+    assert asked == []
 
 
 def test_a_known_roaster_is_skipped_unless_only_openstreetmap_has_it(asked, tmp_path, capsys):
@@ -123,6 +137,74 @@ def test_a_known_roaster_is_skipped_unless_only_openstreetmap_has_it(asked, tmp_
     assert asked == ["second.example"]
     out = capsys.readouterr().out
     assert "Added 1 of 3" in out and out.count("already in the registry") == 2
+
+
+def redirects(rid: str, host: str) -> None:
+    now = datetime.now(UTC)
+    Lake().write_partition("probes", "2026-11-02", f"b-{rid}", [
+        {"run_date": now.date(), "probed_at": now, "roaster_id": rid, "status": "ok", "final_host": host}
+    ])  # fmt: skip
+
+
+def test_a_second_address_of_a_known_store_is_that_store(asked, tmp_path, capsys):
+    """An opted-out store isn't fetched at the address its site moved to either; one still listed isn't added twice."""
+    known(source="manual", roaster_id="old.example", opted_out=True)
+    redirects("old.example", "www.newroaster.example")
+    known(source="manual", roaster_id="other.example")
+    redirects("other.example", "shop.second.example")
+    run(tmp_path, LIST)
+    out = capsys.readouterr().out
+    assert asked == [] and "not added: opted out" in out
+    assert "not added: already in the registry as other.example" in out
+
+
+def test_a_shared_host_says_nothing_about_whose_store_it_is(asked, tmp_path):
+    known(source="manual", roaster_id="old.example", opted_out=True)
+    redirects("old.example", "www.bigcartel.com")  # a closed store sent on to its platform
+    run(tmp_path, "bigcartel.com, Other, OR")
+    assert asked == ["bigcartel.com"]
+
+
+def test_a_file_saved_by_excel(asked, tmp_path):
+    path = tmp_path / "list.csv"
+    path.write_bytes("\ufeffa.example, A, OR\r\nb.example, B, OR\r\n".encode())
+    cli.main(["add-roaster", "--list", str(path)])
+    assert asked == ["a.example", "b.example"]
+
+
+def test_a_heading_in_the_forms_list_stops_it(asked, tmp_path):
+    form = tmp_path / "issue.md"
+    form.write_text("### Roasters\n\na.example, A, OR\n### Vermont\nb.example, B, VT\n")
+    with pytest.raises(SystemExit, match="heading"):
+        cli.main(["add-roaster", "--file", str(form)])
+    assert asked == []
+
+
+def test_a_list_too_long_for_one_reply_is_refused():
+    with pytest.raises(roaster_list.ListError, match="at most 300"):
+        roaster_list.parse("\n".join(f"a{i}.example, A, OR" for i in range(301)))
+
+
+def test_a_run_that_stops_while_probing_has_added_the_roasters(asked, tmp_path, monkeypatch):
+    sent: list[str] = []
+    monkeypatch.setattr(Lake, "publish", lambda self, message, **k: sent.append(message))
+
+    def crash(*a, **k):
+        assert sent == ["add 2 roasters"]
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(discover, "probe", crash)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, LIST)
+    run(tmp_path, LIST)  # nothing is new, but a run whose upload failed left files to send
+    assert sent == ["add 2 roasters", "add 0 roasters"]
+
+
+def test_flags_that_cant_be_read_stop_the_list(asked, tmp_path, monkeypatch):
+    monkeypatch.setattr(registry, "read_served", lambda lake: False)
+    with pytest.raises(SystemExit, match="couldn't be read"):
+        run(tmp_path, LIST)
+    assert asked == [] and not files("registry")
 
 
 def test_the_owners_flags_are_kept(asked, tmp_path, monkeypatch, capsys):
