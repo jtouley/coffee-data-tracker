@@ -6,13 +6,13 @@
 with before as (
     select
         *,
-        hash("roaster_id", "is_coffee", "named", "is_wholesale", "roast_level", "origin_country", "is_blend", "bag_grams", "vendor_key", "own_vendor", "other_roaster", "currencies") as _exact
+        hash("roaster_id", "is_coffee", "named", "is_wholesale", "roast_level", "origin_country", "is_blend", cast("bag_grams" as varchar), "vendor_key", "own_vendor", "other_roaster", cast("currencies" as varchar)) as _exact
     from {{ covenant_beside('int_screen_products__before') }} as held
 ),
 after as (
     select
         *,
-        hash("roaster_id", "is_coffee", "named", "is_wholesale", "roast_level", "origin_country", "is_blend", "bag_grams", "vendor_key", "own_vendor", "other_roaster", "currencies") as _exact
+        hash("roaster_id", "is_coffee", "named", "is_wholesale", "roast_level", "origin_country", "is_blend", cast("bag_grams" as varchar), "vendor_key", "own_vendor", "other_roaster", cast("currencies" as varchar)) as _exact
     from {{ ref('int_screen_products') }} as held
     where
         exists (

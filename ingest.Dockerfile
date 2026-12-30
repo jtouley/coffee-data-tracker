@@ -23,7 +23,12 @@ ENV HOME=/home/user \
 
 COPY --chown=user pyproject.toml uv.lock README.md ./
 COPY --chown=user src ./src
-RUN uv sync --locked --no-dev --extra build
+# git only to fetch covenant at its tag, and gone again in the same layer.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && runuser -u user -- uv sync --locked --no-dev --extra build \
+    && apt-get purge -y --auto-remove git && rm -rf /var/lib/apt/lists/*
+USER user
 RUN python -c "import duckdb; duckdb.sql('INSTALL httpfs')"
 COPY --chown=user config ./config
 COPY --chown=user dbt ./dbt

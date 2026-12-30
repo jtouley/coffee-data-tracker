@@ -6,13 +6,13 @@
 with before as (
     select
         *,
-        hash("options", "grams") as _exact
+        hash("options", cast("grams" as varchar)) as _exact
     from {{ covenant_beside('int_variant_grams__before') }} as held
 ),
 after as (
     select
         *,
-        hash("options", "grams") as _exact
+        hash("options", cast("grams" as varchar)) as _exact
     from {{ ref('int_variant_grams') }} as held
     where
         exists (

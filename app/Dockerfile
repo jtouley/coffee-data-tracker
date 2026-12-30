@@ -25,7 +25,12 @@ ENV HOME=/home/user \
 
 COPY --chown=user pyproject.toml uv.lock README.md ./
 COPY --chown=user src ./src
-RUN uv sync --locked --no-dev --extra app
+# git only to fetch covenant at its tag, and gone again in the same layer.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && runuser -u user -- uv sync --locked --no-dev --extra app \
+    && apt-get purge -y --auto-remove git && rm -rf /var/lib/apt/lists/*
+USER user
 # DuckDB's httpfs extension (reading the lake over hf://), installed now rather than downloaded on every cold start.
 RUN python -c "import duckdb; duckdb.sql('INSTALL httpfs')"
 COPY --chown=user app ./app

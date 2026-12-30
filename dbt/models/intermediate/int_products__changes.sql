@@ -6,13 +6,13 @@
 with before as (
     select
         *,
-        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") as _exact
+        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", cast("varietals" as varchar), "elevation_masl_min", "elevation_masl_max", "roast_level", cast("tasting_notes" as varchar), "is_blend", "is_decaf", "needs_llm") as _exact
     from {{ covenant_beside('int_products__before') }} as held
 ),
 after as (
     select
         *,
-        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", "varietals", "elevation_masl_min", "elevation_masl_max", "roast_level", "tasting_notes", "is_blend", "is_decaf", "needs_llm") as _exact
+        hash("is_coffee", "classified_by", "verdict_model", "reason", "prefilter", "prefilter_new", "prefilter_restored", "baseline_prefilter", "unfiltered_is_coffee", "is_wholesale", "clean_title", "origin_country", "origin_region", "producer", "process", cast("varietals" as varchar), "elevation_masl_min", "elevation_masl_max", "roast_level", cast("tasting_notes" as varchar), "is_blend", "is_decaf", "needs_llm") as _exact
     from {{ ref('int_products') }} as held
     where
         exists (

@@ -9,6 +9,6 @@ from (
         cast("country" as varchar) as "country",
         cast("region" as varchar) as "region",
         cast("city" as varchar) as "city",
-        case when "population" is null or (cast("population" as bigint) = "population" and cast("population" as bigint) = cast("population" as double)) then cast("population" as bigint) else error('population: the file holds a value that is no bigint') end as "population"
+        case when "population" is null or (case when typeof("population") = 'VARCHAR' then regexp_full_match(trim(cast("population" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("population" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("population" as bigint)], ["population"]) = ["population"] end) then cast("population" as bigint) else error('population: the file holds a value that is no bigint') end as "population"
     from {{ covenant_files('geo_cities', {'country': 'varchar', 'region': 'varchar', 'city': 'varchar', 'population': 'bigint'}) }}
 ) as src
