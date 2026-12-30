@@ -1,12 +1,13 @@
 """The roast check's rule, and its evaluation (README.md).
 
-    python roast_flag.py score  SITE SEARCH SET          train or validation, aggregates only
-    python roast_flag.py draw   FRAME                    draw the sealed test set from the candidates
-    python roast_flag.py search SITE OUT                 the places that need a web search
-    python roast_flag.py sample SITE SEARCH OUT          the test places to label: ids, no answer beside them
-    python roast_flag.py final  SITE SEARCH SETTLED      the sealed score, once: totals and intervals only
+    python -m eval.roast_check.roast_flag score  SITE PRODUCTS SEARCH SET        train or validation, aggregates only
+    python -m eval.roast_check.roast_flag draw   FRAME                           draw the sealed test set from the candidates
+    python -m eval.roast_check.roast_flag shops  SITE OUT                        the places to ask for a product list
+    python -m eval.roast_check.roast_flag search SITE PRODUCTS OUT               the places that need a web search
+    python -m eval.roast_check.roast_flag sample SITE PRODUCTS SEARCH OUT        the test places to label: ids, no answer beside them
+    python -m eval.roast_check.roast_flag final  SITE PRODUCTS SEARCH SETTLED    the sealed score, once: totals and intervals only
 
-SITE is site_check.py's output, SEARCH the answers SEARCH_PROMPT.md asks for (JSON lines).
+SITE is site_check.py's output, PRODUCTS product_check.py's, SEARCH the answers SEARCH_PROMPT.md asks for (JSON lines).
 """
 
 from __future__ import annotations
@@ -18,6 +19,10 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from coffeedata import registry, screen_rules
+
+from .whose_coffee import whose
 
 D = Path(__file__).resolve().parent
 OLD = D.parent / "roaster_screen"
@@ -31,19 +36,47 @@ PLATFORMS = (
 SEEN_STATES = {"MI", "DC"}  # their names were read while the method was developed
 SAMPLE = {"multi": 320, "single": 1100, "big": 62, "rest": 1200}
 UNFLAGGED = {"multi": 40, "single": 80, "big": 10, "rest": 80}  # labeled beside every flagged place
+IN_SCOPE, WRONG, FOUND = "flagged places in scope", "flagged cafes and resellers", "in-scope places flagged"
+UNNAMED = ("none", "no_list")  # no brand on the coffee, or no product list to read it from
 WORDS = re.compile(r"coffee|roast|espresso|java|bean|brew|mocha|latte|grind|perk", re.I)
 
 
-def needs_search(site: dict) -> bool:
-    """A site that opens and sells bags but doesn't say it roasts."""
-    return site["outcome"] == "read" and bool(site["sells_bags"]) and not site["roast_phrases"]
+def sells(site: dict) -> bool:
+    return site["outcome"] == "read" and bool(site["sells_bags"])
 
 
-def flag(site: dict, search: dict | None) -> bool:
-    """The site opens and sells bags, and the site or a web search says the business roasts."""
-    if site["outcome"] != "read" or not site["sells_bags"]:
+def needs_search(site: dict, name: str) -> bool:
+    """A shop whose coffee isn't another roaster's, where the site doesn't say it roasts or no name is on the coffee."""
+    return sells(site) and (name in UNNAMED or (name == "own" and not site["roast_phrases"]))
+
+
+def flag(site: dict, search: dict | None, name: str) -> bool:
+    """The rule. The shop sells coffee under its own name, and the site or a web search says it roasts. When no name
+    is on the coffee, the web search has to say so. Coffee under another name is never flagged."""
+    if not sells(site) or not (name == "own" or name in UNNAMED):
         return False
-    return bool(site["roast_phrases"]) or (search or {}).get("roasts") == "yes"
+    said = (search or {}).get("roasts") == "yes"
+    return said or (name == "own" and bool(site["roast_phrases"]))
+
+
+def first_flag(site: dict, search: dict | None) -> bool:
+    """The rule before the coffee's name was read, kept to compare."""
+    return sells(site) and (bool(site["roast_phrases"]) or (search or {}).get("roasts") == "yes")
+
+
+def names(site: dict, products: dict, places: list[dict]) -> dict[str, str]:
+    """Whose name is on each shop's coffee (whose_coffee.whose); "no_list" where no product list was read."""
+    known = screen_rules.KnownRoasters(r["name"] for r in registry.load_seed())
+    out = {}
+    for i in places:
+        got = products.get(i["id"])
+        if not sells(site[i["id"]]):
+            out[i["id"]] = "no_shop"
+        elif got and got["outcome"] == "read":
+            out[i["id"]] = whose(got["products"], i["name"], group(i["domain"]), known)
+        else:
+            out[i["id"]] = "no_list"
+    return out
 
 
 def group(host: str) -> str:
@@ -118,14 +151,10 @@ def report(ref: dict[str, dict], flagged: set[str], weight: dict[str, float]) ->
     known = [i for i in ref if ref[i]["label"] != "unsure"]
     said = [i for i in known if i in flagged]
     out = {
-        "flagged places in scope": share([(ref[i]["label"] == "in_scope", weight[i]) for i in said]),
+        IN_SCOPE: share([(ref[i]["label"] == "in_scope", weight[i]) for i in said]),
         "flagged places that roast": share([(ref[i]["kind"] == "roaster", weight[i]) for i in said]),
-        "flagged cafes and resellers": share(
-            [(ref[i]["kind"] in ("cafe", "reseller"), weight[i]) for i in said]
-        ),
-        "in-scope places flagged": share(
-            [(i in flagged, weight[i]) for i in known if ref[i]["label"] == "in_scope"]
-        ),
+        WRONG: share([(ref[i]["kind"] in ("cafe", "reseller"), weight[i]) for i in said]),
+        FOUND: share([(i in flagged, weight[i]) for i in known if ref[i]["label"] == "in_scope"]),
     }
     for name, got in out.items():
         print(f"{name:30} {got[3]}")
@@ -135,10 +164,16 @@ def report(ref: dict[str, dict], flagged: set[str], weight: dict[str, float]) ->
     return out
 
 
-def flagged_in(site: dict, search: dict) -> set[str]:
-    if missing := [i for i, s in site.items() if needs_search(s) and i not in search]:
+def flagged_in(site: dict, products: dict, search: dict, places: list[dict]) -> tuple[set[str], set[str]]:
+    """The places the rule flags, and those the first rule did."""
+    name = names(site, products, places)
+    need = {i for i, s in site.items() if needs_search(s, name[i]) or (sells(s) and not s["roast_phrases"])}
+    if missing := need - set(search):
         sys.exit(f"{len(missing)} places that need a search have none")
-    return {i for i, s in site.items() if flag(s, search.get(i))}
+    return (
+        {i for i, s in site.items() if flag(s, search.get(i), name[i])},
+        {i for i, s in site.items() if first_flag(s, search.get(i))},
+    )
 
 
 # --- the sealed test set -----------------------------------------------------------------------------------------
@@ -194,45 +229,66 @@ def to_label(flagged: set[str]) -> dict[str, float]:
     return weight
 
 
+def _write(path: str, lines: list[dict]) -> None:
+    Path(path).write_text("".join(json.dumps(x) + "\n" for x in lines))
+    print(len(lines), "places")
+
+
+def shops(site: dict, places: list[dict]) -> list[dict]:
+    """The input of product_check.py: the shops on a platform whose product list can be read."""
+    return [
+        {
+            "id": i["id"],
+            "domain": i["domain"],
+            "host": site[i["id"]]["final_host"],
+            "platform": by.split(":")[1],
+        }
+        for i in places
+        if sells(site[i["id"]]) and (by := site[i["id"]]["sells_bags"]["by"]).startswith("catalog:")
+    ]
+
+
+def final(site: dict, products: dict, search: dict, settled: str) -> None:
+    flagged, first = flagged_in(site, products, search, items(D / "items_test.json"))
+    weight, ref = to_label(flagged | first), {r["id"]: r for r in items(Path(settled))}
+    if set(ref) != set(weight):
+        sys.exit("the labels aren't those of the places to label")
+    where, _ = _strata()
+    print("labeled", len(ref), "flagged by stratum", dict(Counter(where[i] for i in flagged)))
+    got = report(ref, flagged, weight)
+    right, wrong, found = (got[k][:3] for k in (IN_SCOPE, WRONG, FOUND))
+    passed = (
+        right[0] >= 0.95 and right[1] >= 0.88 and wrong[0] <= 0.03 and wrong[2] <= 0.08 and found[0] >= 0.40
+    )
+    print("PASS" if passed else "FAIL")
+    print("\nthe first rule, to compare")
+    report(ref, first, weight)
+
+
 def main(argv: list[str]) -> None:
     match argv:
-        case ["score", site, search, name] if name in ("train", "validation"):
-            ref = labels(name)
-            report(ref, flagged_in(rows(site), rows(search)), dict.fromkeys(ref, 1.0))
+        case ["score", site, products, search, name] if name in ("train", "validation"):
+            ref, places = labels(name), items(OLD / f"items_{name}.json")
+            for flagged in flagged_in(rows(site), rows(products), rows(search), places):
+                report(ref, flagged, dict.fromkeys(ref, 1.0))
         case ["draw", frame]:
             draw(frame)
-        case ["search", site, out]:
-            need = {i for i, s in rows(site).items() if needs_search(s)}
+        case ["shops", site, out]:
+            _write(out, shops(rows(site), items(D / "items_test.json")))
+        case ["search", site, products, out]:
+            got, places = rows(site), items(D / "items_test.json")
+            name = names(got, rows(products), places)
             keep = ("id", "name", "city", "state", "domain")
-            lines = [
-                json.dumps({k: i[k] for k in keep}) for i in items(D / "items_test.json") if i["id"] in need
-            ]
-            Path(out).write_text("\n".join(lines) + "\n")
-            print(len(lines), "to search")
-        case ["sample", site, search, out]:
-            ids = sorted(to_label(flagged_in(rows(site), rows(search))))
+            _write(
+                out, [{k: i[k] for k in keep} for i in places if needs_search(got[i["id"]], name[i["id"]])]
+            )
+        case ["sample", site, products, search, out]:
+            both = flagged_in(rows(site), rows(products), rows(search), items(D / "items_test.json"))
+            ids = sorted(to_label(both[0] | both[1]))
             Path(out).write_text(json.dumps(ids) + "\n")
-            print(len(ids), "to label")
-        case ["final", site, search, settled]:
-            flagged = flagged_in(rows(site), rows(search))
-            weight, ref = to_label(flagged), {r["id"]: r for r in items(Path(settled))}
-            if set(ref) != set(weight):
-                sys.exit("the labels aren't those of the places to label")
-            where, _ = _strata()
-            print("labeled", len(ref), "flagged by stratum", dict(Counter(where[i] for i in flagged)))
-            got = report(ref, flagged, weight)
-            right, wrong, found = (
-                got[k]
-                for k in ("flagged places in scope", "flagged cafes and resellers", "in-scope places flagged")
-            )
-            passed = (
-                right[0] >= 0.95
-                and right[1] >= 0.88
-                and wrong[0] <= 0.03
-                and wrong[2] <= 0.08
-                and found[0] >= 0.40
-            )
-            print("PASS" if passed else "FAIL")
+            print(len(both[0]), "flagged,", len(both[1]), "by the first rule,", len(ids), "to label")
+        case ["final", site, products, search, settled]:
+            final(rows(site), rows(products), rows(search), settled)
         case _:
             sys.exit(__doc__)
 
