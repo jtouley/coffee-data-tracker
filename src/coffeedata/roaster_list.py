@@ -14,6 +14,7 @@ LINE = "website, name, state, city"
 # because the form's run holds the workflow's `lake` concurrency group, where GitHub keeps only one waiting run.
 PROBE_BUDGET_S = 5 * 60.0
 MAX_ROASTERS = 300  # so the reply's table fits in one GitHub comment
+MAX_NAMED = 20  # the bad lines an error names, for the same reason
 SHARED_HOSTS = tuple(r["host"] for r in registry._shared_hosts())
 HOSTNAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 
@@ -32,7 +33,7 @@ class Entry:
 
 def parse(text: str) -> list[Entry]:
     """The list's roasters, one a line: website, name, state and, if known, city. A name with a comma goes in quotes.
-    Blank lines are skipped. Raises ListError naming every line that can't be used."""
+    Blank lines are skipped. Raises ListError naming the lines that can't be used."""
     out: dict[str, Entry] = {}
     lines: dict[str, int] = {}
     bad: list[str] = []
@@ -48,7 +49,9 @@ def parse(text: str) -> list[Entry]:
             continue
         out[e.roaster_id], lines[e.roaster_id] = e, n
     if bad:
-        raise ListError("; ".join(bad))  # one line: the form's reply shows only the last lines of an error
+        more = f"; and {len(bad) - MAX_NAMED} more" if len(bad) > MAX_NAMED else ""
+        # one line: the form's reply shows only the last lines of an error
+        raise ListError("; ".join(bad[:MAX_NAMED]) + more)
     if not out:
         raise ListError("the list is empty")
     if len(out) > MAX_ROASTERS:
@@ -74,7 +77,8 @@ def _entry(line: str) -> Entry:
     if not name:
         raise ValueError("the name is missing")
     # "Example, Co., OR" without quotes would read as Colorado; and dbt's gate refuses a city like "Kansas City MO"
-    if city and city.split()[-1].upper() in discover.US_STATES:
+    words = re.split(r"[\s,]+", city.replace(".", "").strip(" ,"))
+    if words[-1].upper() in discover.US_STATES:
         raise ValueError(f"{city!r} has a state in the city's place (a name with a comma goes in quotes)")
     code = discover.state_code(state)
     if not code:

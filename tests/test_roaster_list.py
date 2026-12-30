@@ -71,6 +71,9 @@ def test_the_list_is_read():
         ("a.example, Hex Coffee, Co., OR", "a name with a comma goes in quotes"),
         ("a.example, Wash, Washington, DC", "a name with a comma goes in quotes"),
         ("a.example, A, KS, Kansas City MO", "has a state in the city's place"),
+        ("a.example, A, KS, Kansas City MO.", "has a state in the city's place"),
+        ('a.example, A, KS, "Kansas City,MO"', "has a state in the city's place"),
+        ("a.example, A, DC, Washington D.C.", "has a state in the city's place"),
         ("[a.example](https://a.example), A, OR", "not a roaster website"),
         ("St. Mark Coffee, stmark.example, OR", "not a roaster website"),
         ("info@a.example, A, OR", "not a roaster website"),
@@ -82,6 +85,16 @@ def test_one_bad_line_stops_the_whole_list(line, why, asked, tmp_path):
         run(tmp_path, LIST + line)
     assert why in str(e.value) and "line 5" in str(e.value) and "\n" not in str(e.value)
     assert asked == [] and not files("registry")
+
+
+def test_a_long_list_of_bad_lines_names_the_first(asked, tmp_path):
+    with pytest.raises(SystemExit, match=r"line 20: .*; and 680 more$"):
+        run(tmp_path, "a.example\n" * 700)
+
+
+@pytest.mark.parametrize("city", ["St. Louis", "Winston-Salem", "Coeur d'Alene", "Port O'Connor", ""])
+def test_a_real_city_is_taken(city):
+    assert roaster_list.parse(f"a.example, A, OR, {city}")[0].city == city
 
 
 def test_every_bad_line_is_named(asked, tmp_path):
