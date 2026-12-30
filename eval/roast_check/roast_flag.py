@@ -29,7 +29,7 @@ PLATFORMS = (
     "square.online", "myspreadshop.com",
 )  # fmt: skip
 SEEN_STATES = {"MI", "DC"}  # their names were read while the method was developed
-SAMPLE = {"multi": 160, "single": 500, "big": 40, "rest": 600}
+SAMPLE = {"multi": 320, "single": 1100, "big": 62, "rest": 1200}
 UNFLAGGED = {"multi": 40, "single": 80, "big": 10, "rest": 80}  # labeled beside every flagged place
 WORDS = re.compile(r"coffee|roast|espresso|java|bean|brew|mocha|latte|grind|perk", re.I)
 

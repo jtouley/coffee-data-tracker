@@ -19,6 +19,9 @@ needed when the site sells bags and doesn't say it roasts, about one place in fi
   #130's three sets, and all of Michigan and DC, whose names were read while this was developed.
 - **Strata** (`strata_test.json`): coffee shops with a coffee word in the name or address, by how many places share the
   site (one, two to five, more), and the rest.
+- **Enlarged once, before any label:** the first 1,300 places gave too few flagged ones (62)
+  to show 95% with a lower bound of 88%. The draw was extended in the same order to 2,682, the
+  first 1,300 included. Only the number flagged was known, not how many were right.
 - **What gets labeled:** every flagged place and a random part of the others, mixed, with no answer beside them. Each
   stands for the candidates it was drawn from, so the shares are for all the candidates.
 

@@ -26,7 +26,11 @@ jobs:
       - name: Check the places
         timeout-minutes: 330
         run: |
-          jq -c '.[]' eval/roast_check/items_test.json > in.jsonl
+          # only the places added to the first draw, which run 52770114782 read
+          git fetch -q --depth 1 https://github.com/jtouley/coffee-data-tracker 88fb438ddac6ec35c9ab4b83ae5090f235a0cbcd
+          git show FETCH_HEAD:eval/roast_check/items_test.json > first.json
+          jq -c --slurpfile first first.json '($first[0] | map(.id)) as $done | .[] | select(.id | IN($done[]) | not)' eval/roast_check/items_test.json > in.jsonl
+          wc -l in.jsonl
           uv run --no-sync python eval/roast_check/site_check.py in.jsonl site_test.jsonl text_test.jsonl
       - name: Totals
         if: always()
