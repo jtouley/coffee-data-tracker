@@ -370,7 +370,7 @@ def test_a_reviewed_place_joins_the_registry_once_discovery_lists_it(tmp_path, l
 def test_the_shipped_review_list_is_checked(tmp_path):
     from admin.sources import review_places
 
-    assert len(review_places()) == 7
+    assert len(review_places()) == 71
     for bad in (
         [dict(REVIEW[0], why=" ")],
         [REVIEW[2], REVIEW[2]],
