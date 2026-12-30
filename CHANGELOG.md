@@ -18,8 +18,8 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
-- Pages for a coffee origin, an origin and process, a process, a roast, a flavor, decaf, and the roasters of a state and
-  a city, with a hub for each kind (`/origins/`, `/processes/`, `/roasts/`, `/flavors/`, `/decaf/`, `/roasters/`), and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
+- Pages for a coffee origin, an origin and process, a process, a roast, a flavor, and the roasters of a state and
+  a city, with a hub for each kind (`/origins/`, `/processes/`, `/roasts/`, `/flavors/`, `/roasters/`), and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
   the site's own definitions of what is in stock and what is a single origin, exist only where there are enough
   coffees, and are in `sitemap.xml`. The home page and the catalog link the hubs and
   the reports. `catalog.json` is unchanged.

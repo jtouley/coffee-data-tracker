@@ -114,8 +114,6 @@ def test_the_pages_a_release_supports(built):
         "flavors/",  # and none for "clean", which every coffee with notes here has
         "flavors/peach/",
         EVIL_FLAVOR,
-        "decaf/",
-        "decaf/ethiopia/",
         "roasters/",
         "roasters/district-of-columbia/",
         "roasters/michigan/",
@@ -208,7 +206,7 @@ def test_no_page_gives_a_median_or_compares_prices(built):
     assert label in html_of(built, "catalog/")
     for path in generated(built):
         html = unescape(html_of(built, path)).replace("\xa0", " ")
-        rows = path == "decaf/" or (not path.startswith("roasters/") and path.count("/") > 1)
+        rows = not path.startswith("roasters/") and path.count("/") > 1
         assert (label in html) == rows
         rest = html.replace(label, "").replace(">$/100 g</th>", "")
         assert not re.search(r"\$ ?\d|/100 g|per 100 g|median|middle half|average|cheapest", rest, re.I), path
@@ -257,7 +255,6 @@ def test_store_text_and_links_stay_text(built, tmp_path):
         "flavors/",
         EVIL_FLAVOR,
         "roasts/dark/",
-        "decaf/",
     ):
         html = html_of(built, path)
         assert "alert(1)" in html  # it is there, as text
@@ -431,7 +428,8 @@ def test_a_flavor_needs_many_coffees_and_one_spelling(tmp_path):
     assert "Coffee with peach notes</h1>" in html
 
 
-def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path):
+def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(browse, "DECAF_PAGES", True)
     peach = flavored(
         120, 40, "peach", "jasmine", origin_country="Ethiopia", process="washed", roast_level="light"
     )
@@ -454,6 +452,19 @@ def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path):
         tmp_path / "later", [*coffees(20, 10, origin_country="Colombia", is_decaf=True)[:19], *peach]
     )
     assert not (small / "decaf").exists()
+
+
+def test_decaf_pages_are_held_back_and_removed(tmp_path, monkeypatch):
+    """Off until is_decaf is right (#401, #402): no page, link or sitemap entry, and an earlier build's are deleted."""
+    rows = coffees(30, 15, origin_country="Colombia", is_decaf=True)
+    with monkeypatch.context() as m:
+        m.setattr(browse, "DECAF_PAGES", True)
+        assert (build(tmp_path, rows) / "decaf" / "colombia" / "index.html").exists()
+    out = build(tmp_path, rows)
+    assert not (out / "decaf").exists()
+    assert "/decaf/" not in (out / "sitemap.xml").read_text()
+    for path in ("", "catalog/", "origins/", "origins/colombia/"):
+        assert "decaf/" not in html_of(out, path)
 
 
 def test_flavor_shares_are_of_the_coffees_with_notes(tmp_path):

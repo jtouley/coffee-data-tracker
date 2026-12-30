@@ -28,7 +28,7 @@ The weekly workflow builds the site and deploys it with `actions/deploy-pages`; 
 | `/catalog/` | `src/coffeedata/templates/index.html` |
 | `/catalog/catalog.json` | `dim_coffee` (listed coffees) |
 | `/origins/`, `/origins/<origin>/`, `/origins/<origin>/<process>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `origin.html` |
-| `/processes/`, `/roasts/`, `/flavors/`, each with `<name>/` below; `/decaf/`, `/decaf/<origin>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `coffees.html` |
+| `/processes/`, `/roasts/`, `/flavors/`, each with `<name>/` below; `/decaf/`, `/decaf/<origin>/` (off: `DECAF_PAGES`) | `src/coffeedata/browse.py` with `templates/hub.html` and `coffees.html` |
 | `/roasters/`, `/roasters/<state>/`, `/roasters/<state>/<city>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `roasters.html` |
 | `/research/<report>/` | `src/coffeedata/research.py` with `templates/research.html` |
 | `/privacy/`, `/terms/` | `templates/privacy.html`, `templates/terms.html` (layout `_legal.html`); bump `LEGAL_UPDATED` in `site.py` when either changes |

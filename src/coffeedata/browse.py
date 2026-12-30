@@ -46,6 +46,8 @@ MAX_MIX = 10  # the most origins, or flavors, a page's mix lists
 # The processes with a page: extract.py's, less "other", which is a remainder and not something to look for.
 PROCESSES = ("washed", "natural", "honey", "anaerobic")
 ROASTS = ("light", "medium", "dark")
+# Off until is_decaf can be trusted (#401, #402): a store's "decaf" tag marks coffees also sold as regular.
+DECAF_PAGES = False
 FOLDERS = (
     "origins",
     "processes",
@@ -241,7 +243,7 @@ class Pages:
         self.roasts = self._stated("roasts", "roast_level", ROASTS, self.listed)
         self.noted = [r for r in self.listed if r["tasting_notes"]]
         self.flavors = self._flavors()
-        decaf = [r for r in self.listed if r["is_decaf"]]
+        decaf = [r for r in self.listed if DECAF_PAGES and r["is_decaf"]]
         self.decaf = Group("decaf/", "Decaf", decaf) if has_page(decaf) else None
         self.decaf_origins = {
             iso: Group(f"decaf/{origin_slug(iso)}/", f"Decaf {g.name}", rows)
