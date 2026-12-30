@@ -12,9 +12,13 @@ import time
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .lake import Lake, new_batch_id, remote_folders
 from .ratelimit import SHOPIFY_RPS
+
+if TYPE_CHECKING:
+    from . import roaster_list
 
 # fct_shot and mart_bag are personal: they go to the private lake's marts/ only, never to the public export.
 DBT_TARGET = Path("dbt/target")
@@ -1388,35 +1392,35 @@ def cmd_shot(args: argparse.Namespace) -> None:
 
 
 def cmd_add_roaster(args: argparse.Namespace) -> None:
-    from . import discover, issueform, registry
+    from . import issueform
 
+    if args.list:
+        return _add_roasters(Path(args.list).read_text("utf-8-sig"), args.dry_run)
+    if args.dry_run:
+        raise SystemExit("--dry-run needs --list")
     body = Path(args.file).read_text() if args.file else sys.stdin.read()
     fields = issueform.parse(body)
-    domain = registry.normalize_domain(fields.get("website", ""))
-    if not registry.is_storefront_host(domain):
-        raise SystemExit(f"not a roaster website: {fields.get('website')!r}")
+    if "roasters" in fields:  # the "Add several roasters" form
+        if len(fields) > 1:  # a "### " line in the list would start a section, and drop the lines after it
+            raise SystemExit("nothing was added: the list has a heading in it")
+        return _add_roasters(fields["roasters"])
+    _add_roaster(fields)
+
+
+def _add_roaster(fields: dict[str, str]) -> None:
+    """Add or opt out one roaster, from the "Add a roaster" form's fields."""
+    from . import discover, issueform, roaster_list
+
     try:
+        domain = roaster_list.domain_of(fields.get("website", ""))
         state = discover.state_code(fields.get("state", ""))
     except ValueError as e:
         raise SystemExit(str(e)) from None
     opted_out = issueform.checked(fields.get("opt out", ""))
     lake = Lake()
-    now = datetime.now(UTC).replace(microsecond=0)
-    lake.write(
-        "registry",
-        f"registry/source=manual/{domain}-{new_batch_id()}.parquet",
-        [
-            {
-                "added_at": now,
-                "source": "manual",
-                "roaster_id": domain,
-                "name": fields.get("name") or domain,
-                "state": state,
-                "tagged_roastery": True,
-                "opted_out": opted_out,
-            }
-        ],
-    )
+    if not opted_out and roaster_list.known(lake).has_opted_out(domain):
+        raise SystemExit(f"{domain} is opted out: it isn't added, and its site isn't fetched")
+    _record_roasters(lake, [roaster_list.Entry(domain, fields.get("name") or domain, state)], opted_out)
     if opted_out:
         lake.publish(f"opt out {domain}")
         print(f"`{domain}` is opted out and won't be fetched again.")
@@ -1428,6 +1432,58 @@ def cmd_add_roaster(args: argparse.Namespace) -> None:
     print(
         f"Recorded **{fields.get('name') or domain}** (`{domain}`). Probe: `{p['status']}`, platform "
         f"`{p['platform'] or 'unknown'}`. Its catalog is fetched in the next weekly run."
+    )
+
+
+def _add_roasters(text: str, dry_run: bool = False) -> None:
+    """Add every roaster on the list (roaster_list.parse), and print what happened to each. A line
+    that can't be used stops it before anything is written; a roaster to skip is never fetched."""
+    from . import discover, roaster_list
+
+    try:
+        entries = roaster_list.parse(text)
+    except roaster_list.ListError as e:
+        raise SystemExit(f"nothing was added: {e}") from None
+    lake = Lake()
+    try:
+        why = roaster_list.skipped(lake, [e.roaster_id for e in entries])
+    except RuntimeError as e:
+        raise SystemExit(f"nothing was added: {e}") from None
+    new = [e for e in entries if e.roaster_id not in why]
+    if dry_run:
+        print(roaster_list.report(entries, why, None))
+        return
+    if new:
+        _record_roasters(lake, new)
+    # Published before any site is asked, so a run that stops while probing has still added them; and even with
+    # nothing new, so a run after a failed upload sends what that one left staged.
+    lake.publish(f"add {len(new)} roasters")
+    rows = discover.probe([e.roaster_id for e in new], deadline_s=roaster_list.PROBE_BUDGET_S) if new else []
+    if lake.write_partition("probes", _today(), new_batch_id(), rows):
+        lake.publish(f"probe {len(rows)} added roasters")
+    print(roaster_list.report(entries, why, {r["roaster_id"]: r for r in rows}))
+
+
+def _record_roasters(lake: Lake, entries: list[roaster_list.Entry], opted_out: bool = False) -> None:
+    """One registry file for these roasters, named after the roaster when there is one."""
+    now = datetime.now(UTC).replace(microsecond=0)
+    name = entries[0].roaster_id if len(entries) == 1 else "list"
+    lake.write(
+        "registry",
+        f"registry/source=manual/{name}-{new_batch_id()}.parquet",
+        [
+            {
+                "added_at": now,
+                "source": "manual",
+                "roaster_id": e.roaster_id,
+                "name": e.name,
+                "city": e.city or None,
+                "state": e.state,
+                "tagged_roastery": True,
+                "opted_out": opted_out,
+            }
+            for e in entries
+        ],
     )
 
 
@@ -1983,6 +2039,13 @@ def main(argv: list[str] | None = None) -> None:
 
     ar = add("add-roaster", cmd_add_roaster, "add (or opt out) a roaster from an issue-form body")
     ar.add_argument("--file", help="issue body file; default stdin")
+    ar.add_argument(
+        "--list",
+        help="add many: a file with one roaster a line, `website, name, state, city` (city optional)",
+    )
+    ar.add_argument(
+        "--dry-run", action="store_true", help="with --list: say what would be added, write and fetch nothing"
+    )
 
     st = add("site", cmd_site, "build the static site")
     st.add_argument(

@@ -163,7 +163,8 @@ you pass `--public`).
 
 The CLI also has `build-diff`, `build-hashes`, `override`, `export-public --to <dir|hf://|s3://|gs://>`, `load-snowflake` (`make install` includes the
 connector; with `--no-dev`, add `--extra snowflake`; it also writes the table, view and column descriptions
-that make the Snowflake listing's data dictionary, from the public contract), `shot add|from-issue` and `add-roaster`. `uv run coffeedata
+that make the Snowflake listing's data dictionary, from the public contract), `shot add|from-issue` and `add-roaster`
+(`--list <file>` adds many, one a line: `website, name, state, city`; `--dry-run` checks the list first). `uv run coffeedata
 <command> --help` lists each command's flags.
 
 ## Configuration
