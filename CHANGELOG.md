@@ -24,9 +24,15 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   Claude Code, and then has to pass a deterministic gate (forbidden paths and lines, deleted tests, size, isolation),
   a fresh re-run with no new failures, a read-only reviewer and a facts-only approver. It ships as a local branch or a
   draft PR, and every attempt writes a guide that the next fix reads.
+- Pages for a coffee origin, an origin and process, a process, a roast, a flavor, and the roasters of a state and
+  a city, with a hub for each kind (`/origins/`, `/processes/`, `/roasts/`, `/flavors/`, `/roasters/`), and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
+  the site's own definitions of what is in stock and what is a single origin, exist only where there are enough
+  coffees, and are in `sitemap.xml`. The home page and the catalog link the hubs and
+  the reports. `catalog.json` is unchanged.
 - Add many roasters at once: the "Add several roasters" form, or `coffeedata add-roaster --list <file>`, takes one
   roaster a line. A list with a line that can't be used adds nothing. Neither this nor the one-roaster form fetches the
-  site of a roaster that opted out.
+  site of a roaster that opted out. The forms ignore the footer Claude Code adds to an issue it opens.
+  A list's sites are asked at Shopify's pace, and a listed roaster whose shop has never answered is asked again.
 - A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
   revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
   health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the

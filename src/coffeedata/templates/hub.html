@@ -1,0 +1,24 @@
+{% extends "_page.html" %}
+{% import "_facts.html" as f with context %}
+{% macro row(name, facts, path="", children=[]) %}<tr><th scope="row">{% if path %}<a href="{{ root }}{{ path }}">{{ name }}</a>{% else %}{{ name }}{% endif %}{% if children %}<span class="sub subs">{% for process, child in children %}<a href="{{ root }}{{ child }}">{{ process }}</a> {% endfor %}</span>{% endif %}</th><td class="num">{{ "{:,}".format(facts.in_stock) }}</td><td class="num">{{ "{:,}".format(facts.roasters) }}</td></tr>
+{% endmacro %}
+{% block body %}
+<section>
+  <h2 class="serif">{{ crumbs[-1][0] if column != "State" else "States" }}{% if az %}, A to Z{% endif %}</h2>
+  <table>
+  <thead><tr><th scope="col">{{ column }}</th><th scope="col" class="num">In stock</th><th scope="col" class="num">Roasters</th></tr></thead>
+  <tbody>
+  {% for r in table %}{{ row(r.group.name[:1] | upper ~ r.group.name[1:], r.facts, r.group.path, children.get(r.group.path, [])) }}{% endfor %}</tbody>
+  <tfoot>{{ row(total.name, total.facts) }}</tfoot></table>
+  {% if rest %}<p class="note">Too few coffees or roasters for a page of their own: {{ rest | join(", ") }}. Their coffees are in the <a href="{{ root }}catalog/">catalog</a>.</p>{% endif %}
+</section>
+{{ f.limits(coverage) }}
+<section>
+  <h2 class="serif">Keep looking</h2>
+  <ul class="links">
+    {{ f.elsewhere(written, reports, crumbs[-1][1]) }}
+    <li><a href="{{ root }}catalog/">Search the catalog</a></li>
+    {% for path, name in [("research/coffee-price-index/", "Coffee price index"), ("research/cost-per-espresso/", "Cost per espresso"), ("research/ethiopia-vs-kenya/", "Ethiopia and Kenya prices compared")] %}{% if path in reports %}<li><a href="{{ root }}{{ path }}">{{ name }}</a></li>{% endif %}{% endfor %}
+  </ul>
+</section>
+{% endblock %}

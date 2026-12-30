@@ -320,7 +320,7 @@ def create_app(
     lake = open_lake(settings.lake_url, settings.cache_dir / "lake")
     reader = reader or Reader(lake, settings.lake_timeout_s)
     catalog = Catalog(reader.lake, settings.cache_dir)
-    sources = SourceList(reader.lake, settings.cache_dir)
+    sources = SourceList(reader.lake, settings.cache_dir, settings.review_places)
     writes: Writes | None = None
     if not settings.writes_off:
         assert settings.control and settings.jobs and settings.snapshots
@@ -914,7 +914,8 @@ def create_app(
     @app.get("/part/sources", response_class=HTMLResponse)
     async def sources_part(request: Request):
         """Discovery's source list, with the owner's flags (the control plane) and whether the served release lists
-        each place. Reads the lake's candidates once per discovery run (sources.SourceList)."""
+        each place; or, with ?view=review, the places a check left for the owner to decide. Reads the lake's
+        candidates once per discovery run (sources.SourceList)."""
         f = SourceFilters.from_query(request.query_params)
 
         async def make():

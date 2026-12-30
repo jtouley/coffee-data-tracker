@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from .auth import MIN_SECRET
 from .controlplane import ControlPlane, cloudsql_connect, url_connect
 from .runjobs import CloudRunJobs, Jobs
+from .sources import review_places
 from .store import FileStore, GcsStore, Store
 
 SECRETS = ("ADMIN_SESSION_SECRET", "ADMIN_ENROLL_TOKEN", "HF_TOKEN")
@@ -42,6 +43,7 @@ class Settings:
     jobs: Jobs | None = None
     snapshots: Store | None = None
     writes_off: list[str] = field(default_factory=list)
+    review_places: tuple[dict, ...] = ()  # the Sources page's Needs review list (sources.review_places)
 
     @property
     def rp_id(self) -> str:
@@ -149,4 +151,5 @@ def from_env() -> Settings:
         jobs=jobs,
         snapshots=snapshots,
         writes_off=writes_off,
+        review_places=review_places(),
     ).check()

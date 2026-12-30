@@ -142,6 +142,8 @@ class Writes:
             flags = await asyncio.to_thread(self.control.source_flags, places)
             plan.refusals += [f"{d} isn't flagged Roaster: flag it first" for d in places
                               if (flags.get(d) or {}).get("flag") != "roaster"]  # fmt: skip
+            plan.refusals += [f"{d} can't be pulled yet: discovery, which runs on the 1st, hasn't listed it"
+                              for d in await self.read(queries.unlisted, places)]  # fmt: skip
         return plan
 
     async def _guarded(self, action: registry.Action, params: dict) -> registry.Plan:
