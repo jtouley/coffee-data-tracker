@@ -1,13 +1,14 @@
 -- Warn only for now (eval/dq/README.md, #4): no recorded build has a disagreement (runs 2026-10-26 to 11-02), so
 -- there is nothing yet to measure its false alarms on; the owner's rule is that a rule warns until that is shown.
+-- A price event's roaster against its coffee's (event_roaster) was split out at the owner's request into
+-- public_price_event_roaster_is_its_coffees.sql, an error.
 {{ config(severity='warn', store_failures=true) }}
 -- Totals that two tables state separately must agree, so the site, the gate and a consumer joining the public
 -- tables count the same coffees. One row per disagreement:
 --   roaster_counts: public_roaster.coffees_listed and coffees_in_stock against public_coffee's own rows for the
 --     roaster (listed and not archived, and in stock; wholesale left out on both sides);
 --   listed_total: the sum of dim_roaster.coffees_listed against mart_build_profile's listed_coffees (the gate's
---     count), two definitions of "listed" that must not drift apart;
---   event_roaster: a public price event whose roaster_id isn't its public_coffee row's.
+--     count), two definitions of "listed" that must not drift apart.
 -- A price event whose coffee isn't in dim_coffee is no longer checked here: fct_price_event keeps only coffees in
 -- dim_coffee (a product reclassified as not coffee takes its events with it), and its relationships test to
 -- dim_coffee is an error, so a build with such an event fails there.
@@ -27,8 +28,3 @@ select 'listed_total', 'dim_roaster', format('sum of coffees_listed {} vs listed
 from (select coalesce(sum(coffees_listed), 0) as n from {{ ref('dim_roaster') }}) d
 cross join (select value from {{ ref('mart_build_profile') }} where metric = 'listed_coffees') m
 where d.n <> m.value
-union all
-select 'event_roaster', e.coffee_id, format('event roaster {} vs coffee roaster {}', e.roaster_id, c.roaster_id)
-from {{ ref('public_price_event') }} e join {{ ref('public_coffee') }} c using (coffee_id)
-where e.roaster_id <> c.roaster_id
-group by all

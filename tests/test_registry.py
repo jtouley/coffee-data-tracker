@@ -95,6 +95,40 @@ def test_state_codes_from_the_issue_form():
             state_code(bad)
 
 
+@pytest.mark.parametrize(
+    "state,country,want",
+    [("US-MI", "US", "MI"), ("MI", "US", "MI"), (None, "US", None), ("US-DC", "US", "DC"), ("US-PR", "US", "PR"),
+     ("US-CA", "AU", "US-CA"), ("NSW", "AU", "NSW"), ("Michigan", "US", "Michigan")],
+)  # fmt: skip
+def test_usps_state_is_one_rule_in_python_and_dbt(state, country, want):
+    """discover.usps_state (what discovery writes) and dbt's macro usps_state (what stg_registry and STATE_SQL read
+    the lake's older records with) give the same code. A roaster outside the US keeps its value; a US value that is
+    no code ("Michigan") is kept for the gate (tests/public_states_are_usps.sql) to catch."""
+    from coffeedata.discover import usps_state
+
+    sql = registry.alias_macros().usps_state("s", "c")
+    con = duckdb.connect()
+    got = con.execute(
+        f"select {sql} from (select ?::varchar as s, ?::varchar as c)", [state, country]
+    ).fetchone()
+    assert got[0] == want
+    if country == "US":
+        assert usps_state(state) == want
+
+
+def test_the_usps_seed_holds_every_code_python_uses():
+    """dbt's seed usps_states (the gate's list) holds every code the crawl, the issue form and the site's State
+    filter use (discover.US_STATES, STATE_NAMES), so nothing Python writes or shows fails the gate."""
+    import csv
+
+    from coffeedata.discover import STATE_NAMES, US_STATES
+
+    with (registry.ROOT / "dbt" / "seeds" / "usps_states.csv").open(newline="") as f:
+        seed = {r["code"]: r for r in csv.DictReader(f)}
+    assert set(US_STATES) | set(STATE_NAMES.values()) <= set(seed)
+    assert len(seed) == 56 and sum(r["kind"] == "state" for r in seed.values()) == 50
+
+
 def test_a_probe_without_robots_txt_is_not_an_answer(lake):
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-11-01", rid)

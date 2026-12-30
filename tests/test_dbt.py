@@ -742,6 +742,10 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
         "leaves out 1 blend and 3 coffees with no known origin that are in stock"
         in (out / "catalog" / "index.html").read_text()
     )
+    deletion = (out / "delete-account" / "index.html").read_text()
+    assert "Open email request" in deletion and "30 days" in deletion
+    assert f"mailto:{site.support_email()}?subject=Delete" in deletion
+    assert "Content-Security-Policy" in deletion
     # The favicon on every page, served from the site root; the old inline bean is gone.
     for page in ("", "catalog/", "privacy/", "terms/", "bot/"):
         root = "../" if page else ""
@@ -1177,7 +1181,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     build(lake, tmp_path).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
-    assert "PASS=45 " in r.stdout
+    assert "PASS=47 " in r.stdout
 
 
 def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_path, monkeypatch):
@@ -1406,6 +1410,54 @@ def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
     assert re.search(r"WARN 1 origin_countries_are_mapped", log), "the unmapped spelling must warn"
 
 
+def test_dim_coffee_shows_one_spelling_per_origin_region(lake, tmp_path):
+    """Spellings of one region that differ only in case, spacing, hyphens or accents show as one, within one origin
+    country (the release on 2026-12-14 had "Sul de Minas", "Sul De Minas" and "Sul-de-Minas", "HueHueTenango" and
+    "Huehuetenango", "Tarrazu" and "Tarrazú"): the spelling with the most accents, then the one most coffees carry,
+    then a place name's capitalisation (particles in lower case), then fewer capitals. Never across countries.
+    Claude's captured region stays in stg_enrichments.
+    public_origin_regions_are_distinct fails the build when public_coffee shows two."""
+    rid = "onyxcoffeelab.com"
+    probe(lake, "2026-10-18", rid)
+    regions = {"S1": ("Brazil", "Sul de Minas"), "S2": ("Brazil", "Sul de Minas"), "S3": ("Brazil", "Sul De Minas"),
+               "S4": ("Brazil", "Sul-de-Minas"), "T1": ("Costa Rica", "Tarrazu"), "T2": ("Costa Rica", "Tarrazú"),
+               "T3": ("Costa Rica", "Tarrazu"), "P1": ("Burundi", "Muyinga province"),
+               "P2": ("Burundi", "Muyinga Province"),
+               "M1": ("Guatemala", "Sierra De Las Minas"), "M2": ("Guatemala", "Sierra de Las Minas"),
+               "B1": ("Honduras", "Santa Barbara"), "B2": ("Colombia", "Santa Bárbara"),
+               "B3": ("Colombia, Honduras", "Santa barbara")}  # fmt: skip
+    run(lake, "2026-10-19", rid, [product(k) for k in regions])
+    lake.write_partition("enrichments", "2026-10-19", "llm1", [
+        {"extracted_at": datetime(2026, 10, 19, 12, tzinfo=UTC), "roaster_id": rid, "product_id": pid,
+         "body_hash": f"b{pid}", "method": "llm", "needs_llm": False, "origin_country": country,
+         "origin_region": region, "process": "washed", "is_blend": False}
+        for pid, (country, region) in regions.items()
+    ])  # fmt: skip
+    con = build(lake, tmp_path)
+    got = dict(con.execute("select product_id, origin_region from dim_coffee").fetchall())
+    assert got == {"S1": "Sul de Minas", "S2": "Sul de Minas", "S3": "Sul de Minas", "S4": "Sul de Minas",
+                   # the accented spelling, though more coffees carry the other
+                   "T1": "Tarrazú", "T2": "Tarrazú", "T3": "Tarrazú",
+                   # ties: a place name's capitalisation, particles in lower case after the first word
+                   "P1": "Muyinga Province", "P2": "Muyinga Province",
+                   "M1": "Sierra de Las Minas", "M2": "Sierra de Las Minas",
+                   # three countries (no country is one of its own): three spellings
+                   "B1": "Santa Barbara", "B2": "Santa Bárbara", "B3": "Santa barbara"}  # fmt: skip
+    assert con.execute("select count(distinct origin_region) from public_coffee").fetchone() == (7,)
+    raw = {r[0] for r in con.execute("select origin_region from stg_enrichments").fetchall()}
+    # The captured value stays.
+    assert {"Sul De Minas", "Sul-de-Minas", "Tarrazu", "Sierra De Las Minas"} <= raw
+    con.close()
+
+    # Two spellings of one region in one country's public rows fail the build.
+    db = duckdb.connect(str(tmp_path / "coffee.duckdb"))
+    db.execute(f"update public_coffee set origin_region = 'SUL DE MINAS' where coffee_id = '{rid}:S1'")
+    db.close()
+    r = run_dbt(lake, tmp_path, "test", "--select", "public_origin_regions_are_distinct")
+    assert r.returncode != 0, r.stdout[-3000:]
+    assert re.search(r"FAIL 1 public_origin_regions_are_distinct", r.stdout), r.stdout[-3000:]
+
+
 def _export(con, table, tmp_path):
     """A release table as a parquet file, as a release in the lake holds it."""
     path = tmp_path / "release" / f"{table}.parquet"
@@ -1590,13 +1642,20 @@ GUARD_BREAKS = {
     # stg_registry would have let it through
     "public_values_have_open_provenance": "update public_roaster set city = 'Bentonville' "
     "where roaster_id = 'onyxcoffeelab.com'",
+    # a published state that is no USPS code (Overture's ISO 3166-2 form): stg_registry's usps_state would have
+    # stopped normalizing it
+    "public_states_are_usps": "update public_roaster set state = 'US-AR' where roaster_id = 'onyxcoffeelab.com'",
+    # a published city with its state still in it: clean_cities would have stopped stripping it
+    "public_cities_are_clean": "update public_roaster set city = 'Rogers, AR' where roaster_id = 'onyxcoffeelab.com'",
+    # a country that is no ISO 3166-1 alpha-2 code
+    "roaster_countries_are_iso": "update dim_roaster set country = 'USA' where roaster_id = 'onyxcoffeelab.com'",
 }
 
 
 def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path):
     """price_per_100g_in_range, sane_coffee_listings, unique_runs, public_tables_are_facts_only,
-    variant_grams_are_valid, public_tables_have_no_chain and public_values_have_open_provenance pass on every
-    synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
+    variant_grams_are_valid, public_tables_have_no_chain, public_values_have_open_provenance, public_states_are_usps,
+    public_cities_are_clean and roaster_countries_are_iso pass on every synthetic build, since the models never produce such a row. Each is made to fail here, so a guard that stopped
     selecting anything (a renamed column, a dropped ref) would show."""
     rid = "onyxcoffeelab.com"
     probe(lake, "2026-10-18", rid)
@@ -1619,6 +1678,38 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
         bad = run_dbt(lake, tmp_path, "test", "--select", guard)
         assert bad.returncode != 0 and "ERROR=1 " in bad.stdout, (guard, bad.stdout[-2000:])
         shutil.copy(clean, db)
+
+
+def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
+    """stg_registry writes a US roaster's state as its USPS code and tidies its city (macros/clean_city.sql) before
+    anything reads them: Overture's US-NC is NC, as the seed writes it; "DURHAM, NC" is Durham; "Saint Louis" in
+    Missouri is the Census Gazetteer's St. Louis. The picks stay in stg_registry as state_raw and city_raw, and the
+    published values still pass public_values_have_open_provenance (a format of the open value, not another)."""
+    at = datetime(2026, 10, 20, tzinfo=UTC)
+    lake.write("registry", "registry/source=overture/x.parquet", [
+        {"added_at": at, "source": "overture", "roaster_id": "counterculturecoffee.com", "name": "Counter Culture Coffee",
+         "city": "DURHAM, NC", "state": "US-NC", "locations": 1},
+        {"added_at": at, "source": "overture", "roaster_id": "stl.example", "name": "STL Roasters",
+         "city": " Saint  Louis ", "state": "US-MO", "locations": 1},
+    ])  # fmt: skip
+    for rid in ("counterculturecoffee.com", "stl.example", "onyxcoffeelab.com"):
+        probe(lake, "2026-10-18", rid)
+        run(lake, "2026-10-19", rid, [product("A")])
+    build(lake, tmp_path).close()
+    con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
+    got = con.execute("select roaster_id, city, state from public_roaster order by 1").fetchall()
+    raw = con.execute("select roaster_id, city_raw, state_raw, city_match from stg_registry "
+                      "where roaster_id in ('counterculturecoffee.com', 'stl.example') order by 1").fetchall()  # fmt: skip
+    coffee = con.execute("select distinct roaster_id, roaster_state from public_coffee order by 1").fetchall()
+    con.close()
+    assert got == [("counterculturecoffee.com", "Durham", "NC"), ("onyxcoffeelab.com", "Rogers", "AR"),
+                   ("stl.example", "St. Louis", "MO")]  # fmt: skip
+    assert raw == [("counterculturecoffee.com", "DURHAM, NC", "US-NC", "exact"),
+                   ("stl.example", " Saint  Louis ", "US-MO", "exact")]  # fmt: skip
+    assert coffee == [("counterculturecoffee.com", "NC"), ("onyxcoffeelab.com", "AR"), ("stl.example", "MO")]
+    for guard in ("public_states_are_usps", "public_cities_are_clean", "public_values_have_open_provenance"):
+        ok = run_dbt(lake, tmp_path, "test", "--select", guard)
+        assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
 
 
 # The grain test (dbt/tests/generic/grain.sql), on stg_runs (roaster_id, run_date), on mart_dial_in, whose

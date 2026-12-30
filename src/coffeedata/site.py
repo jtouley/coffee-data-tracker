@@ -182,7 +182,14 @@ LEGAL_UPDATED = legal_updated()
 BOT_UPDATED = "November 2, 2026"
 FIRST_RUN = "2026-10-26"  # the first weekly run the public data covers (the start of temporalCoverage)
 CREATOR = {"@type": "Person", "name": "Jason Touleyrou", "url": "https://github.com/jtouley"}
-PAGES = ("", "catalog/", "privacy/", "terms/", "bot/")  # permanent pages, plus eligible reports at build time
+PAGES = (
+    "",
+    "catalog/",
+    "privacy/",
+    "terms/",
+    "bot/",
+    "delete-account/",
+)  # the permanent pages, for sitemap.xml; eligible reports join them at build time
 
 
 def links(public_export: str | None = None, site_url: str | None = None) -> dict[str, str | None]:
@@ -630,6 +637,12 @@ def build(db: Path, out: Path) -> Path:
         (out / page).mkdir(exist_ok=True)
         html = env.get_template(f"{page}.html").render(**legal, usage=usage(page, release, collector))
         (out / page / "index.html").write_text(with_csp(html, collector))
+    # The Play deletion URL must work without an account or the app. No usage collection here.
+    (out / "delete-account").mkdir(exist_ok=True)
+    deletion = env.get_template("delete-account.html").render(
+        links=link, updated="December 19, 2026", contact=support_email(), usage=usage("privacy")
+    )
+    (out / "delete-account" / "index.html").write_text(with_csp(deletion, None))
     # /bot: the page RegistryCoffeeBot's User-Agent links to (who we are, what we crawl, how to opt out)
     (out / "bot").mkdir(exist_ok=True)
     bot = env.get_template("bot.html").render(
@@ -693,6 +706,7 @@ def build(db: Path, out: Path) -> Path:
                 "privacy/": legal_day,
                 "terms/": legal_day,
                 "bot/": bot_day,
+                "delete-account/": "2026-12-19",
                 **reports,
             },
         )

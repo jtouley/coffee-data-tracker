@@ -121,6 +121,13 @@ def state_code(text: str) -> str:
     raise ValueError(f"not a US state: {text!r}. Use the two-letter code, e.g. OR, DC or PR.")
 
 
+def usps_state(region: str | None) -> str | None:
+    """A US place's state as its two-letter USPS code: Overture's region is ISO 3166-2 ("US-MI"), so the "US-" is
+    stripped; anything else is kept as given. dbt's macro usps_state (dbt/macros/roaster_alias.sql) is the same rule,
+    applied to the lake's older records, which kept Overture's form; tests/test_registry.py checks the two agree."""
+    return region[3:] if region and region.startswith("US-") else region
+
+
 # --- Overture Maps Places (CDLA-Permissive-2.0) -------------------------------------------------------
 
 
@@ -213,7 +220,8 @@ def places_to_rows(places: list[tuple], source: str) -> tuple[list[dict], list[d
 
     out: dict[str, dict] = {}
     listed: dict[str, dict] = {}
-    for website, name, city, state, conf, tagged, roast, is_roaster, tag, is_open in places:
+    for website, name, city, region, conf, tagged, roast, is_roaster, tag, is_open in places:
+        state = usps_state(region)  # Overture's US-MI is written MI, as the seed and the issue form write it
         d = normalize_domain(website or "")
         if not is_storefront_host(d) or not (is_roaster or (is_open and tag)):
             continue

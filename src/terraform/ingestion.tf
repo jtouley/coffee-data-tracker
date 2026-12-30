@@ -94,16 +94,18 @@ locals {
   # name => what it runs, its egress ("default", "shopify" or "woo_generic": local.egress_nats), whether it needs the
   # Claude key, its memory (default;
   # var.ingest_job_memory overrides it per job) and Cloud Run's retries of a failed task (max_retries).
-  # Retries: 1 for every job but Shopify's, WooCommerce's and generic's crawls, fetch-health, the merge and build
-  # (below). A crawl that
+  # Retries: 1 for every job but Shopify's unscheduled control arm, screen-verdicts, fetch-health, the merge, build,
+  # publish and pull (below). A crawl that
   # dies (OOM kill, crash) is retried at once, and the retry resumes: it compacts the dead attempt's checkpoints,
   # skips the roasters already done this week, fetches the dead attempt's in-flight roasters one at a time and
   # quarantines one that killed two attempts (crashguard), and it stops inside the first attempt's window
   # (connectors._window_left), so it never overlaps the next slot. A crawl stopped by its deadline exits 0 and is
-  # never retried. Shopify's crawls stay at 0: a retry straight after a failure would re-ask the stores that just
-  # refused, on Shopify's NAT IP; their next slot (15:17, 21:47) resumes. WooCommerce's and generic's are 0 for the
-  # same reason: they share one static IP (woo_generic), and their 15:17 resume and 21:47 retry slots cover a failed
-  # attempt. The merge is 0 too (issue #84): a retry would start over an attempt that died part-way, on its own
+  # never retried. Shopify's, WooCommerce's and generic's crawls leave from a static IP, where a retry straight after
+  # a failure would re-ask the stores that just refused. So their retry runs the pass only when the first attempt died
+  # before its running row, having asked nothing (its staging mount failed: 2026-12-07 and 2026-12-21, issue #300);
+  # else it stops with AlreadyStarted (connectors._refuse_restart) and the execution fails. Never set them to 1 on an
+  # image without that check. The next slot covers a failed one, except that Shopify's 21:47 (crawl-retry) takes only
+  # parked stores. The merge is 0 (issue #84): a retry would start over an attempt that died part-way, on its own
   # judgement. `coffeedata merge` refuses that (a latest attempt this week that failed or has no end row), so the
   # execution fails and emails the owner, who runs it again by hand once nothing is running (RUNBOOK §5.2). A merge
   # that raises writes a `failed` end row with the error; one that is killed leaves its start row alone. A second merge
@@ -141,19 +143,19 @@ locals {
       args    = ["rc=0; coffeedata screen-verdicts || rc=1; coffeedata publish --message \"screen-verdicts\" || rc=1; exit $rc"]
       egress  = "default", claude = true, memory = "2Gi", retries = 0
     }
-    "crawl-shopify"                = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 0 }
+    "crawl-shopify"                = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 1 }
     "crawl-shopify-default-egress" = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "default", claude = false, memory = "2Gi", retries = 0 }
-    "crawl-retry"                  = { command = ["coffeedata"], args = ["crawl-retry", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 0 }
+    "crawl-retry"                  = { command = ["coffeedata"], args = ["crawl-retry", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 1 }
     # 8Gi, as crawl-generic: with no sitemap cap (#99), each of its 32 workers may hold a whole sitemap's URL list.
     "crawl-squarespace"   = { command = ["coffeedata"], args = ["crawl", "--connector", "squarespace"], egress = "default", claude = false, memory = "8Gi", retries = 1 }
-    "crawl-woocommerce"   = { command = ["coffeedata"], args = ["crawl", "--connector", "woocommerce"], egress = "woo_generic", claude = false, memory = "2Gi", retries = 0 }
+    "crawl-woocommerce"   = { command = ["coffeedata"], args = ["crawl", "--connector", "woocommerce"], egress = "woo_generic", claude = false, memory = "2Gi", retries = 1 }
     "crawl-square-online" = { command = ["coffeedata"], args = ["crawl", "--connector", "square_online"], egress = "default", claude = false, memory = "2Gi", retries = 1 }
     # SiteGround, which hosts many WooCommerce and generic sites, answers Cloud Run's default egress with a 202
     # `sg-captcha` challenge; the same image through a NAT IP got 200 (2026-11-02, sg-diag-nat-5wb2v). So both
-    # crawls, and every pass of them (resume and evening retry: the same jobs), leave from their own NAT IP. No
-    # retries in place on that one IP (see Retries above).
+    # crawls, and every pass of them (resume and evening retry: the same jobs), leave from their own NAT IP. A
+    # retry on that one IP only runs a pass that never started (see Retries above).
     # 8Gi: OOM-killed at 2Gi on 2026-11-02 (about 7 min in); the owner raised it by hand (gcloud run jobs update).
-    "crawl-generic" = { command = ["coffeedata"], args = ["crawl", "--connector", "generic"], egress = "woo_generic", claude = false, memory = "8Gi", retries = 0 }
+    "crawl-generic" = { command = ["coffeedata"], args = ["crawl", "--connector", "generic"], egress = "woo_generic", claude = false, memory = "8Gi", retries = 1 }
     # The fetch-health check (fetchhealth.py): did each fetch return a catalog of about the right size? Polled
     # through Monday's crawl window, it runs the gate's run_ok_rate, adapter_ok_rate and suspect rules on the
     # unmerged week once a crawl attempt has ended, and writes its list (failed, empty, short) for the owner (the

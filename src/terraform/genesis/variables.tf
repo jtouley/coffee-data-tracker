@@ -42,9 +42,15 @@ variable "apply_environment" {
 }
 
 variable "bootstrap_environment" {
-  description = "The GitHub environment bootstrap-apply.yml's apply job runs in (its required reviewer is the approval)."
+  description = "The GitHub environment bootstrap-apply.yml's apply job runs in (its required reviewer is the approval). The main root's too: the providers tell the two apart by workflow file."
   type        = string
-  default     = "bootstrap-apply"
+  default     = "terraform-apply"
+}
+
+variable "play_sign_environment" {
+  description = "The GitHub environment android.yml's sign job runs in: only that job's token may sign in as the Play signing account (play.tf)."
+  type        = string
+  default     = "play-upload"
 }
 
 variable "state_bucket" {

@@ -88,6 +88,10 @@ run "admin_database_is_iam_only_and_scoped" {
     error_message = "The admin's database user is its IAM identity, with no password."
   }
   assert {
+    condition     = google_sql_user.admin.database_roles == tolist(["cloudsqlsuperuser"])
+    error_message = "The admin's database user gets its rights here, not from a GRANT typed by hand."
+  }
+  assert {
     condition = anytrue([for f in google_sql_database_instance.admin.settings[0].database_flags :
     f.name == "cloudsql.iam_authentication" && f.value == "on"])
     error_message = "IAM database authentication must be on."
@@ -163,4 +167,54 @@ run "admin_enabled_needs_the_control_plane" {
   }
 
   expect_failures = [google_cloud_run_v2_service.admin]
+}
+
+# On, the control plane is the module's, the build job mounts the snapshots, and admin-secrets.yml's account gets its
+# grants. The import blocks aren't tested here (overridden: a mock can't import); tests/test_admin_terraform.py checks
+# each one's address and id.
+run "control_plane_on_makes_the_module_and_the_writer_grants" {
+  command = plan
+
+  variables {
+    admin_control_plane = true
+  }
+
+  # A mock can't import: each adopted resource is overridden instead (terraform test's own advice).
+  override_resource {
+    target = module.admin_control[0].google_sql_database_instance.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_sql_database.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_sql_user.admin
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket.admin_state
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket.admin_snapshots
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.admin_state
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.admin_snapshots
+  }
+  override_resource {
+    target = module.admin_control[0].google_storage_bucket_iam_member.ingest_snapshots
+  }
+
+  assert {
+    condition     = length(module.admin_control) == 1
+    error_message = "On, the control plane is the module's."
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_job.ingest["build"].template[0].template[0].volumes) == 2
+    error_message = "On, the build job mounts the snapshots as well as the staging bucket."
+  }
+  assert {
+    condition     = length(google_secret_manager_secret_iam_member.admin_secrets_writer) == 6
+    error_message = "On, the secrets' writer holds its two roles on each of the three secrets."
+  }
 }

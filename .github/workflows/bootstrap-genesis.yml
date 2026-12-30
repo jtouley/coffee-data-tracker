@@ -1,24 +1,25 @@
 # Genesis: the one run that applies src/terraform/genesis, the root of trust no pipeline account can change (docs/app/
 # RUNNING.md, "Genesis"). It imports the plan and apply identities the bootstrap made by hand and
-# creates the bootstrap's own plan and apply identities: exactly the lines of src/terraform/genesis/expected-changes.txt
-# (15 imports, 26 creates, nothing updated, deleted or forgotten). Afterwards every bootstrap change goes through
+# creates the bootstrap's own plan and apply identities, the Play upload key's two sign-ins and the account that fills
+# the admin's secrets with its sign-in (src/terraform/genesis/admin_secrets.tf): exactly the lines of
+# src/terraform/genesis/expected-changes.txt (27 imports, 36 creates, nothing deleted or forgotten). Afterwards every bootstrap change goes through
 # bootstrap-apply.yml, and this workflow refuses to run.
 #
 # - Started by hand from main (workflow_dispatch), never by jtouleyrou (who approves it). Both jobs run in the
-#   `bootstrap-genesis` environment: GitHub holds each until jtouleyrou approves, so the plan is approved to run, and
+#   `terraform-apply` environment (the one every apply uses): GitHub holds each until jtouleyrou approves, so the plan is approved to run, and
 #   its change list is approved to apply. Each job checks the environment's protection reads back exactly as expected
 #   (an environment made on the fly has none) before it touches the credential.
 # - The credential is the owner's one-hour OAuth access token in that environment's secret GENESIS_ACCESS_TOKEN (the
 #   owner's only act outside CI: `gcloud auth print-access-token | gh secret set GENESIS_ACCESS_TOKEN --env
-#   bootstrap-genesis`). Terraform reads it from GOOGLE_OAUTH_ACCESS_TOKEN, set only on the steps that call Google.
+#   terraform-apply`). Terraform reads it from GOOGLE_OAUTH_ACCESS_TOKEN, set only on the steps that call Google.
 #   It is never echoed or written to an output, a summary or a file but a 0600 header file curl reads (so it isn't
 #   in a process's arguments), deleted after each step. GitHub masks it in the log; the guard's `errors` scrubs it
-#   from Terraform's error summaries too. Each job revokes the token it used when it ends, whatever the outcome
-#   (success, failure or cancellation). So the owner sets a token twice: once before approval 1 (the plan), and a
-#   fresh one after reading the plan and before approval 2 (the apply). Rejecting approval 2 leaves no live token:
-#   the plan job already revoked the first, and the second is never set.
-# - Refuses unless: src/terraform/genesis/APPLIED is absent, and the nine objects genesis grants on exist (the
-#   registry, three buckets, five runtime accounts: the main root and the earlier break-glass apply made them; genesis
+#   from Terraform's error summaries too. One token does the whole run: the plan job revokes it if the plan
+#   fails or is cancelled, and the apply job always. In between it waits for approval 2, readable only by a job of the
+#   environment; if approval 2 is rejected or never comes, it expires within its hour. The apply refuses it with under
+#   twenty minutes left.
+# - Refuses unless: src/terraform/genesis/APPLIED is absent, and the twelve objects genesis grants on exist (the
+#   registry, three buckets, five runtime accounts, the deploy account, the two Play accounts: the main root and the earlier break-glass apply made them; genesis
 #   can't). The plan's changes must lie within expected-changes.txt (`tf_plan_guard.py expect`): each change is an
 #   expected line, and each expected line is either in this plan or already in the genesis state, so a re-run after a
 #   partial apply finishes the rest and nothing beyond the file. A plan with nothing left to apply is refused (genesis
@@ -43,7 +44,7 @@ env:
   PLAN_PREFIX: genesis/
   PROJECT: coffee-data-tracker
   EXPECTED: src/terraform/genesis/expected-changes.txt
-  ENVIRONMENT: bootstrap-genesis
+  ENVIRONMENT: terraform-apply
   APPROVER: jtouleyrou
   GUARD: scripts/tf_plan_guard.py
   MIN_TOKEN_SECONDS: "1200"  # the token must have this long left before an apply starts
@@ -52,7 +53,7 @@ jobs:
     if: github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: bootstrap-genesis  # approval 1 of 2: run the plan with the owner's token
+    environment: terraform-apply  # approval 1 of 2: run the plan with the owner's token
     permissions:
       contents: read
       actions: read  # the run's approvals and the environment's settings
@@ -102,7 +103,7 @@ jobs:
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
-      - name: The nine objects genesis grants on exist
+      - name: The twelve objects genesis grants on exist
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
         run: &preflight |
@@ -110,15 +111,15 @@ jobs:
           umask 077
           hdr="$RUNNER_TEMP/auth.hdr"
           printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
-          # Genesis grants on these but can't create them: the registry and the staging bucket and the five runtime
-          # accounts come from the main root's terraform-apply, the two admin buckets from the earlier break-glass apply.
+          # Genesis grants on these but can't create them: the registry and the staging bucket, the five runtime
+          # accounts, the deploy account and the two Play accounts come from the main root's terraform-apply, the two admin buckets from the earlier break-glass apply.
           targets=(
             "registry https://artifactregistry.googleapis.com/v1/projects/$PROJECT/locations/us-central1/repositories/registry-coffee"
           )
           for b in ingest-staging admin-state admin-snapshots; do
             targets+=("bucket-$b https://storage.googleapis.com/storage/v1/b/$PROJECT-$b")
           done
-          for a in run ingest ingest-sched usage admin-run; do
+          for a in run ingest ingest-sched usage admin-run deploy play-keygen play-sign; do
             targets+=("account-$a https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/registry-coffee-$a@$PROJECT.iam.gserviceaccount.com")
           done
           ok=1
@@ -128,6 +129,29 @@ jobs:
           done
           rm -f "$hdr"
           [ "$ok" = 1 ] || { echo "::error::An object genesis grants on is missing or unreadable (above): apply the main root first (docs/app/RUNNING.md, Genesis). Nothing was done."; exit 1; }
+      - name: Say whether the admin's database and its IAM user exist
+        # For the PR that turns the control plane on: it imports both, and an import of one that doesn't exist fails the
+        # plan (src/terraform/admin_control.tf). Read-only, and never stops genesis.
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
+        run: |
+          umask 077
+          hdr="$RUNNER_TEMP/auth.hdr"; body="$RUNNER_TEMP/sql.json"
+          printf 'Authorization: Bearer %s\n' "$GOOGLE_OAUTH_ACCESS_TOKEN" > "$hdr"
+          api="https://sqladmin.googleapis.com/v1/projects/$PROJECT/instances/registry-coffee-admin"
+          user="registry-coffee-admin-run@$PROJECT.iam"
+          say() {  # $1: what; $2: the list to read; $3: the name to find in it
+            local code found
+            code=$(curl -sS -o "$body" -w '%{http_code}' -H @"$hdr" "$api/$2") || code=error
+            if [ "$code" != 200 ]; then found="unknown (the read answered $code)"
+            elif jq -e --arg n "$3" 'any(.items[]?; .name == $n)' "$body" >/dev/null; then found="exists: keep its import block"
+            else found="missing: drop its import block in the PR that sets admin_control_plane = true"; fi
+            echo "- $1: $found" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          echo "## The admin's control plane, for the PR that turns it on" >> "$GITHUB_STEP_SUMMARY"
+          say "google_sql_database.admin" databases admin
+          say "google_sql_user.admin" users "$user"
+          rm -f "$hdr" "$body"
       - name: Plan, and check it is exactly the expected change set
         id: plan
         env:
@@ -204,8 +228,8 @@ jobs:
             grep -vE '^(#|$)' "$EXPECTED" | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
           rm -f "$RUNNER_TEMP/expect.txt"
-      - name: Revoke the token (approval 2 needs a fresh one)
-        if: always()
+      - name: Revoke the token, unless the plan now waits for approval 2
+        if: ${{ !success() }}
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
         run: &revoke |
@@ -217,13 +241,13 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/x-www-form-urlencoded" \
             --data-binary @"$body" https://oauth2.googleapis.com/revoke) || code=error
           rm -f "$body" "$RUNNER_TEMP/auth.hdr"
-          echo "Token revocation answered $code (it expires within the hour regardless). Delete the GENESIS_ACCESS_TOKEN secret, or replace it with a fresh token just before the next approval."
+          echo "Token revocation answered $code (it expires within the hour regardless). Delete the GENESIS_ACCESS_TOKEN secret, or replace it with a fresh token before a new run."
 
   apply:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: bootstrap-genesis  # approval 2 of 2: apply the plan shown in the run's summary
+    environment: terraform-apply  # approval 2 of 2: apply the plan shown in the run's summary
     permissions:
       contents: read
       actions: read
@@ -249,7 +273,7 @@ jobs:
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
-      - name: The nine objects genesis grants on still exist
+      - name: The twelve objects genesis grants on still exist
         env:
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ secrets.GENESIS_ACCESS_TOKEN }}
         run: *preflight
@@ -325,14 +349,15 @@ jobs:
           curl -fsS -o /dev/null -X DELETE -H @"$hdr" "$url" \
             || echo "::warning::Couldn't delete the applied plan; the bucket's lifecycle removes it within a day."
 
-          # The new identities exist: the two bootstrap accounts and providers (answers only; no names or numbers shown).
+          # The new identities exist: the two bootstrap accounts, the admin secrets' account, their providers and the
+          # two Play providers (answers only; no names or numbers shown).
           ok=1
-          for a in registry-coffee-tf-boot registry-coffee-tf-boot-plan; do
+          for a in registry-coffee-tf-boot registry-coffee-tf-boot-plan registry-coffee-admin-secrets; do
             c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
               "https://iam.googleapis.com/v1/projects/$PROJECT/serviceAccounts/$a@$PROJECT.iam.gserviceaccount.com") || c=error
             echo "account $a: $c"; [ "$c" = 200 ] || ok=0
           done
-          for p in github-tf-boot github-tf-boot-plan; do
+          for p in github-tf-boot github-tf-boot-plan github-play-keygen github-play-sign github-admin-secrets; do
             c=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$hdr" \
               "https://iam.googleapis.com/v1/projects/$PROJECT/locations/global/workloadIdentityPools/$p/providers/github") || c=error
             echo "provider $p: $c"; [ "$c" = 200 ] || ok=0
@@ -341,7 +366,7 @@ jobs:
           [ "$ok" = 1 ] || { echo "::error::Applied, but a bootstrap identity can't be read back (above)."; exit 1; }
           {
             echo
-            echo "Genesis applied and verified: both bootstrap accounts and providers exist. Next: delete the"
+            echo "Genesis applied and verified: the new accounts and providers exist. Next: delete the"
             echo "GENESIS_ACCESS_TOKEN secret, and merge the PR that adds src/terraform/genesis/APPLIED with this run's URL."
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Revoke the token

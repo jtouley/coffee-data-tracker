@@ -68,6 +68,13 @@ def test_discovery_records_every_place_and_keeps_roasters_as_before():
     assert by["rosterco.com"]["tags"] == ["coffee_roastery"] and by["rival.example"]["roast_in_name"]
 
 
+def test_discovery_writes_the_usps_code_for_overtures_region():
+    """Overture's region is ISO 3166-2 (US-MI); discovery writes the two-letter code, as the seed does."""
+    rows = [("https://mi.example/", "MI Roasters", "Detroit", "US-MI", 0.9, True, False, True, None, True)]
+    roasters, places = discover.places_to_rows(rows, "overture-x")
+    assert roasters[0]["state"] == "MI" and places[0]["state"] == "MI"
+
+
 @pytest.fixture
 def sources_lake(lake, monkeypatch):
     """Two cafés in the source list (no site of theirs is ever asked), one roaster from the seed."""

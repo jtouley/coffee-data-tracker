@@ -274,6 +274,46 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1‚
 
 ### Fixed
 
+- Coffees of a store we can no longer read stayed listed and in stock at their old prices. A store with no product read
+  for 4 crawled weeks (`unread_delist_weeks`) now lists nothing, with no removal events. public-catalog contract 3.5.0;
+  measured in `eval/run_quality`.
+- A store the monthly probe moved to the generic crawl because its catalog API didn't answer that once no longer reads
+  as empty. When the generic crawl finds nothing, the WooCommerce or Square Online connector that last read the
+  store's products is asked in the same visit.
+- robots.txt is checked on where an address with `..` leads, encoded or not, as well as on the address as written:
+  `/product/../wp-admin/x` no longer passes a `Disallow: /wp-admin/`.
+- A WooCommerce store that redirects every query string away answers its first 10 products whatever page is asked for,
+  and its other coffees went unread. They are now read one by one from the sitemap, each at its own Store API address,
+  with the same ids, text and prices as the listing gives. No data contract changes.
+- WooCommerce catalogs are read past products a store counts but doesn't list. Such a store answers a page short, and
+  the crawler took that for the store's page size, or for the end, and never read its later coffees. When the
+  store's headers count more, a short page no longer ends a listing until every counted position was asked for (or
+  1,000 in a row, or 100 pages, show nothing new). A page that fails past that point keeps what was read, as partial.
+- The weekly usage check failed every week because the two IP-to-city files `config/geo.lock` pins were never uploaded,
+  and its issue blamed the Hub token (#267, #251). A new workflow, `usage-geo.yml`, prepares and uploads them
+  (`coffeedata geo-publish`, add only). A build that stops or fails a check now opens `prod:usage-build` with
+  the reason, the stale-events alert survives it, and a dataset that can't be listed is one line, not a traceback.
+  `config/geo.lock` now pins the uploaded files: DB-IP's December 2026 release and GeoNames of 2026-12-28.
+- The MCP server tells the assistant why a call failed: which field of a shot is wrong and what it takes, the grinders
+  Setup knows, DuckDB's message for a query, or that the catalog couldn't be read. It used to say only "Error executing
+  tool log_shot". An unexpected failure, such as storage, is still reported without its text (#357).
+- Roaster states and cities are cleaned before they are served. The site's State filter showed Michigan with 4
+  roasters while the release had 52: discovery wrote Overture's ISO 3166-2 form (`US-MI`) and the seed the USPS
+  code (`MI`), and the filter knew only the code. stg_registry now writes a US roaster's state as its USPS code
+  (macro `usps_state`; discovery writes the code too, `discover.usps_state`), and tidies its city and spells it as
+  the Census Gazetteer spells that place in the roaster's state (macro `clean_cities`, seed `us_places`, public
+  domain): "Saint Louis" and "St Louis" are St. Louis, WACO is Waco. Three error-severity gates hold it
+  (`public_states_are_usps`, `public_cities_are_clean`, `roaster_countries_are_iso`). On the 2026-12-14 release:
+  1,766 roasters' and 43,203 coffees' state change, 35 roasters' city (eval/locations/README.md). public-catalog
+  contract 3.3.0 (two quality rules added; no column, type or enum changed).
+- **One spelling per origin region.** The release of 2026-12-14 showed one region in several spellings within one
+  origin country ("Sul de Minas", "Sul De Minas" and "Sul-de-Minas"; "HueHueTenango"; "Tarrazu" and "Tarraz√∫").
+  dim_coffee now shows one spelling per region within an origin country, matched by case, spacing, hyphens and
+  accents (macro `origin_region_key`): the spelling with the most accents (Tarraz√∫, not Tarrazu), then the one most
+  of the region's coffees carry, then a place name's capitalisation, then fewer capitals. Never across countries;
+  the captured value stays in stg_products and stg_enrichments. An error-severity gate holds it
+  (`public_origin_regions_are_distinct`). On that release: 35 regions, 36 spellings and 109 coffees changed
+  (eval/origin/README.md). public-catalog contract 3.4.0 (a quality rule added; no column, type or enum changed).
 - **unrivaledcoffee.com's seed platform is `shopify?`, not `other`.** An audit of the 71 generic stores that failed on
   2026-11-16 (each store's robots.txt and home page, read once under robots.txt, through the probe's own markers)
   found it now serves Shopify's robots.txt and theme. `shopify?` still maps to the generic connector, so no product's
@@ -379,6 +419,16 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1‚
 
 ### Security
 
+- The Google Play upload key is made and kept in Secret Manager, never on a laptop, in chat, in a GitHub secret or
+  in Terraform's state. The main root adds the empty secret `play-upload-keystore`, which holds one JSON version
+  `{keystore_b64, alias, password}`, and two accounts with grants on that secret only (`src/terraform/play.tf`):
+  `registry-coffee-play-keygen` (secretVersionAdder and viewer) and `registry-coffee-play-sign` (secretAccessor).
+  Genesis gives each its own workload identity pool (`src/terraform/genesis/play.tf`), not the deploy account's.
+  keygen accepts only `play-upload-key.yml` on main, dispatched. sign accepts only `android.yml`'s sign job on main,
+  dispatched, in the `play-upload` environment. The new Play upload key workflow generates the key once (PKCS12,
+  RSA 4096, alias `upload`), refuses when a version exists and prints only the upload certificate's fingerprint.
+  android.yml's sign job reads the key from the secret and no longer reads PLAY_UPLOAD_KEYSTORE_BASE64,
+  PLAY_UPLOAD_ALIAS, PLAY_STORE_PASSWORD or PLAY_KEY_PASSWORD (android/README.md, "GitHub releases").
 - Crawler (the 2026-11-21 review, F1, F2, F7, F8; `coffeedata/netguard.py`): it connects only to globally routable
   addresses, every redirect hop checked and each connection made to the address it vetted, and never to an IP
   literal (the registry refuses them too). A robots.txt that redirects off the host's own site is robots.txt

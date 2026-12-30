@@ -53,6 +53,66 @@ def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
     assert q == [(False, True)] * 2 + [(True, False)] * 5
 
 
+def _listed(con, roaster=RID):
+    q = "select count(*) filter (where is_listed) from dim_coffee where roaster_id = ?"
+    return con.execute(q, [roaster]).fetchone()[0]
+
+
+def test_a_store_not_read_for_four_weeks_lists_nothing_until_a_read_counts(lake, tmp_path):
+    run(lake, "2026-10-05", RID, FULL)
+    for d in ("2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"):
+        run(lake, d, "other.com", [product("x1")])
+        run(lake, d, RID, None) if d != "2026-10-05" else None
+    assert _listed(build(lake, tmp_path)) == 40  # three weeks without a read
+    run(lake, "2026-11-02", "other.com", [product("x1")])
+    con = build(lake, tmp_path)
+    assert (_listed(con), _listed(con, "other.com")) == (0, 1)
+    con.close()
+    run(
+        lake, "2026-11-09", RID, FULL[:5]
+    )  # a broken page where the store was: held out, so it lists nothing again
+    con = build(lake, tmp_path)
+    assert _listed(con) == 0
+    con.close()
+    run(lake, "2026-11-16", RID, FULL)
+    assert _listed(build(lake, tmp_path)) == 40
+
+
+def test_a_store_that_reads_empty_is_off_the_list_after_four_weeks_with_no_removals(lake, tmp_path):
+    # Closed, moved, or its adapter finds nothing any more: the reads can't tell which, so nothing was seen removed.
+    dates = ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02"]
+    for d, cat in zip(dates[:4], [FULL, [], [], []], strict=True):
+        run(lake, d, RID, cat)
+    assert _listed(build(lake, tmp_path)) == 40
+    run(lake, dates[4], RID, [])
+    con = build(lake, tmp_path)
+    assert _listed(con) == 0 and _events(con) == [(date(2026, 10, 5), "new", 40)]
+    con.close()
+    quality.add_override(lake, RID, dates[4], "accept", "the store closed", None)
+    assert (date(2026, 11, 2), "removed", 40) in _events(build(lake, tmp_path))
+
+
+def test_weeks_without_a_crawl_delist_nobody(lake, tmp_path):
+    run(lake, "2026-10-05", RID, FULL)
+    run(lake, "2026-11-09", RID, None)  # one failure, after four weeks in which nothing was crawled
+    run(lake, "2026-11-09", "other.com", [product("x1")])
+    assert _listed(build(lake, tmp_path)) == 40
+
+
+def test_a_store_read_every_week_stays_listed_unless_the_reads_are_rejected(lake, tmp_path):
+    weeks = ("2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02")
+    run(lake, "2026-10-05", RID, FULL)
+    for d in weeks:
+        run(lake, d, RID, FULL[:12])  # far too few: held out until a person decides
+    con = build(lake, tmp_path)
+    assert _listed(con) == 40
+    con.close()
+    for d in weeks:
+        quality.add_override(lake, RID, d, "reject", "adapter bug", None)
+    con = build(lake, tmp_path)
+    assert _listed(con) == 0 and _events(con) == [(date(2026, 10, 5), "new", 40)]
+
+
 def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_path):
     _weeks(lake, FULL, FULL, FULL[:12])
     lake.write("run_overrides", "run_overrides/override_id=manual.parquet", [{

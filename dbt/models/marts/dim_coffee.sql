@@ -73,7 +73,8 @@ notes as (
     left join lateral (select unnest(a.tasting_notes) as note) n on true
     left join {{ ref('flavor_lexicon') }} f on f.note = n.note
     group by a.coffee_id
-)
+),
+coffee as (
 select
     l.coffee_id, l.roaster_id, r.roaster_name, r.state as roaster_state, r.country as roaster_country, rs.is_chain,
     l.product_id, l.handle,
@@ -129,3 +130,28 @@ left join {{ ref('int_origin_country') }} iso on iso.raw_value = a.origin_countr
 where l.roaster_id not in (
     select roaster_id from {{ ref('int_roaster_state') }} where roaster_id <> canonical_roaster_id
 )
+),
+-- One spelling per origin region within an origin country (macro origin_region_key: case, spacing, hyphens and
+-- accents): "Sul De Minas" and "Sul-de-Minas" show as "Sul de Minas". The spelling shown has the most accented
+-- (non-ASCII) letters, since an accent is information an unaccented form lost (Tarrazú, not Tarrazu), so a form
+-- once seen keeps winning; then the one most of the group's coffees carry; then the one whose words are capitalised
+-- as a place name is (macro origin_region_miscapitalised: particles such as de and la in lower case after the first
+-- word); then fewer capitals; then the first in byte order. Never across countries: a coffee with no country groups
+-- only with others that have none. The captured value stays in stg_products and stg_enrichments.
+region_spelling as (
+    select origin_country, origin_region, {{ origin_region_key('origin_region') }} as region_key, count(*) as n
+    from coffee where origin_region is not null group by all
+),
+region_shown as (
+    select origin_country, origin_region,
+           first_value(origin_region) over (
+               partition by origin_country, region_key
+               order by length(regexp_replace(origin_region, '[\x00-\x7F]', '', 'g')) desc, n desc,
+                        {{ origin_region_miscapitalised('origin_region') }},
+                        length(regexp_replace(origin_region, '[^\p{Lu}]', '', 'g')), origin_region
+           ) as shown
+    from region_spelling
+)
+select c.* replace (coalesce(r.shown, c.origin_region) as origin_region)
+from coffee c
+left join region_shown r on r.origin_country is not distinct from c.origin_country and r.origin_region = c.origin_region

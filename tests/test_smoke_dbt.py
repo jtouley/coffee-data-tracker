@@ -3,6 +3,7 @@
 public_* table has rows, the public export records each file's sha256, and the contracts are what
 `make contracts` writes and valid ODCS/ODPS."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -34,6 +35,7 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
 
     db = tmp_path / "coffee.duckdb"
     cli.main(["build", "--db", str(db), "--run-date", week])  # exits 1 if any gate test fails
+    _erd_is_this_build(target, db)
 
     # The build's record: it passed, and every gate test ran (none skipped by a crash between the two dbt steps).
     [(build_id, run_date, passed)] = quality.builds(lake)
@@ -105,6 +107,26 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
     [job] = [r for r in control.rows(lake, week) if r["job"] == "build"]
     assert job["status"] == "done" and job["code_version"]
     assert control.detail_of(job)["build_id"] == build_id and control.detail_of(job)["passed"] is True
+
+
+def _erd_is_this_build(target: Path, db: Path) -> None:
+    """docs/ERD*.md are dbterd's drawing of this build (scripts/erd.py): `dbt docs generate` writes the catalog of the
+    relations just built beside the build's manifest, and the committed files must be what the generator makes from
+    the two, twice over (deterministic). ERD_WRITE=1 (`make erd`) rewrites them instead."""
+    r = subprocess.run(
+        ["dbt", "docs", "generate", "--no-compile", "--project-dir", "dbt", "--profiles-dir", "dbt",
+         "--target-path", str(target)],
+        cwd=ROOT, env=os.environ | {"COFFEEDATA_DB": str(db)}, capture_output=True, text=True,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stdout[-3000:]
+    spec = importlib.util.spec_from_file_location("erd", ROOT / "scripts" / "erd.py")
+    assert spec and spec.loader
+    erd = importlib.util.module_from_spec(spec)
+    sys.modules["erd"] = erd  # its dataclasses look their module up there
+    spec.loader.exec_module(erd)
+    assert erd.generate(ROOT, target) == erd.generate(ROOT, target)
+    stale = erd.stale(ROOT, target, write=os.environ.get("ERD_WRITE") == "1")
+    assert stale == [], f"{', '.join(stale)} stale: run `make erd`"
 
 
 def test_the_contracts_are_what_make_contracts_writes_and_valid():

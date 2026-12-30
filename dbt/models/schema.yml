@@ -302,6 +302,8 @@ models:
           A product seen in this run is listed now: the latest run, or any run since the latest complete
           (non-partial) one. Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs
           are all partial has every run current, so nothing it ever listed is delisted until a complete run lands.
+          Never true for a roaster once 4 crawled weeks (var unread_delist_weeks) have passed since the last week that
+          read any of its products.
         data_tests: [not_null]
   - name: stg_run_quality
     description: >-
@@ -753,7 +755,9 @@ models:
           shows why.
         data_tests: [not_null]
   - name: dim_coffee
-    description: Every coffee ever seen, with its latest listing; delisted coffees stay with is_listed = false.
+    description: >-
+      One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest
+      listing; delisted coffees stay with is_listed = false.
     columns:
       - name: coffee_id
         description: "<roaster domain>:<store product id>."
@@ -802,7 +806,11 @@ models:
       - name: origin_region
         description: >-
           The region within the origin country (Claude's extraction where there is one, else the rules), or else the
-          sub-national place the captured origin names (Hawaii in "Hawaii, Usa").
+          sub-national place the captured origin names (Hawaii in "Hawaii, Usa"). One spelling per region within an
+          origin country: spellings that differ only in case, spacing, hyphens or accents show as one, the one
+          with the most accents and then the one most of their coffees carry ("Tarrazu" as "Tarrazú", "Sul De
+          Minas" and "Sul-de-Minas" as "Sul de Minas"); the captured value stays in stg_enrichments and
+          stg_products.
       - name: producer
         description: "Farm, washing station or producer."
       - name: varietals
@@ -844,7 +852,7 @@ models:
       - name: is_listed
         description: >-
           Listed now: seen in a current run of its roaster (stg_runs.is_current), so a partial run keeps the
-          products it didn't read listed.
+          products it didn't read listed. False once unread_delist_weeks weeks have passed without a read.
         data_tests: [not_null]
       - name: in_stock
         description: Listed now, with a variant available.
@@ -968,7 +976,9 @@ models:
               arguments: {to: ref('dim_equipment'), field: equipment_id}
               config: {severity: warn}
   - name: dim_equipment
-    description: Current grinders, machines and baskets per user; retired ones are kept so old shots resolve.
+    description: >-
+      One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). Grinders,
+      machines and baskets; retired ones are kept so old shots resolve.
     columns:
       - name: equipment_id
         data_tests: [unique, not_null]
@@ -1016,12 +1026,17 @@ models:
         description: "The roaster's normalized domain."
         data_type: varchar
         constraints: [{type: not_null}]
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Holds by construction (public_coffee joins public_roaster), so a failure is a bug.
+          - relationships:
+              name: relationships_public_coffee_roaster_is_public
+              arguments: {to: ref('public_roaster'), field: roaster_id}
       - name: roaster_name
         description: "Roaster name."
         data_type: varchar
       - name: roaster_state
-        description: "US state code of the roaster, where known."
+        description: "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known."
         data_type: varchar
       - name: coffee_name
         description: "The coffee's name as the roaster lists it, cleaned of markup."
@@ -1032,7 +1047,7 @@ models:
         constraints: [{type: not_null}]
         data_tests: [not_null]
       - name: is_listed
-        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands."
+        description: "In the roaster's latest successful catalog fetch, or, when the fetches since then read only part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. False for every coffee of a roaster once four crawled weeks have passed since a fetch last read any of its products, until one that counts does."
         data_type: boolean
         constraints: [{type: not_null}]
         data_tests: [not_null]
@@ -1071,7 +1086,7 @@ models:
         description: "The origin country's ISO 3166-1 alpha-2 code (e.g. 'ET', 'TZ', 'VN'); null exactly when origin_country is."
         data_type: varchar
       - name: origin_region
-        description: "Origin region."
+        description: "Origin region, one spelling per region within an origin country (spellings that differ only in case, spacing, hyphens or accents show as one)."
         data_type: varchar
       - name: process
         description: "washed, natural, honey, anaerobic or other."
@@ -1140,10 +1155,12 @@ models:
         description: "Roaster name."
         data_type: varchar
       - name: city
-        description: "City."
+        description: >-
+          The roaster's city, spelled as the Census Bureau's Gazetteer spells that place in the roaster's state when it
+          lists one (St. Louis, Mount Pleasant); otherwise as the source gave it, tidied. Null where unknown.
         data_type: varchar
       - name: state
-        description: "US state code."
+        description: "The roaster's US state as its two-letter USPS code (MI, DC, PR), where known."
         data_type: varchar
       - name: platform
         description: "Store platform (shopify, woocommerce, squarespace, square_online, generic)."
@@ -1169,7 +1186,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_price_event
-    description: "Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed."
+    description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}
@@ -1194,7 +1211,14 @@ models:
         description: "The roaster (public_roaster.roaster_id)."
         data_type: varchar
         constraints: [{type: not_null}]
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Holds by construction (coffee_id is roaster_id:product_id, and the event's roaster_id comes from the same
+          # snapshot), so a failure is a bug, e.g. a coffee_id remapped to its canonical store without its roaster_id.
+          # That it is the coffee's own roaster is tests/public_price_event_roaster_is_its_coffees.sql (error).
+          - relationships:
+              name: relationships_public_price_event_roaster_is_public
+              arguments: {to: ref('public_roaster'), field: roaster_id}
       - name: variant_id
         description: "The store's own id for one bag size of the coffee (its Shopify or WooCommerce \"variant\" id), so price changes to the 10 oz and the 2 lb bag are told apart. A store fact, not personal data."
         data_type: varchar
@@ -1223,7 +1247,7 @@ models:
         description: "The weekly run that build checked; every row of a release has the same value."
         data_type: date
   - name: public_market_weekly
-    description: "The current catalog by origin and process: breadth and price spread."
+    description: "One row per origin country and process (no process counts as unknown) over public_coffee's single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current catalog by origin and process: breadth and price spread."
     # Defined by contracts/public-catalog.odcs.yaml (tests/test_contracts.py keeps the two in step).
     config:
       contract: {enforced: true}
@@ -1359,6 +1383,50 @@ seeds:
         data_tests: [unique, not_null]
       - name: iso_short_name
         data_tests: [unique, not_null]
+  - name: usps_states
+    description: >-
+      The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the "US-"):
+      the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each
+      name and kind. stg_registry writes state as one of them (macro usps_state); tests/public_states_are_usps.sql
+      fails a build that publishes any other. discover.US_STATES and STATE_NAMES (the issue form, the crawl and the
+      site's State filter) are a subset: tests/test_registry.py checks it.
+    config:
+      column_types: {code: varchar, name: varchar, kind: varchar}
+    columns:
+      - name: code
+        data_tests: [unique, not_null]
+      - name: name
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [state, district, territory]}}
+  - name: us_places
+    description: >-
+      Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the
+      50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description
+      ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of a
+      consolidated government ("Nashville-Davidson") are rows of their own. stg_registry matches a roaster's city
+      against it within the roaster's state (macros/clean_city.sql). Written by scripts/us_places_seed.py.
+    config:
+      meta:
+        source: >-
+          U.S. Census Bureau, 2024 Gazetteer Files, places (national):
+          https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
+          (sha256 cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06)
+        licence: "Public domain: a work of the US Government (17 U.S.C. 105)"
+      column_types: {state: varchar, name: varchar}
+    data_tests:
+      - grain:
+          arguments: {columns: [state, name]}
+    columns:
+      - name: state
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('usps_states'), field: code}
+      - name: name
+        data_tests: [not_null]
   - name: origin_display_name
     description: >-
       The common name for an origin country whose ISO 3166-1 short name is a formal one: int_origin_country.display_name

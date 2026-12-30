@@ -102,8 +102,10 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
 
 - **Re-running a week is safe.** Only roasters without a successful fetch that week are fetched again, and
   `stg_runs` keeps only the latest successful batch per roaster and week (checked in `tests/test_dbt.py`).
-- **A site being down never looks like a delisting.** A failed fetch is recorded with no products, and price
-  events compare consecutive *successful* fetches.
+- **A site being down never looks like a delisting.** A failed fetch is recorded with no products, and price events
+  compare consecutive *successful* fetches. A store with no product read for 4 crawled weeks (`unread_delist_weeks`)
+  has nothing listed or in stock any more, with no removal events: nobody saw them removed. It is listed again by its
+  next week that counts.
 - **Neither does a broken catalog.** A fetch can succeed and still be wrong (a store that cut its listing short, an
   adapter bug). `stg_run_quality` holds a roaster-week out of history, like an outage, when its product count falls
   below half the median of its previous 4 weeks. The build warns (`suspect_runs_need_review`); review it, then
@@ -144,8 +146,8 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
   - `near_duplicate_roasters`, `price_per_100g_outliers`, `public_tables_reconcile` and
     `release_changes_explained` (all warn only, measured in `eval/dq`): one catalog listed under two roaster_ids; a
     price per 100 g far from coffees of the same origin and process (robust z of its log, below −3 or above 6);
-    totals that two public tables state separately (roaster counts, the listed total, a price event's roaster, a
-    price event with no coffee row that isn't a reclassified product); and every row this build adds, removes or
+    totals that two public tables state separately (roaster counts and the listed total; a price event's roaster
+    against its coffee's is an error of its own, `public_price_event_roaster_is_its_coffees`); and every row this build adds, removes or
     changes against the served release with a reason (`release_changes`, run after the gate as a report so it
     can never fail a build; the build prints the counts per reason as `release notes:` and records them in
     `builds` as `kind = 'release_change'`);
@@ -237,6 +239,17 @@ descriptions and quality rules from `src/coffeedata/contract_docs.py`. They are 
 `tests/test_raw_contracts.py` fails when they drift from the code. A change to names, types, required or enums needs
 a new version (`python -m coffeedata.raw_contracts --write <name> <version>`); `make contracts` refuses it at the
 old one, and writes a description-only change at the same version.
+
+The data model as an entity-relationship diagram is [ERD.md](ERD.md) (the public tables, the marts they come from
+and the snapshots' nested variants) and [ERD-internal.md](ERD-internal.md) (every other model, by layer).
+[dbterd](https://github.com/datnguye/dbterd) (a pinned dev dependency) draws both from the manifest and catalog of
+the fixture build: each column and its type is the relation dbt built, and an edge is a `relationships` test, so a
+join without one isn't drawn and is listed instead. `scripts/erd.py` adds the keys (grain tests, contract primary
+keys, unique columns), each edge's severity, the nested structs and the prose (grains, derived keys, invariants).
+Contracts are enforced at the public edge (the public tables, under the ODCS contract) and on the base models; the
+marts have none, so the types the diagram shows for them are the build's, read again on every check, not a
+contract's promise. `make erd` rewrites the files; the smoke dbt test (`make smoke`, `make check-dbt`, CI's smoke
+(dbt) part) runs `dbt docs generate` after its build and fails while they are stale.
 
 ## Scraping etiquette
 

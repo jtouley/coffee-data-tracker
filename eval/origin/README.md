@@ -44,6 +44,26 @@ which is this one. Add each later change's count here.
   9. The validation floor stays at 98 / 9, set from this result.
   The rule's "and" is matched in any case since the review; on validation that changes nothing (98 / 9).
 
+**origin_region (running total: 109, no full evaluation yet).** No eval scores origin_region: this one scores
+`origin_country` only (`origin_eval.py` never reads the region), and `eval/origin_iso` shows the region to its
+labelers as context but scores the country mapping. The count is kept here, beside the country's, until a region
+eval exists.
+- 109: one spelling per region within an origin country (`fix/origin-region-case`, macro `origin_region_key`:
+  case, spacing, hyphens and accents; the spelling with the most accented letters, then the one most of the
+  region's coffees carry, then a place name's capitalisation with particles in lower case
+  (`origin_region_miscapitalised`), then fewer capitals, then byte order). Measured by applying the change's SQL
+  to the release of 2026-12-14 (build 20261215T062402-6419f9) dim_coffee and public_coffee: 35 groups merged, 36
+  spellings and 109 coffees changed (the same 109 in both tables), distinct public values 1,249 → 1,215; no other
+  column of any row changed, `origin_country` included, so this eval's score can't change. 21 of the 109 differ
+  only by case, spacing or a hyphen (18 groups: "Sul De Minas", "Sul-de-Minas" → "Sul de Minas"; "HueHueTenango"
+  → "Huehuetenango"; ...) and 88 by accents (17 groups: "Tarrazu" → "Tarrazú" 47, "Santa Barbara" → "Santa
+  Bárbara" 10, "Quindio" → "Quindío" 7, "Narino" → "Nariño" 5, "Copan" → "Copán" 5, ...). Every group was
+  checked by hand: each merges spellings of one place in one country that differ in nothing else. The check is a string property of the whole changed set, not a sample, so
+  steps 2-7 were not run although the total is over 50 (flagged on the PR for the owner to accept or reject). 13
+  of the 109 are in this eval's sealed test set (count only). Unit test:
+  `test_dbt.py::test_dim_coffee_shows_one_spelling_per_origin_region`; gate: `public_origin_regions_are_distinct`
+  (error).
+
 ## Floor
 
 `tests/test_origin_accuracy.py` holds the rules to this eval's train and validation labels (CLAUDE.md step 8): on train, stratum-weighted agreement at least 0.959 and wrong-country at most 0.040, which reproduces the train row of RESULTS.md (96.0% / 3.9%; strata in `floor_strata.json`, the two predictions the train sample was drawn from). Validation's sample can't be redrawn from any committed rule set (the closest shares 59 of its 111 keys), so its weights and RESULTS.md's 88.0% / 11.6% can't be reproduced; its floor is a count over the 111 fixed labelled listings instead: at least 98 agree, at most 9 wrong-country (raised by #144 after one label was corrected by two blind relabels; first set at 97 / 11 on main 0cfa4d9). The listings are private: `eval/floor_inputs.py` rebuilds them from the lake at df57f62, and the eval-floors workflow runs the floor (`docs/RULES.md`).

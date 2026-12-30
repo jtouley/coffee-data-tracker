@@ -4,9 +4,9 @@
 version: 2
 models:
 - name: base_snapshots
-  description: 'One row per raw record of the lake''s snapshots, as read: every column of the internal raw contract 1.8.0
-    (contracts/internal/raw.odcs.yaml), with its type enforced and its rules tested. Every product a store listed at one
-    fetch, coffee or not: one row per (fetch batch, product).'
+  description: 'One row per record in the lake''s snapshots files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal raw contract 1.8.0 (contracts/internal/raw.odcs.yaml), with its type
+    enforced and its rules tested. Every product a store listed at one fetch, coffee or not: one row per (fetch batch, product).'
   config:
     contract:
       enforced: true
@@ -71,8 +71,9 @@ models:
     data_type: varchar
     description: 'Hash of the store''s raw product payload: tells a real change from a repeated fetch.'
 - name: base_bodies
-  description: 'One row per raw record of the lake''s bodies, as read: every column of the internal raw contract 1.8.0 (contracts/internal/raw.odcs.yaml),
-    with its type enforced and its rules tested. Product descriptions as text, once per distinct description (body_hash).'
+  description: 'One row per record in the lake''s bodies files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal raw contract 1.8.0 (contracts/internal/raw.odcs.yaml), with its type
+    enforced and its rules tested. Product descriptions as text, once per distinct description (body_hash).'
   config:
     contract:
       enforced: true
@@ -89,9 +90,10 @@ models:
     data_type: date
     description: The run that first stored it.
 - name: base_fetches
-  description: 'One row per raw record of the lake''s fetches, as read: every column of the internal raw contract 1.8.0
-    (contracts/internal/raw.odcs.yaml), with its type enforced and its rules tested. One row per fetch attempt of a roaster''s
-    catalog, ok or not, with what it asked of the store.'
+  description: 'One row per record in the lake''s fetches files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal raw contract 1.8.0 (contracts/internal/raw.odcs.yaml), with its type
+    enforced and its rules tested. One row per fetch attempt of a roaster''s catalog, ok or not, with what it asked of the
+    store.'
   config:
     contract:
       enforced: true
@@ -195,9 +197,10 @@ models:
       the fetch that fetched it, a 2xx''s body up to 500 KiB) or cached (a stored live copy at most 30 days old, used because
       the live file was unreachable: its time, status and age in seconds); null before raw 1.7.0.'
 - name: base_run_manifests
-  description: 'One row per raw record of the lake''s run_manifests, as read: every column of the internal manifest contract
-    1.3.0 (contracts/internal/manifest.odcs.yaml), with its type enforced and its rules tested. What an ingest set out to
-    fetch, written before its first request: one row per roaster.'
+  description: 'One row per record in the lake''s run_manifests files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal manifest contract 1.3.0 (contracts/internal/manifest.odcs.yaml), with
+    its type enforced and its rules tested. What an ingest set out to fetch, written before its first request: one row per
+    roaster.'
   config:
     contract:
       enforced: true
@@ -232,9 +235,10 @@ models:
     data_type: varchar
     description: The code that wrote it.
 - name: base_enrichments
-  description: 'One row per raw record of the lake''s enrichments, as read: every column of the internal enrichment contract
-    1.1.0 (contracts/internal/enrichment.odcs.yaml), with its type enforced and its rules tested. Claude''s extracted attributes
-    per product description (llm rows; older lakes also hold rules rows).'
+  description: 'One row per record in the lake''s enrichments files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal enrichment contract 1.1.0 (contracts/internal/enrichment.odcs.yaml),
+    with its type enforced and its rules tested. Claude''s extracted attributes per product description (llm rows; older
+    lakes also hold rules rows).'
   config:
     contract:
       enforced: true
@@ -293,10 +297,11 @@ models:
     data_type: boolean
     description: Decaffeinated.
 - name: base_screens
-  description: 'One row per raw record of the lake''s screens, as read: every column of the internal screen contract 1.1.0
-    (contracts/internal/screen.odcs.yaml), with its type enforced and its rules tested. One screen of one discovery candidate''s
-    site: what it answered to robots.txt, the home page and one product page. Raw and append-only: nothing derived is stored,
-    and a re-screen is a new row. Private: these places aren''t in the registry, and the table is never exported or released.'
+  description: 'One row per record in the lake''s screens files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal screen contract 1.1.0 (contracts/internal/screen.odcs.yaml), with its
+    type enforced and its rules tested. One screen of one discovery candidate''s site: what it answered to robots.txt, the
+    home page and one product page. Raw and append-only: nothing derived is stored, and a re-screen is a new row. Private:
+    these places aren''t in the registry, and the table is never exported or released.'
   config:
     contract:
       enforced: true
@@ -393,9 +398,10 @@ models:
     data_type: varchar
     description: The code that ran.
 - name: base_screen_products
-  description: 'One row per raw record of the lake''s screen_products, as read: every column of the internal screen contract
-    1.1.0 (contracts/internal/screen.odcs.yaml), with its type enforced and its rules tested. The products on the one catalog
-    page a screen read, as the store listed them. Raw, append-only and private, as screens.'
+  description: 'One row per record in the lake''s screen_products files, as read: no filter, no dedupe and no key tested
+    (staging decides the key). Every column of the internal screen contract 1.1.0 (contracts/internal/screen.odcs.yaml),
+    with its type enforced and its rules tested. The products on the one catalog page a screen read, as the store listed
+    them. Raw, append-only and private, as screens.'
   config:
     contract:
       enforced: true
@@ -436,10 +442,10 @@ models:
     data_type: varchar
     description: The description's text, its first 1,500 characters.
 - name: base_screen_verdicts
-  description: 'One row per raw record of the lake''s screen_verdicts, as read: every column of the internal screen contract
-    1.1.0 (contracts/internal/screen.odcs.yaml), with its type enforced and its rules tested. Claude''s decision on one
-    screen the rules left undecided, from that screen''s stored evidence only: per model and prompt version (definition).
-    Raw, append-only and private; never public.'
+  description: 'One row per record in the lake''s screen_verdicts files, as read: no filter, no dedupe and no key tested
+    (staging decides the key). Every column of the internal screen contract 1.1.0 (contracts/internal/screen.odcs.yaml),
+    with its type enforced and its rules tested. Claude''s decision on one screen the rules left undecided, from that screen''s
+    stored evidence only: per model and prompt version (definition). Raw, append-only and private; never public.'
   config:
     contract:
       enforced: true
@@ -478,10 +484,11 @@ models:
     data_type: varchar
     description: Claude's one sentence of reason, at most 300 characters.
 - name: base_registry
-  description: 'One row per raw record of the lake''s registry, as read: every column of the internal discovery contract
-    1.0.0 (contracts/internal/discovery.odcs.yaml), with its type enforced and its rules tested. Roasters added to the registry
-    by discovery (overture-<release>, osm) or by hand (manual), one row per record. Append-only: a later record of the same
-    roaster from the same or another source is a new row.'
+  description: 'One row per record in the lake''s registry files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal discovery contract 1.0.0 (contracts/internal/discovery.odcs.yaml), with
+    its type enforced and its rules tested. Roasters added to the registry by discovery (overture-<release>, osm) or by
+    hand (manual), one row per record. Append-only: a later record of the same roaster from the same or another source is
+    a new row.'
   config:
     contract:
       enforced: true
@@ -528,10 +535,11 @@ models:
     data_type: boolean
     description: The roaster asked not to be crawled.
 - name: base_candidates
-  description: 'One row per raw record of the lake''s candidates, as read: every column of the internal discovery contract
-    1.0.0 (contracts/internal/discovery.odcs.yaml), with its type enforced and its rules tested. The discovery source list:
-    every place a discovery run read, roasters and cafes alike, one row per website domain and run. Recorded only: nothing
-    is fetched from these sites until the place is in the registry or the owner flags it a roaster.'
+  description: 'One row per record in the lake''s candidates files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal discovery contract 1.0.0 (contracts/internal/discovery.odcs.yaml), with
+    its type enforced and its rules tested. The discovery source list: every place a discovery run read, roasters and cafes
+    alike, one row per website domain and run. Recorded only: nothing is fetched from these sites until the place is in
+    the registry or the owner flags it a roaster.'
   config:
     contract:
       enforced: true
@@ -572,9 +580,10 @@ models:
     data_type: boolean
     description: A place of it is a coffee place with roast in its name.
 - name: base_probes
-  description: 'One row per raw record of the lake''s probes, as read: every column of the internal discovery contract 1.0.0
-    (contracts/internal/discovery.odcs.yaml), with its type enforced and its rules tested. One probe of a roaster''s site:
-    whether it answered, the host it resolved to and the platform found there. Append-only: a re-probe is a new row.'
+  description: 'One row per record in the lake''s probes files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal discovery contract 1.0.0 (contracts/internal/discovery.odcs.yaml), with
+    its type enforced and its rules tested. One probe of a roaster''s site: whether it answered, the host it resolved to
+    and the platform found there. Append-only: a re-probe is a new row.'
   config:
     contract:
       enforced: true
@@ -617,10 +626,10 @@ models:
       integer, "body" varchar)[]
     description: The robots.txt copies the probe went by, as fetches.robots (raw 1.7.0; null in older files).
 - name: base_verdicts
-  description: 'One row per raw record of the lake''s verdicts, as read: every column of the internal verdict contract 1.0.0
-    (contracts/internal/verdict.odcs.yaml), with its type enforced and its rules tested. Claude''s verdict on whether a
-    product version (stg_snapshots.input_hash) is a coffee, per model and definition version. Append-only: a new model or
-    definition is new rows.'
+  description: 'One row per record in the lake''s verdicts files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal verdict contract 1.0.0 (contracts/internal/verdict.odcs.yaml), with its
+    type enforced and its rules tested. Claude''s verdict on whether a product version (stg_snapshots.input_hash) is a coffee,
+    per model and definition version. Append-only: a new model or definition is new rows.'
   config:
     contract:
       enforced: true
@@ -659,10 +668,10 @@ models:
           - not_coffee
           - unsure
 - name: base_builds
-  description: 'One row per raw record of the lake''s builds, as read: every column of the internal release contract 1.0.0
-    (contracts/internal/release.odcs.yaml), with its type enforced and its rules tested. One file per dbt build: a row per
-    dbt node, catalog metric, release table hash, ops table, release change count and artifact (kind says which), with the
-    build''s environment on every row.'
+  description: 'One row per record in the lake''s builds files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal release contract 1.0.0 (contracts/internal/release.odcs.yaml), with its
+    type enforced and its rules tested. One file per dbt build: a row per dbt node, catalog metric, release table hash,
+    ops table, release change count and artifact (kind says which), with the build''s environment on every row.'
   config:
     contract:
       enforced: true
@@ -756,9 +765,10 @@ models:
     data_type: bigint
     description: Product versions still awaiting Claude's verdict, so classified by the rules.
 - name: base_serving_log
-  description: 'One row per raw record of the lake''s serving_log, as read: every column of the internal release contract
-    1.0.0 (contracts/internal/release.odcs.yaml), with its type enforced and its rules tested. One row per serve, publish,
-    rollback or re-export: which release customers got, when, why, from whom, and what it replaced.'
+  description: 'One row per record in the lake''s serving_log files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal release contract 1.0.0 (contracts/internal/release.odcs.yaml), with its
+    type enforced and its rules tested. One row per serve, publish, rollback or re-export: which release customers got,
+    when, why, from whom, and what it replaced.'
   config:
     contract:
       enforced: true
@@ -810,10 +820,10 @@ models:
     data_type: varchar
     description: The CI run's address, if served from CI.
 - name: base_run_overrides
-  description: 'One row per raw record of the lake''s run_overrides, as read: every column of the internal release contract
-    1.0.0 (contracts/internal/release.odcs.yaml), with its type enforced and its rules tested. A person''s call on one roaster-week''s
-    fetch (coffeedata override): accept a run the quality checks flagged, reject one, or pin which batch counts. Append-only:
-    the latest per roaster-week wins.'
+  description: 'One row per record in the lake''s run_overrides files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal release contract 1.0.0 (contracts/internal/release.odcs.yaml), with its
+    type enforced and its rules tested. A person''s call on one roaster-week''s fetch (coffeedata override): accept a run
+    the quality checks flagged, reject one, or pin which batch counts. Append-only: the latest per roaster-week wins.'
   config:
     contract:
       enforced: true
@@ -855,10 +865,11 @@ models:
     data_tests:
     - not_null
 - name: base_shots
-  description: 'One row per raw record of the lake''s shots, as read: every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml),
-    with its type enforced and its rules tested. One record of an espresso shot, as the app, the MCP server or an issue
-    form logged it. Append-only: a correction logs the same shot_id again, and a retraction is a record with deleted set.
-    Personal data: private.'
+  description: 'One row per record in the lake''s shots files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml), with its type
+    enforced and its rules tested. One record of an espresso shot, as the app, the MCP server or an issue form logged it.
+    Append-only: a correction logs the same shot_id again, and a retraction is a record with deleted set. Personal data:
+    private.'
   config:
     contract:
       enforced: true
@@ -941,9 +952,10 @@ models:
     data_type: varchar
     description: What logged it (app, mcp, issue).
 - name: base_equipment
-  description: 'One row per raw record of the lake''s equipment, as read: every column of the internal app contract 1.0.0
-    (contracts/internal/app.odcs.yaml), with its type enforced and its rules tested. One record of a grinder, machine or
-    basket. Append-only: an edit is a new record of the same equipment_id. Personal data: private.'
+  description: 'One row per record in the lake''s equipment files, as read: no filter, no dedupe and no key tested (staging
+    decides the key). Every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml), with its type
+    enforced and its rules tested. One record of a grinder, machine or basket. Append-only: an edit is a new record of the
+    same equipment_id. Personal data: private.'
   config:
     contract:
       enforced: true
@@ -997,9 +1009,10 @@ models:
     data_type: varchar
     description: Free-text notes.
 - name: base_bags
-  description: 'One row per raw record of the lake''s bags, as read: every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml),
-    with its type enforced and its rules tested. One record of a bag of coffee bought. Append-only: finishing, correcting
-    or deleting a bag is a new record of the same bag_id. Personal data: private.'
+  description: 'One row per record in the lake''s bags files, as read: no filter, no dedupe and no key tested (staging decides
+    the key). Every column of the internal app contract 1.0.0 (contracts/internal/app.odcs.yaml), with its type enforced
+    and its rules tested. One record of a bag of coffee bought. Append-only: finishing, correcting or deleting a bag is
+    a new record of the same bag_id. Personal data: private.'
   config:
     contract:
       enforced: true

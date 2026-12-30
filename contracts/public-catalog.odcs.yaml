@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-public-catalog
 name: Coffee Data public catalog
-version: 3.2.0
+version: 3.5.0
 status: active
 domain: coffee
 tags: [coffee, specialty-coffee, prices, weekly, open-data]
@@ -91,7 +91,7 @@ schema:
   - name: roaster_state
     logicalType: string
     physicalType: varchar
-    description: US state code of the roaster, where known.
+    description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
   - name: coffee_name
     logicalType: string
     physicalType: varchar
@@ -104,9 +104,11 @@ schema:
   - name: is_listed
     logicalType: boolean
     physicalType: boolean
-    description: In the roaster's latest successful catalog fetch, or, when the fetches since then read only part
-      of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster whose
-      fetches have all been partial keeps every coffee it ever listed until a complete fetch lands.
+    description: In the roaster's latest successful catalog fetch, or, when the fetches since then read only
+      part of the catalog (partial), in one of those or in the latest complete fetch before them. A roaster
+      whose fetches have all been partial keeps every coffee it ever listed until a complete fetch lands. False
+      for every coffee of a roaster once four crawled weeks have passed since a fetch last read any of its
+      products, until one that counts does.
     required: true
   - name: in_stock
     logicalType: boolean
@@ -157,7 +159,8 @@ schema:
   - name: origin_region
     logicalType: string
     physicalType: varchar
-    description: Origin region.
+    description: Origin region, one spelling per region within an origin country (spellings that differ only in
+      case, spacing, hyphens or accents show as one).
   - name: process
     logicalType: string
     physicalType: varchar
@@ -376,6 +379,13 @@ schema:
     dimension: conformity
     severity: error
     description: Each mapped spelling's alpha-3 code and short name are ISO 3166-1's for its alpha-2 code.
+  - type: custom
+    engine: dbt
+    implementation: tests/public_origin_regions_are_distinct.sql
+    dimension: consistency
+    severity: error
+    description: Within one origin country, no two origin_region values differ only in case, spacing, hyphens or
+      accents ("Sul de Minas" and "Sul De Minas"); dim_coffee shows the one with the most accents.
 - name: public_roaster
   physicalName: public_roaster
   physicalType: table
@@ -414,11 +424,13 @@ schema:
   - name: city
     logicalType: string
     physicalType: varchar
-    description: City.
+    description: >-
+      The roaster's city, spelled as the Census Bureau's Gazetteer spells that place in the roaster's state when it
+      lists one (St. Louis, Mount Pleasant); otherwise as the source gave it, tidied. Null where unknown.
   - name: state
     logicalType: string
     physicalType: varchar
-    description: US state code.
+    description: The roaster's US state as its two-letter USPS code (MI, DC, PR), where known.
   - name: platform
     logicalType: string
     physicalType: varchar
@@ -480,12 +492,28 @@ schema:
       roaster_name and roaster_state) is one a source that may be redistributed gave for that roaster (Overture,
       the curated seed or a manual add). No value OpenStreetMap (ODbL) alone gave is published, even for a roaster
       also known from another source.
+  - type: custom
+    engine: dbt
+    implementation: tests/public_states_are_usps.sql
+    dimension: conformity
+    severity: error
+    description: Every public_roaster.state and public_coffee.roaster_state is null or a two-letter USPS code (the 50
+      states, DC, AS, GU, MP, PR, VI).
+  - type: custom
+    engine: dbt
+    implementation: tests/public_cities_are_clean.sql
+    dimension: conformity
+    severity: error
+    description: Every public_roaster.city is null or tidied text, with no leading or trailing whitespace, no
+      double space and no trailing state code ("Detroit, MI").
 - name: public_price_event
   physicalName: public_price_event
   physicalType: table
-  description: Price, availability and listing changes between consecutive successful weekly fetches, per bag size.
-    A fetch that read only part of a catalog (partial) never removes a bag; removals and relistings are read
-    against complete fetches, so they agree with public_coffee.is_listed.
+  description: "One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's
+    rows for the coffees in public_coffee. Price, availability and listing changes between consecutive successful
+    weekly fetches, per bag size. A fetch that read only part of a catalog (partial) never removes a bag; removals
+    and relistings are read against complete fetches, so they agree with public_coffee.is_listed, except that a
+    roaster not read for four crawled weeks has nothing listed and no removals: nobody saw them removed."
   properties:
   - name: run_date
     logicalType: date
@@ -559,7 +587,9 @@ schema:
 - name: public_market_weekly
   physicalName: public_market_weekly
   physicalType: table
-  description: 'The current catalog by origin and process: breadth and price spread.'
+  description: 'One row per origin country and process (no process counts as unknown) over public_coffee''s
+    single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. The current
+    catalog by origin and process: breadth and price spread.'
   properties:
   - name: as_of_run
     logicalType: date

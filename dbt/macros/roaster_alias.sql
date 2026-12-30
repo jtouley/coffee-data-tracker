@@ -18,6 +18,17 @@ regexp_replace(trim(split_part(split_part(split_part(regexp_replace(lower(trim({
 exists (select 1 from {{ shared_hosts }} sh where {{ key }} = sh.host or ends_with({{ key }}, '.' || sh.host))
 {%- endmacro %}
 
+{#- A roaster's state as its two-letter USPS code (MI, DC, PR): for a US roaster, a leading "US-" is stripped. That is
+    the ISO 3166-2 form Overture's places give (US-MI), which discovery wrote into the lake until it wrote the code
+    itself (discover.usps_state); the seed and the issue form give the code already. A roaster outside the US keeps
+    its value as written (a hand-checked seed country over a US place's record), and the public tables leave it out
+    anyway (is_publishable). A US value that is still no USPS code is the gate's to catch
+    (tests/public_states_are_usps.sql). stg_registry calls it once, so dim_roaster and both public tables read the
+    code; STATE_SQL renders it too, and tests/test_registry.py checks it against discover.usps_state. -#}
+{% macro usps_state(state, country) -%}
+case when {{ country }} = 'US' then regexp_replace({{ state }}, '^US-', '') else {{ state }} end
+{%- endmacro %}
+
 {#- Known from a source whose data the public tables may carry: Overture (overture, or overture-<release>), the
     curated seed or a manual add, never OpenStreetMap (ODbL) alone. `sources` is one source or several joined with +;
     a whole source name must match, so a name that only starts like one (manual-osm-import, curated-from-osm) is not

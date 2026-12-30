@@ -155,7 +155,12 @@ def test_the_public_tables_reconcile_and_a_reclassified_product_is_no_disagreeme
         "'onyxcoffeelab.com', 'new')",  # an orphan event: the relationships test's, not the reconciliation's
     )
     r = _test(lake, tmp_path, "public_tables_reconcile")
-    assert r.returncode == 0 and re.search(r"WARN 3 public_tables_reconcile", r.stdout), r.stdout[-3000:]
+    assert r.returncode == 0 and re.search(r"WARN 2 public_tables_reconcile", r.stdout), r.stdout[-3000:]
+    # event_roaster, an error of its own
+    r = _test(lake, tmp_path, "public_price_event_roaster_is_its_coffees")
+    assert r.returncode != 0 and re.search(r"FAIL 1 public_price_event_roaster_is_its_coffees", r.stdout), (
+        r.stdout[-3000:]
+    )
     r = _test(lake, tmp_path, "relationships_fct_price_event_coffee_id__coffee_id__ref_dim_coffee_")
     assert r.returncode != 0 and re.search(r"FAIL 1 relationships_fct_price_event_coffee_id", r.stdout), (
         r.stdout[-3000:]

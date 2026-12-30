@@ -11,6 +11,18 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # A pull request that changes only docs skips the tests. The rule is one file that every repo links to
+  # (jtouley/shared-ci). If it gives no answer, they run, and on main they always do.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      code: ${{ github.event_name != 'pull_request' || steps.docs.outputs.code }}
+    steps:
+      - id: docs
+        uses: jtouley/shared-ci/docs-only@main
+
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
   # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
   # deploy.yml waits on.
@@ -18,8 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Full history: the complexipy hook compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.12"}
       - run: uv sync --locked  # ruff and mypy run from the project environment
@@ -29,8 +42,15 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
       - run: make lint
+      # These two read every file, docs too, for names that must stay private, so they run even when only docs changed.
+      - run: >-
+          uv run pytest -q
+          tests/test_eval_labels_dev.py::test_nothing_outside_eval_names_the_dev_labels_dataset
+          tests/test_importer_royal.py::test_royals_address_is_only_in_the_scheduled_step_of_the_importers_workflow
 
-  test:
+  tests:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -74,6 +94,8 @@ jobs:
   # The fast check on every PR and push (`make smoke`): three parts in parallel, over the recorded fixtures, with no
   # network. Branch protection requires `smoke`, the job below that waits for all three.
   smoke-part:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     name: smoke (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -120,11 +142,28 @@ jobs:
   # A run cancelled by a newer push or by hand leaves this job cancelled, not failed. A part that failed, was skipped or
   # timed out fails it, or at worst leaves it cancelled: either way `smoke` never passes.
   smoke:
-    needs: smoke-part
+    needs: [changes, lint, smoke-part]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "$RESULT" = success
+      # When only docs changed there are no tests, so lint has to pass.
+      - run: if [ "$CODE" = false ]; then test "$LINT" = success; else test "$RESULT" = success; fi
         env:
+          CODE: ${{ needs.changes.outputs.code }}
+          LINT: ${{ needs.lint.result }}
           RESULT: ${{ needs.smoke-part.result }}
+
+  # The other required check: it says how the tests above ended.
+  test:
+    needs: [changes, lint, tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # When only docs changed there are no tests, so lint has to pass.
+      - run: if [ "$CODE" = false ]; then test "$LINT" = success; else test "$RESULT" = success; fi
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          LINT: ${{ needs.lint.result }}
+          RESULT: ${{ needs.tests.result }}

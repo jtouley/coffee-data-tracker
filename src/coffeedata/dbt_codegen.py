@@ -142,9 +142,11 @@ def base_model(table: str) -> dict:
         columns.append(col)
     return {
         "name": f"base_{table}",
-        "description": f"One row per raw record of the lake's {table}, as read: every column of the internal "
-        f"{name} contract {doc['version']} ({_contract_label(name, doc).split(' (')[0]}), with its type enforced "
-        f"and its rules tested. {obj['description']}",
+        # The grain the SQL makes: a plain select of the lake's records, so no key is claimed or tested here.
+        "description": f"One row per record in the lake's {table} files, as read: no filter, no dedupe and no key "
+        f"tested (staging decides the key). Every column of the internal {name} contract {doc['version']} "
+        f"({_contract_label(name, doc).split(' (')[0]}), with its type enforced and its rules tested. "
+        f"{obj['description']}",
         "config": {"contract": {"enforced": True}, "tags": ["base"]},
         "columns": columns,
     }
