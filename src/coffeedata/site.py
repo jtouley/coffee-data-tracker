@@ -23,7 +23,7 @@ from pathlib import Path
 from jinja2 import Environment, PackageLoader, select_autoescape
 from markupsafe import Markup
 
-from . import beacon, public, research
+from . import beacon, public
 from .discover import STATE_NAMES, US_STATES
 from .http import USER_AGENT
 
@@ -87,6 +87,7 @@ SITE_VIEWS = (
 # - SINGLE_ORIGIN: LISTED, not a blend, origin known. The origin count and all three charts (in stock by origin, by
 #   process, and the median price by origin). Over the same roasters it selects public_market_weekly's coffees
 #   (tests/test_dbt.py checks the two cell for cell).
+# The pages generated from the release (research.py) read both as flags on the catalog's rows, never as rules of their own.
 # dbt states the same two rules once, as macros (dbt/macros/catalog_rules.sql: is_current, is_single_origin), which
 # int_current_catalog, public_market_weekly and release_changes use; the site reads its views with these strings.
 LISTED = "is_listed and catalog_status <> 'archived' and not is_wholesale"
@@ -189,7 +190,7 @@ PAGES = (
     "terms/",
     "bot/",
     "delete-account/",
-)  # the permanent pages, for sitemap.xml; eligible reports join them at build time
+)  # every permanent page, for sitemap.xml; build() adds the pages it generates from the release
 
 
 def links(public_export: str | None = None, site_url: str | None = None) -> dict[str, str | None]:
@@ -371,15 +372,12 @@ def security_txt(site: str, built: datetime) -> str:
     )
 
 
-def sitemap_xml(site: str, lastmod: dict[str, str]) -> str:
+def sitemap_xml(site: str, lastmod: dict[str, str], pages: tuple[str, ...] = PAGES) -> str:
     urls = "".join(
         f"  <url><loc>{escape(site + '/' + page)}</loc>"
         + (f"<lastmod>{lastmod[page]}</lastmod>" if page in lastmod else "")
         + "</url>\n"
-        for page in (
-            *PAGES,
-            *(f"research/{slug}/" for slug in research.SLUGS if f"research/{slug}/" in lastmod),
-        )
+        for page in pages
     )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -421,48 +419,14 @@ def _jsonable(v: object) -> object:
     return str(v)
 
 
-def write_research(out: Path, release: dict, catalog: list[dict], link: dict) -> dict[str, str]:
-    """Only allowlisted reports may be rendered or linked. No research index or menu entry."""
-    day = release.get("release_run_date") or ""
-    pages = research.reports(catalog) if day and release.get("release_build_id") else {}
-    dates = {}
-    template = environment().get_template("research.html")
-    for slug in research.SLUGS:
-        path = f"research/{slug}/"
-        destination = out / path / "index.html"
-        if slug not in pages:
-            destination.unlink(missing_ok=True)
-            continue
-        report = pages[slug]
-        url = f"{link['site']}/{path}"
-        metadata = jsonld_script(
-            {
-                "@context": "https://schema.org",
-                "@type": "Article",
-                "headline": report["heading"],
-                "description": report["summary"],
-                "url": url,
-                "dateModified": day,
-                "author": {"@type": "Organization", "name": "registry.coffee", "url": link["site"]},
-                "isBasedOn": f"{link['site']}/catalog/catalog.json",
-            }
-        )
-        html = template.render(
-            report=report,
-            day=day,
-            url=url,
-            site=link["site"],
-            related={k: v["title"] for k, v in pages.items() if k != slug},
-            jsonld=metadata,
-        )
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(with_csp(html))
-        dates[path] = day
-    return dates
+# Columns the catalog query reads for the generated pages (research.py) and that stay out of catalog.json.
+PAGE_COLUMNS = ("listed", "single_origin", "origin_iso")
 
 
 def build(db: Path, out: Path) -> Path:
     import duckdb
+
+    from . import research  # it reads this module's rules, so it can't be imported with it
 
     con = duckdb.connect(str(db), read_only=True)
     for view in SITE_VIEWS:
@@ -475,6 +439,8 @@ def build(db: Path, out: Path) -> Path:
         from site_coffee where {SINGLE_ORIGIN} and in_stock and price_per_100g is not null
         group by 1 having count(*) >= 5 order by n desc limit 12""",
     )
+    for r in origin_price:
+        r["med"] = float(research.cents(r["med"]))  # to the cent as the generated pages round it
     processes = _q(
         con,
         f"""
@@ -520,7 +486,9 @@ def build(db: Path, out: Path) -> Path:
                c.first_seen,
                -- Added after main's columns, so readers that look columns up by position or name keep working:
                -- the stable roaster key, and the roaster's city as public_roaster stores it.
-               c.roaster_id, r.city as roaster_city
+               c.roaster_id, r.city as roaster_city,
+               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, and the ISO name to group by.
+               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso
         from site_coffee c join public_roaster r using (roaster_id)
         where c.is_listed and not c.is_wholesale
         -- Each roaster's coffees together, in a stable order; the page sorts the names A–Z in the reader's locale.
@@ -651,7 +619,7 @@ def build(db: Path, out: Path) -> Path:
     (out / "bot" / "index.html").write_text(with_csp(bot, collector))
     cat = out / "catalog"
     cat.mkdir(exist_ok=True)
-    cols = list(catalog[0]) if catalog else []
+    cols = [c for c in catalog[0] if c not in PAGE_COLUMNS] if catalog else []
     data = json.dumps(
         {
             # Which release this is and under what licence; the page's script reads only columns and rows.
@@ -696,7 +664,7 @@ def build(db: Path, out: Path) -> Path:
     day = f"{generated:%Y-%m-%d}"
     legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
-    reports = write_research(out, release, catalog, link)
+    reports = research.write(out, release, catalog, link, env)
     (out / "sitemap.xml").write_text(
         sitemap_xml(
             site,
@@ -709,6 +677,7 @@ def build(db: Path, out: Path) -> Path:
                 "delete-account/": "2026-12-19",
                 **reports,
             },
+            (*PAGES, *reports),
         )
     )
     return out / "index.html"

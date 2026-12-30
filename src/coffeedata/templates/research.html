@@ -48,7 +48,7 @@ a { text-underline-offset: .2em; }
 <div class="kicker">Catalog research</div>
 <h1 class="serif">{{ report.heading }}</h1>
 <div class="result">
-  <div><span class="figure serif">{{ report.figure }}</span>{{ report.unit }}</div>
+  <div><span class="figure serif">{{ report.figure }}</span> {{ report.unit }}</div>
   <p>{{ report.summary }}</p>
 </div>
 <figure>
@@ -84,7 +84,7 @@ a { text-underline-offset: .2em; }
   <p>{{ report.sample }}.</p>
 </figure>
 <h2>How we calculated this</h2>
-<p>Each in-stock listing in the <a href="../../catalog/">coffee catalog</a> with an available retail price counts once. We use the lowest price per 100 g in US dollars across eligible bags weighing 150 g to 2.5 kg. A roaster with more coffees contributes more observations.</p>
+<p>Each coffee in the <a href="../../catalog/">coffee catalog</a> that is in stock or open for preorder, and has a price per 100 g, counts once. Wholesale listings and roasters’ past offerings are left out. {{ report.scope }} The price is each coffee’s cheapest available bag from 150 g to 2.5 kg, so coffees sold in bulk bags lower the figures. A roaster with more coffees contributes more prices.</p>
 <p>{{ report.detail }}</p>
 </main>
 {% if related %}

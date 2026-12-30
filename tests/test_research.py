@@ -1,10 +1,15 @@
-"""The research URLs are public only through direct links, other reports and sitemap.xml."""
+"""The price reports: which coffees count, when a report exists, and where it is linked from."""
 
 import json
 import re
+from statistics import median
 from xml.etree import ElementTree
 
-from coffeedata import site
+import pytest
+
+from coffeedata import research, site
+
+from . import sitedb
 
 SITE = "https://registry.coffee"
 RELEASE = {"release_run_date": "2026-12-14", "release_build_id": "test-release"}
@@ -16,8 +21,9 @@ def rows():
         dict(
             coffee_id=f"{country}-{i}",
             roaster_id=str(i % 5),
-            origin_country=country,
-            catalog_status="available",
+            origin_iso=country,
+            listed=True,
+            single_origin=True,
             in_stock=True,
             price_per_100g=price,
             title="Private draft",
@@ -28,13 +34,17 @@ def rows():
 
 
 def render(out, catalog, release=RELEASE):
-    return site.write_research(out, release, catalog, site.links("", SITE))
+    return research.write(out, release, catalog, site.links("", SITE), site.environment())
 
 
-def test_only_published_pages_enter_sitemap(tmp_path):
+def html_of(out, slug):
+    return (out / "research" / slug / "index.html").read_text()
+
+
+def test_only_written_pages_enter_the_sitemap(tmp_path):
     dates = render(tmp_path, rows())
 
-    xml = site.sitemap_xml(SITE, dates | {"draft/": "2026-12-14"})
+    xml = site.sitemap_xml(SITE, dates | {"draft/": "2026-12-14"}, (*site.PAGES, *dates))
     urls = ElementTree.fromstring(xml).findall("{*}url")
 
     assert [u.findtext("{*}loc") for u in urls] == [SITE + "/" + p for p in (*site.PAGES, *dates)]
@@ -44,46 +54,60 @@ def test_only_published_pages_enter_sitemap(tmp_path):
         html = (tmp_path / path / "index.html").read_text()
         assert day == RELEASE["release_run_date"]
         assert f'<link rel="canonical" href="{SITE}/{path}">' in html
-        assert "Content-Security-Policy" in html and "noindex" not in html
-        assert "Private draft" not in html and "hamburger" not in html
+        assert "noindex" not in html
+        # Only the dose slider's page runs a script, allowed by its hash.
+        scripts = "script-src 'sha256-" if "espresso" in path else "script-src 'none'"
+        assert "Content-Security-Policy" in html and scripts in html
+        assert "Private draft" not in html
         assert 'href="../../catalog/' in html
         doc = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)[1])
+        assert doc["@type"] == "Article"
         assert doc["url"] == SITE + "/" + path and doc["dateModified"] == day
         for slug in SLUGS:
             assert (f'href="../{slug}/"' in html) == (slug not in path)
 
 
-def test_ineligible_rows_do_not_move_the_median(tmp_path):
-    catalog = rows()
-    for changes in (
+@pytest.mark.parametrize(
+    "changes",
+    [
         {"in_stock": False},
-        {"catalog_status": "archived"},
-        {"catalog_status": "preorder"},
+        {"listed": False},  # archived, wholesale or no longer listed: the site's LISTED
         {"price_per_100g": None},
         {"price_per_100g": 0},
         {"price_per_100g": float("nan")},
-    ):
-        catalog.append(catalog[0] | {"coffee_id": str(len(catalog)), "price_per_100g": 999} | changes)
+    ],
+)
+def test_ineligible_rows_do_not_move_the_median(tmp_path, changes):
+    base = rows()
+    before = research.reports(base)
+    extra = [r | {"price_per_100g": 999} | changes for r in base[:31]]
 
-    render(tmp_path, catalog)
-
-    index, dose, origins = [(tmp_path / "research" / slug / "index.html").read_text() for slug in SLUGS]
-    assert "$5.00" in index and "60 listings" in index
-    assert "$0.90" in dose and "18 g" in dose
-    assert "$4.00" in origins and "$6.00" in origins and "$2.00" in origins
+    assert research.reports(base + extra) == before
 
 
-def test_thin_samples_and_missing_release_do_not_leave_stale_links(tmp_path):
+def test_a_single_country_blend_counts_in_the_index_and_not_in_the_origin_comparison(tmp_path):
+    base = rows()
+    blends = [
+        r | {"single_origin": False, "price_per_100g": 1} for r in base if r["origin_iso"] == "Ethiopia"
+    ] * 3
+
+    before, after = research.reports(base), research.reports(base + blends)
+
+    assert after["ethiopia-vs-kenya"] == before["ethiopia-vs-kenya"]
+    assert after["coffee-price-index"]["figure"] == "$1.00" != before["coffee-price-index"]["figure"]
+
+
+def test_thin_samples_and_missing_release_do_not_leave_stale_pages(tmp_path):
     render(tmp_path, rows())
 
     dates = render(tmp_path, rows()[:30])
 
     assert len(dates) == 2
-    assert not (tmp_path / "research/ethiopia-vs-kenya/index.html").exists()
+    assert not (tmp_path / "research/ethiopia-vs-kenya").exists()
     for path in dates:
         assert "ethiopia-vs-kenya" not in (tmp_path / path / "index.html").read_text()
     assert not render(tmp_path, rows(), {})
-    assert not list(tmp_path.rglob("index.html"))
+    assert not (tmp_path / "research").exists()
     assert not render(tmp_path, [r | {"roaster_id": "one"} for r in rows()])
 
 
@@ -101,10 +125,60 @@ def test_no_research_navigation_on_existing_surfaces():
 
 
 def test_half_cent_rounds_up_only_after_multiplication(tmp_path):
-    catalog = [r | {"price_per_100g": 4.25} for r in rows()]
+    render(tmp_path, [r | {"price_per_100g": 4.25} for r in rows()])
 
-    render(tmp_path, catalog)
-
-    html = (tmp_path / "research/cost-per-espresso/index.html").read_text()
+    html = html_of(tmp_path, "cost-per-espresso")
     assert "$0.77" in html and "$22.95" in html
     assert 'data-mills="4250"' in html
+
+
+def test_the_gap_is_the_difference_of_the_two_prices_shown():
+    """Medians of $4.005 and $4.010 both read $4.01, so the gap beside them is $0.00, not $0.01."""
+    split = {"Ethiopia": (4.00, 4.01), "Kenya": (4.01, 4.01)}
+    catalog = [r | {"price_per_100g": split[r["origin_iso"]][i % 30 >= 15]} for i, r in enumerate(rows())]
+
+    report = research.reports(catalog)["ethiopia-vs-kenya"]
+
+    assert report["summary"].count("$4.01") == 2
+    assert report["figure"] == "$0.00"
+
+
+def test_cents_rounds_a_float_median_as_the_exact_one():
+    assert research.money((8.02 + 8.03) / 2) == research.money(
+        median([research.cents(8.02), research.cents(8.03)])
+    )
+    assert research.money(8.024999999999999) == "$8.03" and research.money(1234.5) == "$1,234.50"
+
+
+def test_the_build_counts_preorders_and_leaves_blends_out_of_origins(tmp_path):
+    """Through site.build and its SQL: the reports, the home page's chart and the sitemap from one release. A preorder
+    counts like any coffee in stock; a blend that names one country isn't that origin; and archived, wholesale and
+    delisted coffees count nowhere. None of the flags reaches catalog.json."""
+    ethiopia, kenya = {"origin_country": "Ethiopia"}, {"origin_country": "Kenya"}
+    odd = {"origin_country": "Ethiopia", "price_per_100g": 99.0}
+    db = sitedb.write(
+        tmp_path / "coffee.duckdb",
+        [
+            *sitedb.coffees(20, 10, **ethiopia, price_per_100g=4.0),
+            *sitedb.coffees(11, 10, **ethiopia, price_per_100g=6.0, catalog_status="preorder"),
+            *sitedb.coffees(31, 10, **kenya, price_per_100g=7.0),
+            *sitedb.coffees(40, 10, **odd | {"price_per_100g": 1.0}, is_blend=True),
+            *sitedb.coffees(40, 10, **odd, is_wholesale=True),
+            *sitedb.coffees(40, 10, **odd, is_listed=False),
+            *sitedb.coffees(40, 10, **odd, catalog_status="archived", in_stock=False),
+        ],
+    )
+    out = site.build(db, tmp_path / "site").parent
+
+    versus, index = html_of(out, "ethiopia-vs-kenya"), html_of(out, "coffee-price-index")
+    assert "Ethiopia: 31 coffees from 10 roasters" in versus  # with 20 the report wouldn't exist
+    assert "$4.00" in versus and "$7.00" in versus and "$3.00" in versus
+    assert "102 coffees from 10 roasters" in index  # the blends too: 20 + 11 + 31 + 40
+    catalog = (out / "catalog" / "index.html").read_text()
+    assert "Ethiopia: $4.00 per 100 g (median of 31 coffees)" in catalog
+    assert "Kenya: $7.00 per 100 g (median of 31 coffees)" in catalog
+    columns = json.loads((out / "catalog" / "catalog.json").read_text())["columns"]
+    assert columns[-2:] == ["roaster_id", "roaster_city"] and not set(site.PAGE_COLUMNS) & set(columns)
+    locs = re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", (out / "sitemap.xml").read_text())
+    for slug in SLUGS:
+        assert (f"{SITE}/research/{slug}/", sitedb.RELEASE["release_run_date"]) in locs
