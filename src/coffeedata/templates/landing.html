@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>registry.coffee</title>
+<title>US specialty coffee catalog: origins, prices and roasters · registry.coffee</title>
 <meta name="description" content="Every coffee US specialty roasters sell online, tracked weekly: origins, processes, prices and every change. Free to browse, free to query.">
 <link rel="canonical" href="{{ links.site }}/">
-<meta property="og:title" content="registry.coffee">
+<meta property="og:title" content="US specialty coffee catalog: origins, prices and roasters">
 <meta property="og:description" content="{{ "{:,}".format(totals.coffees) }} coffees from {{ "{:,}".format(totals.roasters) }} US specialty roasters, tracked weekly. Open data.">
 <meta property="og:image" content="{{ links.site }}/mark-1024.png">
 <meta property="og:image:width" content="1024">
@@ -95,6 +95,12 @@ a.door:hover { border-color: var(--accent); transform: translateY(-2px); }
 .arrivals a:hover { color: var(--accent); }
 .arrivals .meta { font-size: 13px; color: var(--text-secondary); }
 .arrivals .price { font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; color: var(--text-secondary); }
+
+/* The pages by origin, state and price report. */
+.explore { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 24px 0 0; padding: 0; }
+.explore a { display: flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-1); color: var(--accent); text-decoration: none; font-size: 14px; }
+.explore a:hover { border-color: var(--accent); }
 
 /* The app's beta: one panel after the public proof, never above the fold. */
 .beta .panel { padding: 28px; }
@@ -221,6 +227,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
       {% else %}<p class="empty">Nothing new since each roaster's previous run.</p>{% endif %}
     </div>
   </div>
+  {% include "_explore.html" %}
 </section>
 
 <section class="beta" aria-labelledby="app">

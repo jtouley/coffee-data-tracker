@@ -21,7 +21,8 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 - Pages for a coffee origin, an origin and process, and a state's roasters, with the hubs `/origins/` and `/roasters/`,
   and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
   the site's own definitions of what is in stock and what is a single origin, exist only where there are enough
-  coffees, and are in `sitemap.xml`. `catalog.json` is unchanged.
+  coffees, and are in `sitemap.xml`. The home page and the catalog link the hubs and
+  the reports. `catalog.json` is unchanged.
 - A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
   revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
   health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the

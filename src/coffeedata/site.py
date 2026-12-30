@@ -579,6 +579,7 @@ def build(db: Path, out: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     link = links()
     jsonld = jsonld_script(dataset_jsonld(release, link))
+    pages = browse.write(out, release, catalog, link, env)
     landing = env.get_template("landing.html").render(
         totals=totals,
         registry=sum(coverage["registry"].values()),
@@ -592,6 +593,7 @@ def build(db: Path, out: Path) -> Path:
         public_tables=len(public.PUBLIC_TABLES),
         generated=f"{generated:%B} {generated.day}, {generated:%Y}",
         jsonld=jsonld,
+        pages=pages,
         usage=usage("landing", release, collector),
     )
     (out / "index.html").write_text(with_csp(landing, collector))
@@ -656,6 +658,7 @@ def build(db: Path, out: Path) -> Path:
         data_key=hashlib.sha256(data.encode()).hexdigest()[:12],
         state_titles=STATE_TITLES,
         state_words=STATE_WORDS,
+        pages=pages,
         usage=usage("catalog", release, collector),
     )
     (cat / "index.html").write_text(with_csp(html, collector))
@@ -666,7 +669,6 @@ def build(db: Path, out: Path) -> Path:
     day = f"{generated:%Y-%m-%d}"
     legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
-    pages = browse.write(out, release, catalog, link, env)
     (out / "sitemap.xml").write_text(
         sitemap_xml(
             site,

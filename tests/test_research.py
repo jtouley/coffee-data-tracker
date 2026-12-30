@@ -111,17 +111,20 @@ def test_thin_samples_and_missing_release_do_not_leave_stale_pages(tmp_path):
     assert not render(tmp_path, [r | {"roaster_id": "one"} for r in rows()])
 
 
-def test_no_research_navigation_on_existing_surfaces():
-    for template in (
-        "landing.html",
-        "index.html",
-        "_nav.html",
-        "_common.js",
-        "bot.html",
-        "privacy.html",
-        "terms.html",
-    ):
-        assert "research/" not in site.environment().loader.get_source(site.environment(), template)[0]
+def test_the_home_page_and_catalog_link_what_this_release_has(tmp_path):
+    """The hubs and the reports, only the ones the build wrote; the nav and the legal pages link none of them."""
+    enough = [r for c in ("Ethiopia", "Kenya") for r in sitedb.coffees(30, 10, origin_country=c)]
+    paths = ["origins/", "roasters/", *(f"research/{slug}/" for slug in SLUGS)]
+
+    for rows, linked in ((enough, paths), (enough[:30], paths[:-1]), (enough[:4], [])):
+        out = site.build(sitedb.write(tmp_path / "coffee.duckdb", rows), tmp_path / "site").parent
+        for page, root in (("", ""), ("catalog/", "../")):
+            html = (out / page / "index.html").read_text()
+            found = re.findall(rf'<li><a href="{root}((?:origins|roasters|research)/[^"]*)"', html)
+            assert found == linked, page
+    for template in ("_nav.html", "_common.js", "bot.html", "privacy.html", "terms.html"):
+        source = site.environment().loader.get_source(site.environment(), template)[0]
+        assert not re.search("research/|origins/|roasters/", source), template
 
 
 def test_every_figure_says_which_bag_it_comes_from(tmp_path):

@@ -34,7 +34,7 @@ The weekly workflow builds the site and deploys it with `actions/deploy-pages`; 
 
 The origin, state and research pages come from the same rows as `catalog.json`, so which of them exist can change with
 each release: a page needs enough coffees (the minimums are at the top of `browse.py` and `research.py`), and one that
-falls below is left out of the build, the links and `sitemap.xml`. Its old address then answers 404. Nothing needs doing.
+falls below is left out of the build, the links (the home page's and the catalog's included) and `sitemap.xml`. Its old address then answers 404. Nothing needs doing.
 
 Links on the launch page come from repository variables: `PUBLIC_EXPORT_URL` (an `hf://datasets/...` URL gives the
 dataset link and the DuckDB example) and `SITE_URL` (canonical URL, default `https://registry.coffee`).
