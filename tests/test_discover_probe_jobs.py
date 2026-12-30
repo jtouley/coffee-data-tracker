@@ -25,6 +25,7 @@ import pytest
 from coffeedata import cli, connectors, control, discover, registry
 from coffeedata.http import DeadlineReached
 from coffeedata.lake import Lake
+from coffeedata.ratelimit import SHOPIFY_RPS, HostRateLimited
 
 ROOT = Path(__file__).parents[1]
 OK = {"status": "ok", "final_host": "", "platform": "shopify", "http_status": 200}
@@ -137,6 +138,49 @@ def test_probe_stops_starting_roasters_at_its_deadline(monkeypatch):
     monkeypatch.setattr(discover, "probe_one", one)
     rows = discover.probe([f"{i}.com" for i in range(6)], workers=1, deadline_s=25)
     assert [r["roaster_id"] for r in rows] == ["0.com", "1.com", "2.com"]
+
+
+def test_a_paced_probe_sends_every_request_through_shopifys_budget(monkeypatch):
+    """The form's list of 200 roasters went out in about 30 seconds (2026-12-30), and Shopify refused most of it."""
+    seen = []
+    monkeypatch.setattr(discover, "probe_one", lambda client, d: seen.append(client._limiter) or OK)
+    discover.probe(["a.com", "b.com"], paced=True)
+    assert seen[0] is seen[1] and seen[0].base_interval == 1 / SHOPIFY_RPS
+    discover.probe(["a.com"])
+    assert seen[2] is None
+
+
+REFUSED = {"status": "blocked", "final_host": "x", "platform": "", "http_status": 429}
+
+
+def test_a_paced_probe_stops_once_five_sites_in_a_row_refuse(monkeypatch):
+    """Shopify's edge refusing our IP answers every shop on it alike, with a 429 or a 403."""
+    asked = []
+
+    def one(client, d):
+        asked.append(d)
+        return OK if d in ("0.com", "3.com") else REFUSED
+
+    monkeypatch.setattr(discover, "probe_one", one)
+    sites = [f"{i}.com" for i in range(20)]
+    assert (
+        len(discover.probe(sites, workers=1, paced=True)) == 9
+    )  # 1 and 2 refuse, 3 answers, then five in a row
+    assert asked == sites[:9]
+    assert len(discover.probe(sites, workers=1)) == 20  # the weekly probe is as before
+
+
+def test_robots_txt_disallowing_us_is_no_refusal_of_our_address(monkeypatch):
+    monkeypatch.setattr(discover, "probe_one", lambda client, d: REFUSED | {"http_status": None})
+    assert len(discover.probe([f"{i}.com" for i in range(8)], workers=1, paced=True)) == 8
+
+
+def test_a_site_whose_pause_is_too_long_to_wait_out_asked_us_to_wait():
+    class Client:
+        def get(self, url, **kw):
+            raise HostRateLimited("paused", "slow.com", 120.0)
+
+    assert discover._safe_probe(Client(), "slow.com")["status"] == "http_429"  # type: ignore[arg-type]
 
 
 def test_a_roaster_cut_off_by_the_deadline_gets_no_row():

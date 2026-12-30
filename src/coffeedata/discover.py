@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 import urllib.request
 from collections.abc import Callable
@@ -22,6 +23,7 @@ from .http import (
     asked_wait,
     is_challenge,
 )
+from .ratelimit import SHOPIFY_CONCURRENCY, SHOPIFY_RPS, PlatformLimiter, RateLimited
 from .text import scrub_surrogates
 
 log = logging.getLogger(__name__)
@@ -524,6 +526,7 @@ def probe(
     batch_size: int = PROBE_BATCH,
     flush_s: float = PROBE_FLUSH_S,
     robots_copies: dict[str, dict] | None = None,
+    paced: bool = False,
 ) -> list[dict]:
     """Probe roaster homepages; returns lake rows for the `probes` table (nothing is overwritten), one per roaster
     probed, in the order they finished.
@@ -532,17 +535,21 @@ def probe(
     gets no row (it was not probed, so the next run asks it again). on_batch: called with the rows finished so far
     every `flush_s` seconds or `batch_size` rows, and with the rest at the end, even when the run stops on an error
     (the original error is the one raised), so a caller that writes each batch keeps what was probed before a crash
-    or a deadline."""
+    or a deadline. paced: for a list of new roasters, most of them on Shopify, whose edge refused 175 of 387 asked at
+    16 workers' speed (2026-12-30). Every request, whatever the site's platform (unknown until it answers), goes at
+    Shopify's pace (ratelimit.SHOPIFY_RPS); a site that asks us to wait holds up only itself; and after
+    REFUSED_IN_A_ROW sites in a row refused us, no more are asked (they get no row)."""
     run_date = run_date or date.today().isoformat()
-    stop = None if deadline_s is None else time.monotonic() + deadline_s
+    stop = _Stop(None if deadline_s is None else time.monotonic() + deadline_s, paced)
     out: list[dict] = []
     pending: list[dict] = []
 
     def one(client: PoliteClient, domain: str) -> dict | None:
-        if stop is not None and time.monotonic() >= stop:
+        if stop.now():
             return None
         with client.track() as stats:
             res = _safe_probe(client, domain)
+        stop.saw(res)
         if res is None:
             return None
         now = datetime.now(UTC).replace(microsecond=0)
@@ -554,11 +561,13 @@ def probe(
     # and honoured first, as it is for every PoliteClient request.
     with (
         PoliteClient(
-            min_interval=1.0, timeout=12, retries=2, deadline_s=deadline_s, robots_copies=robots_copies
+            min_interval=1.0, timeout=12, retries=2, deadline_s=deadline_s, robots_copies=robots_copies,
+            limiters=_shopify_budget(paced),
         ) as client,
         ThreadPoolExecutor(workers) as ex,
-    ):
-        futures = [ex.submit(one, client, d) for d in domains]
+    ):  # fmt: skip
+        view = client.for_platform("shopify")  # the client itself when it isn't paced
+        futures = [ex.submit(one, view, d) for d in domains]
         flushed = time.monotonic()
         try:
             for f in as_completed(futures):
@@ -591,12 +600,52 @@ def probe(
     return out
 
 
+def _shopify_budget(paced: bool) -> dict[str, PlatformLimiter]:
+    if not paced:
+        return {}
+    # per_host: the sites on a list aren't all Shopify's, so one site's 429 or 503 never pauses the others
+    return {
+        "shopify": PlatformLimiter(
+            "shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY, per_host=True
+        )
+    }
+
+
+# A paced run stops after this many sites in a row refused us: then it is an edge many of them share refusing our IP.
+REFUSED_IN_A_ROW = 5
+
+
+class _Stop:
+    """When a probe run starts no more sites: its deadline, or, when `paced`, REFUSED_IN_A_ROW."""
+
+    def __init__(self, deadline: float | None, paced: bool):
+        self.deadline = float("inf") if deadline is None else deadline
+        self.limit = REFUSED_IN_A_ROW if paced else float("inf")
+        self.refused = 0
+        self._lock = threading.Lock()
+
+    def now(self) -> bool:
+        return self.refused >= self.limit or time.monotonic() >= self.deadline
+
+    def saw(self, res: dict | None) -> None:
+        """Count a site's answer: a refusal has the status it came with (robots.txt disallowing us has none)."""
+        if res is None:
+            return
+        status = res["status"]
+        refused = (status == "blocked" and res["http_status"]) or status in ("http_429", "http_430")
+        with self._lock:
+            if self.refused < self.limit:  # once stopped, a late answer doesn't start it again
+                self.refused = self.refused + 1 if refused else 0
+
+
 def _safe_probe(client: PoliteClient, domain: str) -> dict | None:
     """probe_one, or None when the run's deadline cut it off (no answer about the site, so no row)."""
     try:
         return probe_one(client, domain)
     except DeadlineReached:
         return None
+    except RateLimited:  # the limiter's pause for this site is too long to wait out (_shopify_budget)
+        return {"status": "http_429", "final_host": domain, "platform": "", "http_status": 429}
     except Exception as e:  # noqa: BLE001 - one odd site must not abort the probe run
         log.warning("probe %s failed: %s", domain, e)
         return {"status": "unreachable", "final_host": "", "platform": "", "http_status": None}
