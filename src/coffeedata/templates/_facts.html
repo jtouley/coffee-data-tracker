@@ -7,7 +7,7 @@
 
 {% macro origins_of(origins, in_stock) %}{% if origins.rows | length > 1 %}<section>
   <h2 class="serif">Where the coffee comes from</h2>
-  <p class="note">{{ "{:,}".format(origins.stated[0]) }} of the {{ "{:,}".format(in_stock) }} coffees in stock ({{ origins.stated[1] }}) are single origins that name a country.{% if origins.of > origins.rows | length %} The {{ origins.rows | length }} most common of {{ origins.of }} origins:{% endif %}</p>
+  <p class="note">{% if origins.stated[0] < in_stock %}{{ "{:,}".format(origins.stated[0]) }} of the {{ "{:,}".format(in_stock) }} coffees in stock ({{ origins.stated[1] }}) are single origins that name a country. {% endif %}{% if origins.of > origins.rows | length %}The {{ origins.rows | length }} most common of {{ origins.of }} origins:{% endif %}</p>
   {{ shares("Origin", origins.rows, "Share of these") }}
 </section>{% endif %}{% endmacro %}
 

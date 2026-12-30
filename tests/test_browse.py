@@ -18,6 +18,8 @@ from .sitedb import coffees
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://registry.coffee"
 EVIL = '</script><script>alert(1)</script><img src=x onerror="alert(2)">'
+EVIL_FLAVOR = f"flavors/plum-{browse.slugify(EVIL)}/"
+EVIL_CITY = f"roasters/michigan/detroit-{browse.slugify(EVIL)}/"
 KENYA = {"origin_country": "Kenya", "process": "washed"}
 VIETNAM = {"origin_country": "Viet Nam", "origin_country_display": "Vietnam"}
 
@@ -55,7 +57,14 @@ def release():
     """Two origins with coffees of their own, a third too small for a page, three states, and store text that tries to
     break out of the page."""
     ethiopia = [
-        r | {"price_per_100g": 4.0 + i % 7, "process": ("natural", "washed", "other", None)[i % 4]}
+        r
+        | {
+            "price_per_100g": 4.0 + i % 7,
+            "process": ("natural", "washed", "other", None)[i % 4],
+            "roast_level": "dark",
+            "is_decaf": i < 60,
+            "tasting_notes": ["peach", "clean", f"plum {EVIL}"],
+        }
         for i, r in enumerate(coffees(120, 40, origin_country="Ethiopia"))
     ]
     kenya = [
@@ -85,6 +94,7 @@ def release():
 def built(release, tmp_path_factory):
     folder = tmp_path_factory.mktemp("browse")
     cities = {"r0-dc.example": f"Washington {EVIL}"}
+    cities |= {f"r{i}-mi.example": f"Detroit {EVIL}" for i in range(6)}
     return build(folder, release, new=("r1-mi.example:1",), cities=cities)
 
 
@@ -99,9 +109,17 @@ def test_the_pages_a_release_supports(built):
         "processes/",
         "processes/natural/",
         "processes/washed/",
+        "roasts/",
+        "roasts/dark/",
+        "flavors/",  # and none for "clean", which every coffee with notes here has
+        "flavors/peach/",
+        EVIL_FLAVOR,
+        "decaf/",
+        "decaf/ethiopia/",
         "roasters/",
         "roasters/district-of-columbia/",
         "roasters/michigan/",
+        EVIL_CITY,
         "roasters/north-carolina/",
     }
     hub = html_of(built, "origins/")
@@ -205,8 +223,10 @@ def test_descriptions_give_counts_and_the_date_and_titles_give_neither(built):
         (description,) = re.findall(r'<meta name="description" content="(.*?)">', html)
         (heading,) = re.findall(r"<h1[^>]*>(.*?)</h1>", html)
         seen.update([title, description, heading])
-        assert not re.search(r"\d|\$", title)
-        assert re.search(r"\d+ (single-origin|coffees)", description)
+        assert not re.search(r"\d|\$", unescape(title).replace(EVIL, ""))
+        assert "alert" in path or len(unescape(description)) <= 165, (path, description)
+        assert not path.startswith("roasters/") or path == "roasters/" or "we can read so far" in description
+        assert re.search(r"\d+ (single-origin|coffees|decaf)", description)
         assert "as of December 14, 2026." in description and "$" not in description
         assert f'<link rel="canonical" href="{SITE}/{path}">' in html
         assert "It’s a sample, not a census" in html
@@ -233,6 +253,11 @@ def test_store_text_and_links_stay_text(built, tmp_path):
         "origins/ethiopia/natural/",
         "roasters/michigan/",
         "roasters/district-of-columbia/",
+        EVIL_CITY,
+        "flavors/",
+        EVIL_FLAVOR,
+        "roasts/dark/",
+        "decaf/",
     ):
         html = html_of(built, path)
         assert "alert(1)" in html  # it is there, as text
@@ -389,10 +414,18 @@ def test_a_flavor_needs_many_coffees_and_one_spelling(tmp_path):
         *flavored(n - 1, sellers, "plum", roaster_state="NC"),
         *flavored(n + 9, sellers - 1, "lime", roaster_state="PA"),
         *flavored(9, 9, "peach", roaster_state="NY", in_stock=False, catalog_status="sold_out"),
+        *flavored(n - 1, sellers, "baker's chocolate", roaster_state="VT"),  # each too few on its own
+        *flavored(9, 9, "bakers chocolate", roaster_state="ME"),
+        *flavored(n, sellers, "dark chocolate", roaster_state="NH"),
     ]
     out = build(tmp_path, rows)
 
-    assert {p for p in generated(out) if p.startswith("flavors/")} == {"flavors/", "flavors/peach/"}
+    assert {p for p in generated(out) if p.startswith("flavors/")} == {
+        "flavors/", "flavors/peach/", "flavors/bakers-chocolate/", "flavors/dark-chocolate/",
+    }  # fmt: skip
+    chocolate = html_of(out, "flavors/bakers-chocolate/")
+    assert "Coffee with baker's chocolate notes</h1>" in unescape(chocolate)
+    assert 'href="../../flavors/dark-chocolate/">Dark chocolate<' in chocolate.split("Keep looking")[1]
     html = html_of(out, "flavors/peach/")
     assert tiles(html) == [str(n), str(sellers + 5), "9"]
     assert "Coffee with peach notes</h1>" in html
@@ -421,6 +454,45 @@ def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path):
         tmp_path / "later", [*coffees(20, 10, origin_country="Colombia", is_decaf=True)[:19], *peach]
     )
     assert not (small / "decaf").exists()
+
+
+def test_flavor_shares_are_of_the_coffees_with_notes(tmp_path):
+    rows = [
+        *flavored(100, 30, "peach", roast_level="dark"),
+        *coffees(300, 30, roaster_state="OH", roast_level="dark"),
+    ]
+    html = html_of(build(tmp_path, rows), "roasts/dark/")
+    assert "100 of the 400 coffees in stock (25%) have tasting notes." in html
+    assert re.search(r'>Peach</a>.*?<td class="num">100</td><td class="num">100%</td>', html)
+
+
+def test_a_missing_note_is_skipped():
+    noted = [
+        {"tasting_notes": [None, "", "peach"], "coffee_id": str(i), "roaster_id": str(i), "in_stock": True}
+        for i in range(100)
+    ]
+    pages = browse.Pages([])
+    pages.noted = noted
+    assert list(pages._flavors()) == ["peach"]
+
+
+def test_the_new_york_city_page_gives_the_search_the_catalog_reads_as_the_city(tmp_path):
+    rows = coffees(12, 12, roaster_state="NY")
+    cities = {r["roaster_id"]: "New York" if i < 5 else "Buffalo" for i, r in enumerate(rows)}
+    out = build(tmp_path, rows, cities=cities)
+    assert "search for “New York City”" in html_of(out, "roasters/new-york/new-york/")
+    assert "search for “Buffalo”" in html_of(out, "roasters/new-york/buffalo/")
+
+
+def test_a_city_keeps_its_page_when_a_roaster_sells_out_and_has_none_with_most_of_a_state(tmp_path):
+    rows = coffees(12, 12, roaster_state="OH")
+    rows[0] |= {"in_stock": False, "catalog_status": "sold_out"}
+    cities = {r["roaster_id"]: "Columbus" if i < 5 else None for i, r in enumerate(rows)}
+    dc = coffees(7, 7, roaster_state="DC")
+    cities |= {r["roaster_id"]: "Washington" if i else "Takoma" for i, r in enumerate(dc)}
+    pages = generated(build(tmp_path, [*rows, *dc], cities=cities))
+    assert "roasters/ohio/columbus/" in pages
+    assert not any(p.startswith("roasters/district-of-columbia/w") for p in pages)
 
 
 def test_a_city_has_a_page_unless_it_is_the_whole_state(tmp_path):

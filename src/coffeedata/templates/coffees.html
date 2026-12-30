@@ -8,10 +8,10 @@
   {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ (coverage.single_sold_out ~ " across all single origins)" if single else coverage.sold_out ~ " across the registry)")) }}
 </div>
 {{ f.origins_of(origins, facts.in_stock) }}
-{% if flavors %}<section>
+{% if flavors.rows %}<section>
   <h2 class="serif">{{ "Also in their tasting notes" if crumbs[0][1] == "flavors/" else "How they taste" }}</h2>
-  <p class="note">The flavors these coffees’ tasting notes name most. One coffee can name several.</p>
-  {{ f.shares("Flavor", flavors, "Share of all here") }}
+  <p class="note">{% if flavors.stated[0] < facts.in_stock %}{{ "{:,}".format(flavors.stated[0]) }} of the {{ "{:,}".format(facts.in_stock) }} coffees in stock ({{ flavors.stated[1] }}) have tasting notes. {% endif %}The flavors they name most; one coffee can name several:</p>
+  {{ f.shares("Flavor", flavors.rows, "Share of these") }}
 </section>{% endif %}
 <section>
   {{ f.coffees(table, ["origin"] if crumbs[0][1] == "processes/" else ["process"] if crumbs[0][1] == "decaf/" and single else ["origin", "process"]) }}
