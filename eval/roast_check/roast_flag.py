@@ -2,7 +2,7 @@
 
     python -m eval.roast_check.roast_flag score  SITE PRODUCTS SEARCH SET        train or validation, aggregates only
     python -m eval.roast_check.roast_flag draw   FRAME                           draw the sealed test set from the candidates
-    python -m eval.roast_check.roast_flag shops  SITE OUT                        the places to ask for a product list
+    python -m eval.roast_check.roast_flag shops  SITE OUT [PLACES]               the places to ask for a product list
     python -m eval.roast_check.roast_flag search SITE PRODUCTS OUT               the places that need a web search
     python -m eval.roast_check.roast_flag sample SITE PRODUCTS SEARCH OUT        the test places to label: ids, no answer beside them
     python -m eval.roast_check.roast_flag final  SITE PRODUCTS SEARCH SETTLED    the sealed score, once: totals and intervals only
@@ -273,8 +273,11 @@ def main(argv: list[str]) -> None:
                 report(ref, flagged, dict.fromkeys(ref, 1.0))
         case ["draw", frame]:
             draw(frame)
-        case ["shops", site, out]:
-            _write(out, shops(rows(site), items(D / "items_test.json")))
+        case ["shops", site, out, *places] if len(places) < 2:
+            _write(
+                out,
+                shops(rows(site), list(rows(places[0]).values()) if places else items(D / "items_test.json")),
+            )
         case ["search", site, products, out]:
             got, places = rows(site), items(D / "items_test.json")
             name = names(got, rows(products), places)
