@@ -1647,12 +1647,12 @@ Nothing else depends on it: with re-fetch off the crawl passes never read its ro
 
 ## 9. Chain flags (admin Sources): deploy the pipeline image first
 
-The admin's chain flags reach the build through the draft's snapshot (`chains`, dbt var `chain_flags`, #146 and
+The admin's chain flags reach the build through the draft's snapshot (`chains`, dbt var `chains_path`, #146 and
 #149). A snapshot that carries them is **version 2**, which only a pipeline image with #149's `decisions.check`
 reads; an older image refuses it ("not a decisions snapshot (version 1)") and the draft build fails, so a flag is
 never recorded as applied when it wasn't. Ship in this order:
 1. The pipeline: rebuild and push the ingest image from a commit with #146 and #149 (the `build` job reads the
-   snapshot and passes `chain_flags`; dbt's `dec_chain_overrides` reads it), and pin its digest in `ingest_image`
+   snapshot and hands its chain flags over as a file; dbt's `dec_chain_overrides` reads it), and pin its digest in `ingest_image`
    (section 1). Apply. Builds without a chain-flag snapshot are unchanged: dbt reads its seed.
 2. Then the admin image (docs/admin/README.md, Deploying). Its first start applies migration `0006_chains.sql`.
 3. Check: Release on the admin lists the chain flags that differ from the seed (none, at first). Build a draft with

@@ -912,10 +912,10 @@ def _build(args: argparse.Namespace, lake: Lake, db: Path, run_date: str, overri
     # Places flagged roasters: int_registry adds them.
     extra["source_roasters"] = decisions.source_roasters(snap)
     extra["not_roasters"] = decisions.not_roasters(snap)  # flagged not a roaster: int_registry drops them
-    # The owner's chain flags (Sources), over the store count either way: dec_chain_overrides reads them in place of
-    # its seed. A snapshot from before chain flags carries none, and dbt keeps reading the seed.
-    if (chains := decisions.chain_flags(snap)) is not None:
-        extra["chain_flags"] = chains
+    # The owner's chain flags (Sources), over the store count either way: dbt reads them in place of the seed
+    # (chain_overrides). A snapshot from before chain flags carries none, and dbt keeps reading the seed.
+    if (chains := decisions.write_chains(snap, db.parent / "chains.parquet")) is not None:
+        paths["chains_path"] = chains
     # The keyword filters: this build's (its snapshot's) and the served build's, so eval_prefilter can tell what a
     # change moves. A build without --snapshot already applies the served snapshot, so it is its own baseline. A
     # draft reads the served one; if that can't be read (a lake error, a bad snapshot), there is no baseline and

@@ -735,7 +735,7 @@ erDiagram
 | `dec_catalog` | decisions | 2 | One row per coffee in the catalog: its latest record counts as coffee, and its roaster_id is its store's canonical one. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_catalog_candidates` | decisions | 19 | One row per product (coffee_id), as of its latest record: what the rules (flag_*) read. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_catalog_decided` | decisions | 12 | One row per flagged product (coffee_id): its flags by polarity, its evidence group, and whether its removal is ready as far as the build can tell (ready_flags). | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_chain_overrides` | decisions | 2 | One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the seed chain_overrides. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_chain_overrides` | decisions | 2 | One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the list config/seeds/chain_overrides.csv, whichever the build was handed (raw chain_overrides). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_coffee_history` | decisions | 4 | One row per product that ever counted as coffee: since when, until when and in how many weekly runs. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_coffee_origins` | decisions | 5 | One row per coffee of the catalog with a stated origin: its country, and its region in the one spelling the catalog shows for it. | unique_key: coffee_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_crawl_slo_roasters` | decisions | 11 | One row per scored run (a Monday, the weekly run's date, with a full manifest or none at all; up to the run being built) and roaster known in it: listed or tried by the run, or by an earlier stored run. | unique_key (warn, not a key): run_date, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -1701,6 +1701,9 @@ erDiagram
     base_candidates {
         varchar roaster_id
     }
+    base_chain_overrides {
+        varchar roaster_id PK
+    }
     base_enrichments {
         varchar roaster_id
         varchar product_id
@@ -1851,6 +1854,7 @@ erDiagram
 | `base_bodies` | base | 3 | Not stated in the model's description. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
 | `base_builds` | base | 25 | Not stated in the model's description. | none tested | [contracts/internal/release.odcs.yaml](../contracts/internal/release.odcs.yaml) |
 | `base_candidates` | base | 11 | The discovery source list: every place a discovery run read, roasters and cafes alike, one row per website domain and run. | none tested | [contracts/internal/discovery.odcs.yaml](../contracts/internal/discovery.odcs.yaml) |
+| `base_chain_overrides` | base | 2 | Not stated in the model's description. | unique_key: roaster_id | [contracts/internal/chains.odcs.yaml](../contracts/internal/chains.odcs.yaml) |
 | `base_enrichments` | base | 17 | Not stated in the model's description. | none tested | [contracts/internal/enrichment.odcs.yaml](../contracts/internal/enrichment.odcs.yaml) |
 | `base_equipment` | base | 14 | Not stated in the model's description. | none tested | [contracts/internal/app.odcs.yaml](../contracts/internal/app.odcs.yaml) |
 | `base_fetches` | base | 21 | One row per fetch attempt of a roaster's catalog, ok or not, with what it asked of the store. | none tested | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
@@ -1918,9 +1922,6 @@ erDiagram
 
 ```mermaid
 erDiagram
-    chain_overrides {
-        varchar roaster_id PK
-    }
     flavor_lexicon {
         varchar note PK
     }
@@ -1953,7 +1954,6 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `chain_overrides` | seeds | 3 | Not stated in the model's description. | unique_key: roaster_id | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
 | `flavor_lexicon` | seeds | 2 | Not stated in the model's description. | unique_key: note | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
 | `iso_3166_1` | seeds | 5 | Not stated in the model's description. | unique_key: alpha2; unique: alpha3, iso_short_name | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |
 | `origin_country_iso` | seeds | 6 | Not stated in the model's description. | unique_key: raw_value | [contracts/models/seeds.odcs.yaml](../contracts/models/seeds.odcs.yaml) |

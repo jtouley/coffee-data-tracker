@@ -47,6 +47,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SHARED_HOSTS_CSV = ROOT / "config" / "seeds" / "shared_hosts.csv"
 
 
+# The roasters called a chain, or none, by hand. The build reads the published chain flags in its place, once there are any.
+CHAINS_CSV = ROOT / "config" / "seeds" / "chain_overrides.csv"
+
+
 def _shared_hosts() -> list[dict]:
     with SHARED_HOSTS_CSV.open(newline="") as f:
         return list(csv.DictReader(f))
@@ -134,7 +138,8 @@ order by s.roaster_id
 
 
 def seed_list(path: Path) -> str:
-    """The seed list as a relation, each value as its text: raw roaster_list, as dbt's macro `lake` reads it."""
+    """A list kept in this repository as a relation, each value as its text: raw roaster_list or chain_overrides, as
+    dbt's macro `lake` reads it."""
     return dbt_sql.macros().handed_file(str(path))
 
 
@@ -148,6 +153,7 @@ def state_models(
     the registry includes them, as if discovery had added them, so the probe and the crawl pick them up. Any other
     place of the source list is never probed or crawled. `dropped`: roaster_ids the snapshot flags not a roaster,
     left out before the stores are decided."""
+    listed = {"roaster_list": seed, "chain_overrides": CHAINS_CSV}
     con = lake.connect()
     con.execute(f"create temp table int_fetch_coffees ({FETCH_COFFEES})")
     given = {"int_fetch_coffees"}
@@ -157,7 +163,7 @@ def state_models(
         given.add("base_candidates")
     models = dbt_sql.Models(
         con,
-        lambda table: seed_list(seed) if table == "roaster_list" else lake.scan(table),
+        lambda table: seed_list(listed[table]) if table in listed else lake.scan(table),
         {
             "max_failures": MAX_FAILURES,
             "source_roasters": sources or [],

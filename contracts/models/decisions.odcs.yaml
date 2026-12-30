@@ -191,14 +191,12 @@ schema:
   physicalName: dec_chain_overrides
   physicalType: table
   description: >-
-    One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the seed
-    chain_overrides.
+    One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the list
+    config/seeds/chain_overrides.csv, whichever the build was handed (raw chain_overrides).
+  customProperties:
+  - {property: source, value: chain_overrides}
   properties:
   - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster.
     primaryKey: true
     primaryKeyPosition: 1
     unique: true
@@ -209,6 +207,8 @@ schema:
     description: >-
       What was decided.
     required: true
+    customProperties:
+    - {property: expression, value: "is_chain = 'true'"}
 # One row per roaster of the registry: whether it is a chain, and its crawl status from history alone, before one
 # store's ids are made one (dec_roaster_state).
 - name: dec_roaster_crawl

@@ -264,10 +264,6 @@ rules:
 # What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
 sql:
   exceptions:
-    - kind: by_hand
-      model: dec_chain_overrides
-      what: parsing
-      reason: a build hands it a list of rows (var chain_flags) in place of the seed, and a source that is a setting of rows would be a word for one model
     - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
     - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
     - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}

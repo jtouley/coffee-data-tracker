@@ -140,7 +140,7 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
   `config/seeds/chain_overrides.csv`), CSRF-checked, idempotent on its key, audited (`chain_flag`) in the same
   transaction, and refused with 409 if another tab changed the roaster's flag since the page loaded. The next draft's
   snapshot carries every flag in effect as `chains` ([{roaster_id, chain}], even when empty), and `coffeedata build`
-  passes it to dbt as var `chain_flags`, which then replaces the seed (#146). A snapshot from before chain flags
+  hands it to dbt as a file (var `chains_path`), which then replaces the seed (#146). A snapshot from before chain flags
   carries none, and dbt keeps reading the seed; Release then compares the flags against the seed (the migration's
   first rows), so a flag the seed already had is no change and clearing one is. A snapshot with `chains` is version
   2 (deploy the pipeline image first: Deploying). The page shows what customers get now (the served release's

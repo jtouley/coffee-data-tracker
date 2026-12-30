@@ -179,6 +179,15 @@ inputPorts:
         value: >-
           The list of roasters kept in this repository (config/roasters.csv). The public tables take a roaster's name,
           city and state from it where its sources are open, and leave out one that opted out.
+  - name: chain_overrides
+    version: 1.0.0
+    contractId: chain_overrides
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's decisions on whether a roaster is a chain, over its store count. They decide which roasters are
+          published, and are not published themselves.
 outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).

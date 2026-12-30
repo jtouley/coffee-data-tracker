@@ -3074,42 +3074,6 @@ unit_tests:
         - {roaster_id: notachain.com, locations: 62, is_chain: false}
 
 
-  - name: a_snapshots_chain_flags_replace_the_seed
-    description: >-
-      dec_chain_overrides: once the build's snapshot carries chain flags (var chain_flags, the admin's Sources page),
-      they are the overrides and the seed is not read: peets.com, a chain only by the seed, has none.
-    model: dec_chain_overrides
-    overrides:
-      vars:
-        chain_flags:
-          - {roaster_id: one.com, chain: true}
-          - {roaster_id: notachain.com, chain: false}
-    given:
-      - input: ref('chain_overrides')
-        rows:
-          - {roaster_id: peets.com, is_chain: true, reason: the seed's override}
-    expect:
-      rows:
-        - {roaster_id: one.com, is_chain: true}
-        - {roaster_id: notachain.com, is_chain: false}
-
-
-  - name: an_empty_chain_flags_list_means_no_override
-    description: >-
-      dec_chain_overrides: chain_flags is [] when the owner has cleared every chain flag and published it, so there is
-      no override at all, the seed's neither (peets.com). It is not "no snapshot".
-    model: dec_chain_overrides
-    overrides:
-      vars:
-        chain_flags: []
-    given:
-      - input: ref('chain_overrides')
-        rows:
-          - {roaster_id: peets.com, is_chain: true, reason: the seed's override}
-    expect:
-      rows: []
-
-
   - name: a_public_roaster_is_publishable_not_opted_out_and_no_chain
     description: >-
       dec_roaster_state.is_public is the one place that decides "public": a chain is left out however publishable it

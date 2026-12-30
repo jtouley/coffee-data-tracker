@@ -16,7 +16,7 @@ from coffeedata.lake import SCHEMAS
 ROOT = Path(__file__).parent.parent
 BASE = ROOT / "dbt/models/base"
 # A file a build is handed is no table of the lake: tests/test_handed_files.py has dbt read each.
-HANDED = {"keyword_filters", "owner_decisions", "roaster_list"}
+HANDED = {"chain_overrides", "keyword_filters", "owner_decisions", "roaster_list"}
 TABLES = sorted({p.stem.removeprefix("base_") for p in BASE.glob("base_*.sql")} - HANDED)
 
 

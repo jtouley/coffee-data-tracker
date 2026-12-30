@@ -11,46 +11,12 @@ tags:
 - internal
 description:
   purpose: >-
-    The small lists the build looks things up in: chains, hosts, tasting notes, origin spellings, countries, states and places.
+    The small lists the build looks things up in: hosts, tasting notes, origin spellings, countries, states and places.
   usage: >-
     Internal: read by the models of the build, and by the code that needs the same list where there is no build.
   limitations: >-
     A change here changes the next build's rows, as a change of a contract does.
 schema:
-- name: chain_overrides
-  physicalName: chain_overrides
-  physicalType: table
-  description: >-
-    Hand-checked chain status that decides over the store-count rule (dec_roaster_state.is_chain: more than
-    chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts
-    only Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the
-    count calls a chain that isn't one. Every row says why. Read only until a published snapshot carries the
-    admin's chain flags (var chain_flags, the Sources page), which then replace it; its four rows are the flags'
-    initial values.
-  customProperties:
-  - {property: seed, value: chain_overrides.csv}
-  properties:
-  - name: roaster_id
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      The roaster's normalized domain.
-    primaryKey: true
-    primaryKeyPosition: 1
-    unique: true
-    required: true
-  - name: is_chain
-    logicalType: boolean
-    physicalType: boolean
-    description: >-
-      Whether it is a chain, whatever its store count says.
-    required: true
-  - name: reason
-    logicalType: string
-    physicalType: varchar
-    description: >-
-      Why, in words.
-    required: true
 - name: shared_hosts
   physicalName: shared_hosts
   physicalType: table

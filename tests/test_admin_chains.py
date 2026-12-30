@@ -1,7 +1,7 @@
 """The owner's chain flags (docs/admin/DESIGN.md, Sources): a registry roaster flagged a chain or not a chain, over
 its store count, either way, with a reason, from the Sources page's row menu. Recorded in the control plane
 (control.chain_flags, seeded with config/seeds/chain_overrides.csv), audited and idempotent, carried by the next draft's
-snapshot (`chains`), and passed to dbt as var chain_flags by `coffeedata build`."""
+snapshot (`chains`), and handed to dbt as a file (var chains_path) by `coffeedata build`."""
 
 import argparse
 import csv
@@ -266,9 +266,11 @@ def test_the_snapshot_carries_chains_only_when_given():
         decisions.check({k: v for k, v in doc.items() if k != "chains"})
 
 
-@pytest.mark.parametrize("chains", [None, [{"roaster_id": "peets.com", "chain": False}]])
-def test_the_build_passes_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, tmp_path):
-    """dbt reads var chain_flags in place of its seed only when the snapshot carries chain flags."""
+@pytest.mark.parametrize("chains", [None, [], [{"roaster_id": "peets.com", "chain": False}]])
+def test_the_build_hands_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, tmp_path):
+    """dbt reads a file of them in place of its seed only when the snapshot carries chain flags, also an empty list."""
+    import pyarrow.parquet as pq
+
     from coffeedata import build
     from coffeedata.lake import Lake
 
@@ -284,7 +286,7 @@ def test_the_build_passes_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, 
         pass
 
     def fake_make(_lake, given, **_kw):
-        seen.update(given.variables)
+        seen.update(given.paths)
         raise Stop
 
     monkeypatch.setattr(build, "make", fake_make)
@@ -292,8 +294,10 @@ def test_the_build_passes_the_snapshots_chain_flags_to_dbt(chains, monkeypatch, 
                               draft="d1", snapshot="s1", snapshot_sha256=decisions.digest(doc))  # fmt: skip
     with pytest.raises(Stop):
         cli._build(args, lake, tmp_path / "coffee.duckdb", "2026-10-19", None)
-    assert seen.get("chain_flags") == chains
-    assert ("chain_flags" in seen) == (chains is not None)
+    assert ("chains_path" in seen) == (chains is not None)
+    if chains is not None:
+        rows = [{"roaster_id": c["roaster_id"], "is_chain": str(c["chain"]).lower()} for c in chains]
+        assert pq.read_table(seen["chains_path"]).to_pylist() == rows
 
 
 def test_publish_asks_for_the_typed_count_when_a_chain_flag_takes_over_50_rows_out(tmp_path, lake, pg_url):

@@ -681,6 +681,76 @@
    ]
   },
   {
+   "id": "coffee-data-internal-chains",
+   "version": "1.0.0",
+   "path": "contracts/internal/chains.odcs.yaml",
+   "name": "Coffee Data internal chain overrides contract",
+   "description": {
+    "purpose": "Internal contract between services: the owner's chain flags in the admin's snapshot (decisions.write_chains), or config/seeds/chain_overrides.csv, the list they started from -> dbt (dec_chain_overrides).",
+    "usage": "Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public catalog contract (contracts/public-catalog.odcs.yaml).",
+    "limitations": "One file or the other, never both: a snapshot that carries chain flags replaces the list, also where it carries none, since the owner has then cleared them all. The list is a CSV file, so each value is text here and dec_chain_overrides types it."
+   },
+   "tags": [
+    "internal"
+   ],
+   "tables": [
+    {
+     "name": "chain_overrides",
+     "model": "base_chain_overrides",
+     "export_of": null,
+     "layer": "raw",
+     "description": "What was decided by hand on whether a roaster is a chain, over the store-count rule (dec_roaster_state.is_chain: more than chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts only Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the count calls a chain that isn't one. The list says why in a third column, reason, which no model reads.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {
+      "audience": "internal",
+      "producer": "the build job (coffeedata build; decisions.write_chains), or the owner, by pull request",
+      "consumers": [
+       "dbt (dec_chain_overrides)",
+       "the crawl (registry.state_models)"
+      ],
+      "dbtVariable": "chains_path"
+     },
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster's normalized domain.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "is_chain",
+       "type": "VARCHAR",
+       "description": "Whether it is a chain, whatever its store count says.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [
+        {
+         "value": "true"
+        },
+        {
+         "value": "false"
+        }
+       ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "coffee-data-internal-decisions",
    "version": "1.0.0",
    "path": "contracts/internal/decisions.odcs.yaml",
@@ -9632,7 +9702,7 @@
      "model": "dec_chain_overrides",
      "export_of": null,
      "layer": "decisions",
-     "description": "One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the seed chain_overrides.",
+     "description": "One row per roaster decided a chain or not over its store count: the snapshot's chain flags, else the list config/seeds/chain_overrides.csv, whichever the build was handed (raw chain_overrides).",
      "key": [
       "roaster_id"
      ],
@@ -9643,7 +9713,7 @@
       {
        "name": "roaster_id",
        "type": "VARCHAR",
-       "description": "The roaster.",
+       "description": "The roaster's normalized domain.",
        "required": true,
        "unique": true,
        "references": [],
@@ -28930,7 +29000,7 @@
    "path": "contracts/models/seeds.odcs.yaml",
    "name": "Coffee Data lists kept in Git",
    "description": {
-    "purpose": "The small lists the build looks things up in: chains, hosts, tasting notes, origin spellings, countries, states and places.",
+    "purpose": "The small lists the build looks things up in: hosts, tasting notes, origin spellings, countries, states and places.",
     "usage": "Internal: read by the models of the build, and by the code that needs the same list where there is no build.",
     "limitations": "A change here changes the next build's rows, as a change of a contract does."
    },
@@ -28938,57 +29008,6 @@
     "internal"
    ],
    "tables": [
-    {
-     "name": "chain_overrides",
-     "model": "chain_overrides",
-     "export_of": null,
-     "layer": "seed",
-     "description": "Hand-checked chain status that decides over the store-count rule (dec_roaster_state.is_chain: more than chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts only Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the count calls a chain that isn't one. Every row says why. Read only until a published snapshot carries the admin's chain flags (var chain_flags, the Sources page), which then replace it; its four rows are the flags' initial values.",
-     "key": [
-      "roaster_id"
-     ],
-     "references": [],
-     "only_warns": [],
-     "custom": {},
-     "columns": [
-      {
-       "name": "roaster_id",
-       "type": "VARCHAR",
-       "description": "The roaster's normalized domain.",
-       "required": true,
-       "unique": true,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "is_chain",
-       "type": "BOOLEAN",
-       "description": "Whether it is a chain, whatever its store count says.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      },
-      {
-       "name": "reason",
-       "type": "VARCHAR",
-       "description": "Why, in words.",
-       "required": true,
-       "unique": false,
-       "references": [],
-       "enum": [],
-       "classification": null,
-       "only_warns": [],
-       "custom": {}
-      }
-     ]
-    },
     {
      "name": "shared_hosts",
      "model": "shared_hosts",

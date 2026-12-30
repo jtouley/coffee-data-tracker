@@ -1,11 +1,11 @@
 {#- Read every file of a lake table, from the folder a build's files are laid out in (COVENANT_STAGED, one folder per
     table as in the lake; coffeedata.build.lake_files). A lake folder itself has that layout too.
-    Three raw tables are no part of the lake: a build is handed each as one file, which a variable names (`handed`).
+    Four raw tables are no part of the lake: a build is handed each as one file, which a variable names (`handed`).
     Without the variable there are no rows. A file it names that is missing or can't be read stops the build. -#}
 {% macro lake(table) -%}
 {%- set handed = {
     'owner_decisions': var('decisions_path', ''), 'keyword_filters': var('prefilter_path', ''),
-    'roaster_list': var('config_dir') ~ '/roasters.csv'} -%}
+    'roaster_list': var('config_dir') ~ '/roasters.csv', 'chain_overrides': var('chains_path')} -%}
 {%- if table in handed -%}
 {{ handed_file(handed[table]) }}
 {%- else -%}
