@@ -1,0 +1,68 @@
+# TEMPORARY, on this branch only: asks each practice shop of the roast check for the first page of its product list,
+# once (eval/roast_check/product_check.py). Removed before any PR. No secrets, no lake. The results are encrypted.
+name: spike-product-check
+on:
+  push:
+    branches: [spike/roaster-site-check]
+    paths: [.github/workflows/spike-product-check.yml]
+permissions:
+  contents: read
+concurrency:
+  group: spike-product-check
+  cancel-in-progress: false
+jobs:
+  products:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SHOPS: eval/roast_check/shops_practice.jsonl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {python-version: "3.12"}
+      - run: uv sync --locked
+      - run: uv run --no-sync python eval/roast_check/product_check.py "$SHOPS" products.jsonl
+      - name: Totals
+        if: always()
+        run: |
+          jq -r .outcome products.jsonl | sort | uniq -c
+          jq -s '{shops: length, requests: (map(.requests) | add), products: (map(.products | length) | add)}' products.jsonl
+      - name: Encrypt
+        if: always()
+        env:
+          CERT: |
+            -----BEGIN CERTIFICATE-----
+            MIIEDTCCAnWgAwIBAgIUQ9gDG2f1VC2R5Nl7lGfu9eSJSjwwDQYJKoZIhvcNAQEL
+            BQAwFjEUMBIGA1UEAwwLcm9hc3QtY2hlY2swHhcNMjYxMjMwMTQyNzM4WhcNMjcw
+            MTI5MTQyNzM4WjAWMRQwEgYDVQQDDAtyb2FzdC1jaGVjazCCAaIwDQYJKoZIhvcN
+            AQEBBQADggGPADCCAYoCggGBALkV7SbH1V217HEZswYzkH7f6jP05R0g07li0IfC
+            YNH6GPqqG8RRttz4dY5AzIoR17iZVM4KtRSB8JF0ZCJtmrnrhCJ7k5beZK1jyvRQ
+            rvggCOlvQqEnaXjntZQjitJSmKnd2TCkoz5Y59K8r6ofksRx5InB5laMIA0dmubM
+            h6W5oVmshrrXlt5i6BUj25KTwlDq+oOgEljnYH5RvniH2Gcux8qbiwUWIdbHW7LT
+            S3O+LzFOaQnfX7Vh3Rzgnk73xYhsOAR+41NRghGiZE4YOw2fYiEDpW/Q1Jkey0sF
+            7UnWF9qmjawQClpr9Vo0s27YEYBSulkCTV/wfwafoDFBHXqAUZdtGieAsKafOdYH
+            p0Qd2sePGwJ38XL310wqvmZ0ywXaVUASgBQrgSwDYxRdNyDmaUF620O5Vo+FNbRJ
+            byOrZZUFqDvcEEuHAL3U+zHccQFJ/YSHL4wEgNwxzQ5W/owEVu1VgR1GuiewfwCC
+            NmEpVgW/iXO67mRPXrj6KNc8FQIDAQABo1MwUTAdBgNVHQ4EFgQUEWlElVLQ/sx8
+            YK7+X6uJ/sfHDxAwHwYDVR0jBBgwFoAUEWlElVLQ/sx8YK7+X6uJ/sfHDxAwDwYD
+            VR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEApVwmw2/L2XH6pdu8Jcka
+            X18fcfi12+FRazTj4UjqFQM+p8DaDcNdsRM+WsUc21k81PPCA/cfberzW4haDS4h
+            CManSUNbv20m3U3Wzcpolor1Kawc26Eef4kFfyY+68OQRR70Rpx9xvb0zvVeP0aC
+            lYfPSrxpyuW9D//oiG/Dcxlh/mSIJmmQt+awFlrmKtSzs2Xh1bKcppFtahhu2WEI
+            UtHPW7FUtyIzTFt4MYMQ3RwRYVGIDs8N45v6u+OwXpHPn5O6rXbfNEfzHizEGoHt
+            6qP0hWiGYTTiOe+31tPxfudC3Uf2TA+FUWI6FDfsdwDyz2ANcOs+TJuiwZgPx0Av
+            ja2IBe9KvRHyrjjBk/J750O2eNX+MLhJOgziHvRaRL88sGLLgdWTjvn30VIZyPR0
+            JzNQzllmCrWI1geBp+QJfKPsfgVFWbZfxJwz6CGB+UModOTbqM7IK98mtSTU3f+A
+            YKIvPp1xwDZSynIXeNYXrIVeV+CYnWn6A/eqYpHI8bcq
+            -----END CERTIFICATE-----
+        run: |
+          printf '%s' "$CERT" > cert.pem
+          tar czf - products.jsonl | openssl cms -encrypt -binary -stream -aes256 -outform DER -out products.cms cert.pem
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        if: always()
+        with:
+          name: products
+          path: products.cms
+          retention-days: 7
