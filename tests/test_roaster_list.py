@@ -23,7 +23,8 @@ def asked(tmp_path, monkeypatch) -> list[str]:
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))
     sites: list[str] = []
 
-    def probe(domains, workers=16, deadline_s=None):
+    def probe(domains, workers=16, deadline_s=None, paced=False):
+        assert paced or len(domains) == 1  # a list never goes out faster than Shopify's budget
         sites.extend(domains)
         now = datetime.now(UTC).replace(microsecond=0)
         return [
@@ -145,6 +146,7 @@ def test_the_one_roaster_form_never_fetches_an_opted_out_site(website, asked, tm
 
 def test_a_known_roaster_is_skipped_unless_only_openstreetmap_has_it(asked, tmp_path, capsys):
     known(source="overture-2026-11-18.0", roaster_id="newroaster.example")
+    redirects("newroaster.example", "newroaster.example")  # its shop has answered
     known(source="osm", roaster_id="second.example")
     run(tmp_path, LIST + "vividcoffee.com, Vivid, VT")  # vividcoffee.com is in the seed
     assert asked == ["second.example"]
@@ -157,6 +159,55 @@ def redirects(rid: str, host: str) -> None:
     Lake().write_partition("probes", "2026-11-02", f"b-{rid}", [
         {"run_date": now.date(), "probed_at": now, "roaster_id": rid, "status": "ok", "final_host": host}
     ])  # fmt: skip
+
+
+def test_a_known_roaster_whose_shop_never_answered_is_asked_again(asked, tmp_path, capsys):
+    """2026-12-30: Shopify refused 175 roasters' first probe, so the crawl couldn't read them, and the weekly probe
+    would have waited until January 18."""
+    known(source="manual", roaster_id="newroaster.example")
+    refused("newroaster.example", "newroaster.example")
+    run(tmp_path, "newroaster.example, New Roaster, OR, Portland")
+    assert asked == ["newroaster.example"] and not [f for f in files("registry") if "list-" in f.name]
+    assert {s.roaster.roaster_id: s.status for s in registry.current(Lake())}[
+        "newroaster.example"
+    ] == "pending"
+    out = capsys.readouterr().out
+    assert "Added 0 of 1 roasters. 1 already in the registry had never answered: 1 asked again." in out
+    assert "not added: already in the registry; asked again: probe `ok`, platform `shopify` |" in out
+    run(tmp_path, "newroaster.example, New Roaster, OR, Portland")
+    assert asked == ["newroaster.example"]  # it has answered: never asked again from a list
+
+
+def refused(rid: str, host: str) -> None:
+    now = datetime.now(UTC)
+    Lake().write_partition("probes", "2026-12-30", f"b-{rid}", [
+        {"run_date": now.date(), "probed_at": now, "roaster_id": rid, "status": "blocked", "final_host": host,
+         "platform": "", "http_status": 429}
+    ])  # fmt: skip
+
+
+def test_one_whose_address_leads_to_an_opted_out_store_is_never_asked_again(asked, tmp_path):
+    known(source="manual", roaster_id="newroaster.example")
+    refused("newroaster.example", "www.gone.example")
+    known(source="manual", roaster_id="gone.example", opted_out=True)
+    run(tmp_path, "newroaster.example, New Roaster, OR")
+    assert asked == []
+
+
+def test_a_refusal_is_reported_but_never_recorded(asked, tmp_path, monkeypatch, capsys):
+    """Recorded, it would put the roaster's next weekly probe off by two weeks, and a second one by four."""
+
+    def probe(domains, deadline_s=None, paced=False):
+        return [{"roaster_id": domains[0], "status": "blocked", "platform": "", "final_host": domains[0]}]
+
+    monkeypatch.setattr(discover, "probe", probe)
+    known(source="manual", roaster_id="second.example")
+    run(tmp_path, LIST)
+    assert not files("probes")
+    out = capsys.readouterr().out
+    assert "added; probe `blocked`, platform `unknown` |" in out
+    assert "1 already in the registry had never answered: 0 asked again." in out
+    assert "its site wasn't asked again yet: send it again |" in out
 
 
 def test_a_second_address_of_a_known_store_is_that_store(asked, tmp_path, capsys):
@@ -223,11 +274,13 @@ def test_a_run_that_stops_while_probing_has_added_the_roasters(asked, tmp_path, 
         assert sent == ["add 2 roasters"]
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(discover, "probe", crash)
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, LIST)
+    with monkeypatch.context() as m:
+        m.setattr(discover, "probe", crash)
+        with pytest.raises(KeyboardInterrupt):
+            run(tmp_path, LIST)
     run(tmp_path, LIST)  # nothing is new, but a run whose upload failed left files to send
-    assert sent == ["add 2 roasters", "add 0 roasters"]
+    assert sent == ["add 2 roasters", "add 0 roasters", "probe 2 listed roasters"]
+    assert asked == ["newroaster.example", "second.example"]  # the sites the stopped run didn't reach
 
 
 def test_flags_that_cant_be_read_stop_the_list(asked, tmp_path, monkeypatch):
@@ -243,11 +296,16 @@ def test_the_owners_flags_are_kept(asked, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(decisions, "not_roasters", lambda doc: ["newroaster.example"])
     run(tmp_path, LIST)
     out = capsys.readouterr().out
-    assert asked == [] and not files("registry")
+    assert asked == ["second.example"]  # one the owner flagged Roaster, whose shop no probe has found
+    assert not files("registry")
     assert "marked not a roaster in the admin" in out and "already in the registry" in out
 
 
 def test_a_dry_run_writes_and_fetches_nothing(asked, tmp_path, capsys):
+    known(source="manual", roaster_id="third.example")
+    run(tmp_path, "third.example, Third, OR", "--dry-run")
+    assert "its site would be asked again" in capsys.readouterr().out
+    (Lake().root / "registry").rename(tmp_path / "registry-before")
     run(tmp_path, LIST, "--dry-run")
     assert asked == [] and not files("registry")
     assert "Would add 2 of 2" in capsys.readouterr().out

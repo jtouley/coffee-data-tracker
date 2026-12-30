@@ -47,7 +47,7 @@ function loadPart(section, quiet, titles = !quiet) {
     const note = section.querySelector("[data-slow-note]");
     if (note) note.hidden = false;
   }, (Number(section.dataset.slow) || 8) * 1000);
-  fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+  return fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
     .then(async (r) => {
       if (r.status === 401) {
         const next = location.pathname + location.search;
@@ -328,7 +328,7 @@ function fields(form) {
 }
 
 function reloadParts() {
-  document.querySelectorAll("section[data-part]").forEach((s) => loadPart(s, true, true));
+  return Promise.all([...document.querySelectorAll("section[data-part]")].map((s) => loadPart(s, true, true)));
 }
 
 // The outcome line; `undo`: the URL that undoes the write (a decision's or a flag batch's), offered as Undo.
@@ -354,7 +354,8 @@ function plural(n, one, many = `${one}s`) {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
 
-function describe(out) {
+// `name`: the one place written, when its form says which (Needs review); else the count.
+function describe(out, name) {
   if (out.runs) {
     const started = out.runs.map((r) => `${r.job} (${r.execution})`).join(", ");
     const failed = (out.errors || []).join("; ");
@@ -362,7 +363,7 @@ function describe(out) {
   }
   if (out.decisions) return `Recorded ${out.count} decision${out.count === 1 ? "" : "s"}. Build a draft on Release to see the change.`;
   if (out.batch_id) {
-    const n = plural(out.count, "place");
+    const n = name || plural(out.count, "place");
     if (out.flag === "roaster") return `Marked ${n} as ${out.count === 1 ? "a roaster" : "roasters"}.`;
     if (out.flag === "not_roaster") return `Marked ${n} as not ${out.count === 1 ? "a roaster" : "roasters"}.` + (out.excluded ? ` ${plural(out.excluded, "coffee")} ${out.excluded === 1 ? "leaves" : "leave"} the catalog.` : "");
     return `Cleared the flag on ${n}.`;
@@ -595,17 +596,27 @@ async function confirmWrite(form) {
   };
 }
 
+// Needs review: the reload replaced the pressed button, so focus goes to the same place's name, from where Tab goes on
+// down the list (its name, not a button: a second Enter must not write again).
+function backTo(id) {
+  if (!id || document.activeElement !== document.body) return;
+  document.querySelector(`[data-review="${CSS.escape(id)}"] th`)?.focus({ preventScroll: true });
+}
+
 // A one-click write (data-now: the Sources page's flags) posts at once, with Undo in its outcome line; any other
 // write goes through the confirm sheet.
 async function writeNow(form, button) {
+  const row = form.closest("[data-review]")?.dataset.review;
   if ("picks" in form.dataset) form.querySelector("input[name=items]").value = JSON.stringify(picks());
   busy(button, true);
   try {
     const out = await post(form.dataset.write, fields(form));
-    showResult(describe(out), undoUrl(out));
-    reloadParts();
+    showResult(describe(out, form.dataset.name), undoUrl(out));
+    await reloadParts();
+    backTo(row);
   } catch (err) {
     showResult(refusal(err));
+    if (err.status === 409) { await reloadParts(); backTo(row); } // changed in another tab: show what it is now
   } finally {
     busy(button, false);
   }

@@ -1437,7 +1437,8 @@ def _add_roaster(fields: dict[str, str]) -> None:
 
 def _add_roasters(text: str, dry_run: bool = False) -> None:
     """Add every roaster on the list (roaster_list.parse), and print what happened to each. A line
-    that can't be used stops it before anything is written; a roaster to skip is never fetched."""
+    that can't be used stops it before anything is written. A roaster to skip is never fetched, but one in the
+    registry whose shop no probe has found is asked again (roaster_list.skipped)."""
     from . import discover, roaster_list
 
     try:
@@ -1446,22 +1447,26 @@ def _add_roasters(text: str, dry_run: bool = False) -> None:
         raise SystemExit(f"nothing was added: {e}") from None
     lake = Lake()
     try:
-        why = roaster_list.skipped(lake, [e.roaster_id for e in entries])
+        why, again = roaster_list.skipped(lake, [e.roaster_id for e in entries])
     except RuntimeError as e:
         raise SystemExit(f"nothing was added: {e}") from None
     new = [e for e in entries if e.roaster_id not in why]
     if dry_run:
-        print(roaster_list.report(entries, why, None))
+        print(roaster_list.report(entries, why, again, None))
         return
     if new:
         _record_roasters(lake, new)
     # Published before any site is asked, so a run that stops while probing has still added them; and even with
     # nothing new, so a run after a failed upload sends what that one left staged.
     lake.publish(f"add {len(new)} roasters")
-    rows = discover.probe([e.roaster_id for e in new], deadline_s=roaster_list.PROBE_BUDGET_S) if new else []
-    if lake.write_partition("probes", _today(), new_batch_id(), rows):
-        lake.publish(f"probe {len(rows)} added roasters")
-    print(roaster_list.report(entries, why, {r["roaster_id"]: r for r in rows}))
+    ask = [e.roaster_id for e in new] + again
+    rows = discover.probe(ask, deadline_s=roaster_list.PROBE_BUDGET_S, paced=True) if ask else []
+    # Only the shops found are recorded. Any other row would count as asked, and put the roaster's next probe off by
+    # weeks (probe_todo); without one, the next weekly probe asks a new roaster, from another address than the form's.
+    found = [r for r in rows if r["status"] == "ok"]
+    if lake.write_partition("probes", _today(), new_batch_id(), found):
+        lake.publish(f"probe {len(found)} listed roasters")
+    print(roaster_list.report(entries, why, again, {r["roaster_id"]: r for r in rows}))
 
 
 def _record_roasters(lake: Lake, entries: list[roaster_list.Entry], opted_out: bool = False) -> None:
