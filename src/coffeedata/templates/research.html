@@ -11,14 +11,14 @@
 <meta property="og:description" content="{{ report.summary }} Catalog snapshot for {{ day }}.">
 <meta property="og:url" content="{{ url }}">
 <meta property="og:image" content="{{ site }}/mark-1024.png">
-{% with root="../../" %}{% include "_icons.html" %}{% endwith %}
+{% include "_icons.html" %}
 {{ jsonld }}
 <style>
 {% include "_brand.css" %}
 body { max-width: 840px; margin: auto; padding: 0 5% 3rem; box-sizing: content-box; }
-header, footer, .result, .dose { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-header, footer { justify-content: space-between; padding: 1.25rem 0; font-size: .9rem; color: var(--text-secondary); }
-header { border-bottom: 1px solid var(--border); }
+footer, .result, .dose { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+footer { justify-content: space-between; padding: 1.25rem 0; font-size: .9rem; color: var(--text-secondary); }
+body > nav { border-bottom: 1px solid var(--border); }
 footer { border-top: 1px solid var(--border); margin-top: 2rem; }
 .kicker { text-transform: uppercase; letter-spacing: .15em; color: var(--accent); font-weight: 700; font-size: .75rem; margin-top: 3rem; }
 h1 { font-size: clamp(2.3rem, 6vw, 4rem); line-height: 1.05; font-weight: 500; letter-spacing: -.04em; margin: .75rem 0 2rem; text-wrap: balance; }
@@ -34,6 +34,8 @@ figcaption, h2 { font-size: 1.15rem; font-weight: 600; }
 p { color: var(--text-secondary); }
 figure p, .dose { font-size: .9rem; margin: 1.5rem 0 0; }
 input { accent-color: var(--accent); flex: 1; min-width: 6rem; }
+.result .basis { flex-basis: 100%; font-size: 1rem; }
+figure .basis { margin: .4rem 0 0; }
 a { text-underline-offset: .2em; }
 @media (max-width: 520px) {
   .row { grid-template-columns: 1fr auto; gap: .4rem; }
@@ -43,16 +45,18 @@ a { text-underline-offset: .2em; }
 </style>
 </head>
 <body>
-<header><span class="mark-word">registry<span class="dot">.</span>coffee</span><time datetime="{{ day }}">{{ day }}</time></header>
+{% include "_nav.html" %}
 <main>
-<div class="kicker">Catalog research</div>
+<div class="kicker">Catalog research · <time datetime="{{ day }}">{{ day }}</time></div>
 <h1 class="serif">{{ report.heading }}</h1>
 <div class="result">
   <div><span class="figure serif">{{ report.figure }}</span> {{ report.unit }}</div>
   <p>{{ report.summary }}</p>
+  <p class="basis">{{ basis }}</p>
 </div>
 <figure>
   <figcaption>{{ report.chart }}</figcaption>
+  <p class="basis">{{ basis }}</p>
   {% for label, value, width in report.bars %}
   <div class="row">
     <span>{{ label }}</span>
@@ -84,8 +88,9 @@ a { text-underline-offset: .2em; }
   <p>{{ report.sample }}.</p>
 </figure>
 <h2>How we calculated this</h2>
-<p>Each coffee in the <a href="../../catalog/">coffee catalog</a> that is in stock or open for preorder, and has a price per 100 g, counts once. Wholesale listings and roasters’ past offerings are left out. {{ report.scope }} The price is each coffee’s cheapest available bag from 150 g to 2.5 kg, so coffees sold in bulk bags lower the figures. A roaster with more coffees contributes more prices.</p>
+<p>Each coffee in the <a href="../../catalog/">coffee catalog</a> that is in stock or open for preorder, and has a price per 100 g, counts once. Wholesale listings and roasters’ past offerings are left out. {{ report.scope }} The price is each coffee’s cheapest available bag from 150 g to 2.5 kg, so bulk bags lower the figures. A roaster with more coffees contributes more prices.</p>
 <p>{{ report.detail }}</p>
+{% if origins %}<p>See the coffees: {% for name, path in origins %}<a href="{{ root }}{{ path }}">{{ name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}.</p>{% endif %}
 </main>
 {% if related %}
 <footer>
@@ -93,5 +98,10 @@ a { text-underline-offset: .2em; }
   {% for key, title in related.items() %}<a href="../{{ key }}/">{{ title }}</a>{% endfor %}
 </footer>
 {% endif %}
+<script>
+(() => {
+{% include "_common.js" %}
+})();
+</script>
 </body>
 </html>

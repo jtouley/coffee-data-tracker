@@ -1,0 +1,45 @@
+{% extends "_page.html" %}
+{% import "_facts.html" as f with context %}
+{% block body %}
+<div class="tiles">
+  {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ coverage.share_of_single(facts.in_stock) ~ " of all single origins") }}
+  {{ f.tile("{:,}".format(facts.roasters), "roasters selling them") }}
+  {{ f.tile("{:,}".format(facts.new), "new since last week") }}
+  {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ coverage.single_sold_out ~ " across all single origins)") }}
+</div>
+{% if process %}
+{% if siblings or elsewhere %}<section>
+  {% if siblings %}<h2 class="serif">Other {{ origin.name }} processes</h2>
+  <ul class="links">{% for g in siblings %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }}</a></li>{% endfor %}</ul>
+  {% endif %}{% if elsewhere %}<h2 class="serif">{{ process | capitalize }} from other origins</h2>
+  <ul class="links">{% for g in elsewhere %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }}</a></li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}
+{% else %}<section>
+  <h2 class="serif">How it’s processed</h2>
+  <p class="note">{{ "{:,}".format(stated[0]) }} of the {{ "{:,}".format(facts.in_stock) }} coffees in stock ({{ stated[1] }}) state a process we can read.</p>
+  <table><thead><tr><th scope="col">Process</th><th scope="col" class="num">In stock</th><th scope="col" class="num">Share</th></tr></thead><tbody>
+  {% for m in mix %}<tr><th scope="row">{% if m.path %}<a href="{{ root }}{{ m.path }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}<span class="track" aria-hidden="true"><span style="width:{{ m.width }}%"></span></span></th><td class="num">{{ "{:,}".format(m.n) }}</td><td class="num">{{ m.share }}</td></tr>
+  {% endfor %}</tbody></table>
+</section>{% endif %}
+<section>
+  <h2 class="serif">Coffees in stock</h2>
+  <table><caption>{% if table.rows | length < table.total %}{{ table.rows | length }} of {{ "{:,}".format(table.total) }}, the{% else %}All {{ table.total }}, the{% endif %} newest to the registry first, then by roaster A to Z. Each links to the roaster’s own page. $/100 g is each coffee’s cheapest bag by weight, often the largest bag.</caption>
+  <thead><tr><th scope="col">Coffee</th>{% if not process %}<th scope="col" class="lg">Process</th>{% endif %}<th scope="col" class="lg">In the registry since</th><th scope="col" class="num">$/100&nbsp;g</th></tr></thead><tbody>
+  {% for c in table.rows %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url | referral }}" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<span class="sub">{{ c.roaster_name }}{% if c.roaster_state %} · {{ c.roaster_state }}{% endif %}{% if c.catalog_status == "preorder" %} · preorder{% endif %}{% if c.is_new %} · new{% endif %}</span><span class="sub sm">{% if not process and c.process %}{{ c.process }} · {% endif %}since {{ c.since }}</span></th>
+  {%- if not process %}<td class="lg">{{ c.process or "" }}</td>{% endif %}<td class="lg">{{ c.since }}</td><td class="num">{{ "%.2f" | format(c.price_per_100g) if c.price_per_100g else "" }}</td></tr>
+  {% endfor %}</tbody></table>
+  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read.
+    <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee: choose {{ origin.name }} under Origin{% if process %} and {{ process }} under Process{% endif %}. It also lists blends that name {{ origin.name }}, which this page leaves out.</p>
+</section>
+{{ f.limits(coverage) }}
+<section>
+  <h2 class="serif">Keep looking</h2>
+  <ul class="links">
+    {% if process %}<li><a href="{{ root }}{{ origin.path }}">All {{ origin.name }} coffee</a></li>{% endif %}
+    {% for g in near or [] %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }} coffee</a></li>{% endfor %}
+    <li><a href="{{ root }}origins/">All origins</a></li>
+    {% if "roasters/" in written %}<li><a href="{{ root }}roasters/">Roasters by state</a></li>{% endif %}
+    {% if report and "research/ethiopia-vs-kenya/" in reports %}<li><a href="{{ root }}research/ethiopia-vs-kenya/">Ethiopia and Kenya prices compared</a></li>{% endif %}
+  </ul>
+</section>
+{% endblock %}

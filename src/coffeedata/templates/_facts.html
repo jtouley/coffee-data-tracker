@@ -1,0 +1,13 @@
+{# A generated page's shared parts (browse.py): the counts and what the data can't tell. -#}
+{% macro tile(n, label) %}<div class="tile"><div class="n">{{ n }}</div><div class="l">{{ label }}</div></div>{% endmacro %}
+
+{% macro limits(coverage) %}
+<section>
+  <h2 class="serif">What this data can’t tell you</h2>
+  <ul class="limits">
+    <li>It’s a sample, not a census: the online stores of {{ "{:,}".format(coverage.roasters) }} US roasters. Coffee sold only in a café, and stores we can’t read, aren’t here.</li>
+    <li>Origin and process are counted where the roaster states them. Of the {{ "{:,}".format(coverage.in_stock) }} coffees in stock in this release, {{ "{:,}".format(coverage.single) }} are single origins that name a country. Blends and coffees with no stated origin aren’t counted under an origin.</li>
+    <li>Everything here is from the release date and may have changed since. The roaster’s own page is right.</li>
+  </ul>
+</section>
+{% endmacro %}

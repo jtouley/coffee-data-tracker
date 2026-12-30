@@ -87,7 +87,7 @@ SITE_VIEWS = (
 # - SINGLE_ORIGIN: LISTED, not a blend, origin known. The origin count and all three charts (in stock by origin, by
 #   process, and the median price by origin). Over the same roasters it selects public_market_weekly's coffees
 #   (tests/test_dbt.py checks the two cell for cell).
-# The pages generated from the release (research.py) read both as flags on the catalog's rows, never as rules of their own.
+# The pages generated from the release (browse.py, research.py) read both as flags on the catalog's rows, never as rules of their own.
 # dbt states the same two rules once, as macros (dbt/macros/catalog_rules.sql: is_current, is_single_origin), which
 # int_current_catalog, public_market_weekly and release_changes use; the site reads its views with these strings.
 LISTED = "is_listed and catalog_status <> 'archived' and not is_wholesale"
@@ -419,14 +419,14 @@ def _jsonable(v: object) -> object:
     return str(v)
 
 
-# Columns the catalog query reads for the generated pages (research.py) and that stay out of catalog.json.
-PAGE_COLUMNS = ("listed", "single_origin", "origin_iso")
+# Columns the catalog query reads for the generated pages (browse.py, research.py) and that stay out of catalog.json.
+PAGE_COLUMNS = ("listed", "single_origin", "origin_iso", "is_new")
 
 
 def build(db: Path, out: Path) -> Path:
     import duckdb
 
-    from . import research  # it reads this module's rules, so it can't be imported with it
+    from . import browse, research  # they read this module, so it can't import them as it loads
 
     con = duckdb.connect(str(db), read_only=True)
     for view in SITE_VIEWS:
@@ -487,8 +487,10 @@ def build(db: Path, out: Path) -> Path:
                -- Added after main's columns, so readers that look columns up by position or name keep working:
                -- the stable roaster key, and the roaster's city as public_roaster stores it.
                c.roaster_id, r.city as roaster_city,
-               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, and the ISO name to group by.
-               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso
+               -- PAGE_COLUMNS: the site's two definitions, as a flag on each row, the ISO name to group by, and
+               -- whether it is one of the new arrivals above.
+               ({LISTED}) as listed, ({SINGLE_ORIGIN}) as single_origin, c.origin_country as origin_iso,
+               c.coffee_id in (select coffee_id from mart_new_arrivals) as is_new
         from site_coffee c join public_roaster r using (roaster_id)
         where c.is_listed and not c.is_wholesale
         -- Each roaster's coffees together, in a stable order; the page sorts the names A–Z in the reader's locale.
@@ -664,7 +666,7 @@ def build(db: Path, out: Path) -> Path:
     day = f"{generated:%Y-%m-%d}"
     legal_day = f"{datetime.strptime(updated, '%B %d, %Y'):%Y-%m-%d}"
     bot_day = f"{datetime.strptime(BOT_UPDATED, '%B %d, %Y'):%Y-%m-%d}"
-    reports = research.write(out, release, catalog, link, env)
+    pages = browse.write(out, release, catalog, link, env)
     (out / "sitemap.xml").write_text(
         sitemap_xml(
             site,
@@ -675,9 +677,9 @@ def build(db: Path, out: Path) -> Path:
                 "terms/": legal_day,
                 "bot/": bot_day,
                 "delete-account/": "2026-12-19",
-                **reports,
+                **pages,
             },
-            (*PAGES, *reports),
+            (*PAGES, *pages),
         )
     )
     return out / "index.html"

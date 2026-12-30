@@ -27,7 +27,14 @@ The weekly workflow builds the site and deploys it with `actions/deploy-pages`; 
 | `/` | `src/coffeedata/templates/landing.html` |
 | `/catalog/` | `src/coffeedata/templates/index.html` |
 | `/catalog/catalog.json` | `dim_coffee` (listed coffees) |
+| `/origins/`, `/origins/<origin>/`, `/origins/<origin>/<process>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `origin.html` |
+| `/roasters/`, `/roasters/<state>/` | `src/coffeedata/browse.py` with `templates/hub.html` and `roasters.html` |
+| `/research/<report>/` | `src/coffeedata/research.py` with `templates/research.html` |
 | `/privacy/`, `/terms/` | `templates/privacy.html`, `templates/terms.html` (layout `_legal.html`); bump `LEGAL_UPDATED` in `site.py` when either changes |
+
+The origin, state and research pages come from the same rows as `catalog.json`, so which of them exist can change with
+each release: a page needs enough coffees (the minimums are at the top of `browse.py` and `research.py`), and one that
+falls below is left out of the build, the links and `sitemap.xml`. Its old address then answers 404. Nothing needs doing.
 
 Links on the launch page come from repository variables: `PUBLIC_EXPORT_URL` (an `hf://datasets/...` URL gives the
 dataset link and the DuckDB example) and `SITE_URL` (canonical URL, default `https://registry.coffee`).

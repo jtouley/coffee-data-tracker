@@ -55,9 +55,9 @@ def test_only_written_pages_enter_the_sitemap(tmp_path):
         assert day == RELEASE["release_run_date"]
         assert f'<link rel="canonical" href="{SITE}/{path}">' in html
         assert "noindex" not in html
-        # Only the dose slider's page runs a script, allowed by its hash.
-        scripts = "script-src 'sha256-" if "espresso" in path else "script-src 'none'"
-        assert "Content-Security-Policy" in html and scripts in html
+        # The theme button's script, and the dose slider's on its own page, each allowed by its hash.
+        (csp,) = re.findall(r'"Content-Security-Policy" content="([^"]*)"', html)
+        assert csp.count("'sha256-") == html.count("<script>") == (2 if "espresso" in path else 1)
         assert "Private draft" not in html
         assert 'href="../../catalog/' in html
         doc = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)[1])
@@ -122,6 +122,20 @@ def test_no_research_navigation_on_existing_surfaces():
         "terms.html",
     ):
         assert "research/" not in site.environment().loader.get_source(site.environment(), template)[0]
+
+
+def test_every_figure_says_which_bag_it_comes_from(tmp_path):
+    """Beside the headline figure and beside the chart (and the dose slider in it): the cheapest bag, not a regular one
+    (#387). The summary says it too, because it stands alone in search results and the structured data."""
+    render(tmp_path, rows())
+
+    for slug in SLUGS:
+        html = html_of(tmp_path, slug)
+        result, chart = html.split('<div class="result">')[1].split("<figure>")
+        assert research.BASIS in result and research.BASIS in chart.split("</figure>")[0]
+        (description,) = re.findall(r'<meta name="description" content="(.*?)">', html)
+        assert "cheapest bag by weight" in description
+        assert "coffee cost?" not in html
 
 
 def test_half_cent_rounds_up_only_after_multiplication(tmp_path):

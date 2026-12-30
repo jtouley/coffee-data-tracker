@@ -1,4 +1,4 @@
-"""Dated price reports from the served release, and the price rules every generated page shares.
+"""Dated price reports from the served release.
 
 The rows are the ones site.build reads for catalog.json, with two flags the site's own definitions give each of them:
 `listed` (site.LISTED) and `single_origin` (site.SINGLE_ORIGIN). Nothing here restates those rules, so a report, an
@@ -7,6 +7,7 @@ origin page and the home page can't count different coffees."""
 from __future__ import annotations
 
 import shutil
+from collections.abc import Container
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from statistics import median, quantiles
@@ -20,8 +21,11 @@ INDEX = "coffee-price-index"
 ESPRESSO = "cost-per-espresso"
 ORIGINS = "ethiopia-vs-kenya"
 SLUGS = (INDEX, ESPRESSO, ORIGINS)
-# A median is shown only from this many priced coffees and roasters, on every generated page.
+# A median is shown only from this many priced coffees and roasters.
 MIN_PRICES, MIN_ROASTERS = 30, 5
+# Said beside every figure: price_per_100g comes from the bag with the lowest price per gram, so these aren't what a
+# regular bag costs (#387).
+BASIS = "This uses each coffee’s cheapest bag by weight, often the largest, so a regular bag usually costs more per gram."
 
 
 def cents(value: Decimal | float) -> Decimal:
@@ -82,10 +86,10 @@ def reports(rows: list[dict]) -> dict[str, dict]:
     pages: dict[str, dict] = {
         INDEX: dict(
             title="Coffee price index",
-            heading="What does specialty coffee cost?",
+            heading="Specialty coffee prices at each coffee’s cheapest bag",
             figure=money(middle),
-            unit="per 100 g",
-            summary=f"The middle half of coffees in stock ranged from {money(low)} to {money(high)} per 100 g.",
+            unit="median per 100 g",
+            summary=f"At each coffee’s cheapest bag by weight, the middle half of coffees in stock ranged from {money(low)} to {money(high)} per 100 g.",
             chart="Price per 100 g",
             bars=bars([("25th percentile", low), ("Median", middle), ("75th percentile", high)]),
             scope="Blends and single origins both count.",
@@ -94,10 +98,10 @@ def reports(rows: list[dict]) -> dict[str, dict]:
         ),
         ESPRESSO: dict(
             title="Cost per espresso",
-            heading="How much does a double espresso cost at home?",
+            heading="How much does a double espresso cost at home, from the cheapest bag?",
             figure=money(double),
             unit="for an 18 g dose",
-            summary=f"At the catalog median of {money(middle)} per 100 g, a daily double uses {money(double * 30)} in beans over 30 days.",
+            summary=f"At the median of {money(middle)} per 100 g, taking each coffee’s cheapest bag by weight, a daily double uses {money(double * 30)} in beans over 30 days.",
             chart="Bean cost by dose",
             bars=bars([(f"{grams} g", middle * grams / 100) for grams in (16, 18, 20, 22)]),
             scope="Blends and single origins both count.",
@@ -118,11 +122,12 @@ def reports(rows: list[dict]) -> dict[str, dict]:
             # The gap between the two prices as shown, so it is always their difference.
             figure=money(abs(cents(second) - cents(first))),
             unit="median gap per 100 g",
-            summary=f"Single-origin Ethiopia coffees had a median price of {money(first)} per 100 g. For Kenya it was {money(second)}.",
+            summary=f"At each coffee’s cheapest bag by weight, single-origin Ethiopia coffees had a median price of {money(first)} per 100 g. For Kenya it was {money(second)}.",
             chart="Median price per 100 g",
             bars=bars([("Ethiopia", first), ("Kenya", second)]),
             scope="Only single origins count here: blends are left out, even one that names a single country.",
-            detail="We group coffees by the origin their roaster states and compare the two medians. Different roasters, varieties, processing methods and bag sizes can all affect the gap. The comparison cannot isolate the effect of origin.",
+            detail="We group coffees by the origin their roaster states and compare the two medians. Different roasters, varieties, processing methods and bag sizes can all affect the gap. The comparison cannot isolate the effect of origin, and with regular bags the gap could be different.",
+            origins=[("Ethiopia coffee", "origins/ethiopia/"), ("Kenya coffee", "origins/kenya/")],
             sample=f"Ethiopia: {ethiopia.sample}. Kenya: {kenya.sample}",
         )
     return pages
@@ -142,9 +147,12 @@ def article(report: dict, url: str, day: str, home: str) -> dict:
     }
 
 
-def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environment) -> dict[str, str]:
+def write(
+    out: Path, release: dict, rows: list[dict], link: dict, env: Environment, linked: Container[str] = ()
+) -> dict[str, str]:
     """Write the reports this release supports, and nothing else under research/: a report that no longer has enough
-    prices goes, with the links to it. Returns each page's path and date, for the sitemap."""
+    prices goes, with the links to it. `linked`: the origin pages this build writes (browse.py), so a report links only
+    to a page that exists. Returns each page's path and date, for the sitemap."""
     shutil.rmtree(out / "research", ignore_errors=True)
     day = release.get("release_run_date") or ""
     pages = reports(rows) if day and release.get("release_build_id") else {}
@@ -155,9 +163,13 @@ def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environme
         url = f"{link['site']}/{path}"
         html = template.render(
             report=report,
+            basis=BASIS,
             day=day,
             url=url,
             site=link["site"],
+            root="../../",
+            links=link,
+            origins=[(name, path) for name, path in report.get("origins", ()) if path in linked],
             related={k: v["title"] for k, v in pages.items() if k != slug},
             jsonld=site.jsonld_script(article(report, url, day, link["site"])),
         )
