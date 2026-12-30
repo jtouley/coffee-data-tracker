@@ -1,0 +1,38 @@
+{% extends "_page.html" %}
+{% import "_facts.html" as f with context %}
+{% block body %}
+<div class="tiles">
+  {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ coverage.share_of_single(facts.in_stock) ~ " of all single origins") }}
+  {{ f.tile("{:,}".format(facts.roasters), "roasters selling them") }}
+  {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ coverage.single_sold_out ~ " across all single origins)") }}
+</div>
+{% if process %}
+{% if siblings or elsewhere %}<section>
+  {% if siblings %}<h2 class="serif">Other {{ origin.name }} processes</h2>
+  <ul class="links">{% for g in siblings %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }}</a></li>{% endfor %}</ul>
+  {% endif %}{% if elsewhere %}<h2 class="serif">{{ process | capitalize }} from other origins</h2>
+  <ul class="links">{% for g in elsewhere %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }}</a></li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}
+{% else %}<section>
+  <h2 class="serif">How it’s processed</h2>
+  <p class="note">{{ "{:,}".format(stated[0]) }} of the {{ "{:,}".format(facts.in_stock) }} coffees in stock ({{ stated[1] }}) state a process we can read.</p>
+  {{ f.shares("Process", mix) }}
+</section>{% endif %}
+<section>
+  {{ f.coffees(table, [] if process else ["process"]) }}
+  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread.
+    <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee: choose {{ origin.name }} under Origin{% if process %} and {{ process }} under Process{% endif %}. It also lists blends that name {{ origin.name }}, which this page leaves out.</p>
+</section>
+{{ f.limits(coverage) }}
+<section>
+  <h2 class="serif">Keep looking</h2>
+  <ul class="links">
+    {% if process %}<li><a href="{{ root }}{{ origin.path }}">All {{ origin.name }} coffee</a></li>{% endif %}
+    {% for g in near or [] %}<li><a href="{{ root }}{{ g.path }}">{{ g.name }} coffee</a></li>{% endfor %}
+    {% if decaf and not process %}<li><a href="{{ root }}{{ decaf }}">Decaf {{ origin.name }} coffee</a></li>{% endif %}
+    <li><a href="{{ root }}origins/">All origins</a></li>
+    {{ f.elsewhere(written, reports, "origins/") }}
+    {% if report and "research/ethiopia-vs-kenya/" in reports %}<li><a href="{{ root }}research/ethiopia-vs-kenya/">Ethiopia and Kenya prices compared</a></li>{% endif %}
+  </ul>
+</section>
+{% endblock %}
