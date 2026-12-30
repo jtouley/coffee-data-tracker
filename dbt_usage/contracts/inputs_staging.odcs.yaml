@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: usage-inputs-staging
 name: 'Usage: what is read from the files'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -20,17 +20,10 @@ schema:
   physicalName: stg_usage_events
   physicalType: table
   description: One row per event the collector stored (raw, design section 0), deduplicated by event_id, with every raw
-    column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_ip_prefixes).
+    column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_kept_copies has it).
   customProperties:
-  - {property: source, value: usage_events}
-  - {property: filter, value: event_id is not null}
-  # Every column, so that of two copies of one id that differ one is kept: a page writes its ids itself.
-  - property: latest
-    value:
-      key: [event_id]
-      order: [received_at, bot, event, surface, release, device, query, cities, states, origin, process, state, in_stock, sort,
-              results_n, zero_results, roaster_id, coffee_id, rank, source, referrer_domain, utm_source, utm_medium,
-              utm_campaign]
+  - {property: source, value: stg_usage_kept_copies}
+  - {property: leavesOut, value: [ip_prefix]}
   properties:
   - name: event_id
     logicalType: string

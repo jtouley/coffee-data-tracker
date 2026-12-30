@@ -10,7 +10,8 @@ models:
     on_schema_change: ignore
   meta:
     contract: int_products
-    contract_version: 2.1.0
+    contract_version: 2.2.0
+    callable: coffeedata.products:classified
   columns:
   - name: input_hash
     data_type: varchar

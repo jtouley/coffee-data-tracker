@@ -23,7 +23,7 @@ the run, so no price is ever stored. No page HTML or images either.
 Derived (transform): a private dbt project of its own (dbt_importers/, `build()`, `coffeedata importer-build`; built
 by covenant, private_build.py) reads
 the whole raw history into its own database file (build/importers.duckdb) and derives each lot's stated fields
-(`stated`, called from a dbt Python model) and our model's normalized values (SQL rules over importer_rules'
+(`stated`, which dbt's int_importer_stated calls) and our model's normalized values (SQL rules over importer_rules'
 vocabulary), so a better rule re-derives every week. Those rules abstain when unsure and aren't evaluated yet
 (CLAUDE.md): nothing relies on them. After each weekly snapshot the workflow builds it and `publish_derived` keeps
 the latest build's importer_offers in the same private dataset, as one file (DERIVED) replaced at each build: a
@@ -60,6 +60,7 @@ from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from importlib import resources
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -383,6 +384,13 @@ def stated(importer: str, cells: dict[str, str | None], problems: list[str] | No
         "bag_size": _whole(g("Bag Weight")),
         "bag_kg": bag_kg(_whole(g("Bag Weight")) or ""),
     }
+
+
+def stated_row(lot: dict[str, Any]) -> dict[str, Any]:
+    """dbt's int_importer_stated: `stated` of a stored lot, with the cells that read as null."""
+    problems: list[str] = []
+    cells = {c["column"]: c["text"] for c in lot["cells"] or []}
+    return stated(lot["importer"], cells, problems) | {"problems": problems}
 
 
 def identified(importer: str, fields: dict) -> bool:

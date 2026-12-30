@@ -8,7 +8,8 @@ models:
   config: {}
   meta:
     contract: int_importer_stated
-    contract_version: 1.0.0
+    contract_version: 1.1.0
+    callable: coffeedata.importers:stated_row
   columns:
   - name: week
     data_type: date

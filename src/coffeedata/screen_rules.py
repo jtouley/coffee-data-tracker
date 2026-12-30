@@ -15,11 +15,15 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from . import bag_weight, classify, extract, products
 from .origins import COUNTRIES
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 # --- features and the tier (sections 4.1 and 4.2) --------------------------------------------------------------------
 #
@@ -224,6 +228,27 @@ def home_signals(home_text: str | None, name: str, known: KnownRoasters) -> dict
         "roast_phrase": " ".join(roast.group(0).split())[:80] if roast else None,
         "serves_phrase": " ".join(serves.group(0).split())[:80] if serves else None,
     }
+
+
+def _known(registry: pa.Table) -> KnownRoasters:
+    return KnownRoasters(sorted(name for name in registry["roaster_name"].to_pylist() if name))
+
+
+def screened_product(registry: pa.Table) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """dbt's int_screen_products: product_signals of a stored row."""
+    known = _known(registry)
+
+    def row(r: dict[str, Any]) -> dict[str, Any]:
+        domain = r["roaster_id"]
+        return {"roaster_id": domain, **product_signals(r, r["place_name"], domain, known)}
+
+    return row
+
+
+def screened_home(registry: pa.Table) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """dbt's int_screen_home: home_signals of a stored page."""
+    known = _known(registry)
+    return lambda r: home_signals(r["home_text"], r["place_name"], known)
 
 
 def features(screen: dict, product_rows: Iterable[dict], home: dict) -> dict:

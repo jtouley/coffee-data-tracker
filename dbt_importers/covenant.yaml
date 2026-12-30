@@ -26,6 +26,9 @@ build:
   unit_tests: false  # the tests run them (importers.build(unit_tests=True))
   packages: [coffeedata]  # its Python models' code
   command: coffeedata importer-build
+# The package's code that a contract may name under `transform`: covenant writes the dbt model that calls it.
+transforms:
+  stated: "coffeedata.importers:stated_row"  # the code the weekly snapshot checks a page with
 # What the contracts call by name: macros of the project (macros/rule_helpers.sql, macros/reading_rules.sql).
 rules:
   strip: {arguments: [VARCHAR], returns: VARCHAR, macro: strip, description: "Text without whitespace at either end"}
@@ -65,7 +68,3 @@ rules:
   screen_range: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: screen_range, description: "The one screen size range"}
   farm_named: {arguments: [VARCHAR, VARCHAR, VARCHAR], returns: BOOLEAN, macro: farm_named, description: "Whether a name calls a farm after a region"}
 sql_functions: [concat_ws, list, string_split, string_split_regex, regexp_extract_all, regexp_split_to_array, regexp_escape, array_to_string, list_position, chr, list_concat, list_bool_or, list_value, map_from_entries, flatten, range, struct_pack]
-# What `covenant lint sql` lets through: the models that stay by hand. Each has a contract.
-sql:
-  exceptions:
-    - {kind: by_hand, model: int_importer_stated, what: package, reason: "reads each lot's stated fields with importers.stated, the code the weekly snapshot checks a page with"}

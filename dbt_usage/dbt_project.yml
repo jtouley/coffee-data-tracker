@@ -59,10 +59,6 @@ vars:
 models:
   coffeedata_usage:
     +materialized: table
-    staging:
-      # Over raw, which is there only while a build runs, so each is a table; but dbt writes stg_usage_ip_prefixes into
-      # what reads it, so the address is stored nowhere.
-      stg_usage_ip_prefixes: {+materialized: ephemeral}
 
 data_tests:
   coffeedata_usage:

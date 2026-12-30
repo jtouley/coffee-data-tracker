@@ -7,7 +7,8 @@ models:
   config: {}
   meta:
     contract: int_screen_tiers
-    contract_version: 1.0.0
+    contract_version: 1.1.0
+    callable: coffeedata.screen_verdict:tiered
   columns:
   - name: screen_id
     data_type: varchar

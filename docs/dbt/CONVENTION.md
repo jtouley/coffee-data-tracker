@@ -47,7 +47,7 @@ a flag (`int_run_quality.counted`).
 | The session's time zone: a timestamp cast to a date or to text without a zone | A rebuild on a laptop differs from CI's | State the zone (`at time zone 'UTC'`); `profiles.yml` also pins the session to UTC |
 | Reading an earlier build's tables: the database file, `marts/`, a release, the lake's `builds` records | The output then depends on which builds ran before | Derive from raw. Two exceptions, below. covenant's `incremental` is no third: a row it keeps is the one a rebuild gives ([section 9](#9-materializations)) |
 | dbt's own incremental models (`is_incremental()`) and snapshots | Their output depends on the state the last run left | A rebuild from raw, or covenant's `incremental`, which gives what a rebuild gives ([section 9](#9-materializations)) |
-| A Python model that reads a file, the network or the clock, or iterates a `set` or an unsorted `dict` into its output | The same | A pure `row()` over a SQL `*_inputs` model ([section 8](#8-python-models)) |
+| A Python model that reads a file, the network or the clock, or iterates a `set` or an unsorted `dict` into its output | The same | A pure function over a SQL `*_inputs` model ([section 8](#8-python-models)) |
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
@@ -252,24 +252,25 @@ window.
 
 ## 8. Python models
 
-A Python model is allowed only to run a rule that lives in `src/coffeedata` and that another component also runs
-(ingest, enrichment, the registry, an eval), so the rule has one implementation. Its shape:
+Python gives a table's rows only by a rule that lives in `src/coffeedata` and that another component also runs
+(ingest, enrichment, the registry, an eval), so the rule has one implementation. Nobody writes the dbt model: the
+contract names the function, and covenant writes the model that calls it.
 
-- a SQL `*_inputs` model that dedupes by an input hash, so the rule runs once per distinct input;
-- a pinned `pyarrow` `SCHEMA`;
-- a pure `row()`: no I/O, clock or network, and no order taken from a `set`;
-- a contract in `contracts/models/`, which states its columns and its key, and `incremental` in it
-  ([section 9](#9-materializations));
-- its logic tested by pytest on `row()`, since a dbt unit test can't mock a Python model.
-
-It lives in intermediate.
+- `transforms:` in `covenant.yaml` lists the functions that a contract may name. Each is given a row and gives its row. The
+  contract says `transform: {callable: <name>}`.
+- The function is pure: no I/O, clock or network, and no order taken from a `set`. It takes and gives plain `dict`s, and
+  lies in the module that has the rule, so that a change to another module works no row out again.
+- Its columns and types stand in the contract alone, and each batch of rows is held to them.
+- What it reads is a SQL `*_inputs` model with one row per distinct input, and small whole tables it names under `beside`.
+- `incremental` in the contract keeps the rows whose input is as it was ([section 9](#9-materializations)).
+- Pytest tests the function, since a dbt unit test can't mock a Python model.
 
 ## 9. Materializations
 
 As in the table in [section 3](#3-layers-folders-and-prefixes). Every build re-derives everything from raw
 ([section 2](#2-idempotent-builds-immutable-ingestion)), but for the Python models. Those run a rule once per distinct
 input, and most inputs of a week were there the week before, so they keep the rows of the build in use whose input is as
-it was: `int_products`, `int_variant_grams` and `int_crawl_rule_coffees`.
+it was: `int_products`, `int_variant_grams`, `int_crawl_rule_coffees` and `int_screen_products`.
 
 - **The contract says so, not the model**: `incremental: {from: <inputs model>, fingerprint: row_input_hash}`. covenant writes
   `<model>__pending`, the rows of the inputs model to work out, and the model reads that one alone.
@@ -304,7 +305,7 @@ warning for now.
 ## 12. Where the projects stand
 
 Measured from `dbt parse` manifests in November 2026. Met by both projects: `stg_`/`int_`/`dim_`/`fct_` prefixes
-and layer folders, `data_tests:` with `arguments:`, the Python model shape, full rebuilds from raw, documented and
+and layer folders, `data_tests:` with `arguments:`, rules in Python called by contract, full rebuilds from raw, documented and
 tested seeds, raw never written by dbt.
 
 Met by the public project since the change that added this file, and held by tests: a description and a grain test

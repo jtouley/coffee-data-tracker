@@ -7,9 +7,9 @@ select
     cast(count(*) as bigint) as "coffees",
     cast(count(distinct src."roaster_id") as bigint) as "roasters",
     cast(count(*) filter (where src."in_stock") as bigint) as "in_stock",
-    cast(({{ middle_price("price_per_100g") }}) as double) as "median_price_per_100g",
-    cast(({{ low_price("price_per_100g") }}) as double) as "p10_price_per_100g",
-    cast(({{ high_price("price_per_100g") }}) as double) as "p90_price_per_100g",
+    cast(round(cast(cast(median(src."price_per_100g") as varchar) as decimal(38, 8)), 2) as double) as "median_price_per_100g",
+    cast(round(cast(cast(quantile_cont(src."price_per_100g", 0.1) as varchar) as decimal(38, 8)), 2) as double) as "p10_price_per_100g",
+    cast(round(cast(cast(quantile_cont(src."price_per_100g", 0.9) as varchar) as decimal(38, 8)), 2) as double) as "p90_price_per_100g",
     cast(({{ covenant_build_id() }}) as varchar) as "release_build_id",
     cast(({{ covenant_setting_or_null(var("as_of_run"), "as_of_run", "DATE") }}) as date) as "release_run_date"
 from {{ ref('dec_market_coffees') }} as src

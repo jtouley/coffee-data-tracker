@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-ops
 name: Coffee Data ops tables
-version: 1.3.0
+version: 1.4.0
 status: active
 domain: coffee
 tags:
@@ -1112,7 +1112,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(ok / roasters)
+        ok / roasters
+    - {property: rounded, value: 6}
   - name: sli_low
     logicalType: number
     physicalType: double
@@ -1120,7 +1121,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(wilson_low(ok, roasters))
+        wilson_low(ok, roasters)
+    - {property: rounded, value: 6}
   - name: sli_high
     logicalType: number
     physicalType: double
@@ -1128,7 +1130,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(wilson_high(ok, roasters))
+        wilson_high(ok, roasters)
+    - {property: rounded, value: 6}
   - name: target
     logicalType: number
     physicalType: double
@@ -1153,7 +1156,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths((roasters - ok) / ((1 - $crawl_slo_target) * roasters))
+        (roasters - ok) / ((1 - $crawl_slo_target) * roasters)
+    - {property: rounded, value: 6}
   - name: window_runs
     description: The scored runs in the window, which ends at this row's run (at most crawl_slo_window_runs; the same
       runs for every platform). Never anchored on a calendar date or the day of the build.
@@ -1173,7 +1177,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(window_ok / window_roasters)
+        window_ok / window_roasters
+    - {property: rounded, value: 6}
   - name: window_budget
     logicalType: number
     physicalType: double
@@ -1181,7 +1186,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(cast((1 - $crawl_slo_target) * window_roasters as double))
+        cast((1 - $crawl_slo_target) * window_roasters as double)
+    - {property: rounded, value: 6}
   - name: budget_remaining
     logicalType: number
     physicalType: double
@@ -1190,7 +1196,8 @@ schema:
     customProperties:
     - property: expression
       value: >-
-        to_millionths(1 - (window_roasters - window_ok) / ((1 - $crawl_slo_target) * window_roasters))
+        1 - (window_roasters - window_ok) / ((1 - $crawl_slo_target) * window_roasters)
+    - {property: rounded, value: 6}
   - name: is_build_run
     description: The row's run is the run being built.
   customProperties:

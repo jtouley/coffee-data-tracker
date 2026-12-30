@@ -853,7 +853,7 @@
   },
   {
    "id": "coffee-data-internal-discovery",
-   "version": "1.2.1",
+   "version": "1.2.2",
    "path": "contracts/internal/discovery.odcs.yaml",
    "name": "Coffee Data internal discovery contract",
    "description": {
@@ -13909,7 +13909,7 @@
   },
   {
    "id": "coffee-data-intermediate",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/intermediate.odcs.yaml",
    "name": "Coffee Data intermediate",
    "description": {
@@ -13976,7 +13976,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.5.0",
+   "version": "1.6.0",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -15632,7 +15632,7 @@
   },
   {
    "id": "coffee-data-ops",
-   "version": "1.3.0",
+   "version": "1.4.0",
    "path": "contracts/models/ops.odcs.yaml",
    "name": "Coffee Data ops tables",
    "description": {
@@ -19888,7 +19888,7 @@
   },
   {
    "id": "coffee-data-registry",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/registry.odcs.yaml",
    "name": "Coffee Data roasters and their screens",
    "description": {
@@ -21023,6 +21023,166 @@
      ]
     },
     {
+     "name": "int_screen_product_inputs",
+     "model": "int_screen_product_inputs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per product a screen read, with everything a row of int_screen_products is made from.",
+     "key": [
+      "screen_id",
+      "product_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen these rows belong to (screens.screen_id).",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "product_id",
+       "type": "VARCHAR",
+       "description": "The store's product id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The place's normalized domain.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "handle",
+       "type": "VARCHAR",
+       "description": "The store's product handle or slug.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "title",
+       "type": "VARCHAR",
+       "description": "The product's title.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "vendor",
+       "type": "VARCHAR",
+       "description": "The product's vendor, as the store states it (Shopify).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "product_type",
+       "type": "VARCHAR",
+       "description": "The product's type, as the store states it.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "tags",
+       "type": "VARCHAR[]",
+       "description": "The product's tags (and categories, on WooCommerce).",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "variants",
+       "type": "STRUCT(title VARCHAR, grams INTEGER, price DOUBLE, currency VARCHAR, available BOOLEAN)[]",
+       "description": "Each size or option: its title, grams, price and currency as stated, and whether it is available.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "body_hash",
+       "type": "VARCHAR",
+       "description": "A hash of the product's description text.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "body_text",
+       "type": "VARCHAR",
+       "description": "The description's text, its first 1,500 characters.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_name",
+       "type": "VARCHAR",
+       "description": "The place's name; its domain where it has none.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
      "name": "int_screen_products",
      "model": "int_screen_products",
      "export_of": null,
@@ -21197,6 +21357,81 @@
        "type": "VARCHAR[]",
        "description": "The currencies its options are priced in, as stated.",
        "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "row_input_hash",
+       "type": "VARCHAR",
+       "description": "The hash of the row's input, from covenant: a row whose input has the same one is kept as it is.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "int_screen_home_inputs",
+     "model": "int_screen_home_inputs",
+     "export_of": null,
+     "layer": "intermediate",
+     "description": "One row per screen that read a home page, with everything a row of int_screen_home is made from.",
+     "key": [
+      "screen_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "screen_id",
+       "type": "VARCHAR",
+       "description": "The screen: one visit to one place (a uuid). A re-screen is a new row with a new id.",
+       "required": true,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The place's normalized domain, as in candidates.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "home_text",
+       "type": "VARCHAR",
+       "description": "The home page's visible text, its first 50,000 characters.",
+       "required": false,
+       "unique": false,
+       "references": [],
+       "enum": [],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      },
+      {
+       "name": "place_name",
+       "type": "VARCHAR",
+       "description": "The place's name; its domain where it has none.",
+       "required": true,
        "unique": false,
        "references": [],
        "enum": [],
@@ -32699,7 +32934,7 @@
   },
   {
    "id": "coffee-data-staging",
-   "version": "2.1.0",
+   "version": "2.2.0",
    "path": "contracts/models/staging.odcs.yaml",
    "name": "Coffee Data products and bag weights",
    "description": {

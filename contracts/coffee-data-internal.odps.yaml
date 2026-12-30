@@ -21,7 +21,7 @@ inputPorts:  # the lake's own tables and the files a build is handed, all intern
     version: 1.12.0
     contractId: coffee-data-internal-raw
   - name: discovery
-    version: 1.2.1
+    version: 1.2.2
     contractId: coffee-data-internal-discovery
   - name: enrichment
     version: 1.3.1
@@ -48,7 +48,7 @@ outputPorts:
   - name: marts
     description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
     type: tables
-    version: 1.5.0
+    version: 1.6.0
     contractId: coffee-data-marts
 team:
   name: registry.coffee

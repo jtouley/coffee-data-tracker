@@ -1,0 +1,87 @@
+# Written for covenant (contracts.md): what is read on the way to a table and never stored (covenant.yaml, layer passing).
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-passing
+name: 'Usage: what leaves no table'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The one place the masked address is read, up to the block of addresses it stands for.
+  usage: 'Private: dbt writes these into the models that read them. No database holds them.'
+  limitations: Worked out again in each model that reads one.
+customProperties:
+- {property: layer, value: passing}
+schema:
+- name: stg_usage_kept_copies
+  physicalName: stg_usage_kept_copies
+  physicalType: table
+  description: One row per event the collector stored (raw, design section 0), as sent and with its masked IP prefix. A page
+    writes its event ids itself, so two copies of one id can differ. The first by every column is kept, here alone, so that
+    an event and its place are of one copy.
+  customProperties:
+  - {property: source, value: usage_events}
+  - {property: filter, value: event_id is not null}
+  - property: latest
+    value:
+      key: [event_id]
+      order: [received_at, bot, event, surface, release, device, query, cities, states, origin, process, state, in_stock, sort,
+              results_n, zero_results, roaster_id, coffee_id, rank, source, referrer_domain, utm_source, utm_medium,
+              utm_campaign, ip_prefix]
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: received_at
+  - name: bot
+  - name: event
+  - name: surface
+  - name: release
+  - name: device
+  - name: query
+  - name: cities
+  - name: states
+  - name: origin
+  - name: process
+  - name: state
+  - name: in_stock
+  - name: sort
+  - name: results_n
+  - name: zero_results
+  - name: roaster_id
+  - name: coffee_id
+  - name: rank
+  - name: source
+  - name: referrer_domain
+  - name: utm_source
+  - name: utm_medium
+  - name: utm_campaign
+  - name: ip_prefix
+- name: int_usage_blocks
+  physicalName: int_usage_blocks
+  physicalType: table
+  description: One row per event, with the block of addresses its masked IP prefix stands for. Only int_usage_location_agreed
+    reads it.
+  customProperties:
+  - {property: source, value: stg_usage_kept_copies}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: block_start
+    logicalType: string
+    physicalType: varchar
+    description: The block's first address, 32 hex digits. Null for a text that is no address with a length.
+    customProperties:
+    - {property: expression, value: block_start(ip_prefix)}
+  - name: block_end
+    logicalType: string
+    physicalType: varchar
+    description: Its last address.
+    customProperties:
+    - {property: expression, value: block_end(ip_prefix)}

@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: usage-inputs-location
 name: 'Usage: the location lookup'
-version: 1.0.0
+version: 2.0.0
 status: active
 domain: coffee
 tags:
@@ -87,12 +87,22 @@ schema:
 - name: int_usage_location_agreed
   physicalName: int_usage_location_agreed
   physicalType: table
+  # Consensus, never a guess: the collector keeps only the block, and a block can hold ranges naming several places. The event
+  # gets the city only if every range that overlaps the block names it, else the region, else the country, else nothing. The
+  # ranges don't overlap one another (geo.prepare_dbip refuses a file where they do), so those of a block stand in a row, from
+  # `opening` to `closing`. They all name one place where these two stand in one run of that place (int_geo_ranges). In a gap
+  # `opening` stands after `closing`.
   description: 'One row per event: the country, region and city that every range overlapping its IP prefix''s block agrees
-    on. By hand: the one model that reads ip_prefix.'
+    on. Nothing of the address, or of the places its block might be, is kept.'
+  customProperties:
+  - {property: source, value: int_usage_blocks}
+  - property: joins
+    value:
+      # the first range that ends in the block or after it, and the last that starts in it or before it
+      opening: {model: int_geo_ranges, equal: [], on_or_after: block_start, key: ip_end, unmatched: keep}
+      closing: {model: int_geo_ranges, equal: [], on_or_before: block_end, key: ip_start, unmatched: keep}
   properties:
   - name: event_id
-    logicalType: string
-    physicalType: varchar
     description: The event, as in stg_usage_events.
     primaryKey: true
     primaryKeyPosition: 1
@@ -101,18 +111,35 @@ schema:
     logicalType: string
     physicalType: varchar
     description: Null unless all agree.
+    customProperties:
+    - property: expression
+      value: >-
+        case when opening.ip_start <= closing.ip_start and opening.country = closing.country
+        and opening.country_run = closing.country_run then closing.country end
   - name: region
     logicalType: string
     physicalType: varchar
     description: Null unless the country and it agree.
+    customProperties:
+    - property: expression
+      value: >-
+        case when country is not null and opening.region = closing.region
+        and opening.region_run = closing.region_run then closing.region end
   - name: city
     logicalType: string
     physicalType: varchar
     description: Null unless all three agree.
+    customProperties:
+    - property: expression
+      value: >-
+        case when region is not null and opening.city = closing.city
+        and opening.city_run = closing.city_run then closing.city end
   - name: city_key
     logicalType: string
     physicalType: varchar
     description: The city in lower case, as GeoNames names are matched.
+    customProperties:
+    - {property: expression, value: lower(city)}
 - name: int_usage_location
   physicalName: int_usage_location
   physicalType: table

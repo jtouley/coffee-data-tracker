@@ -6,10 +6,14 @@ models:
     of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast
     level, origin, bag sizes, and whose name its vendor is. Rules only: no verdict is read. Private, as
     stg_screens.'
-  config: {}
+  config:
+    materialized: incremental
+    incremental_strategy: covenant
+    on_schema_change: ignore
   meta:
     contract: int_screen_products
-    contract_version: 1.0.0
+    contract_version: 1.1.0
+    callable: coffeedata.screen_rules:screened_product
   columns:
   - name: screen_id
     data_type: varchar
@@ -57,6 +61,12 @@ models:
   - name: currencies
     data_type: varchar[]
     description: The currencies its options are priced in, as stated.
+  - name: row_input_hash
+    data_type: varchar
+    description: 'The hash of the row''s input, from covenant: a row whose input has the same one is kept
+      as it is.'
+    data_tests:
+    - not_null
   data_tests:
   - unique_key:
       arguments:
@@ -71,9 +81,9 @@ models:
           ('product_id', 'VARCHAR'), ('is_coffee', 'BOOLEAN'), ('named', 'BOOLEAN'), ('is_wholesale',
           'BOOLEAN'), ('roast_level', 'VARCHAR'), ('origin_country', 'VARCHAR'), ('is_blend', 'BOOLEAN'),
           ('bag_grams', 'INTEGER[]'), ('vendor_key', 'VARCHAR'), ('own_vendor', 'BOOLEAN'), ('other_roaster',
-          'BOOLEAN'), ('currencies', 'VARCHAR[]')) as asked(name, kind) full join (select column_name,
-          column_type from (describe {object})) as held on held.column_name = asked.name where held.column_type
-          is distinct from asked.kind
+          'BOOLEAN'), ('currencies', 'VARCHAR[]'), ('row_input_hash', 'VARCHAR')) as asked(name, kind)
+          full join (select column_name, column_type from (describe {object})) as held on held.column_name
+          = asked.name where held.column_type is distinct from asked.kind
         condition: value = 0.0
         nothing_to_judge: false
       config:
@@ -83,3 +93,21 @@ models:
           rule: columns_and_types
           dimension: conformity
           column: null
+- name: int_screen_products__pending
+  description: What int_screen_products has to work out in this build. For that model alone.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - screen_id
+        - product_id
+- name: int_screen_products__changes
+  description: The rows of int_screen_products that this build added, changed or removed, named in _change_type
+    as change feeds do. For models that only report.
+  data_tests:
+  - unique_key:
+      arguments:
+        columns:
+        - _change_type
+        - screen_id
+        - product_id

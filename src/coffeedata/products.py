@@ -10,7 +10,9 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Sequence
+from functools import cache
 from html.entities import html5
+from typing import Any
 
 from . import classify, extract
 from .classify import KeywordFilter
@@ -102,3 +104,52 @@ def needs_claude(it: CatalogItem, label: str | None, filters: Filters = ()) -> E
     """The rules' attributes when they leave a coffee incompletely described (extract.needs_llm), else None."""
     e = rules(it, label, filters)
     return e if e is not None and extract.needs_llm(e) else None
+
+
+# --- rows of the build's tables: dbt's own models of these names call them (covenant.yaml, transforms) ------------
+
+# What int_products shows of the rules' attributes.
+_ATTRIBUTES = tuple(f for f in Enrichment.model_fields if f not in ("method", "body_hash"))
+
+
+def _item_of(r: dict[str, Any]) -> CatalogItem:
+    return item(r["title"], r["product_type"], r["tags"], r["grams"], r["body_hash"], r["body_text"])
+
+
+@cache
+def _parsed(filters: tuple[tuple[str, str], ...]) -> tuple[KeywordFilter, ...]:
+    return classify.keyword_filters({"phrase": p, "field": f} for p, f in filters)
+
+
+def _filters(r: dict[str, Any], which: str) -> tuple[KeywordFilter, ...]:
+    return _parsed(tuple((f["phrase"], f["field"]) for f in r["filters"] if f[which]))
+
+
+def classified(r: dict[str, Any]) -> dict[str, Any]:
+    """int_products: whether a product version is coffee, why, and its attributes by the rules. The owner's filters
+    of this build (`applies`) decide it, and those of the served one (`baseline`) say what is new about that."""
+    it, label, filters = _item_of(r), r["verdict"], _filters(r, "applies")
+    is_coffee, by, reason = decide_why(it, label, filters)
+    keyword = reason.removeprefix("excluded:") if reason.startswith("excluded:keyword:") else None
+    was = classify.keyword_match(it, _filters(r, "baseline")) if classify.exclusion(it) is None else None
+    e = extract.rules(it) if is_coffee else None
+    return {
+        "is_coffee": is_coffee,
+        "classified_by": by,
+        "verdict_model": r["verdict_model"] if by == "claude" else None,
+        "reason": reason,
+        "prefilter": keyword,
+        "prefilter_new": keyword is not None and was is None,
+        "prefilter_restored": keyword is None and was is not None,
+        "baseline_prefilter": was.name if was is not None else None,
+        "unfiltered_is_coffee": decide_why(it, label)[0] if keyword or was else is_coffee,
+        "is_wholesale": classify.is_wholesale(it),
+        "clean_title": it.title,
+        **{a: getattr(e, a, None) for a in _ATTRIBUTES},
+        "needs_llm": extract.needs_llm(e) if e else None,
+    }
+
+
+def coffee_by_crawl_rule(r: dict[str, Any]) -> dict[str, Any]:
+    """int_crawl_rule_coffees: the rules alone, as the crawl counted before ELT (no stored verdict)."""
+    return {"is_coffee": classify.is_coffee(_item_of(r))}

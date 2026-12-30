@@ -11,7 +11,8 @@ models:
     on_schema_change: ignore
   meta:
     contract: int_variant_grams
-    contract_version: 2.1.0
+    contract_version: 2.2.0
+    callable: coffeedata.bag_weight:variant_grams
   columns:
   - name: grams_key
     data_type: varchar

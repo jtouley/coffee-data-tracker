@@ -117,7 +117,7 @@ inputPorts:
           Claude's answer to whether a product is a coffee. It decides which products are published, and is not
           published itself.
   - name: registry
-    version: 1.2.1
+    version: 1.2.2
     contractId: registry
     tags: [roaster-discovery]
     customProperties:
@@ -126,7 +126,7 @@ inputPorts:
           The roasters that discovery found or the owner added. The public tables take a roaster's name, city and
           state from its open sources only, and leave out one that opted out.
   - name: candidates
-    version: 1.2.1
+    version: 1.2.2
     contractId: candidates
     tags: [roaster-discovery]
     customProperties:
@@ -135,7 +135,7 @@ inputPorts:
           The places a discovery run read. Only one that the owner flagged as a roaster is used, as a row of registry
           is.
   - name: probes
-    version: 1.2.1
+    version: 1.2.2
     contractId: probes
     tags: [roaster-discovery]
     customProperties:

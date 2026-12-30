@@ -1,10 +1,16 @@
 import errno
 import types
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from coffeedata.lake import LAKE_TABLES, SCHEMA_FILES, Lake, no_files
+
+
+def fetch_row(day: date, batch: str) -> dict:
+    """One fetch of a roaster, with every column that `fetches` requires."""
+    at = datetime(day.year, day.month, day.day, 7, tzinfo=UTC)
+    return {"run_date": day, "batch_id": batch, "roaster_id": "x.com", "fetched_at": at, "status": "ok"}
 
 
 def test_empty_lake_is_queryable(lake):
@@ -14,7 +20,7 @@ def test_empty_lake_is_queryable(lake):
 
 
 def test_files_are_immutable(lake):
-    row = {"run_date": date(2026, 10, 26), "batch_id": "b1", "roaster_id": "x.com", "status": "ok"}
+    row = fetch_row(date(2026, 10, 26), "b1")
     lake.write_partition("fetches", "2026-10-26", "b1", [row])
     with pytest.raises(FileExistsError):
         lake.write_partition("fetches", "2026-10-26", "b1", [row])
@@ -85,7 +91,7 @@ def test_publish_never_replaces_lake_files_but_replaces_marts(tmp_path, monkeypa
     monkeypatch.setenv("COFFEEDATA_STAGING", str(tmp_path / "staging"))
     lake = Lake("hf://datasets/someone/coffee")
     assert lake.publish("nothing staged") == 0 and commits == []  # schema files alone don't trigger a commit
-    row = {"run_date": date(2026, 11, 2), "batch_id": "b2", "roaster_id": "x.com", "status": "ok"}
+    row = fetch_row(date(2026, 11, 2), "b2")
     lake.write_partition("fetches", "2026-11-02", "b2", [row])
     lake.write_partition("fetches", "2026-10-26", "b1", [row])  # already uploaded: skipped, not replaced
     (lake.root / "marts").mkdir()
@@ -122,7 +128,7 @@ def test_publish_skips_a_staged_mart_another_job_already_sent_and_removed(tmp_pa
     monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
     monkeypatch.setenv("COFFEEDATA_STAGING", str(tmp_path / "staging"))
     lake = Lake("hf://datasets/someone/coffee")
-    row = {"run_date": date(2026, 11, 2), "batch_id": "b2", "roaster_id": "x.com", "status": "ok"}
+    row = fetch_row(date(2026, 11, 2), "b2")
     lake.write_partition("fetches", "2026-11-02", "b2", [row])
     (lake.root / "marts").mkdir()
     lake.write_mart("dim_coffee", duckdb.connect(), "select 1 as x")
@@ -249,7 +255,7 @@ def test_publish_retries_and_tolerates_a_commit_that_landed(tmp_path, monkeypatc
     monkeypatch.setattr(lake_mod.time, "sleep", lambda s: None)
     monkeypatch.setenv("COFFEEDATA_STAGING", str(tmp_path / "staging"))
     lake = Lake("hf://datasets/someone/coffee")
-    row = {"run_date": date(2026, 11, 2), "batch_id": "b3", "roaster_id": "x.com", "status": "ok"}
+    row = fetch_row(date(2026, 11, 2), "b3")
     lake.write_partition("fetches", "2026-11-02", "b3", [row])
     assert lake.publish("test") == 0  # the third attempt finds the file already there
     assert len(commits) == 2 and "fetches/run_date=2026-11-02/batch=b3.parquet" in remote
@@ -272,7 +278,7 @@ def test_publish_keeps_staged_files_when_every_attempt_fails(tmp_path, monkeypat
     monkeypatch.setattr(lake_mod.time, "sleep", lambda s: None)
     monkeypatch.setenv("COFFEEDATA_STAGING", str(tmp_path / "staging"))
     lake = Lake("hf://datasets/someone/coffee")
-    row = {"run_date": date(2026, 11, 2), "batch_id": "b4", "roaster_id": "x.com", "status": "ok"}
+    row = fetch_row(date(2026, 11, 2), "b4")
     lake.write_partition("fetches", "2026-11-02", "b4", [row])
     with pytest.raises(ConnectionError):
         lake.publish("test")
@@ -281,7 +287,6 @@ def test_publish_keeps_staged_files_when_every_attempt_fails(tmp_path, monkeypat
 
 def test_photos_live_in_their_own_dataset_in_hf_image_layout(tmp_path, monkeypatch):
     import json
-    from datetime import UTC, datetime
 
     import pyarrow.parquet as pq
 
@@ -444,8 +449,6 @@ def test_select_parked_done_query_retries_a_dropped_connection(tmp_path, monkeyp
 
 def test_latest_breaks_a_same_second_tie_by_file_name_not_read_order(lake):
     # Review S4: two records of one key in the same second (two app revisions during a deploy).
-    from datetime import UTC, datetime
-
     at = datetime(2026, 11, 13, 7, tzinfo=UTC)
     for name, rating in (("r1__20261113T070000-b", 2), ("r1__20261113T070000-a", 5)):
         lake.write(

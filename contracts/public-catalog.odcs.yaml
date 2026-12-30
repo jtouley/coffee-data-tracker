@@ -651,7 +651,8 @@ schema:
     physicalType: double
     description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
-    - {property: expression, value: middle_price(price_per_100g)}
+    - {property: measure, value: {median: price_per_100g}}
+    - {property: rounded, value: 2}
     - property: currency
       value: USD
       description: ISO 4217 currency code.
@@ -663,7 +664,8 @@ schema:
     physicalType: double
     description: 10th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
-    - {property: expression, value: low_price(price_per_100g)}
+    - {property: measure, value: {quantile: price_per_100g, at: 0.1}}
+    - {property: rounded, value: 2}
     - property: currency
       value: USD
       description: ISO 4217 currency code.
@@ -675,7 +677,8 @@ schema:
     physicalType: double
     description: 90th percentile price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
-    - {property: expression, value: high_price(price_per_100g)}
+    - {property: measure, value: {quantile: price_per_100g, at: 0.9}}
+    - {property: rounded, value: 2}
     - property: currency
       value: USD
       description: ISO 4217 currency code.

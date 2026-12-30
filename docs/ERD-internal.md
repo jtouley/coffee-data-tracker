@@ -1165,14 +1165,50 @@ erDiagram
     int_screen_home {
         varchar screen_id PK
     }
+    int_screen_home_inputs {
+        varchar screen_id PK
+        varchar roaster_id
+    }
     int_screen_origins {
         varchar screen_id PK
         varchar origin_country PK
+    }
+    int_screen_product_inputs {
+        varchar screen_id PK
+        varchar product_id PK
+        varchar roaster_id
+        struct_list variants "nested: int_screen_product_inputs__variants"
+    }
+    int_screen_product_inputs__variants {
+        varchar title "nested"
+        integer grams "nested"
+        double price "nested"
+        varchar currency "nested"
+        boolean available "nested"
     }
     int_screen_products {
         varchar screen_id PK
         varchar roaster_id
         varchar product_id PK
+    }
+    int_screen_products__changes {
+        varchar _change_type PK
+        varchar screen_id PK
+        varchar roaster_id
+        varchar product_id PK
+    }
+    int_screen_products__pending {
+        varchar screen_id PK
+        varchar product_id PK
+        varchar roaster_id
+        struct_list variants "nested: int_screen_products__pending__variants"
+    }
+    int_screen_products__pending__variants {
+        varchar title "nested"
+        integer grams "nested"
+        double price "nested"
+        varchar currency "nested"
+        boolean available "nested"
     }
     int_screen_repeats {
         varchar screen_id PK
@@ -1265,6 +1301,8 @@ erDiagram
     int_owner_filters ||--o{ int_owner_filters__filters : "nested in filters"
     int_product_rule_inputs ||--o{ int_product_rule_inputs__filters : "nested in filters"
     int_products__pending ||--o{ int_products__pending__filters : "nested in filters"
+    int_screen_product_inputs ||--o{ int_screen_product_inputs__variants : "nested in variants"
+    int_screen_products__pending ||--o{ int_screen_products__pending__variants : "nested in variants"
     int_snapshots ||--o{ int_snapshots__variants : "nested in variants"
     int_variant_grams__pending ||--o{ int_variant_grams__pending__variants : "nested in variants"
     int_variant_grams_inputs ||--o{ int_variant_grams_inputs__variants : "nested in variants"
@@ -1354,8 +1392,12 @@ erDiagram
 | `int_screen_due` | intermediate | 5 | One row per screen with the first day its place may be screened again, were it the last (docs/design/roaster-screen.md, section 3.5), and is_latest on each place's latest. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_features` | intermediate | 29 | One row per screen with its features (docs/design/roaster-screen.md, section 4.1), and is_latest on each place's latest screen. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_home` | intermediate | 3 | One row per screen that read a home page: the first roastery wording and the first wording that the place serves another roaster's coffee (coffeedata.screen_rules.home_signals). | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_home_inputs` | intermediate | 4 | One row per screen that read a home page, with everything a row of int_screen_home is made from. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_origins` | intermediate | 3 | One row per screen and origin country among its named coffees. | unique_key: screen_id, origin_country | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
-| `int_screen_products` | intermediate | 14 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_product_inputs` | intermediate | 12 | One row per product a screen read, with everything a row of int_screen_products is made from. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_products` | intermediate | 15 | One row per product a screen read (stg_screen_products), with what the current rules say of it (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag sizes, and whose name its vendor is. | unique_key: screen_id, product_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
+| `int_screen_products__changes` | intermediate | 16 | Not stated in the model's description. | unique_key: _change_type, screen_id, product_id | [dbt/models/intermediate/int_screen_products.yml](../dbt/models/intermediate/int_screen_products.yml) |
+| `int_screen_products__pending` | intermediate | 13 | Not stated in the model's description. | unique_key: screen_id, product_id | [dbt/models/intermediate/int_screen_products.yml](../dbt/models/intermediate/int_screen_products.yml) |
 | `int_screen_repeats` | intermediate | 2 | One row per screen with an origin country that two or more of its named coffees share. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_screen_tiers` | intermediate | 5 | One row per screen: the tier that coffeedata.screen_rules.tier gives its features. | unique_key: screen_id | [contracts/models/registry.odcs.yaml](../contracts/models/registry.odcs.yaml) |
 | `int_site_probes` | intermediate | 5 | One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable robots.txt stopped. | unique_key (warn, not a key): roaster_id, probed_at | [contracts/models/runs.odcs.yaml](../contracts/models/runs.odcs.yaml) |
@@ -1424,10 +1466,20 @@ erDiagram
 | `int_screen_due.roaster_id` | no |
 | `int_screen_features.batch_id` | no |
 | `int_screen_features.roaster_id` | no |
+| `int_screen_home_inputs.roaster_id` | no |
 | `int_screen_origins.screen_id` | yes |
+| `int_screen_product_inputs.product_id` | yes |
+| `int_screen_product_inputs.roaster_id` | no |
+| `int_screen_product_inputs.screen_id` | yes |
 | `int_screen_products.product_id` | yes |
 | `int_screen_products.roaster_id` | no |
 | `int_screen_products.screen_id` | yes |
+| `int_screen_products__changes.product_id` | yes |
+| `int_screen_products__changes.roaster_id` | no |
+| `int_screen_products__changes.screen_id` | yes |
+| `int_screen_products__pending.product_id` | yes |
+| `int_screen_products__pending.roaster_id` | no |
+| `int_screen_products__pending.screen_id` | yes |
 | `int_site_probes.roaster_id` | no |
 | `int_snapshot_variants.coffee_id` | yes |
 | `int_snapshot_variants.roaster_id` | no |

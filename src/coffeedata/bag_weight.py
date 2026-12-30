@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from .models import parse_grams
 
@@ -552,6 +552,13 @@ def product_grams(
             can = _CAN.search(variants[i][0] or "") or _CAN.search(title or "")
             out[i] = g if keep and not blocked and not (can and not supported) else None
     return out
+
+
+def variant_grams(r: dict[str, Any]) -> dict[str, Any]:
+    """dbt's int_variant_grams: product_grams over a version's options, in the snapshot's order."""
+    options = [(v["title"], v["price"], v["grams"]) for v in r["variants"] or []]
+    grams = product_grams(r["title"], r["body_text"], options, tags=r["tags"], handle=r["handle"])
+    return {"options": len(options), "grams": grams}
 
 
 def _count_bag(

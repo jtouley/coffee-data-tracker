@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-intermediate
 name: Coffee Data intermediate
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -29,6 +29,8 @@ schema:
     value:
       from: int_crawl_rule_inputs
       fingerprint: row_input_hash
+  - property: transform
+    value: {callable: coffee_by_crawl_rule}
   properties:
   - name: input_hash
     logicalType: string

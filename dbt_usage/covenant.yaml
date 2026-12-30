@@ -11,6 +11,8 @@ handwritten: allow
 enum_severity: error
 custom_properties: [audience, consumers, lakeGlob, producer]
 layers:
+  # Never stored: dbt writes these into what reads them, so the masked address stays in the files alone (design section 4).
+  passing: {dir: passing, materialized: ephemeral, reads_lake: true}
   staging: {dir: staging, reads_lake: true}
   intermediate: {dir: intermediate}
   marts: {dir: marts, constraints: true}
@@ -42,10 +44,7 @@ rules:
   a_persons: {arguments: [VARCHAR, BOOLEAN, VARCHAR], returns: BOOLEAN, macro: a_persons, description: "An event of one kind that is no bot's"}
   second_held_back: {arguments: [BIGINT, BIGINT], returns: BOOLEAN, macro: second_held_back, description: A second place to hold back beside a lone small one}
   is_filler_range: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER], returns: BOOLEAN, macro: is_filler_range, description: "Whether a DB-IP row is filler, which names no network's place"}
+  block_start: {arguments: [VARCHAR], returns: VARCHAR, macro: block_start, description: "The first address of a masked prefix's block, 32 hex digits"}
+  block_end: {arguments: [VARCHAR], returns: VARCHAR, macro: block_end, description: "The last address of a masked prefix's block, 32 hex digits"}
   city_name: {arguments: [VARCHAR], returns: VARCHAR, macro: city_name, description: A city's name without its neighbourhood}
-sql_functions: [concat_ws, strip_accents, to_json, concat, regexp_split_to_array]
-# What `covenant lint sql` lets through: the models that stay by hand. Each that is read later has a contract.
-sql:
-  exceptions:
-    - {kind: by_hand, model: stg_usage_ip_prefixes, what: parsing, reason: "the same copy of an event as stg_usage_events, its address alone; covenant would need a base model that names the address"}
-    - {kind: by_hand, model: int_usage_location_agreed, what: parsing, reason: "reads the address, so what it joins it to may stand in no table; a contract would need one for each of the two joins"}
+sql_functions: [concat_ws, strip_accents, to_json, concat, regexp_split_to_array, array_to_string, list_bool_and, string_split, list_concat, range, to_hex, repeat]

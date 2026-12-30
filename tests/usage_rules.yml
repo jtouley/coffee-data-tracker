@@ -438,7 +438,7 @@ unit_tests:
       row there is a real one.
     model: int_usage_location
     given:
-      - input: ref('stg_usage_ip_prefixes')
+      - input: ref('stg_usage_kept_copies')
         format: sql
         rows: |
           select * from (values

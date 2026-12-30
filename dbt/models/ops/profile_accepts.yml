@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: profile_accepts
-    contract_version: 1.3.0
+    contract_version: 1.4.0
   columns:
   - name: overrides
     data_type: bigint

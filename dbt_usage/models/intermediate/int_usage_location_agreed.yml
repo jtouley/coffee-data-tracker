@@ -3,13 +3,13 @@ version: 2
 models:
 - name: int_usage_location_agreed
   description: 'One row per event: the country, region and city that every range overlapping its IP prefix''s
-    block agrees on. By hand: the one model that reads ip_prefix.'
+    block agrees on. Nothing of the address, or of the places its block might be, is kept.'
   config:
     contract:
       enforced: true
   meta:
     contract: int_usage_location_agreed
-    contract_version: 1.0.0
+    contract_version: 2.0.0
   columns:
   - name: event_id
     data_type: varchar

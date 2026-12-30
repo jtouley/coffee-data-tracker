@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-registry
 name: Coffee Data roasters and their screens
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -668,6 +668,43 @@ schema:
       value: >-
         case when tidied.city_tidied is null then 'empty' when exact.places = 1 then 'exact' when exact.places > 1 then
         'exact_ambiguous' when fuzzy.places = 1 then 'fuzzy' else 'none' end
+- name: int_screen_product_inputs
+  physicalName: int_screen_product_inputs
+  physicalType: table
+  description: >-
+    One row per product a screen read, with everything a row of int_screen_products is made from.
+  customProperties:
+  - {property: source, value: stg_screen_products}
+  - property: joins
+    value:
+      place: {model: stg_screen_places, 'on': {roaster_id: roaster_id}}
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+  - name: handle
+  - name: title
+  - name: vendor
+  - name: product_type
+  - name: tags
+  - name: variants
+  - name: body_hash
+  - name: body_text
+  - name: place_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place's name; its domain where it has none.
+    required: true
+    customProperties:
+    - {property: expression, value: "nullif(place.name, '')"}
+    - {property: default, value: {column: roaster_id}}
 - name: int_screen_products
   physicalName: int_screen_products
   physicalType: table
@@ -675,6 +712,12 @@ schema:
     One row per product a screen read (stg_screen_products), with what the current rules say of it
     (coffeedata.screen_rules.product_signals): coffee or not, named as coffee, wholesale, roast level, origin, bag
     sizes, and whose name its vendor is. Rules only: no verdict is read. Private, as stg_screens.
+  customProperties:
+  - {property: incremental, value: {from: int_screen_product_inputs, fingerprint: row_input_hash}}
+  - property: transform
+    value:
+      callable: screened_product
+      beside: {registry: {model: int_registry, columns: [roaster_name]}}
   properties:
   - name: screen_id
     logicalType: string
@@ -754,12 +797,51 @@ schema:
     description: >-
       The currencies its options are priced in, as stated.
     items: {logicalType: string}
+  - name: row_input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The hash of the row's input, from covenant: a row whose input has the same one is kept as it is.
+    required: true
+- name: int_screen_home_inputs
+  physicalName: int_screen_home_inputs
+  physicalType: table
+  description: >-
+    One row per screen that read a home page, with everything a row of int_screen_home is made from.
+  customProperties:
+  - {property: source, value: stg_screens}
+  - {property: filter, value: home_text is not null}
+  - property: joins
+    value:
+      place: {model: stg_screen_places, 'on': {roaster_id: roaster_id}}
+  properties:
+  - name: screen_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: home_text
+  - name: place_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place's name; its domain where it has none.
+    required: true
+    customProperties:
+    - {property: expression, value: "nullif(place.name, '')"}
+    - {property: default, value: {column: roaster_id}}
 - name: int_screen_home
   physicalName: int_screen_home
   physicalType: table
   description: >-
     One row per screen that read a home page: the first roastery wording and the first wording that the place serves
     another roaster's coffee (coffeedata.screen_rules.home_signals). Read from the home page's own text only.
+  customProperties:
+  - {property: source, value: int_screen_home_inputs}
+  - property: transform
+    value:
+      callable: screened_home
+      beside: {registry: {model: int_registry, columns: [roaster_name]}}
   properties:
   - name: screen_id
     logicalType: string
@@ -1252,6 +1334,9 @@ schema:
   description: >-
     One row per screen: the tier that coffeedata.screen_rules.tier gives its features. The rule stays in Python, where
     the evaluation compares it with other thresholds (eval/roaster_screen/screen_eval.py).
+  customProperties:
+  - {property: source, value: int_screen_features}
+  - {property: transform, value: {callable: screen_tier}}
   properties:
   - name: screen_id
     logicalType: string

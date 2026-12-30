@@ -67,6 +67,14 @@ build:
   packages: [coffeedata]
   pinned: [config]
   command: coffeedata build
+# The rules of src/coffeedata that a contract may name under `transform`: covenant writes the dbt model that calls one.
+transforms:
+  classified: "coffeedata.products:classified"
+  coffee_by_crawl_rule: "coffeedata.products:coffee_by_crawl_rule"
+  screen_tier: "coffeedata.screen_verdict:tiered"
+  screened_home: "coffeedata.screen_rules:screened_home"
+  screened_product: "coffeedata.screen_rules:screened_product"
+  variant_grams: "coffeedata.bag_weight:variant_grams"
 # The private dataset the jobs write and the readers read. `coffeedata` puts the lake in use here (build.project): the
 # dataset COFFEEDATA_LAKE names, or a folder.
 remote:
@@ -171,21 +179,6 @@ rules:
     returns: BOOLEAN
     macro: is_current
     description: Whether a coffee is listed now, not in the roaster's archived back catalog
-  high_price:
-    arguments: [DOUBLE]
-    returns: DOUBLE
-    macro: high_price
-    description: The 90th percentile of the prices per 100 g of a group of coffees, to the cent
-  low_price:
-    arguments: [DOUBLE]
-    returns: DOUBLE
-    macro: low_price
-    description: The 10th percentile of the prices per 100 g of a group of coffees, to the cent
-  middle_price:
-    arguments: [DOUBLE]
-    returns: DOUBLE
-    macro: middle_price
-    description: The median of the prices per 100 g of a group of coffees, to the cent
   is_open_record_source:
     arguments: [VARCHAR]
     returns: BOOLEAN
@@ -246,11 +239,6 @@ rules:
     returns: BOOLEAN
     macro: suspect_run
     description: Whether a roaster-week's catalog looks broken beside its last counted weeks
-  to_millionths:
-    arguments: [DOUBLE]
-    returns: DOUBLE
-    macro: to_millionths
-    description: A share or a ratio with 6 decimals, a half going up
   wilson_high:
     arguments: [BIGINT, BIGINT]
     returns: DOUBLE
@@ -265,10 +253,4 @@ rules:
 sql:
   exceptions:
     - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
-    - {kind: by_hand, model: int_crawl_rule_coffees, what: package, reason: the coffee rule as the crawl reads it}
-    - {kind: by_hand, model: int_products, what: package, reason: "the coffee rule, a product's facts and its flavors"}
-    - {kind: by_hand, model: int_screen_home, what: package, reason: what a home page says of the roaster it is of}
-    - {kind: by_hand, model: int_screen_products, what: package, reason: the coffee rule on what a screen read}
-    - {kind: by_hand, model: int_variant_grams, what: package, reason: "reads a bag's weight out of its title and options"}
-    - {kind: by_hand, model: int_screen_tiers, what: package, reason: "the screen's score, which the evaluation works out too"}
     - {kind: form, model: macro is_preorder, what: type, reason: "a ship date inside a shop's own tag; one that is no date says nothing"}

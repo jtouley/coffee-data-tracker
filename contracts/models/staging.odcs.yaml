@@ -6,7 +6,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-staging
 name: Coffee Data products and bag weights
-version: 2.1.0
+version: 2.2.0
 status: active
 domain: coffee
 tags:
@@ -30,6 +30,8 @@ schema:
     value:
       from: int_product_rule_inputs
       fingerprint: row_input_hash
+  - property: transform
+    value: {callable: classified}
   properties:
   - name: input_hash
     logicalType: string
@@ -194,6 +196,8 @@ schema:
     value:
       from: int_variant_grams_inputs
       fingerprint: row_input_hash
+  - property: transform
+    value: {callable: variant_grams}
   properties:
   - name: grams_key
     logicalType: string

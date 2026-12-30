@@ -1,8 +1,3 @@
-{# A share or a ratio with 6 decimals. #}
-{% macro to_millionths(value) -%}
-{{ covenant_round(value, 6) }}
-{%- endmacro %}
-
 {# The Wilson 95% interval of the share `ok` of `total` (1.959964 is the normal's 97.5% point). #}
 {% macro wilson_low(ok, total) -%}
 {{ wilson_bound(ok, total, '-') }}

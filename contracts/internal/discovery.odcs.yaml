@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-discovery
-version: 1.2.1
+version: 1.2.2
 name: Coffee Data internal discovery contract
 status: active
 domain: coffee
@@ -157,7 +157,7 @@ schema:
       value: the writers (Lake.write, Lake.write_partition write new files only)
   customProperties:
   - property: noKey
-    value: no rows yet, so whether a run can record a place twice is not known
+    value: one row per website domain and run is what the writers mean, and no check has held stored rows to it yet
   - property: lakeGlob
     value: candidates/*/*.parquet
 - name: probes

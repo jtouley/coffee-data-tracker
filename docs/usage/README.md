@@ -36,7 +36,8 @@ Without either, no click is checked and every word counts as unknown, so every q
 | Layer | Model | Grain |
 |---|---|---|
 | staging | `stg_usage_events` | event (dedup by `event_id`), every raw column but the IP prefix |
-| staging | `stg_usage_ip_prefixes` | event: its prefix only (read only by `int_usage_location_agreed`) |
+| passing | `stg_usage_kept_copies` | event: the one copy that counts, as sent, with its prefix. Never stored |
+| passing | `int_usage_blocks` | event: the block its prefix stands for (read only by `int_usage_location_agreed`). Never stored |
 | staging | `stg_geo_ranges`, `stg_geo_cities` | the two locked geo files |
 | staging | `stg_usage_catalog` | the served release's roaster and coffee ids and their words |
 | staging | `ops_usage_build` | locked geo file: its release and sha256 |
@@ -56,11 +57,12 @@ Without either, no click is checked and every word counts as unknown, so every q
 | marts | `mart_click_context_weekly` | week, roaster_id, context_kind, context_value |
 
 Between these, covenant writes a model for each step of a report's rule (`int_usage_*`), from the contracts in
-`dbt_usage/contracts/`: each names its grain. The models by hand are in `covenant.yaml` under `sql.exceptions`, each
-with its reason. Some steps hold searches as typed; they are in the private database only, as `stg_usage_events` is.
+`dbt_usage/contracts/`: each names its grain. None is SQL by hand, which `covenant lint sql` refuses. Some steps hold
+searches as typed; they are in the private database only, as `stg_usage_events` is.
 
 A build is handed its files, and `dbt_usage/contracts/handed_files.odcs.yaml` says what stands in those that are no
-events. `stg_usage_ip_prefixes` is ephemeral: dbt writes it into its one reader, so the prefix stays in raw alone.
+events. The models of `dbt_usage/models/passing` are ephemeral: dbt writes them into what reads them, so the prefix
+stays in raw alone, and covenant keeps their rows out of logs, reports and tables of failing rows.
 
 Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combination, source, medium, campaign or
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last

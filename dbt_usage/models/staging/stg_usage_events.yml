@@ -3,13 +3,14 @@ version: 2
 models:
 - name: stg_usage_events
   description: One row per event the collector stored (raw, design section 0), deduplicated by event_id,
-    with every raw column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_ip_prefixes).
+    with every raw column but the IP prefix. Bots stay, flagged. The IP prefix is left out (stg_usage_kept_copies
+    has it).
   config:
     contract:
       enforced: true
   meta:
     contract: stg_usage_events
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: event_id
     data_type: varchar

@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: importers-by-hand
 name: 'Importers: what the package''s code reads'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -22,6 +22,9 @@ schema:
   physicalType: table
   description: The fields each lot's page states, read from its cells by importers.stated, the code the weekly snapshot
     uses to check a page. Royal's listing states only its name this way; int_royal_rules reads the rest.
+  customProperties:
+  - {property: source, value: stg_importer_lots}
+  - {property: transform, value: {callable: stated}}
   properties:
   - name: week
     logicalType: date

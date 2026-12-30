@@ -210,6 +210,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Changed
 
+- **covenant writes the seven dbt models that call our Python rules,** from `transform` in their contracts. The rows are the
+  same. The rules' functions stand beside the rules, in `products`, `bag_weight`, `screen_rules`, `screen_verdict` and
+  `importers`, and each column's type stands in its contract alone.
 - **[covenant](https://github.com/jtouley/covenant) writes the generated dbt models and runs the code gates,** in place of
   `src/coffeedata/dbt_codegen.py` and four hooks. It is a development tool: no image has it. The same tables come out,
   row by row. Nine tests have other names (`odcs__*__enum_*`, `unique_key_*`), eight internal contracts a new minor

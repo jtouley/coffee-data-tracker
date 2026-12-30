@@ -8,7 +8,8 @@ models:
   config: {}
   meta:
     contract: int_screen_home
-    contract_version: 1.0.0
+    contract_version: 1.1.0
+    callable: coffeedata.screen_rules:screened_home
   columns:
   - name: screen_id
     data_type: varchar

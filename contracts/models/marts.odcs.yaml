@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.5.0
+version: 1.6.0
 status: active
 domain: coffee
 tags:
@@ -557,19 +557,22 @@ schema:
     physicalType: double
     description: Median price per 100 g, USD, rounded to a cent; half a cent goes up.
     customProperties:
-    - {property: expression, value: middle_price(price_per_100g)}
+    - {property: measure, value: {median: price_per_100g}}
+    - {property: rounded, value: 2}
   - name: p10_price_per_100g
     logicalType: number
     physicalType: double
     description: 10th percentile price per 100 g, USD.
     customProperties:
-    - {property: expression, value: low_price(price_per_100g)}
+    - {property: measure, value: {quantile: price_per_100g, at: 0.1}}
+    - {property: rounded, value: 2}
   - name: p90_price_per_100g
     logicalType: number
     physicalType: double
     description: 90th percentile price per 100 g, USD.
     customProperties:
-    - {property: expression, value: high_price(price_per_100g)}
+    - {property: measure, value: {quantile: price_per_100g, at: 0.9}}
+    - {property: rounded, value: 2}
   - name: top_notes_for_origin
     logicalType: array
     physicalType: varchar[]
