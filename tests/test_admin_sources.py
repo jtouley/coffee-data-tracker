@@ -50,7 +50,7 @@ def test_the_source_list_its_counts_changes_and_filters(tmp_path, lake, pg_url):
     _, c, _ = make(tmp_path, lake.root, pg_url)
     page = c.get("/part/sources").text
     assert (
-        "4 to review of 6 places" in page
+        "4 unmarked of 6 places" in page
         and "2 roasters from the registry · 0 flagged as roasters · 0 flagged as not roasters" in page
     )
     assert (
@@ -304,3 +304,83 @@ def test_undo_of_a_repeated_not_a_roaster_flag_keeps_the_earlier_flags_coffees_o
     assert u.json()["reverted"] == ["good.example"] and u.json()["excluded"] == 2
     assert cp.source_flags(["good.example"])["good.example"]["flag"] == "not_roaster"
     assert _excluded(tmp_path, c, fake, "k4") == {"c1", "c2"}
+
+
+REVIEW = (
+    {"roaster_id": "good.example", "name": "x", "city": "x", "state": "OR", "found": "It roasts.", "why": "In the registry.", "checked": "2026-12-30"},
+    {"roaster_id": "tea.example", "name": "x", "city": "x", "state": "x", "found": "Sells <b>bags</b>.", "why": "No roaster named.", "checked": "2026-12-30"},
+    {"roaster_id": "unlisted.example", "name": "Unlisted Coffee", "city": "Maui", "state": "HI", "found": "Its own bags.", "why": "Unclear.", "checked": "2026-12-30"},
+)  # fmt: skip
+
+
+def test_the_review_list_each_place_its_evidence_and_the_owners_answer(tmp_path, lake, pg_url):
+    app, c, _ = make(tmp_path, lake.root, pg_url, review=REVIEW)
+    page = c.get("/part/sources").text
+    # a place discovery hasn't listed is on the page too; one in the registry needs no review
+    assert "5 unmarked of 7 places" in page and "A check couldn’t settle 2 places" in page
+    assert page.count('<span class="status">Needs review</span>') == 2 * 2  # both layouts, both places
+    assert c.get("/part/sources?status=needs+review").text.count("<tr data-row>") == 2
+
+    def view():
+        return c.get("/part/sources?view=review").text
+
+    v = view()
+    assert "2 of 3 left to review" in v and "Already in the registry" in v and "Sells &lt;b&gt;bags" in v
+    assert v.index("Good Coffee") < v.index("Tea Corner") < v.index("Unlisted Coffee")
+    assert 'href="https://unlisted.example/"' in v and "javascript:" not in v
+    assert (
+        "on the 1st, to list it" in v
+    )  # one isn't listed: its mark waits for discovery, and the page says so
+    one = {"key": "r1", "flag": "roaster", "items": [{"roaster_id": "unlisted.example", "seen": None}]}
+    batch = post(c, "/api/sources/flags", one).json()["batch_id"]
+    assert "1 of 3 left to review" in view() and "Clear answer: Unlisted Coffee" in view()
+    # no Pull now for a place no list has: neither the probe nor the crawl would know it
+    assert "data-pull-one" not in c.get("/part/sources?q=unlisted").text
+    plan = post(c, "/api/jobs/pull/plan", {"key": "r9", "roasters": "unlisted.example"}).json()
+    assert ["discovery" in r for r in plan["refusals"]] == [True]  # the action bar's Pull now is refused too
+    doc = post(c, "/api/drafts", {"key": "r2"}).json()
+    snap = json.loads((tmp_path / "snapshots" / decisions.key(doc["snapshot_id"])).read_text())
+    assert decisions.source_roasters(snap) == ["unlisted.example"]
+    clear = {"key": "r3", "flag": "unreviewed", "items": [{"roaster_id": "unlisted.example", "seen": batch}]}
+    assert post(c, "/api/sources/flags", clear).status_code == 200
+    assert "2 of 3 left to review" in view()
+    # a place in the registry whose flag was cleared has nothing to clear
+    for k, flag in (("r4", "roaster"), ("r5", "unreviewed")):
+        batch = post(c, "/api/sources/flags", {"key": k, "flag": flag, "items": [
+            {"roaster_id": "good.example", "seen": None if k == "r4" else batch}]}).json()["batch_id"]  # fmt: skip
+    assert "Already in the registry" in view() and "Clear answer: Good Coffee" not in view()
+    assert {a["action"] for a in audit(app)} >= {"source_flag"}
+
+
+def test_a_reviewed_place_joins_the_registry_once_discovery_lists_it(tmp_path, lake):
+    from coffeedata import registry
+
+    w = Lake(str(lake.root))
+    doc = decisions.snapshot("s1", "2026-11-02T00:00:00Z", [], sources=["later.example"])
+
+    def ids():
+        now = registry._current(w, registry.SEED, decisions.source_roasters(doc))
+        return {r.roaster.roaster_id for r in now}
+
+    assert "later.example" not in ids()
+    w.write("candidates", "candidates/source=overture/r3.parquet", [place("later.example", "Later", at=RUN2)])
+    assert "later.example" in ids()
+
+
+def test_the_shipped_review_list_is_checked(tmp_path):
+    from admin.sources import review_places
+
+    assert len(review_places()) == 7
+    for bad in (
+        [dict(REVIEW[0], why=" ")],
+        [REVIEW[2], REVIEW[2]],
+        [dict(REVIEW[2], roaster_id="https://x.example/a")],
+    ):
+        f = tmp_path / "bad.json"
+        f.write_text(json.dumps(bad))
+        with pytest.raises(ValueError, match="bad.json"):
+            review_places(f)
+    for bad in ({}, [1], [dict(REVIEW[0], checked="soon")]):
+        f.write_text(json.dumps(bad))
+        with pytest.raises(ValueError):
+            review_places(f)

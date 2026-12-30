@@ -327,7 +327,7 @@ through the unreviewed cafés whose names say "roast".
   on the row) shows a sticky action bar at the bottom: "N selected · Roaster · Not a roaster · Clear". That is the
   main path, for one place or many. Each row's ⋯ menu has the same actions for that place, Clear the flag on an
   explicit flag, and Open site. Undo is in the outcome line.
-- **One count line.** "N to review of M places · new and gone in the latest run", then one small line of the other
+- **One count line.** "N unmarked of M places · new and gone in the latest run", then one small line of the other
   statuses. The Status and Tag facets carry the per-status and per-tag counts.
 - **No "add a roaster" form:** discovery lists about 47,000 places; search, then flag.
 - **Inherited is a status, not a flag.** Nothing happens to a registry roaster unless the owner flags one.
@@ -350,6 +350,17 @@ light and dark:
   Search button is hidden there. The panel's actions fell below the fold on a phone sheet; they are sticky at its
   foot. The action bar wrapped Clear to a second line at 390 px; it fits one line. On a desktop the status sat far
   from its row's ⋯; it is right-aligned beside it.
+
+### Needs review
+
+The owner asked for a place to read the shops a check couldn't settle, with their addresses, and decide each one.
+- **Its own view, not a filter on the table.** Each place carries two sentences of evidence, which a 44 px row can't
+  show. So it is one table of wrapped cells (Place, Website, What we found, Why it's unclear, Your answer), stacked
+  on a phone like Release's review list.
+- **The answers are on the row** (the rule against row buttons is for the 47,000-place table): here each row exists
+  to be answered. Both weigh the same, as neither is the likelier answer.
+- **A decided place stays on its line** with its answer and Clear answer, so nothing jumps while you work down the list. The
+  count says how many are left.
 
 ### The owner's two decisions
 

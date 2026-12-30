@@ -355,3 +355,19 @@ tr.total > :is(th, td) { font-weight: 600; border-top: 1px solid var(--control);
 details.attempts > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 759px) { table.stack td.full:empty { display: none; } }
 table.vs tbody th .st { margin-inline-start: 6px; }
+
+/* Sources' Needs review: evidence to read, so every cell wraps; the web address keeps one line; the two answers side
+   by side. On a phone the table stacks (above), and both answers fit one line. */
+table.places { width: 100%; font-size: 0.9375rem; line-height: 1.45; margin-top: 16px; }
+table.places :is(th, td) { padding-block: 12px; }
+table.places tbody th { white-space: normal; min-width: 9rem; font-weight: 600; }
+table.places tbody th .meta { display: block; font-weight: 400; }
+table.places tbody th:focus { outline: 2px solid var(--accent); outline-offset: 4px; }
+.sources-review a.back { min-height: 44px; display: inline-flex; align-items: center; }
+table.places td.site { white-space: nowrap; }
+table.places td.call { white-space: nowrap; min-width: 0; width: 1%; }
+table.places td.call .inline-form + .inline-form .btn { margin-inline-start: 8px; }
+@media (max-width: 759px) {
+  table.places tr { padding-block: 16px; gap: 8px; }
+  table.places td.site a.ev { min-height: 44px; display: inline-flex; align-items: center; }
+}
