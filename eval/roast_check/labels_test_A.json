@@ -1,0 +1,1747 @@
+[
+{
+"id": "rc-00795ec0",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-00ce9b66",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-013cff1f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-014b8d0f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-0197c8ec",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-01a2048a",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-01e6b427",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-0281fea2",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-02b95bc6",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-042fc722",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-04d39414",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-05be9d81",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-06f39345",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-070be5cf",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-07f99cbb",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-0a13e071",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-0a523f9b",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-0b4178cb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-0b5a0e98",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-0b6916cb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-0d187ebc",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-0d7635c3",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-0e02af15",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-0fff181d",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-11a336bb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-132e0c5e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-136ca576",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-14c454c9",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-14f466eb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-152679d5",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-163c0080",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-17936d45",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-18fb0fad",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-1908943c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-1c139d7d",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-1de5a1bb",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-1ecdb56b",
+"label": "unsure",
+"kind": "other"
+},
+{
+"id": "rc-1f86b47a",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-2180a6b5",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-21940159",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-2364d253",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-252b8dcd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-254ff7d6",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-255a8b08",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-25d402ef",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-260d6743",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-267013bd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-27125e21",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-276bc138",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-27e76c0d",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-2837693e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-28aeee51",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-2906be49",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-2a46a254",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-2a5e115e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-2ae0e9ce",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-2b5c208c",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-307a543a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-30a4c56e",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-31019393",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-318eed1b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-31ebdab6",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-321c75cf",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-335f89f5",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-34c3f3f6",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-35900b39",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-361e9129",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-362d7023",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-37ffce5f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3849e3d5",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-397b4b22",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-39f6b9b1",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3a813d24",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3aa4aadc",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3b0a6c0f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3b4dd0ff",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3b5cdce0",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3b5e575c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3bb2a323",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3cd886fd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3dd45b73",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3ec57323",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3ed0f8fc",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-3f007021",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-3fbb9db9",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-3ff69f71",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-43ca5c5a",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-44175975",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-44a4fd12",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-44b40efa",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-452c76ef",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-4702e30b",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-4729d98c",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-48011f18",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-48e862bd",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-49736c23",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-49accef3",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-49b72058",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-4a6a55dd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-4a88fb24",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-4bbe36ac",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-4be71e30",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-4cac0740",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-4e7acddd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-4f8bdce7",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-4fabdb23",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-52157b4f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-528288a2",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-54f0fa22",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-5523dfcb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-55721c83",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-55bbcc84",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-55fd5bc3",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-56234469",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-57798463",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-5780a8d7",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-579d35c2",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-57efb269",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-57f20402",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-58856d76",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-58eeb3a4",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-5a1d1eb0",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-5a69b190",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-5a97ed9b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-5e517f87",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-5f71af87",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-5faf55e3",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-6141f6f5",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-61518002",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-61d384fd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-61ec3725",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-63fd8235",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-646dfcdc",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-6499f907",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-65d7e47f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-66caea27",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-67c8da47",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-67ed71da",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-68a09e3c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-6942d396",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-69e6941b",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-6a3eb4f9",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-6ccb53eb",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-6e94622a",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-6e9c02c7",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-6f0db7ec",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-6f66f2f7",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-709387e0",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-7176097b",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-71875e93",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-726b2844",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-72c214c1",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-76895540",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-76942393",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-76f57ca8",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-777ef417",
+"label": "unsure",
+"kind": "other"
+},
+{
+"id": "rc-77f83f0b",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-78118508",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-7a024100",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-7a5cff1f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-7a733911",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-7b4c07a3",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-7c819f62",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-7e83aed6",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-7f1214aa",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-801842ef",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-80f34fc6",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-82463d87",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-82d4c902",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-835b9398",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-8441847e",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8503cb18",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-8552952d",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-858b51c4",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-85d55acb",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-86a15dc0",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-870f97ee",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-87efd384",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-882406cd",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-88999072",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-88a150d8",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-88ef0a15",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-8963d870",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-89ecb80d",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8a3b3fe8",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8ab53849",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-8abf70d4",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8aee4701",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-8ccfd8f1",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-8db2f891",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-8e792464",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8f377884",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-8f471228",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-91b32848",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-91f6d0a9",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-91fcf3b3",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-92ca1e7c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9396b936",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-93bad485",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-965e996c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9732657c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9780172a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-98ea1c1e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-994d0e8d",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-99f7ae93",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-9a1a10fd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-9a537944",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9ae93130",
+"label": "unsure",
+"kind": "cafe"
+},
+{
+"id": "rc-9be8ff2f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9d76373c",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-9e1f8784",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-a040eb71",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-a0dca417",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-a12011e2",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-a21ccf46",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-a29bbb2d",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-a36d022f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-a3b4da70",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-a4d2eec9",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-a543dac5",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-a620d270",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-a8dc268d",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-a9c311b6",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-aa3095b6",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-ab4fa901",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-ab67f9ad",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ac1abb65",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-acbad325",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-acbea9a8",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-ae36601a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-af4aadf2",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-af5df4da",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-afbcf6ce",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-afcadb68",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b1255e6e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b1dcb197",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b1e8d3cb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b223dd8f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b404ddfb",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b43f37eb",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b46cce7a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b5ccf3f8",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-b61824d1",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b652ede4",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-b673a58e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b6d95cad",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-b6df005a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b7eb844b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b9274bbe",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-b9f1ae23",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-baa9c7c6",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-bf791c4f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c050d78d",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c0611059",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c20a60ae",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-c32ec616",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c4411b08",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-c4b88abb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c53f23b5",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c590dbd2",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c5e5966a",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c621fc23",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c7302cd6",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-c75ee7e1",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c7b4eda2",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-c8070a8e",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c8637e11",
+"label": "unsure",
+"kind": "roaster"
+},
+{
+"id": "rc-c8bdf845",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c8ce30b6",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c90d58d4",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c934c18b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c95233f4",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-c9984546",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-c9dbf04a",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-ca8b707f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-cb74a182",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-cbdc56d2",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-cc5acf85",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-cc5ba9e9",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-cd0b1faf",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ce6a9c68",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-cf62b6d6",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-cfa4243b",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-d07c59e3",
+"label": "out_of_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-d081620b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-d084756a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-d0c64a59",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-d252181b",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-d2b7fa6a",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-d3da8e10",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-d5b52916",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-d9063294",
+"label": "unsure",
+"kind": "cafe"
+},
+{
+"id": "rc-d943ddcb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-d9d2242d",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-da1bad13",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-da8327a2",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-dad60f88",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-dc412c46",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-dc5099bb",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-dcf3c4ef",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-dd25f9da",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-de0bb58b",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-df6126e5",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-e088a533",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-e18d1596",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-e26156c8",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-e3312124",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-e3a9a321",
+"label": "unsure",
+"kind": "cafe"
+},
+{
+"id": "rc-e3b1b840",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-e4eea47b",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-e64161b8",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-e70c73fc",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-e765d5b8",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-e76c8c96",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-e788734c",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-e78dcf0f",
+"label": "unsure",
+"kind": "other"
+},
+{
+"id": "rc-e91d5c97",
+"label": "unsure",
+"kind": "reseller"
+},
+{
+"id": "rc-eba73f8d",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-ebe2baaa",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ec5f04f4",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ecae0274",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ed1c9c9e",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-ed3458c9",
+"label": "out_of_scope",
+"kind": "reseller"
+},
+{
+"id": "rc-edb4ae56",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-eecca55c",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-ef730b1c",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-efa889f7",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f0a9dbcd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f11ba26f",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f18af71e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f1e76771",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f44adfbb",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f5b2def8",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-f5cf5ecf",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f64e24c5",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f659b28f",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f67dd74b",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-f6bd4990",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f77bcab2",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f89c1bdc",
+"label": "in_scope",
+"kind": "roaster"
+},
+{
+"id": "rc-f8fea152",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-f916b666",
+"label": "out_of_scope",
+"kind": "other"
+},
+{
+"id": "rc-fad38cfa",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fb24fe0e",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fcd575ea",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fd2745bb",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fdad9457",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fdc783dd",
+"label": "out_of_scope",
+"kind": "cafe"
+},
+{
+"id": "rc-fee27874",
+"label": "out_of_scope",
+"kind": "cafe"
+}
+]
