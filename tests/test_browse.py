@@ -454,6 +454,29 @@ def test_flavors_decaf_processes_and_roasts_count_their_own_rows(tmp_path, monke
     assert not (small / "decaf").exists()
 
 
+def test_pages_say_what_a_process_or_roast_groups(tmp_path):
+    """extract.py counts wet-hulled as honey and medium-dark as dark: a page says so, and Indonesia has no honey page."""
+    out = build(
+        tmp_path,
+        [
+            *coffees(30, 15, origin_country="Indonesia", process="honey", roast_level="dark"),
+            *coffees(
+                25, 12, origin_country="Kenya", process="honey", roast_level="light", roaster_state="OH"
+            ),
+        ],
+    )
+    pages = generated(out)
+    assert "origins/kenya/honey/" in pages and "origins/indonesia/" in pages
+    assert "origins/indonesia/honey/" not in pages
+    assert (
+        "indonesia/honey/" not in "".join(html_of(out, p) for p in pages) + (out / "sitemap.xml").read_text()
+    )
+    for path in ("origins/kenya/honey/", "processes/honey/"):
+        assert browse.GROUPED["honey"] in html_of(out, path)
+    assert "medium-dark" in html_of(out, "roasts/dark/") and "light-medium" in html_of(out, "roasts/light/")
+    assert "All roasters with coffee in stock" in html_of(out, "roasters/")
+
+
 def test_decaf_pages_are_held_back_and_removed(tmp_path, monkeypatch):
     """Off until is_decaf is right (#401, #402): no page, link or sitemap entry, and an earlier build's are deleted."""
     rows = coffees(30, 15, origin_country="Colombia", is_decaf=True)

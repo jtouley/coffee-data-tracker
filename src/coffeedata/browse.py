@@ -45,6 +45,15 @@ MAX_COFFEES, MAX_ROASTERS = 50, 300  # the longest tables a page carries; the ca
 MAX_MIX = 10  # the most origins, or flavors, a page's mix lists
 # The processes with a page: extract.py's, less "other", which is a remainder and not something to look for.
 PROCESSES = ("washed", "natural", "honey", "anaerobic")
+# What extract.py's _PROCESS and _ROAST group under one word, said on the pages that count it.
+GROUPED = {
+    "honey": "Honey here also counts pulped natural, semi-washed and wet-hulled coffees.",
+    "anaerobic": "Anaerobic here also counts carbonic maceration and co-fermented coffees, washed or natural.",
+    "light": "Light here also counts most coffees called light-medium.",
+    "dark": "Dark here also counts most coffees called medium-dark, French or Italian roast.",
+}
+# No page: Indonesia's "honey" is mostly wet-hulled, a different process with no value of its own yet (#252).
+NO_PROCESS_PAGE = {("Indonesia", "honey")}
 ROASTS = ("light", "medium", "dark")
 # Off until is_decaf can be trusted (#401, #402): a store's "decaf" tag marks coffees also sold as regular.
 DECAF_PAGES = False
@@ -221,7 +230,8 @@ class Pages:
             (iso, process): Group(f"{origin.path}{process}/", f"{process.capitalize()} {origin.name}", rows)
             for iso, origin in self.origin_pages.items()
             for process in PROCESSES
-            if has_page(rows := [r for r in origin.rows if r["process"] == process])
+            if (iso, process) not in NO_PROCESS_PAGE
+            and has_page(rows := [r for r in origin.rows if r["process"] == process])
         }
         by_state: dict[str, list[dict]] = defaultdict(list)
         for r in self.listed:
@@ -358,8 +368,9 @@ def process_page(pages: Pages, iso: str, process: str) -> dict:
         "facts": f,
         "h1": f"{label} coffee",
         "title": f"{label} coffee from US roasters",
-        "lead": f"{f['in_stock']:,} single-origin {origin.name} coffees listed as {process}, in stock from"
+        "lead": f"{f['in_stock']:,} single-origin {origin.name} coffees counted as {process}, in stock from"
         f" {f['roasters']:,} US roasters",
+        "partial": GROUPED.get(process),
         "crumbs": [("Origins", "origins/"), (origin.name, origin.path), (process.capitalize(), group.path)],
         "about": {"@type": "Country", "name": origin.name},
         "table": coffee_table(group.rows, pages.release),
@@ -437,7 +448,8 @@ def by_process_page(pages: Pages, process: str) -> dict:
         group,
         h1=f"{group.name} coffee",
         title=f"{group.name} process coffee from US roasters",
-        what=f"single-origin coffees listed as {process},",
+        what=f"single-origin coffees counted as {process},",
+        partial=GROUPED.get(process),
         crumbs=[("Processes", "processes/"), (group.name, group.path)],
         near=[g for p, g in pages.processes.items() if p != process],
         single=True,  # as the home page's process chart counts them
@@ -451,8 +463,8 @@ def roast_page(pages: Pages, roast: str) -> dict:
         group,
         h1=f"{group.name} roast coffee",
         title=f"{group.name} roast coffee from US roasters",
-        what=f"coffees listed as {roast} roast,",
-        partial="Roasters choose these words themselves, so one roaster’s medium can be another’s dark.",
+        what=f"coffees counted as {roast} roast,",
+        partial=f"{GROUPED.get(roast, '')} Roasters choose their own words, so one’s medium can be another’s dark.".strip(),
         crumbs=[("Roasts", "roasts/"), (group.name, group.path)],
         near=[g for r, g in pages.roasts.items() if r != roast],
     )
@@ -466,7 +478,7 @@ def flavor_page(pages: Pages, slug: str) -> dict:
         h1=f"Coffee with {group.name} notes",
         title=f"{group.name.capitalize()} coffee: tasting notes at US roasters",
         what=f"coffees with {group.name} among their tasting notes,",
-        partial=f"Only coffees whose roaster lists “{group.name}” itself count here, not longer or similar notes."
+        partial=f"These coffees have “{group.name}” as a tasting note of its own, not only as part of a longer one."
         " Some may be flavored coffees, so check the roaster’s page.",
         describe="The roasters’ own words. Some may be flavored.",
         flavor=slug,
@@ -581,7 +593,7 @@ def roasters_hub(pages: Pages) -> dict:
         "crumbs": [("Roasters", "roasters/")],
         "table": hub_rows(pages.state_pages),
         "children": {},
-        "total": {"name": "All roasters in the registry", "facts": f},
+        "total": {"name": "All roasters with coffee in stock", "facts": f},
         "rest": [g.name for code, g in pages.states.items() if code not in pages.state_pages],
     }
 
