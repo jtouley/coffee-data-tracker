@@ -1,0 +1,16 @@
+name: Add several roasters
+description: Add a list of roasters' websites to the registry. Processed automatically.
+title: "roasters"
+labels: [roaster]
+body:
+  - type: textarea
+    id: roasters
+    attributes:
+      label: Roasters
+      description: >-
+        One roaster a line: website, name, state, city. City is optional. Put a name that has a comma in quotes.
+        If a line can't be used, nothing is added and the reply says which.
+      placeholder: |
+        example.coffee, Example Coffee, OR, Portland
+        shop.example.com, "Example, Bean and Co", Vermont
+    validations: {required: true}
