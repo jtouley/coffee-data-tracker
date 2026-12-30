@@ -661,7 +661,7 @@ class ControlPlane:
             stale = [p for p in places if (now.get(p) or {}).get("batch_id") != seen.get(p)]
             if stale:
                 raise Conflict(
-                    f"{len(stale)} of these were flagged since the page was loaded: reload and flag again"
+                    "Not saved: already answered in another tab. The page now shows the latest answers."
                 )
             # A place already flagged this way is left as it is (a bulk selection can mix them in). Flagging it again
             # would revert its earlier batch's excludes and exclude only the coffees the served build still has:

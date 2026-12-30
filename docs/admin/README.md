@@ -117,6 +117,12 @@ way the Catalog does, and searches and pages there (100 rows a page; about 47,00
   decision for each of the store's coffees in the served release (grouped under the flag's batch). Undo restores the
   flag and the coffees; flagging it Roaster or clearing the flag reverts the exclusions, and undoing that excludes
   them again.
+- **Needs review** (`/sources?view=review`, linked from a notice at the top of Sources). The places a check couldn't
+  settle, each with its web address, what the check found and why that wasn't enough. The owner marks each Roaster or
+  Not a roaster: the same flags as above, with Undo, and Clear answer on a decided place. The list is
+  `admin/review_places.json`, checked when the admin starts. It holds evidence only, never an answer. A place on it
+  that discovery hasn't listed shows too; marked Roaster, it joins the registry once `candidates` has it (the
+  discovery run on the 1st), and Pull now is refused before that.
 - **Pull now.** The action bar (for the selected places) and a Roaster place's ⋯ menu offer Pull now. It is one
   Cloud Run job, `pull` (`coffeedata pull --only <domains> --run-date <week>`, then a publish of its probe rows):
   it probes the places, then crawls each one that answered with a storefront, counted, on its platform's connector,

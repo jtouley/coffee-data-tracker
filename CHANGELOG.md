@@ -18,6 +18,9 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- Add many roasters at once: the "Add several roasters" form, or `coffeedata add-roaster --list <file>`, takes one
+  roaster a line. A list with a line that can't be used adds nothing. Neither this nor the one-roaster form fetches the
+  site of a roaster that opted out. The forms ignore the footer Claude Code adds to an issue it opens.
 - A smoke test before each deploy takes traffic (`coffeedata.live_smoke`, deploy.yml): the app's and the admin's new
   revisions are deployed with no traffic and a tag of the run's own, checked signed out at the tag's URL (the app's
   health, sign-in and join pages, its sign-in gate on a page, an unknown path and the API, and its stylesheet; the
