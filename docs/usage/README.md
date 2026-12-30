@@ -68,16 +68,24 @@ Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combina
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last
 day (5 for a query with a word outside the release's vocabulary); a click context counts days with that roaster. A
 city is named only with 50,000 people (GeoNames), events on 10 days in the window and 20 in the week, in a region
-that passes; otherwise "other, <region>". A city x facet cell needs 10 events, and secondary suppression keeps a
-small cell from being worked out by subtraction, within a place or from a total another mart publishes (the week's
-page views, a source's landings, a surface's page views or clicks, the filter combinations):
-- A place's page views are held back (null) when they or its other events are under 10.
-- In a facet, '(other)' is the same values at every place: a value is named for a week when at least as many places
-  have 10 or more of it as have fewer. A place with a cell under 10 has the whole facet held back for that week.
-- When exactly one place is held back in a week (page views) or a week and facet, a second is held back with it,
-  a place that isn't a named city when there is one, else the smallest. What is hidden is then always whole places,
-  two or more, so a published total less the places shown is a sum over them, never one place's count. A week with
-  a single place is that place whatever is held back.
+that passes; otherwise "other, <region>".
+
+A count under 10 at one place is never shown, nor can it be worked out: other reports publish each week's totals, and a
+reader knows these rules, so what is hidden mustn't tell anything either.
+
+- Only a place with 50 events or more in the week is split, by page views or by a facet. The report shows every place's
+  events, so which places those are is no news.
+- Those places show their page views all together, or none does: one count under 10, of page views or of the other
+  events, holds back every place's. The same when the smaller places leave one alone, or under 10 between them.
+- A facet names the same values at each of those places, from the week's largest total down, and calls the rest '(other)':
+  as many names as leave no cell under 10, at any of them or at the smaller places together. '(other)' is always two
+  values or more. When not even the first value can be named, no place shows the facet that week.
+- A week with one place, or with under 10 page views or other events in all, isn't reported by place: its totals would
+  be that place's.
+
+`tests/test_usage_floors.py` tries every way a small week's events can fall, with the floors at 3 and 6, against the
+compiled models: no count under the floor is ever the only one that fits what is shown. The reports by surface, device,
+source and query are totals over every place, and show any count.
 
 Click ids are the collector's free text (up to 120 characters): `int_usage_events` keeps a roaster or coffee id
 only when the served release has it, else `(unknown)`, so no report shows text a page sent as an id. Bots are left
@@ -108,9 +116,8 @@ lists of values on event, surface, device, sort and source (the collector's valu
 (`tests/usage_rules.yml`, run by `tests/unit_chain.py`). The gates check by meaning:
 `no_city_with_query_or_roaster` lists every mart's columns (a renamed or new column fails until reviewed),
 `report_rows_meet_threshold` also checks the source beside a roaster's clicks and a city, and `cities_meet_floors`
-recomputes each facet's total to catch a hidden cell, and fails a week with exactly one place's page views held back
-(against `mart_usage_page_views_weekly`), a week and facet with exactly one place held back, and an '(other)' that
-holds a value another place names. The detector counts a phone number only as one is written
+recomputes every cell from the events and fails when a small place is split, a large one is left out, places name
+different values, a name or '(other)' isn't what was counted, or what is left over is one place's or under 10. The detector counts a phone number only as one is written
 (one run of 7-15 digits, groups split by `-` or `.`, a leading `+`, a bracketed area code, or 3-3-4), and a card
 only with 13-19 digits that pass the Luhn check, so "gesha 2023 2024" counts as neither.
 

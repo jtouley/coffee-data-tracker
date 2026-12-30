@@ -92,6 +92,35 @@ def _event(n: int, day: date, hour: int, event: str, ip: str, **kw) -> dict:
     return base | kw
 
 
+_LANDING = {"surface": "landing", "source": "direct"}
+_RESULTS = {"results_n": 3, "zero_results": False}
+ENOUGH_TO_SPLIT = [
+    (19, event, ip, more)
+    for ip in ("198.51.100.0/24", "100.64.0.0/24")
+    for event, more in (
+        ("page_view", _LANDING),
+        ("page_view", _LANDING),
+        ("page_view", {}),
+        ("filter_state", _RESULTS),
+    )
+] + [
+    (20, "page_view", "192.88.99.0/24", {"surface": "landing"}),
+    (20, "filter_state", "192.88.99.0/24", _RESULTS),
+    (20, "filter_state", "192.88.99.0/24", _RESULTS),
+]
+
+
+def _enough_to_split(first: int) -> list[dict]:
+    """Every day, enough at Denver and in the rest of Colorado for both to be split (50 a week), on two surfaces, and
+    from no known place: with Oregon, the two places too small to be split."""
+    more = itertools.count(first)
+    return [
+        _event(next(more), FIRST + timedelta(days=i), hour, event, ip, **kw)
+        for i in range(DAYS)
+        for hour, event, ip, kw in ENOUGH_TO_SPLIT
+    ]
+
+
 def synthetic_events() -> list[dict]:
     """Eight weeks of invented traffic, built so each rule has a case on both sides of its line."""
     out: list[dict] = []
@@ -156,7 +185,7 @@ def synthetic_events() -> list[dict]:
     # a referrer seen on one day only
     add(FIRST + timedelta(days=6), 11, "page_view", "198.51.100.0/24", source="referrer",
         referrer_domain="once.example")  # fmt: skip
-    return out
+    return out + _enough_to_split(n + 1)
 
 
 def write_dataset(root: Path, events: list[dict], reverse: bool = False) -> None:
@@ -334,9 +363,9 @@ def test_the_usage_build_on_synthetic_raw(checkout):
         first = synthetic_events()[0]
         assert con.execute("select received_at from stg_usage_events where event_id = ?", [first["event_id"]]
                            ).fetchone()[0] == first["received_at"].replace(tzinfo=None) - timedelta(hours=1)  # fmt: skip
-        # secondary suppression: Denver's device facet (4 phone events a week) is held back whole
+        # Denver's 4 phone events a week are a small cell, so no place shows its devices
         assert not con.execute(
-            "select count(*) from mart_usage_city_facets_weekly where city = 'Denver' and facet = 'device'"
+            "select count(*) from mart_usage_city_facets_weekly where facet = 'device'"
         ).fetchone()[0]
         assert con.execute(
             "select count(*) from mart_usage_city_facets_weekly where city = 'Denver' and facet = 'surface'"
@@ -350,7 +379,7 @@ def test_the_usage_build_on_synthetic_raw(checkout):
             con.execute(
                 "select count(*) from int_usage_location where region = 'Colorado' and city is null"
             ).fetchone()[0]
-            == DAYS
+            == 5 * DAYS
         )
         assert "Denver (Five Points)" not in loc and "Aurora" not in loc
         # city floors: Denver (every day, 21+ a week) named; Boulder (8 days), Portland (7 events a week, under 20)
@@ -480,7 +509,7 @@ GUARD_BREAKS = {
     "no_city_with_query_or_roaster#roaster": "alter table mart_roaster_clicks_weekly add column city varchar",
     # a second facet beside the city
     "no_city_with_query_or_roaster#facet": "update mart_usage_city_facets_weekly set facet = 'query' "
-    "where facet = 'device'",
+    "where facet = 'surface'",
     # the reviewer's probes: a visitor city under another name beside a roaster
     "no_city_with_query_or_roaster#place_city": "alter table mart_roaster_clicks_weekly add column place_city varchar",
     # a referrer seen on one day as a roaster's click source
@@ -495,16 +524,23 @@ GUARD_BREAKS = {
     # a place's page views shown beside a small remainder
     "cities_meet_floors#page_views": "update mart_usage_locations_weekly set page_views = events - 3 "
     "where city = 'Denver'",
-    # the final review's probe: one place's page views held back alone, so the week's total less the places shown
-    # gives them (the second place, the rest of Colorado, shown again with its true count)
-    "cities_meet_floors#page_views_alone": "update mart_usage_locations_weekly as m set page_views = ("
-    "select count(*) from int_usage_events e join int_usage_event_places p using (event_id) where not e.bot "
-    "and e.event = 'page_view' and e.week = m.week and p.city = m.city) where m.city = 'other, Colorado'",
-    # one place's facet held back alone (Oregon's surface), the second (the rest of Colorado) shown again
-    "cities_meet_floors#facet_alone": "insert into mart_usage_city_facets_weekly select e.week, p.country, "
-    "p.region, p.city, 'surface', coalesce(e.surface, 'unknown'), count(*) from int_usage_events e "
-    "join int_usage_event_places p using (event_id) where not e.bot and p.city = 'other, Colorado' "
-    "and e.week = date '2026-09-14' group by all",
+    # one large place's page views held back beside another's shown
+    "cities_meet_floors#page_views_in_part": "update mart_usage_locations_weekly set page_views = null "
+    "where city = 'Denver'",
+    # a place too small to be split, split
+    "cities_meet_floors#page_views_small_place": "update mart_usage_locations_weekly set page_views = 10 "
+    "where city = 'unknown'",
+    # one small place left over: the week's page views less the places shown are its own
+    "cities_meet_floors#page_views_left_over": "delete from mart_usage_locations_weekly where city = 'unknown'",
+    # a week whose one place is the week's totals
+    "cities_meet_floors#one_place": "delete from mart_usage_locations_weekly where week = date '2026-09-14' "
+    "and city <> 'Denver'",
+    # one place's facet held back beside another's shown
+    "cities_meet_floors#facet_in_part": "delete from mart_usage_city_facets_weekly where facet = 'surface' "
+    "and city = 'Denver'",
+    # '(other)' standing for one value
+    "cities_meet_floors#other_is_one": "update mart_usage_city_facets_weekly set facet_value = '(other)' "
+    "where facet = 'surface' and facet_value = 'landing'",
     # '(other)' holding a value another place names (Denver's devices as one '(other)' while desktop is named)
     "cities_meet_floors#other_differs": "insert into mart_usage_city_facets_weekly values "
     "(date '2026-09-14', 'US', 'Colorado', 'Denver', 'device', '(other)', 25)",
@@ -597,26 +633,26 @@ def test_a_held_back_page_view_count_is_never_the_weeks_total_less_the_places_sh
 
 @needs_dbt
 def test_a_hidden_facet_cell_is_never_another_marts_total_less_the_cells_shown(checkout):
-    """Denver shows direct (21 a week) and '(other)' (a.example 5 + b.example 5); the rest of Colorado shows
-    a.example 14. mart_usage_sources_weekly publishes a.example's 19, so Denver's 5 was 19 - 14, the one place that
-    could hold it. Now '(other)' is the same values at every place, Denver's small a.example holds its source facet
-    back, and the rest of Colorado's with it: what is hidden is always shared by two or more places."""
+    """Denver has direct (63 a week), a.example 5 and b.example 5; the rest of Colorado a.example 56.
+    mart_usage_sources_weekly publishes a.example's 61, so with the rest of Colorado's shown, Denver's 5 is 61 - 56, the
+    one place that could hold it. The two show the same sources or none: what is hidden is always shared by two or
+    more places."""
     events: list[dict] = []
     n = 0
 
-    def add(day, ip, **kw):
+    def add(day, ip, event="page_view", **kw):
         nonlocal n
         n += 1
-        events.append(_event(n, day, 9, "page_view", ip, **kw))
+        events.append(_event(n, day, 9, event, ip, **kw))
 
     for i in range(28):
         d = FIRST + timedelta(days=i)
-        for _ in range(3):
-            add(d, "198.51.100.0/24", source="direct")
+        for k in range(9):
+            add(d, "198.51.100.0/24", event="filter_state" if k < 3 else "page_view", source="direct")
         if d.weekday() < 5:
             add(d, "198.51.100.0/24", source="referrer", referrer_domain="a.example")
             add(d, "198.51.100.0/24", source="referrer", referrer_domain="b.example")
-        for _ in range(2):
+        for _ in range(8):
             add(d, "100.64.0.0/24", source="referrer", referrer_domain="a.example")
     db, ok, target, _log = _build(checkout, events=events)
     assert ok, _log.read_text()[-3000:]

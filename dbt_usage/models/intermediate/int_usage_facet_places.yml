@@ -2,35 +2,19 @@
 version: 2
 models:
 - name: int_usage_facet_places
-  description: 'One row per (week, country, region, city, facet): its events, and whether a named or ''(other)''
-    cell of it is under city_cell_min_events: the whole facet of the place is then held back for that
-    week.'
+  description: 'One row per (week, facet, country, region, city): how many values, from the largest, the
+    place can show by name.'
   config:
     contract:
       enforced: true
     materialized: table
   meta:
     contract: int_usage_facet_places
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
     description: The Monday (UTC) of received_at's week; every report is weekly.
-    data_tests:
-    - not_null
-  - name: country
-    data_type: varchar
-    description: The country, '(rare)' below its days, 'unknown' for none.
-    data_tests:
-    - not_null
-  - name: region
-    data_type: varchar
-    description: The region, likewise.
-    data_tests:
-    - not_null
-  - name: city
-    data_type: varchar
-    description: The city's name when it passes every floor, else "other, <region>", "other" or "unknown".
     data_tests:
     - not_null
   - name: facet
@@ -38,27 +22,47 @@ models:
     description: surface, device, origin, process, in_stock, sort or source.
     data_tests:
     - not_null
-  - name: events
+  - name: country
+    data_type: varchar
+    description: The place's country, or '(small places)' for the places too small to be split, counted
+      as one.
+    data_tests:
+    - not_null
+  - name: region
+    data_type: varchar
+    description: The place's region, or '(small places)' for the places too small to be split, counted
+      as one.
+    data_tests:
+    - not_null
+  - name: city
+    data_type: varchar
+    description: The place's city, or '(small places)' for the places too small to be split, counted as
+      one.
+    data_tests:
+    - not_null
+  - name: value_count
     data_type: bigint
-    description: The place's events in the facet.
-  - name: smallest
+    description: The facet's values that week.
+  - name: named_at_most
     data_type: bigint
-    description: Its smallest cell.
-  - name: small
+    description: The values, from the first, whose cells here all have city_cell_min_events events or
+      more; null for none.
+  - name: rest_from
+    data_type: bigint
+    description: The last turn from which the values left hold city_cell_min_events events here; null
+      for none.
+  - name: can_name
     data_type: boolean
-    description: A cell of it is under the floor.
-  - name: is_named_city
-    data_type: boolean
-    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
+    description: The place can show a value by name.
   data_tests:
   - unique_key:
       arguments:
         columns:
         - week
+        - facet
         - country
         - region
         - city
-        - facet
   - odcs_check:
       name: odcs__int_usage_facet_places__enum_facet
       description: Every facet is one the contract lists; another is new, to review.

@@ -5,5 +5,7 @@ select
     cast(src."region" as varchar) as "region",
     cast(src."city" as varchar) as "city",
     cast(src."events" as bigint) as "events",
-    cast((case when small or ({{ second_held_back("small_places", "nth") }}) then null else src.page_views end) as bigint) as "page_views"
-from {{ ref('int_usage_location_ranked') }} as src
+    cast((case when is_large and j1."__j1_has_page_views" then src.page_views end) as bigint) as "page_views"
+from {{ ref('int_usage_location_judged') }} as src
+left join (select "week" as "__key1", "has_page_views" as "__j1_has_page_views" from {{ ref('int_usage_location_weeks') }}) as j1 on src."week" = j1."__key1"
+where exists (select 1 from {{ ref('int_usage_location_weeks') }} as m1 where m1."week" = src."week" and m1."is_by_place")

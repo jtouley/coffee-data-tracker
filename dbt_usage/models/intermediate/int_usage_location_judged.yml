@@ -2,14 +2,14 @@
 version: 2
 models:
 - name: int_usage_location_judged
-  description: 'One row per (week, country, region, city): whether its page views or its other events
-    are under city_cell_min_events.'
+  description: 'One row per (week, country, region, city): whether the place is large enough to be split
+    at all, and whether its page views or its other events are under city_cell_min_events.'
   config:
     contract:
       enforced: true
   meta:
     contract: int_usage_location_judged
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
@@ -37,12 +37,13 @@ models:
   - name: page_views
     data_type: bigint
     description: Page views.
-  - name: small
+  - name: is_large
     data_type: boolean
-    description: The split of the place's events would be a small cell.
-  - name: is_named_city
+    description: The place has city_split_min_events events or more that week. The report gives every
+      place's events, so a reader knows which are large without learning anything of their split.
+  - name: is_small_split
     data_type: boolean
-    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
+    description: Its page views or its other events are a small cell.
   data_tests:
   - unique_key:
       arguments:

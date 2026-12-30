@@ -2,33 +2,19 @@
 version: 2
 models:
 - name: int_usage_facet_cells
-  description: 'One row per (week, country, region, city, facet, facet_value): its events.'
+  description: 'One row per (week, facet, country, region, city, facet_value): its events, the small places
+    as one.'
   config:
     contract:
       enforced: true
     materialized: table
   meta:
     contract: int_usage_facet_cells
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
     description: The Monday (UTC) of received_at's week; every report is weekly.
-    data_tests:
-    - not_null
-  - name: country
-    data_type: varchar
-    description: The country, '(rare)' below its days, 'unknown' for none.
-    data_tests:
-    - not_null
-  - name: region
-    data_type: varchar
-    description: The region, likewise.
-    data_tests:
-    - not_null
-  - name: city
-    data_type: varchar
-    description: The city's name when it passes every floor, else "other, <region>", "other" or "unknown".
     data_tests:
     - not_null
   - name: facet
@@ -36,26 +22,46 @@ models:
     description: surface, device, origin, process, in_stock, sort or source.
     data_tests:
     - not_null
+  - name: country
+    data_type: varchar
+    description: The place's country, or '(small places)' for the places too small to be split, counted
+      as one.
+    data_tests:
+    - not_null
+  - name: region
+    data_type: varchar
+    description: The place's region, or '(small places)' for the places too small to be split, counted
+      as one.
+    data_tests:
+    - not_null
+  - name: city
+    data_type: varchar
+    description: The place's city, or '(small places)' for the places too small to be split, counted as
+      one.
+    data_tests:
+    - not_null
   - name: facet_value
     data_type: varchar
     description: The facet's value.
     data_tests:
     - not_null
+  - name: is_large
+    data_type: boolean
+    description: A large place, by its name.
+    data_tests:
+    - not_null
   - name: events
     data_type: bigint
     description: Events.
-  - name: is_big
-    data_type: boolean
-    description: city_cell_min_events events or more.
   data_tests:
   - unique_key:
       arguments:
         columns:
         - week
+        - facet
         - country
         - region
         - city
-        - facet
         - facet_value
   - odcs_check:
       name: odcs__int_usage_facet_cells__enum_facet

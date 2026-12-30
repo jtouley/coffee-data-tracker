@@ -78,6 +78,6 @@ union all by name
 select 'city_facets.source' as report, m.week, count(distinct e.received_date) as days, {{ known }} as need
 from {{ ref('mart_usage_city_facets_weekly') }} as m
 left join {{ ref('int_usage_events') }} as e on {{ in_window }} and e.source = m.facet_value
-where m.facet = 'source' and m.facet_value not in ('(rare)', '(other)')
+where m.facet = 'source' and m.facet_value <> '(rare)'
 group by m.week, m.facet_value
 having days < need

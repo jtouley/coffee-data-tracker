@@ -6,6 +6,13 @@ select
     cast(src."city" as varchar) as "city",
     cast(src."facet" as varchar) as "facet",
     cast(src."facet_value" as varchar) as "facet_value",
-    cast(src."events" as bigint) as "events"
-from {{ ref('int_usage_facet_merged') }} as src
-where exists (select 1 from {{ ref('int_usage_facet_places_ranked') }} as m1 where m1."week" = src."week" and m1."country" = src."country" and m1."region" = src."region" and m1."city" = src."city" and m1."facet" = src."facet" and m1."is_kept")
+    cast(sum(src."events") as bigint) as "events"
+from {{ ref('int_usage_facet_labelled') }} as src
+where is_by_place
+group by
+    src."week",
+    src."country",
+    src."region",
+    src."city",
+    src."facet",
+    src."facet_value"

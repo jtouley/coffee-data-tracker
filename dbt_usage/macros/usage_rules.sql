@@ -22,15 +22,9 @@ cast(to_json({{ parts }}) as varchar)
 {{ event }} = {{ kind }} and not {{ bot }}
 {%- endmacro %}
 
-{#- The one place of a kind that is small is not held back alone (complementary suppression): the first in turn of the
-    others goes with it. -#}
-{% macro second_held_back(small_places, nth) -%}
-{{ small_places }} = 1 and {{ nth }} = 1
-{%- endmacro %}
-
-{#- A city by its name, not one of the groups the others count under. -#}
-{% macro is_named_city(city) -%}
-{{ city }} not like 'other%' and {{ city }} <> 'unknown'
+{#- Page views beside the other events: a split of which either side is a small cell. -#}
+{% macro small_split(events, page_views, floor) -%}
+{{ page_views }} < {{ floor }} or {{ events }} - {{ page_views }} < {{ floor }}
 {%- endmacro %}
 
 {#- DB-IP's filler rows name no network's place (geo.is_filler, which tests/test_usage_dbt.py holds this to): an IPv6

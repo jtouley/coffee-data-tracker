@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: usage-shown
 name: 'Usage: what a report may show'
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -349,7 +349,7 @@ schema:
 - name: int_usage_location_judged
   physicalName: int_usage_location_judged
   physicalType: table
-  description: 'One row per (week, country, region, city): whether its page views or its other events are under city_cell_min_events.'
+  description: 'One row per (week, country, region, city): whether the place is large enough to be split at all, and whether its page views or its other events are under city_cell_min_events.'
   customProperties:
   - {property: source, value: int_usage_location_counts}
   properties:
@@ -371,60 +371,90 @@ schema:
     required: true
   - name: events
   - name: page_views
-  - name: small
+  - name: is_large
     logicalType: boolean
     physicalType: boolean
-    description: The split of the place's events would be a small cell.
+    description: 'The place has city_split_min_events events or more that week. The report gives every place''s events, so a reader knows which are large without learning anything of their split.'
     customProperties:
-    - property: expression
-      value: page_views < $city_cell_min_events or events - page_views < $city_cell_min_events
-  - name: is_named_city
+    - {property: expression, value: 'events >= $city_split_min_events'}
+  - name: is_small_split
     logicalType: boolean
     physicalType: boolean
-    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
+    description: 'Its page views or its other events are a small cell.'
     customProperties:
-    - {property: expression, value: is_named_city(city)}
-- name: int_usage_location_ranked
-  physicalName: int_usage_location_ranked
+    - {property: expression, value: 'small_split(events, page_views, $city_cell_min_events)'}
+- name: int_usage_location_weeks
+  physicalName: int_usage_location_weeks
   physicalType: table
-  description: 'One row per (week, country, region, city): how many places of the week are small, and the place''s turn
-    among those that are or aren''t: a place that isn''t a named city first, then the fewest page views.'
+  description: 'One row per week: whether it is reported by place, and whether its large places show their page views. The week''s page views are published whole, so what the places shown leave over must tell no place''s: the large places show theirs all together or not at all, and the small ones, which never do, are none, or two or more that hold city_cell_min_events page views and other events between them.'
   customProperties:
   - {property: source, value: int_usage_location_judged}
+  - {property: grain, value: [week]}
   properties:
   - name: week
     primaryKey: true
     primaryKeyPosition: 1
     required: true
-  - name: country
-    primaryKey: true
-    primaryKeyPosition: 2
-    required: true
-  - name: region
-    primaryKey: true
-    primaryKeyPosition: 3
-    required: true
-  - name: city
-    primaryKey: true
-    primaryKeyPosition: 4
-    required: true
-  - name: events
-  - name: page_views
-  - name: small
+  - name: places
+    logicalType: integer
+    physicalType: bigint
+    description: 'The week''s places.'
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: large_places
+    logicalType: integer
+    physicalType: bigint
+    description: 'Those large enough to be split.'
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_large]}}
+  - name: large_small_splits
+    logicalType: integer
+    physicalType: bigint
+    description: 'Large places whose split is a small cell.'
+    customProperties:
+    - {property: measure, value: {count: rows, where: [is_large, is_small_split]}}
   - name: small_places
     logicalType: integer
     physicalType: bigint
-    description: The week's places that are small.
+    description: 'Those too small to be split.'
     customProperties:
-    - {property: expression, value: count(*) filter (where small) over (partition by week)}
-  - name: nth
+    - {property: measure, value: {count: rows, where: [not is_large]}}
+  - name: small_places_events
     logicalType: integer
     physicalType: bigint
-    description: The place's turn.
+    description: 'The events of the small places.'
     customProperties:
-    - property: expression
-      value: row_number() over (partition by week, small order by is_named_city, page_views, events, country, region,
-        city)
+    - {property: measure, value: {sum: events, where: [not is_large]}}
+  - name: small_places_page_views
+    logicalType: integer
+    physicalType: bigint
+    description: 'The page views of the small places.'
+    customProperties:
+    - {property: measure, value: {sum: page_views, where: [not is_large]}}
+  - name: week_events
+    logicalType: integer
+    physicalType: bigint
+    description: 'The week''s events, bots left out.'
+    customProperties:
+    - {property: measure, value: {sum: events}}
+  - name: week_page_views
+    logicalType: integer
+    physicalType: bigint
+    description: 'The week''s page views.'
+    customProperties:
+    - {property: measure, value: {sum: page_views}}
+  - name: is_by_place
+    logicalType: boolean
+    physicalType: boolean
+    description: 'The week is reported by place: with one place, or with a small split in all, the week''s totals would be a place''s.'
+    customProperties:
+    - {property: expression, value: 'places > 1 and not small_split(week_events, week_page_views, $city_cell_min_events)'}
+  - name: has_page_views
+    logicalType: boolean
+    physicalType: boolean
+    description: 'Its large places show their page views.'
+    customProperties:
+    - {property: expression, value: 'large_small_splits = 0 and (small_places = 0 or (small_places > 1 and not small_split(small_places_events, small_places_page_views, $city_cell_min_events)))'}
 - name: int_usage_faceted
   physicalName: int_usage_faceted
   physicalType: table
@@ -494,58 +524,60 @@ schema:
   - name: city
   - name: facet_value
     description: The facet's value.
-- name: int_usage_facet_cells
-  physicalName: int_usage_facet_cells
+- name: int_usage_facet_events
+  physicalName: int_usage_facet_events
   physicalType: table
-  description: 'One row per (week, country, region, city, facet, facet_value): its events.'
+  description: 'One row per (facet, event): the large place it counts under, or ''(small places)'' for the others together.'
   customProperties:
   - {property: source, value: int_usage_faceted}
-  - {property: grain, value: [week, country, region, city, facet, facet_value]}
+  - property: joins
+    value:
+      place:
+        model: int_usage_location_judged
+        'on':
+          week: week
+          country: country
+          region: region
+          city: city
   properties:
-  - name: week
+  - name: facet
     primaryKey: true
     primaryKeyPosition: 1
     required: true
-  - name: country
+  - name: event_id
     primaryKey: true
     primaryKeyPosition: 2
     required: true
+  - name: week
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: 'The place''s country, or ''(small places)'' for the places too small to be split, counted as one.'
+    customProperties:
+    - {property: expression, value: 'case when place.is_large then src.country else ''(small places)'' end'}
   - name: region
-    primaryKey: true
-    primaryKeyPosition: 3
-    required: true
+    logicalType: string
+    physicalType: varchar
+    description: 'The place''s region, or ''(small places)'' for the places too small to be split, counted as one.'
+    customProperties:
+    - {property: expression, value: 'case when place.is_large then src.region else ''(small places)'' end'}
   - name: city
-    primaryKey: true
-    primaryKeyPosition: 4
-    required: true
-  - name: facet
-    primaryKey: true
-    primaryKeyPosition: 5
-    required: true
+    logicalType: string
+    physicalType: varchar
+    description: 'The place''s city, or ''(small places)'' for the places too small to be split, counted as one.'
+    customProperties:
+    - {property: expression, value: 'case when place.is_large then src.city else ''(small places)'' end'}
   - name: facet_value
-    primaryKey: true
-    primaryKeyPosition: 6
-    required: true
-  - name: events
-    logicalType: integer
-    physicalType: bigint
-    description: Events.
+  - name: is_large
+    description: A large place, by its name.
     customProperties:
-    - {property: measure, value: {count: rows}}
-  - name: is_big
-    logicalType: boolean
-    physicalType: boolean
-    description: city_cell_min_events events or more.
-    customProperties:
-    - {property: expression, value: events >= $city_cell_min_events}
-- name: int_usage_facet_values
-  physicalName: int_usage_facet_values
+    - {property: from, value: place.is_large}
+- name: int_usage_facet_totals
+  physicalName: int_usage_facet_totals
   physicalType: table
-  description: 'One row per (week, facet, facet_value): whether the value is named. ''(other)'' is the same values at
-    every place: a value is named, for a week and facet, when at least as many places have city_cell_min_events or more
-    of it as have fewer; the rest are ''(other)'' everywhere.'
+  description: 'One row per (week, facet, facet_value): its events, at every place together.'
   customProperties:
-  - {property: source, value: int_usage_facet_cells}
+  - {property: source, value: int_usage_faceted}
   - {property: grain, value: [week, facet, facet_value]}
   properties:
   - name: week
@@ -560,34 +592,93 @@ schema:
     primaryKey: true
     primaryKeyPosition: 3
     required: true
-  - name: big_places
+  - name: events
     logicalType: integer
     physicalType: bigint
-    description: Places with a cell of the floor or more.
+    description: 'Events.'
     customProperties:
-    - {property: measure, value: {count: rows, where: [is_big]}}
-  - name: small_places
-    logicalType: integer
-    physicalType: bigint
-    description: Places with a smaller one.
-    customProperties:
-    - {property: measure, value: {count: rows, where: [not is_big]}}
-  - name: named
-    logicalType: boolean
-    physicalType: boolean
-    description: The value keeps its name.
-    customProperties:
-    - {property: expression, value: big_places >= small_places}
-- name: int_usage_facet_labelled
-  physicalName: int_usage_facet_labelled
+    - {property: measure, value: {count: rows}}
+- name: int_usage_facet_turns
+  physicalName: int_usage_facet_turns
   physicalType: table
-  description: One row per cell, under the name its value is published with.
+  description: 'One row per (week, facet, facet_value): its turn, the largest total first. A value''s total is published by other reports, so its turn tells a reader nothing new.'
+  customProperties:
+  - {property: source, value: int_usage_facet_totals}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: nth
+    logicalType: integer
+    physicalType: bigint
+    description: 'The value''s turn.'
+    customProperties:
+    - {property: expression, value: 'row_number() over (partition by week, facet order by events desc, facet_value asc)'}
+  - name: value_count
+    logicalType: integer
+    physicalType: bigint
+    description: 'The facet''s values that week.'
+    customProperties:
+    - {property: expression, value: 'count(*) over (partition by week, facet)'}
+- name: int_usage_facet_cells
+  physicalName: int_usage_facet_cells
+  physicalType: table
+  description: 'One row per (week, facet, country, region, city, facet_value): its events, the small places as one.'
+  customProperties:
+  - {property: source, value: int_usage_facet_events}
+  - {property: grain, value: [week, facet, country, region, city, is_large, facet_value]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: is_large
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: 'Events.'
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: int_usage_facet_running
+  physicalName: int_usage_facet_running
+  physicalType: table
+  description: 'One row per cell, with its value''s turn and what the place holds up to it and from it on.'
   customProperties:
   - {property: source, value: int_usage_facet_cells}
   - property: joins
     value:
-      of_value:
-        model: int_usage_facet_values
+      turn:
+        model: int_usage_facet_turns
         'on':
           week: week
           facet: facet
@@ -597,19 +688,213 @@ schema:
     primaryKey: true
     primaryKeyPosition: 1
     required: true
-  - name: country
+  - name: facet
     primaryKey: true
     primaryKeyPosition: 2
     required: true
-  - name: region
+  - name: country
     primaryKey: true
     primaryKeyPosition: 3
     required: true
-  - name: city
+  - name: region
     primaryKey: true
     primaryKeyPosition: 4
     required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: facet_value
+    primaryKey: true
+    primaryKeyPosition: 6
+    required: true
+  - name: is_large
+  - name: events
+  - name: nth
+    customProperties:
+    - {property: from, value: turn.nth}
+  - name: value_count
+    customProperties:
+    - {property: from, value: turn.value_count}
+  - name: good_so_far
+    logicalType: integer
+    physicalType: bigint
+    description: 'The place''s cells of city_cell_min_events events or more, up to this value''s turn.'
+    customProperties:
+    - {property: expression, value: 'count(*) filter (where src.events >= $city_cell_min_events) over (partition by week, facet, country, region, city order by turn.nth)'}
+  - name: from_here_on
+    logicalType: integer
+    physicalType: bigint
+    description: 'The place''s events of this value and of every later one.'
+    customProperties:
+    - {property: expression, value: 'sum(src.events) over (partition by week, facet, country, region, city order by turn.nth desc)'}
+  - name: is_nameable
+    logicalType: boolean
+    physicalType: boolean
+    description: 'This cell, and that of every value before it, has city_cell_min_events events or more.'
+    customProperties:
+    - {property: expression, value: 'good_so_far = turn.nth and src.events >= $city_cell_min_events'}
+  - name: is_rest_enough
+    logicalType: boolean
+    physicalType: boolean
+    description: 'This value and the later ones hold city_cell_min_events events here.'
+    customProperties:
+    - {property: expression, value: 'from_here_on >= $city_cell_min_events'}
+- name: int_usage_facet_places
+  physicalName: int_usage_facet_places
+  physicalType: table
+  description: 'One row per (week, facet, country, region, city): how many values, from the largest, the place can show by name.'
+  customProperties:
+  - {property: source, value: int_usage_facet_running}
+  - {property: grain, value: [week, facet, country, region, city]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
   - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: value_count
+    logicalType: integer
+    physicalType: bigint
+    description: 'The facet''s values that week.'
+    customProperties:
+    - {property: measure, value: {max: value_count}}
+  - name: named_at_most
+    logicalType: integer
+    physicalType: bigint
+    description: 'The values, from the first, whose cells here all have city_cell_min_events events or more; null for none.'
+    customProperties:
+    - {property: measure, value: {max: nth, where: [is_nameable]}}
+  - name: rest_from
+    logicalType: integer
+    physicalType: bigint
+    description: 'The last turn from which the values left hold city_cell_min_events events here; null for none.'
+    customProperties:
+    - {property: measure, value: {max: nth, where: [is_rest_enough]}}
+  - name: can_name
+    logicalType: boolean
+    physicalType: boolean
+    description: 'The place can show a value by name.'
+    customProperties:
+    - {property: expression, value: 'named_at_most is not null and rest_from is not null'}
+- name: int_usage_facet_weeks
+  physicalName: int_usage_facet_weeks
+  physicalType: table
+  description: 'One row per (week, facet): how many of its values, from the largest total, are shown by name, the same at every large place. As many as leave no small cell, named or ''(other)'', at any large place or at the small places together. ''(other)'' holds two values or more, for one alone would be that value.'
+  customProperties:
+  - {property: source, value: int_usage_facet_places}
+  - {property: grain, value: [week, facet]}
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: parts
+    logicalType: integer
+    physicalType: bigint
+    description: 'The large places with an event in the facet, and the small ones as one.'
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: week_values
+    logicalType: integer
+    physicalType: bigint
+    description: 'The facet''s values that week.'
+    customProperties:
+    - {property: measure, value: {max: value_count}}
+  - name: parts_naming
+    logicalType: integer
+    physicalType: bigint
+    description: 'The parts that can show a value by name.'
+    customProperties:
+    - {property: measure, value: {count: rows, where: [can_name]}}
+  - name: fewest_named
+    logicalType: integer
+    physicalType: bigint
+    description: 'The values every part can show by name.'
+    customProperties:
+    - {property: measure, value: {min: named_at_most}}
+  - name: fewest_rest_from
+    logicalType: integer
+    physicalType: bigint
+    description: 'The last turn from which every part holds enough.'
+    customProperties:
+    - {property: measure, value: {min: rest_from}}
+  - name: named_values
+    logicalType: integer
+    physicalType: bigint
+    description: 'The values shown by name.'
+    customProperties:
+    - {property: expression, value: 'case when parts_naming < parts then 0 when fewest_named = week_values then week_values else least(fewest_named, fewest_rest_from - 1, week_values - 2) end'}
+  - name: is_shown
+    logicalType: boolean
+    physicalType: boolean
+    description: 'A value can be shown by name.'
+    customProperties:
+    - {property: expression, value: 'named_values > 0'}
+- name: int_usage_facet_labelled
+  physicalName: int_usage_facet_labelled
+  physicalType: table
+  description: 'One row per cell of a large place, under the name it is reported with.'
+  customProperties:
+  - {property: source, value: int_usage_facet_running}
+  - {property: filter, value: is_large}
+  - property: matching
+    value:
+    - model: int_usage_facet_weeks
+      'on':
+        week: week
+        facet: facet
+      rows: keep
+      where:
+      - is_shown
+  - property: joins
+    value:
+      shown:
+        model: int_usage_facet_weeks
+        'on':
+          week: week
+          facet: facet
+      of_week:
+        model: int_usage_location_weeks
+        'on':
+          week: week
+  properties:
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: facet
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: city
     primaryKey: true
     primaryKeyPosition: 5
     required: true
@@ -623,149 +908,13 @@ schema:
   - name: facet_value
     logicalType: string
     physicalType: varchar
-    description: The value, or '(other)'.
+    description: 'The value, or ''(other)''.'
     customProperties:
-    - {property: expression, value: case when of_value.named then src.facet_value else '(other)' end}
+    - {property: expression, value: 'case when nth <= shown.named_values then src.facet_value else ''(other)'' end'}
   - name: events
-- name: int_usage_facet_merged
-  physicalName: int_usage_facet_merged
-  physicalType: table
-  description: 'One row per (week, country, region, city, facet, published value): its events.'
-  customProperties:
-  - {property: source, value: int_usage_facet_labelled}
-  - {property: grain, value: [week, country, region, city, facet, facet_value]}
-  properties:
-  - name: week
-    primaryKey: true
-    primaryKeyPosition: 1
-    required: true
-  - name: country
-    primaryKey: true
-    primaryKeyPosition: 2
-    required: true
-  - name: region
-    primaryKey: true
-    primaryKeyPosition: 3
-    required: true
-  - name: city
-    primaryKey: true
-    primaryKeyPosition: 4
-    required: true
-  - name: facet
-    primaryKey: true
-    primaryKeyPosition: 5
-    required: true
-  - name: facet_value
-    primaryKey: true
-    primaryKeyPosition: 6
-    required: true
-  - name: events
-    logicalType: integer
-    physicalType: bigint
-    description: Events.
-    customProperties:
-    - {property: measure, value: {sum: events}}
-- name: int_usage_facet_places
-  physicalName: int_usage_facet_places
-  physicalType: table
-  description: 'One row per (week, country, region, city, facet): its events, and whether a named or ''(other)'' cell
-    of it is under city_cell_min_events: the whole facet of the place is then held back for that week.'
-  customProperties:
-  - {property: source, value: int_usage_facet_merged}
-  - {property: grain, value: [week, country, region, city, facet]}
-  properties:
-  - name: week
-    primaryKey: true
-    primaryKeyPosition: 1
-    required: true
-  - name: country
-    primaryKey: true
-    primaryKeyPosition: 2
-    required: true
-  - name: region
-    primaryKey: true
-    primaryKeyPosition: 3
-    required: true
-  - name: city
-    primaryKey: true
-    primaryKeyPosition: 4
-    required: true
-  - name: facet
-    primaryKey: true
-    primaryKeyPosition: 5
-    required: true
-  - name: events
-    logicalType: integer
-    physicalType: bigint
-    description: The place's events in the facet.
-    customProperties:
-    - {property: measure, value: {sum: events}}
-  - name: smallest
-    logicalType: integer
-    physicalType: bigint
-    description: Its smallest cell.
-    customProperties:
-    - {property: measure, value: {min: events}}
-  - name: small
+  - name: is_by_place
     logicalType: boolean
     physicalType: boolean
-    description: A cell of it is under the floor.
+    description: 'The facet is reported by place: the week is, every large place has events in it, and the small places are none, or two or more.'
     customProperties:
-    - {property: expression, value: smallest < $city_cell_min_events}
-  - name: is_named_city
-    logicalType: boolean
-    physicalType: boolean
-    description: A city by its name, not 'other, <region>', 'other' or 'unknown'.
-    customProperties:
-    - {property: expression, value: is_named_city(city)}
-- name: int_usage_facet_places_ranked
-  physicalName: int_usage_facet_places_ranked
-  physicalType: table
-  description: 'One row per (week, country, region, city, facet): whether the place''s facet is published. When exactly
-    one place is held back for a week and facet, a second is held back too (complementary suppression): a place that isn''t
-    a named city when there is one, so the cities stay, else the place shown with the fewest events in that facet. What
-    is hidden is then whole places'' facets, at least two of them, over every value: the published totals give only sums
-    over two or more places, never one place''s cell.'
-  customProperties:
-  - {property: source, value: int_usage_facet_places}
-  properties:
-  - name: week
-    primaryKey: true
-    primaryKeyPosition: 1
-    required: true
-  - name: country
-    primaryKey: true
-    primaryKeyPosition: 2
-    required: true
-  - name: region
-    primaryKey: true
-    primaryKeyPosition: 3
-    required: true
-  - name: city
-    primaryKey: true
-    primaryKeyPosition: 4
-    required: true
-  - name: facet
-    primaryKey: true
-    primaryKeyPosition: 5
-    required: true
-  - name: small
-  - name: small_places
-    logicalType: integer
-    physicalType: bigint
-    description: Places held back for the week and facet.
-    customProperties:
-    - {property: expression, value: 'count(*) filter (where small) over (partition by week, facet)'}
-  - name: nth
-    logicalType: integer
-    physicalType: bigint
-    description: The place's turn.
-    customProperties:
-    - property: expression
-      value: row_number() over (partition by week, facet, small order by is_named_city, events, country, region, city)
-  - name: is_kept
-    logicalType: boolean
-    physicalType: boolean
-    description: The facet of the place is published.
-    customProperties:
-    - {property: expression, value: 'not small and not second_held_back(small_places, nth)'}
+    - {property: expression, value: 'of_week.is_by_place and of_week.small_places <> 1 and shown.parts = of_week.large_places + case when of_week.small_places > 0 then 1 else 0 end'}

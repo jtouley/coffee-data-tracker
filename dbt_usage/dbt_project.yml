@@ -40,11 +40,13 @@ vars:
   usage_min_days_unknown_word: 5
   # City floors (design section 5): a city is named only with at least city_min_population people (GeoNames), events
   # on city_min_days distinct days in the window and city_min_week_events in the week shown; a city x facet cell
-  # needs city_cell_min_events. Below any of them the event counts under "other, <region>".
+  # needs city_cell_min_events. Below any of them the event counts under "other, <region>". Only a place of
+  # city_split_min_events or more is split (page views, facets): which those are shows in the report itself.
   city_min_population: 50000
   city_min_days: 10
   city_min_week_events: 20
   city_cell_min_events: 10
+  city_split_min_events: 50
   # DB-IP's filler (geo.FILLER_SLASH32S): an IPv6 row reaching across this many /32s or more.
   geo_filler_slash32s: 16
   # Volume bands (warn only): a roaster's week above roaster_band_ratio x the median of its previous

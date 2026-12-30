@@ -109,13 +109,16 @@ unit_tests:
         - {week: 2026-12-07, query: kenya, searches: 2, zero_result_searches: 0}
         - {week: 2026-12-07, query: (rare), searches: 2, zero_result_searches: 2}
 
-  - name: a_city_facet_with_a_small_cell_merges_or_is_held_back
+  - name: a_facet_with_a_small_cell_is_shown_at_no_place
     description: >
-      The reviewer's subtraction case. Denver has 25 events: 20 desktop and 5 phone. Showing desktop alone would give
-      phone as 25 - 20, so the small cell goes into '(other)', which at 5 is itself under the floor, and the whole
-      device facet is held back. Surface (25 on catalog) is shown. Two small origins (6 and 5) merge into one
-      '(other)' of 11, shown beside the 14 that passes.
+      Denver has 25 events: 20 desktop and 5 phone. Showing desktop alone would give phone as 25 - 20, so the device
+      facet isn't shown. The rest of Colorado has desktops alone and shows no device either: a value's total is
+      published, so a small cell held back at one place could be worked out from the other. The same of the origins:
+      Denver's 6 Peru and 5 Bolivia would pass as '(other)', but the rest of Colorado has neither. The other facets
+      are shown at both.
     model: mart_usage_city_facets_weekly
+    overrides:
+      vars: {city_split_min_events: 20}
     given:
       - input: ref('int_usage_event_places')
         rows:
@@ -144,6 +147,28 @@ unit_tests:
           - {event_id: e22, country: US, region: CO, city: Denver}
           - {event_id: e23, country: US, region: CO, city: Denver}
           - {event_id: e24, country: US, region: CO, city: Denver}
+          - {event_id: o0, country: US, region: CO, city: "other, CO"}
+          - {event_id: o1, country: US, region: CO, city: "other, CO"}
+          - {event_id: o2, country: US, region: CO, city: "other, CO"}
+          - {event_id: o3, country: US, region: CO, city: "other, CO"}
+          - {event_id: o4, country: US, region: CO, city: "other, CO"}
+          - {event_id: o5, country: US, region: CO, city: "other, CO"}
+          - {event_id: o6, country: US, region: CO, city: "other, CO"}
+          - {event_id: o7, country: US, region: CO, city: "other, CO"}
+          - {event_id: o8, country: US, region: CO, city: "other, CO"}
+          - {event_id: o9, country: US, region: CO, city: "other, CO"}
+          - {event_id: o10, country: US, region: CO, city: "other, CO"}
+          - {event_id: o11, country: US, region: CO, city: "other, CO"}
+          - {event_id: v0, country: US, region: CO, city: "other, CO"}
+          - {event_id: v1, country: US, region: CO, city: "other, CO"}
+          - {event_id: v2, country: US, region: CO, city: "other, CO"}
+          - {event_id: v3, country: US, region: CO, city: "other, CO"}
+          - {event_id: v4, country: US, region: CO, city: "other, CO"}
+          - {event_id: v5, country: US, region: CO, city: "other, CO"}
+          - {event_id: v6, country: US, region: CO, city: "other, CO"}
+          - {event_id: v7, country: US, region: CO, city: "other, CO"}
+          - {event_id: v8, country: US, region: CO, city: "other, CO"}
+          - {event_id: v9, country: US, region: CO, city: "other, CO"}
       - input: ref('int_usage_events')
         rows:
           - {event_id: e0, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
@@ -171,14 +196,38 @@ unit_tests:
           - {event_id: e22, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: phone, origin: Bolivia, source_kind: null, bot: false}
           - {event_id: e23, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: phone, origin: Bolivia, source_kind: null, bot: false}
           - {event_id: e24, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: phone, origin: Bolivia, source_kind: null, bot: false}
+          - {event_id: o0, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o1, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o2, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o3, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o4, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o5, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o6, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o7, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o8, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o9, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o10, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: o11, week: 2026-09-07, received_date: 2026-09-07, event: search, surface: catalog, device: desktop, origin: Kenya, source_kind: null, bot: false}
+          - {event_id: v0, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v1, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v2, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v3, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v4, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v5, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v6, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v7, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v8, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
+          - {event_id: v9, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, origin: null, source_kind: null, bot: false}
     expect:
       rows:
-        - {facet: surface, facet_value: catalog, events: 25}
-        - {facet: origin, facet_value: Kenya, events: 14}
-        - {facet: origin, facet_value: (other), events: 11}
-        - {facet: in_stock, facet_value: any, events: 25}
-        - {facet: sort, facet_value: default, events: 25}
-        - {facet: process, facet_value: any, events: 25}
+        - {city: Denver, facet: surface, facet_value: catalog, events: 25}
+        - {city: Denver, facet: in_stock, facet_value: any, events: 25}
+        - {city: Denver, facet: sort, facet_value: default, events: 25}
+        - {city: Denver, facet: process, facet_value: any, events: 25}
+        - {city: "other, CO", facet: surface, facet_value: catalog, events: 22}
+        - {city: "other, CO", facet: in_stock, facet_value: any, events: 12}
+        - {city: "other, CO", facet: sort, facet_value: default, events: 12}
+        - {city: "other, CO", facet: process, facet_value: any, events: 12}
 
   - name: a_source_shows_its_campaign_only_when_the_combination_passes
     description: >
@@ -279,14 +328,17 @@ unit_tests:
         - {place_type: city, place: denver, searches: 2}
         - {place_type: state, place: (rare), searches: 1}
 
-  - name: a_lone_held_back_page_view_count_takes_a_second_place_with_it
+  - name: page_views_are_shown_at_every_place_of_a_week_or_at_none
     description: >
-      With a floor of 2: in the first week only A's page views (1) are under it, so the week's total less B and C
-      would give A's; B, the place shown with the fewest page views, is held back too. In the second week D and E are
-      both held back, so nothing more is.
+      With a floor of 2, and places split from 4 events. First week: A is too small to be split, and alone in that, so
+      the week's total less B's and C's would be its page views: no place shows its own. Second week: every place passes
+      and shows them. Third week: one place, whose page views are the week's total, so the week isn't reported by
+      place. Fourth week: 1 page view in all, so neither is that one. Fifth week: J and K are
+      small and hold 2 page views and 2 others between them, so L shows its own. Sixth week: N's page views (1) are
+      under the floor, so M shows none either.
     model: mart_usage_locations_weekly
     overrides:
-      vars: {city_cell_min_events: 2}
+      vars: {city_cell_min_events: 2, city_split_min_events: 4}
     given:
       - input: ref('int_usage_events')
         rows:
@@ -302,17 +354,78 @@ unit_tests:
           - {event_id: l10, week: 2026-09-07, received_date: 2026-09-07, event: page_view, bot: false}
           - {event_id: l11, week: 2026-09-07, received_date: 2026-09-07, event: search, bot: false}
           - {event_id: l12, week: 2026-09-07, received_date: 2026-09-07, event: search, bot: false}
-          - {event_id: l13, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
-          - {event_id: l14, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
-          - {event_id: l15, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
+          - {event_id: l13, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
+          - {event_id: l14, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
+          - {event_id: l15, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
           - {event_id: l16, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
-          - {event_id: l17, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
+          - {event_id: l17, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
           - {event_id: l18, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
           - {event_id: l19, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
-          - {event_id: l20, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
+          - {event_id: l20, week: 2026-09-14, received_date: 2026-09-14, event: page_view, bot: false}
           - {event_id: l21, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
+          - {event_id: l22, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
+          - {event_id: l23, week: 2026-09-14, received_date: 2026-09-14, event: search, bot: false}
+          - {event_id: l24, week: 2026-09-21, received_date: 2026-09-21, event: page_view, bot: false}
+          - {event_id: l25, week: 2026-09-21, received_date: 2026-09-21, event: page_view, bot: false}
+          - {event_id: l26, week: 2026-09-21, received_date: 2026-09-21, event: page_view, bot: false}
+          - {event_id: l27, week: 2026-09-21, received_date: 2026-09-21, event: search, bot: false}
+          - {event_id: l28, week: 2026-09-21, received_date: 2026-09-21, event: search, bot: false}
+          - {event_id: l29, week: 2026-09-21, received_date: 2026-09-21, event: search, bot: false}
+          - {event_id: l30, week: 2026-09-21, received_date: 2026-09-21, event: search, bot: false}
+          - {event_id: l31, week: 2026-09-28, received_date: 2026-09-28, event: page_view, bot: false}
+          - {event_id: l32, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l33, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l34, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l35, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l36, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l37, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l38, week: 2026-09-28, received_date: 2026-09-28, event: search, bot: false}
+          - {event_id: l101, week: 2026-10-05, received_date: 2026-10-05, event: page_view, bot: false}
+          - {event_id: l102, week: 2026-10-05, received_date: 2026-10-05, event: search, bot: false}
+          - {event_id: l103, week: 2026-10-05, received_date: 2026-10-05, event: page_view, bot: false}
+          - {event_id: l104, week: 2026-10-05, received_date: 2026-10-05, event: search, bot: false}
+          - {event_id: l105, week: 2026-10-05, received_date: 2026-10-05, event: page_view, bot: false}
+          - {event_id: l106, week: 2026-10-05, received_date: 2026-10-05, event: page_view, bot: false}
+          - {event_id: l107, week: 2026-10-05, received_date: 2026-10-05, event: page_view, bot: false}
+          - {event_id: l108, week: 2026-10-05, received_date: 2026-10-05, event: search, bot: false}
+          - {event_id: l109, week: 2026-10-05, received_date: 2026-10-05, event: search, bot: false}
+          - {event_id: l110, week: 2026-10-12, received_date: 2026-10-12, event: page_view, bot: false}
+          - {event_id: l111, week: 2026-10-12, received_date: 2026-10-12, event: page_view, bot: false}
+          - {event_id: l112, week: 2026-10-12, received_date: 2026-10-12, event: page_view, bot: false}
+          - {event_id: l113, week: 2026-10-12, received_date: 2026-10-12, event: page_view, bot: false}
+          - {event_id: l114, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l115, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l116, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l117, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l118, week: 2026-10-12, received_date: 2026-10-12, event: page_view, bot: false}
+          - {event_id: l119, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l120, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l121, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
+          - {event_id: l122, week: 2026-10-12, received_date: 2026-10-12, event: search, bot: false}
       - input: ref('int_usage_event_places')
         rows:
+          - {event_id: l101, country: US, region: CO, city: J}
+          - {event_id: l102, country: US, region: CO, city: J}
+          - {event_id: l103, country: US, region: CO, city: K}
+          - {event_id: l104, country: US, region: CO, city: K}
+          - {event_id: l105, country: US, region: CO, city: L}
+          - {event_id: l106, country: US, region: CO, city: L}
+          - {event_id: l107, country: US, region: CO, city: L}
+          - {event_id: l108, country: US, region: CO, city: L}
+          - {event_id: l109, country: US, region: CO, city: L}
+          - {event_id: l110, country: US, region: CO, city: M}
+          - {event_id: l111, country: US, region: CO, city: M}
+          - {event_id: l112, country: US, region: CO, city: M}
+          - {event_id: l113, country: US, region: CO, city: M}
+          - {event_id: l114, country: US, region: CO, city: M}
+          - {event_id: l115, country: US, region: CO, city: M}
+          - {event_id: l116, country: US, region: CO, city: M}
+          - {event_id: l117, country: US, region: CO, city: M}
+          - {event_id: l118, country: US, region: CO, city: N}
+          - {event_id: l119, country: US, region: CO, city: N}
+          - {event_id: l120, country: US, region: CO, city: N}
+          - {event_id: l121, country: US, region: CO, city: N}
+          - {event_id: l122, country: US, region: CO, city: N}
           - {event_id: l1, country: US, region: CO, city: A}
           - {event_id: l2, country: US, region: CO, city: A}
           - {event_id: l3, country: US, region: CO, city: A}
@@ -327,40 +440,59 @@ unit_tests:
           - {event_id: l12, country: US, region: CO, city: C}
           - {event_id: l13, country: US, region: CO, city: D}
           - {event_id: l14, country: US, region: CO, city: D}
-          - {event_id: l15, country: US, region: CO, city: E}
-          - {event_id: l16, country: US, region: CO, city: E}
+          - {event_id: l15, country: US, region: CO, city: D}
+          - {event_id: l16, country: US, region: CO, city: D}
           - {event_id: l17, country: US, region: CO, city: E}
-          - {event_id: l18, country: US, region: CO, city: F}
-          - {event_id: l19, country: US, region: CO, city: F}
-          - {event_id: l20, country: US, region: CO, city: F}
-          - {event_id: l21, country: US, region: CO, city: F}
+          - {event_id: l18, country: US, region: CO, city: E}
+          - {event_id: l19, country: US, region: CO, city: E}
+          - {event_id: l20, country: US, region: CO, city: E}
+          - {event_id: l21, country: US, region: CO, city: E}
+          - {event_id: l22, country: US, region: CO, city: E}
+          - {event_id: l23, country: US, region: CO, city: E}
+          - {event_id: l24, country: US, region: CO, city: G}
+          - {event_id: l25, country: US, region: CO, city: G}
+          - {event_id: l26, country: US, region: CO, city: G}
+          - {event_id: l27, country: US, region: CO, city: G}
+          - {event_id: l28, country: US, region: CO, city: G}
+          - {event_id: l29, country: US, region: CO, city: G}
+          - {event_id: l30, country: US, region: CO, city: G}
+          - {event_id: l31, country: US, region: CO, city: H}
+          - {event_id: l32, country: US, region: CO, city: H}
+          - {event_id: l33, country: US, region: CO, city: H}
+          - {event_id: l34, country: US, region: CO, city: H}
+          - {event_id: l35, country: US, region: CO, city: I}
+          - {event_id: l36, country: US, region: CO, city: I}
+          - {event_id: l37, country: US, region: CO, city: I}
+          - {event_id: l38, country: US, region: CO, city: I}
     expect:
       rows:
         - {week: 2026-09-07, city: A, events: 3, page_views: null}
         - {week: 2026-09-07, city: B, events: 4, page_views: null}
-        - {week: 2026-09-07, city: C, events: 5, page_views: 3}
-        - {week: 2026-09-14, city: D, events: 2, page_views: null}
-        - {week: 2026-09-14, city: E, events: 3, page_views: null}
-        - {week: 2026-09-14, city: F, events: 4, page_views: 2}
+        - {week: 2026-09-07, city: C, events: 5, page_views: null}
+        - {week: 2026-09-14, city: D, events: 4, page_views: 2}
+        - {week: 2026-09-14, city: E, events: 7, page_views: 4}
+        - {week: 2026-10-05, city: J, events: 2, page_views: null}
+        - {week: 2026-10-05, city: K, events: 2, page_views: null}
+        - {week: 2026-10-05, city: L, events: 5, page_views: 3}
+        - {week: 2026-10-12, city: M, events: 8, page_views: null}
+        - {week: 2026-10-12, city: N, events: 5, page_views: null}
 
-  - name: city_facets_hide_whole_places_and_never_one_alone
+  - name: a_facet_names_the_same_values_at_every_place
     description: >
-      With a floor of 2. First week: phone is named (Q has 2, P only 1), so P's phone cell is small and P's device
-      facet is held back; alone, it would be the week's phones less Q's, so R, the place shown with the fewest
-      events, is held back too. Second week: phone and tablet reach 2 at fewer places than not, so they are '(other)'
-      at every place; T's '(other)' (1) is small, so T is held back, and U with it; S shows desktop and '(other)'.
-      The surface facet passes everywhere.
+      With a floor of 2, and places split from 4 events. First week: P has 1 phone and no tablet, so its phone can't
+      be named or stand in '(other)', and no place shows its devices, not Q, whose cells all pass. Second week: every
+      device cell passes at every place, so all are shown. The surface facet passes in both.
     model: mart_usage_city_facets_weekly
     overrides:
-      vars: {city_cell_min_events: 2}
+      vars: {city_cell_min_events: 2, city_split_min_events: 4}
     given:
       - input: ref('int_usage_events')
         rows:
-          - {event_id: f1, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
+          - {event_id: f1, week: 2026-09-07, received_date: 2026-09-07, event: click_out, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f2, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f3, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f4, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
-          - {event_id: f5, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
+          - {event_id: f5, week: 2026-09-07, received_date: 2026-09-07, event: click_out, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f6, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f7, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f8, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
@@ -369,16 +501,16 @@ unit_tests:
           - {event_id: f11, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f12, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: tablet, source_kind: null, bot: false}
           - {event_id: f13, week: 2026-09-07, received_date: 2026-09-07, event: page_view, surface: catalog, device: tablet, source_kind: null, bot: false}
-          - {event_id: f14, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
-          - {event_id: f15, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
+          - {event_id: f14, week: 2026-09-14, received_date: 2026-09-14, event: click_out, surface: catalog, device: desktop, source_kind: null, bot: false}
+          - {event_id: f15, week: 2026-09-14, received_date: 2026-09-14, event: click_out, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f16, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f17, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f18, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
-          - {event_id: f19, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: tablet, source_kind: null, bot: false}
+          - {event_id: f19, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
           - {event_id: f20, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f21, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f22, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
-          - {event_id: f23, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
+          - {event_id: f23, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
           - {event_id: f24, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: phone, source_kind: null, bot: false}
           - {event_id: f25, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
           - {event_id: f26, week: 2026-09-14, received_date: 2026-09-14, event: page_view, surface: catalog, device: desktop, source_kind: null, bot: false}
@@ -419,13 +551,15 @@ unit_tests:
         - {week: 2026-09-07, city: P, facet: surface, facet_value: catalog, events: 4}
         - {week: 2026-09-07, city: Q, facet: surface, facet_value: catalog, events: 5}
         - {week: 2026-09-07, city: R, facet: surface, facet_value: catalog, events: 4}
-        - {week: 2026-09-07, city: Q, facet: device, facet_value: desktop, events: 3}
-        - {week: 2026-09-07, city: Q, facet: device, facet_value: phone, events: 2}
         - {week: 2026-09-14, city: S, facet: surface, facet_value: catalog, events: 6}
         - {week: 2026-09-14, city: T, facet: surface, facet_value: catalog, events: 5}
         - {week: 2026-09-14, city: U, facet: surface, facet_value: catalog, events: 4}
         - {week: 2026-09-14, city: S, facet: device, facet_value: desktop, events: 4}
-        - {week: 2026-09-14, city: S, facet: device, facet_value: (other), events: 2}
+        - {week: 2026-09-14, city: S, facet: device, facet_value: phone, events: 2}
+        - {week: 2026-09-14, city: T, facet: device, facet_value: desktop, events: 3}
+        - {week: 2026-09-14, city: T, facet: device, facet_value: phone, events: 2}
+        - {week: 2026-09-14, city: U, facet: device, facet_value: desktop, events: 2}
+        - {week: 2026-09-14, city: U, facet: device, facet_value: phone, events: 2}
 
   - name: location_takes_what_every_row_in_the_block_agrees_on
     description: >

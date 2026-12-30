@@ -6,6 +6,6 @@ select
     cast(src."city" as varchar) as "city",
     cast(src."events" as bigint) as "events",
     cast(src."page_views" as bigint) as "page_views",
-    cast((page_views < {{ covenant_setting(var("city_cell_min_events"), "city_cell_min_events", "INTEGER") }} or events - page_views < {{ covenant_setting(var("city_cell_min_events"), "city_cell_min_events", "INTEGER") }}) as boolean) as "small",
-    cast(({{ is_named_city("city") }}) as boolean) as "is_named_city"
+    cast((events >= {{ covenant_setting(var("city_split_min_events"), "city_split_min_events", "INTEGER") }}) as boolean) as "is_large",
+    cast(({{ small_split("events", "page_views", covenant_setting(var("city_cell_min_events"), "city_cell_min_events", "INTEGER")) }}) as boolean) as "is_small_split"
 from {{ ref('int_usage_location_counts') }} as src

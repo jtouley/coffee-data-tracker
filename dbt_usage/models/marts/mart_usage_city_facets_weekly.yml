@@ -3,14 +3,15 @@ version: 2
 models:
 - name: mart_usage_city_facets_weekly
   description: One row per (week, country, region, city, facet, facet_value), one facet at a time beside
-    the city, each cell of 10 events or more; '(other)' holds the same values at every place, a place
-    with a small cell has the facet held back, and never one place alone in a week and facet.
+    the city, at the places of 50 events or more. The same values are named at each, from the largest
+    total down, as many as leave no cell under 10 there or at the other places together; the rest are
+    '(other)'. A facet where not even one can be named is not reported by place that week.
   config:
     contract:
       enforced: true
   meta:
     contract: mart_usage_city_facets_weekly
-    contract_version: 1.0.0
+    contract_version: 2.0.0
   columns:
   - name: week
     data_type: date
@@ -52,7 +53,7 @@ models:
     - not_null
   - name: facet_value
     data_type: varchar
-    description: The facet's value, '(other)' for the cells under 10 merged, '(rare)' for a source below
+    description: The facet's value, '(other)' for those not named that week, '(rare)' for a source below
       its days.
     constraints:
     - type: not_null

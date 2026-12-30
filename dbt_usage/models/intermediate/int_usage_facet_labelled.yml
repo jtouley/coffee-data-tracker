@@ -2,37 +2,40 @@
 version: 2
 models:
 - name: int_usage_facet_labelled
-  description: One row per cell, under the name its value is published with.
+  description: One row per cell of a large place, under the name it is reported with.
   config:
     contract:
       enforced: true
   meta:
     contract: int_usage_facet_labelled
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: week
     data_type: date
     description: The Monday (UTC) of received_at's week; every report is weekly.
     data_tests:
     - not_null
+  - name: facet
+    data_type: varchar
+    description: surface, device, origin, process, in_stock, sort or source.
+    data_tests:
+    - not_null
   - name: country
     data_type: varchar
-    description: The country, '(rare)' below its days, 'unknown' for none.
+    description: The place's country, or '(small places)' for the places too small to be split, counted
+      as one.
     data_tests:
     - not_null
   - name: region
     data_type: varchar
-    description: The region, likewise.
+    description: The place's region, or '(small places)' for the places too small to be split, counted
+      as one.
     data_tests:
     - not_null
   - name: city
     data_type: varchar
-    description: The city's name when it passes every floor, else "other, <region>", "other" or "unknown".
-    data_tests:
-    - not_null
-  - name: facet
-    data_type: varchar
-    description: surface, device, origin, process, in_stock, sort or source.
+    description: The place's city, or '(small places)' for the places too small to be split, counted as
+      one.
     data_tests:
     - not_null
   - name: cell_value
@@ -46,15 +49,19 @@ models:
   - name: events
     data_type: bigint
     description: Events.
+  - name: is_by_place
+    data_type: boolean
+    description: 'The facet is reported by place: the week is, every large place has events in it, and
+      the small places are none, or two or more.'
   data_tests:
   - unique_key:
       arguments:
         columns:
         - week
+        - facet
         - country
         - region
         - city
-        - facet
         - cell_value
   - odcs_check:
       name: odcs__int_usage_facet_labelled__enum_facet
