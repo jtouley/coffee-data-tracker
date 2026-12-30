@@ -1820,12 +1820,9 @@ def test_gate_tests_depend_on_their_models_whatever_the_vars(lake, tmp_path):
 def _tests_a_whole_key(test: dict) -> bool:
     """A key of a contract that only warns is an odcs_check. A table of one row has no key: its contract holds it to
     exactly one."""
-    asked = test["test_metadata"].get("kwargs") or {}
-    return (
-        test["test_metadata"]["name"] == "unique_key"
-        or test["config"]["meta"].get("rule") == "unique_key"
-        or (asked.get("measure_sql"), asked.get("condition"))
-        == ("select count(*) from {object}", "value = 1.0")
+    return test["test_metadata"]["name"] == "unique_key" or test["config"]["meta"].get("rule") in (
+        "unique_key",
+        "one_row",
     )
 
 
