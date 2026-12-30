@@ -1,0 +1,61 @@
+# TEMPORARY, on this branch only: runs eval/roaster_screen/site_check.py once over the train and validation places of
+# the roaster eval. Removed before any PR. No secrets, no lake. One place at a time, so Shopify's shared budget holds.
+name: spike-site-check
+on:
+  push:
+    branches: [spike/roaster-site-check]
+    paths: [.github/workflows/spike-site-check.yml]
+permissions:
+  contents: read
+concurrency:
+  group: spike-site-check
+  cancel-in-progress: false
+jobs:
+  train:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {python-version: "3.12"}
+      - run: uv sync --locked && uv pip install playwright==1.63.0 && uv run --no-sync playwright install --with-deps chromium
+      - name: Check the places
+        timeout-minutes: 130
+        env:
+          SET: ${{ github.job }}
+        run: |
+          uv run --no-sync python - <<'PY'
+          import json, os
+          items = json.load(open(f"eval/roaster_screen/items_{os.environ['SET']}.json"))
+          items = items if isinstance(items, list) else list(items.values())
+          with open("in.jsonl", "w") as f:
+              f.writelines(json.dumps(i) + "\n" for i in items)
+          PY
+          uv run --no-sync python eval/roaster_screen/site_check.py in.jsonl "site_$SET.jsonl"
+      - name: Totals
+        if: always()
+        env:
+          SET: ${{ github.job }}
+        run: |
+          uv run --no-sync python - <<'PY'
+          import collections, json, os
+          rows = [json.loads(x) for x in open(f"site_{os.environ['SET']}.jsonl")]
+          for k in ("outcome", "why", "used_browser", "needs_browser"):
+              print(k, collections.Counter(str(r[k]) for r in rows).most_common(12))
+          print("places", len(rows), "requests", sum(r["requests"] for r in rows))
+          assert sum(r["outcome"] == "read" for r in rows) >= 0.3 * len(rows), "too few sites read: look before going on"
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        if: always()
+        with:
+          name: site_${{ github.job }}
+          path: site_${{ github.job }}.jsonl
+          retention-days: 3
+  validation:
+    needs: train
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps: *steps
