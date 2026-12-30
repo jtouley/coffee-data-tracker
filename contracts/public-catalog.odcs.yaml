@@ -465,6 +465,15 @@ schema:
     - property: expectedToChange
       value: it names the weekly run, so every run writes its own
   quality:
+  - id: no_opted_out_roaster_is_public
+    type: sql
+    query: >-
+      select count(*) from {object} where roaster_id in (select roaster_id from dim_roaster where opted_out)
+    mustBe: 0
+    dimension: conformity
+    severity: error
+    description: No public roaster has opted out. Every coffee and price event is a public roaster's, so none is one's
+      that has.
   - id: public_roasters_unique_by_host
     type: custom
     engine: dbt

@@ -547,6 +547,13 @@ def test_public_tables_are_facts_only_and_filtered(lake, tmp_path):
         "public_roaster.parquet",
     ]
 
+    # The gate asks it of the finished tables too: a public roaster that has opted out fails the build.
+    with duckdb.connect(str(tmp_path / "coffee.duckdb")) as con:
+        con.execute("update dim_roaster set opted_out = true where roaster_id = 'onyxcoffeelab.com'")
+    rule = "odcs__public_roaster__no_opted_out_roaster_is_public"
+    r = run_dbt(lake, tmp_path, "test", "--select", rule)
+    assert r.returncode != 0 and "ERROR=1" in r.stdout and rule in r.stdout, r.stdout[-2000:]
+
 
 def test_public_tables_never_carry_an_openstreetmap_value(lake, tmp_path):
     """Field-level provenance (#90): a roaster known from an open source and later found by OpenStreetMap (ODbL)

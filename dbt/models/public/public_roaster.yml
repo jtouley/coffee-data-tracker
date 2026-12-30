@@ -65,6 +65,24 @@ models:
         columns:
         - roaster_id
   - odcs_check:
+      name: odcs__public_roaster__no_opted_out_roaster_is_public
+      description: No public roaster has opted out. Every coffee and price event is a public roaster's,
+        so none is one's that has.
+      arguments:
+        measure_sql: select count(*) from {object} where roaster_id in (select roaster_id from {dim_roaster}
+          where opted_out)
+        condition: value = 0.0
+        nothing_to_judge: false
+        reads:
+          '{dim_roaster}': dim_roaster
+      config:
+        severity: error
+        meta:
+          contract: public_roaster
+          rule: no_opted_out_roaster_is_public
+          dimension: conformity
+          column: null
+  - odcs_check:
       name: odcs__public_roaster__enum_status
       description: Every status is one the contract lists; another is new, to review.
       arguments:

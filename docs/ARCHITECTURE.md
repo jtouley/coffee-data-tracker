@@ -291,6 +291,7 @@ and fails while they are stale.
   60 seconds (`10s` reads as 10), and the cap is recorded in `fetches.crawl_delays`. A host's Crawl-delay is never waited out past the crawl's deadline.
 - Only what a shopper can see is stored, and every coffee links back to its roaster.
 - Roasters who want to be left out can open an issue. The owner records the opt-out with the "Exclude this
-  roaster" box on the "Add a roaster" form, and the site is never fetched again.
+  roaster" box on the "Add a roaster" form, and the site is never fetched again
+  ([the steps](ingestion/RUNBOOK.md#58-a-roaster-opts-out)).
 - By design, the project doesn't use directories whose terms forbid scraping, sources whose terms forbid storing
   their data, or sites that block bots.

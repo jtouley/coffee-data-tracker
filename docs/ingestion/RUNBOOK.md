@@ -869,7 +869,8 @@ release. If the publish is what failed, go to **f**.
    uv run coffeedata build-diff
    ```
 
-   If it is right, serve that very build, with nothing built again:
+   If it is right, serve that very build, with nothing built again. Do it the same day where a roaster opted out
+   (§5.8): they stay published until then.
 
    ```sh
    gh workflow run weekly -f rollback_to=<build_id>
@@ -1431,6 +1432,14 @@ re-probe is 2026-11-30 (about 3,200 roasters; at the rate of a 20-roaster sample
 and the deadline covers a slower week).
 
 A new roaster is crawled only after a probe has found its platform: discover, then probe, then the next crawl.
+
+### 5.8 A roaster opts out
+
+1. Record it with the "Exclude this roaster" box of the "Add a roaster" form. Their site is not fetched again, and the
+   next build leaves them out of every public table (`no_opted_out_roaster_is_public` fails one that doesn't).
+2. **See that this build was served, the same day.** A build that loses more than 1% of a public table's rows passes
+   and is held, and until it is served the roaster stays published. One of the few largest roasters is that much by
+   itself, and so are several in one week. The build job then fails and its email arrives: go to 5.1 **b**, step 3.
 
 ## 6. Alerts
 
