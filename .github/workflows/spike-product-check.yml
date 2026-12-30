@@ -1,4 +1,4 @@
-# TEMPORARY, on this branch only: asks each practice shop of the roast check for the first page of its product list,
+# TEMPORARY, on this branch only: asks each sealed shop of the roast check for the first page of its product list,
 # once (eval/roast_check/product_check.py). Removed before any PR. No secrets, no lake. The results are encrypted.
 name: spike-product-check
 on:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      SHOPS: eval/roast_check/shops_practice.jsonl
+      SHOPS: eval/roast_check/shops_sealed.jsonl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
