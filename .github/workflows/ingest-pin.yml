@@ -1,0 +1,84 @@
+# Is the image the weekly jobs run behind main? Alert, never change it (#336; docs/ingestion/RUNBOOK.md section 1).
+#
+# The jobs run the digest src/terraform/ci.tfvars pins, so a merged pipeline change waits until a pull request moves the
+# pin. scripts/ingest_pin.py reads which commit that image was built from out of its provenance and lists the later
+# commits that change what it runs; this keeps one issue open while there are any and closes it when there are none.
+# - After each deploy of main (a new image exists then, and a pin change has merged) and once a day.
+# - It checks main's checked-in pin. A pin that is merged but not applied is terraform-drift.yml's to find.
+# - It has no access to Google Cloud. GITHUB_TOKEN reads the code and its attestations and writes issues.
+# - workflow_run runs this file, and checks out the code, from main: a pull request can't steer it.
+name: ingest-pin
+on:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "23 15 * * *"  # daily: GitHub can start a scheduled run many hours late, so not once a week
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ingest-pin
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    if: >-
+      github.repository == 'jtouley/coffee-data-tracker' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read  # the pinned image's provenance
+      issues: write  # the one stale-ingest-pin issue: open, update or close it
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LABEL: stale-ingest-pin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the history since the pinned commit
+      - name: Compare the pinned image with main
+        id: check
+        run: |
+          digest=$(python3 -I scripts/ingest_pin.py digest)
+          gh api "repos/$GITHUB_REPOSITORY/attestations/$digest" >"$RUNNER_TEMP/attestations.json"
+          commit=$(python3 -I scripts/ingest_pin.py commit "$RUNNER_TEMP/attestations.json" "$digest" "$GITHUB_REPOSITORY")
+          verdict=$(python3 -I scripts/ingest_pin.py check "$commit" "$GITHUB_REPOSITORY" "$RUNNER_TEMP/issue.md")
+          echo "The pinned image was built from $commit: $verdict."
+          echo "verdict=$verdict" >>"$GITHUB_OUTPUT"
+      - name: Open, update or close the issue
+        env:
+          VERDICT: ${{ steps.check.outputs.verdict }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          open=$(gh api "$api/issues?labels=$LABEL&state=open&per_page=100" \
+            --jq '[.[] | select(.pull_request == null) | .number] | min // empty')
+          case "$VERDICT" in
+            current)
+              if [ -z "$open" ]; then echo "The pin is current, and no issue is open."; exit 0; fi
+              gh api -X POST "$api/issues/$open/comments" \
+                -f body="The pinned image now has every pipeline change on main: closing. The jobs run it once \`terraform-apply\` has applied it." >/dev/null
+              gh api -X PATCH "$api/issues/$open" -f state=closed -f state_reason=completed >/dev/null
+              echo "The pin is current: closed #$open."
+              ;;
+            stale)
+              if [ -n "$open" ]; then
+                gh api -X PATCH "$api/issues/$open" -F body=@"$RUNNER_TEMP/issue.md" >/dev/null
+                echo "::warning::The weekly jobs' image is behind main: updated #$open."
+              else
+                gh api "$api/labels/$LABEL" >/dev/null 2>&1 \
+                  || gh api -X POST "$api/labels" -f name="$LABEL" -f color=d93f0b \
+                       -f description="The weekly jobs' pinned image is behind main" >/dev/null
+                n=$(gh api -X POST "$api/issues" -f title="The weekly build is missing merged pipeline changes" \
+                  -F body=@"$RUNNER_TEMP/issue.md" -f "labels[]=$LABEL" --jq .number)
+                echo "::warning::The weekly jobs' image is behind main: opened #$n."
+              fi
+              ;;
+            *) echo "::error::Unknown verdict."; exit 1 ;;
+          esac

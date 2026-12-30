@@ -103,6 +103,12 @@ Don't pin an older commit's image to get past this without meaning to run that o
 that commit. **Re-run failed jobs** on the run builds, pushes and signs it again. Until the script prints an image,
 pin nothing.
 
+**When the pin falls behind.** Merging a pipeline change doesn't move the pin, so the weekly build doesn't have it
+yet. `.github/workflows/ingest-pin.yml` checks after every deploy and once a day: it reads the commit the pinned image
+was built from out of its provenance, and keeps one `stale-ingest-pin` issue open with the later commits on main that
+change what the image runs. The issue closes itself once a merged pin has them all. It judges the pin on main; one that
+is merged but not applied shows up as drift (docs/app/RUNNING.md, "Drift alerts").
+
 What the check proves: this digest was built by `deploy.yml` on main, from that commit. It does not prove ci
 passed on the commit: a manual deploy with `force` builds and signs too.
 
@@ -181,9 +187,9 @@ On a fresh project nothing can build the image before the repository and the dep
 first with `-target` (any well-formed digest satisfies the validation; a targeted apply creates no job), set the
 repository variables, let the workflow build the image, then plan for real with its digest.
 
-- **In production**, the crawl jobs' `max_retries` is 0 for Shopify's (`crawl-shopify`, its default-egress arm,
-  `crawl-retry`) and 1 for the other four since the crawl-hardening PR (section 7), until §2.1 sets crawl-woocommerce's
-  and crawl-generic's to 0; `crawl-generic` has 8Gi, and
+- **In production**, every crawl job's `max_retries` is 1 but `crawl-shopify-default-egress`'s, 0 (section 7; once,
+  a plan shows 0 → 1 on `crawl-shopify`, `crawl-retry`, `crawl-woocommerce` and `crawl-generic`, with an image built
+  from 302b4191 or later); `crawl-generic` has 8Gi, and
   `crawl-squarespace` 8Gi since #99 (a plan shows that change once, until it is applied). Since #84 (§5.2), once:
   `merge`'s `max_retries` 1 → 0, and `COFFEEDATA_AFTER_JOB` and `COFFEEDATA_AFTER_DEADLINE_UTC` added to
   `enrich-week` and `build`. A plan that shows anything else on a job, beyond the image: stop.
@@ -278,7 +284,7 @@ terraform plan -var-file=ci.tfvars -out egress.plan
 | Resources | Count |
 |---|---|
 | `google_compute_subnetwork.woo_generic_egress`, `google_compute_address.woo_generic_egress`, `google_compute_router_nat.woo_generic_egress` | 3 to add |
-| `google_cloud_run_v2_job.ingest["crawl-woocommerce"]`, `["crawl-generic"]`, in place: a `vpc_access` block (the new subnet, `ALL_TRAFFIC`), `COFFEEDATA_EGRESS_MODE` `default` → `dedicated`, and `COFFEEDATA_EGRESS_ECHO_URL` → `COFFEEDATA_EGRESS_IP` (the new address, known after apply), and `max_retries` 1 → 0 (one IP: an immediate retry would re-ask the stores that just refused) | 2 to change |
+| `google_cloud_run_v2_job.ingest["crawl-woocommerce"]`, `["crawl-generic"]`, in place: a `vpc_access` block (the new subnet, `ALL_TRAFFIC`), `COFFEEDATA_EGRESS_MODE` `default` → `dedicated`, and `COFFEEDATA_EGRESS_ECHO_URL` → `COFFEEDATA_EGRESS_IP` (the new address, known after apply), and `max_retries` 1 → 0 at the time (1 again since #300's fix, section 7) | 2 to change |
 
 **Nothing existing is replaced.** Stop if the plan shows any `-/+` (replace) or `-` (destroy), any change to
 `google_compute_network.ingest`, `google_compute_router.ingest` or any `*.shopify_egress` resource, or a change to
@@ -382,8 +388,8 @@ re-run one salt's arms on a different image: the thirds differ. Per-store window
 All three run today, once the image from §1 is built. The lake already has history (product counts), so v2's
 short-page stop works in every arm.
 
-**Before the first arm, turn retries off** for the two jobs (Terraform sets `max_retries = 0` for Shopify's crawl jobs;
-this is the same setting, by hand, for an image built earlier):
+**Before the first arm, turn retries off** for the two jobs (Terraform sets `max_retries = 1` for
+`crawl-shopify`, whose image declines to re-ask stores; an image built before that check needs 0):
 
 ```sh
 for j in crawl-shopify crawl-shopify-default-egress; do
@@ -815,6 +821,7 @@ release. If the publish is what failed, go to **f**.
 1. One roaster-week at a time: `accept` (a suspect catalog change is real), `reject` (drop that fetch: the week
    counts as missing for the roaster), or `use_batch` with `--batch <batch_id>` (count another ok fetch of that week).
    The override is uploaded to the lake at once; the next build applies it.
+   Four weeks missing in a row, rejected ones included, take the store off the list.
 
    ```sh
    gcloud run jobs execute build --region $REGION --wait \
@@ -1450,8 +1457,12 @@ next, by itself (DESIGN.md section 7.1):
    stops starting roasters 225 minutes after the first attempt started, so it never overlaps 15:17; a suspect
    still waiting in a page backoff then is parked with its pages for crawl-retry, like any other store. If it
    succeeds, the execution succeeds and **no alert is sent**; the dead attempt is in `job_manifests`, and the
-   retry's start row lists it (`detail.dead_attempts`, `detail.suspects`). Shopify's, WooCommerce's and generic's
-   crawls aren't retried in place (each leaves from one static IP): their next slot resumes.
+   retry's start row lists it (`detail.dead_attempts`, `detail.suspects`).
+   Shopify's, WooCommerce's and generic's crawls (`crawl-retry` too) leave from a static IP, so their retry runs only
+   if the first attempt died before its `running` row, having asked no store (a failed staging mount, #300). Such a
+   pass has `detail.task_attempt` 1 and no dead attempt, and sends no alert. Otherwise the retry stops with
+   `AlreadyStarted`, the execution fails (one email; the cause is in the first attempt's log), and the next slot
+   resumes. Shopify's 21:47 slot takes only parked stores.
 2. **A roaster in flight in two dead attempts is quarantined for the week**: the next attempt writes it a `fetches`
    row with status `crashed` (its `error` names the two attempts) and doesn't ask it; every later pass of the week
    skips it. In that attempt's end row it is in neither `ok` nor `errors`: `detail.quarantined` and
@@ -1507,7 +1518,8 @@ gcloud run jobs execute crawl-generic --region $REGION --wait   --args=crawl,--c
 
 `--only` fetches that roaster even though it is done (`crashed`) this week; that attempt's rows list no quarantine
 (`detail.quarantined` is `[]`, `detail.only` names the roaster). If it succeeds, its `ok` row counts for the run (a
-run is ok when any attempt is). If it kills the attempt too, the execution fails (crawl-generic's `max_retries` is 0;
+run is ok when any attempt is). If it kills the attempt too, the execution fails (crawl-generic's
+retry stops with `AlreadyStarted`;
 Squarespace's and Square Online's crawls retry once, and the retry fetches it again before failing). Nothing else
 was in flight: it is the cause.
 Run it before Tuesday's 03:17 merge, so the merge picks it up; after the merge, run `merge` again by hand.
@@ -1562,7 +1574,9 @@ a `WARNING` line and exits 0; a new or different finding alerts again. A suspect
   connector's `job_manifests` rows (429/430 counts, egress IPs) and its execution logs before its next slot;
   Tuesday's build will fail its gate unless the resume or retry recovers it.
 - `image`: two or more platforms at once. Suspect what they share: the image (`code_version` on the rows), a code
-  change, or egress. Roll back the image (section 5) before the next slot.
+  change, or egress. Roll back the image (section 5) before the next slot. An image built before 302b4191 has no
+  `AlreadyStarted` check, so with it set `max_retries` to 0 on `crawl-shopify`, `crawl-retry`, `crawl-woocommerce`
+  and `crawl-generic` too: there, a retry re-asks the stores that just refused.
 - `run`: the run as a whole is below `run_ok_rate` with no single platform to blame.
 - No verdict (`CheckError`, or a traceback): dbt couldn't build or run the check. That's not a fetch finding; the
   list keeps its last value, and the polls don't retry it (one email, not one every 20 minutes). A check that

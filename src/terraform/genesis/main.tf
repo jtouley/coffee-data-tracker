@@ -4,7 +4,7 @@
 #   tf_apply      applies src/terraform (terraform-apply.yml on main, in the terraform-apply environment)
 #   tf_boot_plan  plans src/terraform/bootstrap without reading the cloud: its state only (bootstrap-plan.yml on pull
 #                 requests; bootstrap-apply.yml's plan job on main)
-#   tf_boot       applies src/terraform/bootstrap (bootstrap-apply.yml on main, in the bootstrap-apply environment)
+#   tf_boot       applies src/terraform/bootstrap (bootstrap-apply.yml on main, in the terraform-apply environment)
 # The first two were the bootstrap root's until genesis (imports.tf); the last two are new. Imported resources keep
 # their arguments exactly as the bootstrap wrote them (their descriptions still say "src/terraform/bootstrap"), so the
 # import is no change at all: the genesis run refuses a plan that updates anything.
@@ -146,7 +146,7 @@ resource "google_service_account_iam_member" "tf_boot_plan_from_github" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.tf_boot_plan.name}/attribute.repository_id/${var.github_repository_id}"
 }
 
-# --- Bootstrap apply: only bootstrap-apply.yml on main, only in a job running in the bootstrap-apply environment -----
+# --- Bootstrap apply: only bootstrap-apply.yml on main, only in a job running in the terraform-apply environment -----
 
 resource "google_iam_workload_identity_pool" "tf_boot" {
   workload_identity_pool_id = "github-tf-boot"

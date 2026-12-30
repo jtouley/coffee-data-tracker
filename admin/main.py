@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import contextvars
 import hashlib
 import mimetypes
 import re
@@ -42,6 +41,7 @@ from .catalog import FACETS, Catalog, Filters, PrefilterReader
 from .config import Settings, from_env
 from .controlplane import Conflict, ControlPlaneError
 from .health import flags as crawl_health
+from .lakecopy import DEADLINE, open_lake
 from .logs import emit
 from .runjobs import JobsError
 from .sources import CHAIN_STORES, COLUMNS, SORTS, SourceFilters, SourceList
@@ -161,13 +161,9 @@ class LakeTimeout(Exception):
     pass
 
 
-# The deadline of the page part being read: every lake read of one part shares it (Reader.run).
-DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar("admin_deadline", default=None)
-
-
 class Reader:
     """Runs a query function (lake, con, *args) on the lake's own small thread pool, so slow reads never hold the
-    threads sign-in uses. All the reads of one page part share one deadline (`timeout_s` from the part's start), well
+    threads sign-in uses. All the reads of one page part share one DEADLINE (`timeout_s` from the part's start), well
     under Cloud Run's request timeout; at the deadline DuckDB is interrupted and the part shows its timeout state.
     Query functions read through `con`, so the interrupt reaches them. `before` runs first in the thread: tests use it
     to make the lake slow or broken."""
@@ -191,6 +187,7 @@ class Reader:
         con = self.lake.connect()
 
         def call():
+            DEADLINE.set(deadline)  # this thread's: a copy in progress stops then too (lakecopy)
             if self.before:
                 self.before()
             try:
@@ -320,7 +317,7 @@ def create_app(
         )
     else:
         emit("ERROR", event="admin_switched_off", problems=settings.problems)
-    lake = Lake(settings.lake_url, read_only=True)
+    lake = open_lake(settings.lake_url, settings.cache_dir / "lake")
     reader = reader or Reader(lake, settings.lake_timeout_s)
     catalog = Catalog(reader.lake, settings.cache_dir)
     sources = SourceList(reader.lake, settings.cache_dir)

@@ -39,5 +39,7 @@ Until the first deploy, registry.coffee shows GitHub's 404 page. That's expected
 ## Upkeep
 
 - Dependabot opens a monthly PR for the pinned actions and `uv.lock`. Merge it when CI is green.
-- Rotate `HF_TOKEN` yearly, or immediately if it may have leaked: create the new token, update the secret, then
-  delete the old token on Hugging Face.
+- Rotate `HF_TOKEN` yearly, or immediately if it may have leaked: create the new token; update GitHub's `HF_TOKEN`
+  secret and Secret Manager's (the app and the crawls read that one: docs/app/RUNNING.md); once the admin is live, run
+  Actions → Admin secrets with `rotate` = `ADMIN_HF_TOKEN`; run the deploy workflow, so the app and the admin restart
+  on it; and only then delete the old token on Hugging Face.

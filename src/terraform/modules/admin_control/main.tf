@@ -1,6 +1,6 @@
 # The admin's control plane (docs/admin/README.md, docs/design/admin-registry.md §2-3, §5.3): its Cloud SQL
 # database, the bucket of its sign-in state, the bucket drafts' decisions snapshots go to, and the object grants on
-# both. Called from admin_control.tf only while var.admin_control_plane is on (off: see there).
+# both. Called from admin_control.tf only while var.admin_control_plane is on.
 #
 # The admin's service account (admin.tf) gets, beyond what admin.tf gives it:
 #   - Cloud SQL: an IAM database user on this one instance (no password anywhere);
@@ -70,6 +70,12 @@ resource "google_sql_user" "admin" {
   name     = local.admin_db_user
   instance = google_sql_database_instance.admin.name
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+  # The right to create its schema (admin/controlplane.py) in the database above. This role should own that database, as
+  # one made through the API; Google's docs don't say so, and the admin's first start is the test (#339). It is the only
+  # predefined role Cloud SQL lets an IAM user have, and wider than that one right: its members can also install
+  # extensions that need a superuser, create casts and make replication users, on this instance (the admin's alone).
+  # The provider never reads roles back: a plan can't show one revoked by hand, or one a failed apply didn't assign.
+  database_roles = ["cloudsqlsuperuser"]
 }
 
 # Connect (cloudsql.client) and log in as its IAM user (cloudsql.instanceUser), on this instance only: two project

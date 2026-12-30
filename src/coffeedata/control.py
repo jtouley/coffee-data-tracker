@@ -67,10 +67,11 @@ def execution() -> dict:
     return out
 
 
-def this_execution(lake: Lake, week: str, job: str, connector: str | None) -> list[dict]:
+def this_execution(lake: Lake, week: str | None, job: str, connector: str | None) -> list[dict]:
     """The rows of `job` (and `connector`) written by this Cloud Run execution's attempts, the current one's included,
     when this attempt is a retry (CLOUD_RUN_TASK_ATTEMPT > 0); [] for a first attempt or outside Cloud Run. A retry
-    uses them to keep the first attempt's window, or to skip what it already did."""
+    uses them to keep the first attempt's window, or to skip what it already did. week None: in any week (an
+    execution started on Sunday can be retried on Monday)."""
     from .lake import retry_transient
 
     ex = execution()

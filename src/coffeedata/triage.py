@@ -501,7 +501,8 @@ def prod_pipeline_alert(measured: bool, run_url: str | None, sha: str | None) ->
 
 def usage_pipeline_alert(judged: bool, run_url: str | None, sha: str | None) -> list[dict]:
     """The usage check itself (usage-health.yml): firing when it produced no alerts file, so neither the stored
-    events nor the reports were judged."""
+    events nor the reports were judged. usage-build writes the file once the dataset is listed, before it builds, so
+    a report build that fails is its own alert (usage_build.build_alert), never this one."""
     return [{
         "key": "pipeline:usage-health", "kind": "pipeline", "label": "prod-health",
         "title": "usage-health: the check didn't run",
@@ -512,7 +513,7 @@ def usage_pipeline_alert(judged: bool, run_url: str | None, sha: str | None) -> 
         "context": {"commit": sha, "run": run_url},
         "steps": [
             "Open the run and read the build job's failing step: its last line says why the dataset wasn't listed "
-            "(no Hub token, or the Hub answered \"not found\").",
+            "(no Hub token, the Hub answered \"not found\", or the call to it failed).",
             "Not found, or no token: check that the check's token (HF_READ_TOKEN, else HF_TOKEN) can read the "
             "private usage dataset, and the USAGE_URL variable if the dataset isn't `<owner>/coffee-usage`.",
             "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes on the next run that "

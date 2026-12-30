@@ -65,7 +65,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pyarrow as pa
@@ -1291,6 +1291,29 @@ class Lake:
         files = ", ".join(f"'{s}'" for s in self.sources(table))
         named = ", filename = true" if filename else ""
         return f"read_parquet([{files}], union_by_name = true, hive_partitioning = false{named})"
+
+    def names(self, table: str, con) -> list[str]:
+        """The names of a table's files; none is read. Raises an error `no_files` knows if there are none."""
+        return [
+            f for s in self.sources(table) for (f,) in con.execute("select file from glob(?)", [s]).fetchall()
+        ]
+
+    def week_sources(self, table: str, week: str) -> list[str]:
+        """One week's folder, and the table's schema file so every column is there even if the week's files predate it
+        (a local lake without one reads the week alone: a missing file would fail the whole read as `no_files`).
+        For a reader with one source (the admin): with two, a week missing from one would hide the other's."""
+        [src] = Lake.sources(self, table)
+        root = src.removesuffix(GLOBS[table])
+        schema = f"{root}{SCHEMA_FILES[table]}"
+        folder = f"{root}{table}/run_date={week}/*.parquet"
+        return [folder, schema] if "://" in root or Path(schema).exists() else [folder]
+
+    def scan_week(self, table: str, run_date: str) -> str:
+        """`scan` over one week's files: the other weeks' aren't opened, which on a remote lake is several requests
+        each. A week with no folder raises an error `no_files` knows, or reads as no rows."""
+        week = date.fromisoformat(run_date).isoformat()
+        files = ", ".join(f"'{s}'" for s in self.week_sources(table, week))
+        return f"read_parquet([{files}], union_by_name = true, hive_partitioning = false)"
 
     def latest(self, table: str, key: str | tuple[str, ...], attempts: int = 1) -> list[dict]:
         """The latest record per key (by logged_at): corrections are new records, so this is current state. A key
