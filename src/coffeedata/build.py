@@ -105,7 +105,10 @@ def project(lake: Lake, *, rules_only: bool = False) -> Project:
         there = Remote(store="huggingface", owner=owner, datasets={name: held})
     else:
         there = Remote(store=f"{__name__}:{LocalLake.__name__}", owner="local", datasets={"lake": held})
-    update: dict[str, Any] = {"remote": there}
+    where = {"store": there.store, "owner": there.owner, "datasets": there.datasets}
+    update: dict[str, Any] = {
+        "remote": config.remote.model_copy(update=where)
+    }  # the rest as covenant.yaml has it
     made: dict[str, Any] = {"servable_if": []} if rules_only and not lake.remote else {}
     # An image built without its commit says so.
     if os.environ.get(lineage.IMAGE_SHA_ENV, "").strip() == lineage.UNKNOWN:

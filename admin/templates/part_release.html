@@ -43,7 +43,7 @@
 {% if (build | short) != build %}<p class="meta"><code>{{ build }}</code></p>{% endif %}
 {{ build_picker(builds, build, "/release") }}
 {% if info %}
-  <p class="body mt12">{% if info.draft_id %}Draft <code>{{ info.draft_id }}</code>’s build. {% endif %}Week {{ info.run_date }}, {{ "passed" if info.passed else "failed" }} its checks. {% if served and served.build_id == build %}<strong>Served now.</strong>{% elif info.ever_served %}Served before.{% else %}Never served.{% endif %} <a class="ev" href="/catalog?build={{ build }}">Its catalog</a>.</p>
+  <p class="body mt12">{% if info.draft_id %}Draft <code>{{ info.draft_id }}</code>’s build. {% endif %}Week {{ info.run_date }}, {{ "passed" if info.passed else "failed" }} its checks. {% if served and served.build_id == build %}<strong>Served now.</strong>{% elif info.ever_served %}Served before.{% elif info.held and info.passed %}<strong>Held:</strong> not served yet, so customers don’t get it.{% else %}Never served.{% endif %} <a class="ev" href="/catalog?build={{ build }}">Its catalog</a>.</p>
   {% if draft and ready %}
     <ul class="checks" aria-label="Publish needs">{% for c in ready.checks %}<li>{{ status(c.state or ("ok" if c.ok else "failed")) }} <span><strong>{{ c.name }}:</strong> {{ c.why }}{% if c.missing %} {% for r in c.missing %}<a class="ev" href="/jobs?{{ {"action": "crawl-one", "roaster": r} | urlencode }}#crawl-one">Test crawl {{ r }}</a>{{ ", " if not loop.last }}{% endfor %}{% endif %}</span></li>{% endfor %}</ul>
     {% set pf = ready.prefilter %}{% set px = pf.eval.summary.excluded if pf and pf.eval and pf.eval.summary else none %}

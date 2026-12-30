@@ -100,6 +100,8 @@ echo "pin: ${PINNED:?not verified. STOP: pin nothing}"
 Don't pin an older commit's image to get past this without meaning to run that older code. One from before covenant
 builds and serves as it did then; once a newer image is pinned again, its first job goes on from the release that the
 older one served last (`build.ready`), and of the others the older one served, `rollback` finds one only by `--to`.
+While the older image is pinned, always name the release with `--to`: the old code knows nothing of a build that was
+held, so without it it can take one for the release before.
 An app or admin image from before covenant doesn't take covenant's build ids, which are longer: its admin can't open or
 roll back to such a build, and usage events that name one are turned away, until the older code has served a build.
 
@@ -1002,6 +1004,14 @@ gcloud run jobs execute build --region $REGION --wait
 ```
 
 Then confirm with **e**. If it was served after 11:17, `gh workflow run weekly -f rollback_to=served` exports it (above).
+
+**Where the log says `nothing was sent, since … holds what looks like …`,** building again ends the same way. It names
+the table, the column and the kind, never the value. Look at that column in the store's own page or in the week's
+`snapshots/`:
+
+- It is a store's own text: add the line that the log gives to `not_secret` in `covenant.yaml`, with `*` in place of the
+  week and the build id (`releases/*.parquet.title`), get it merged, pin the new image (§1) and run the build again.
+- It is a real key of ours: withdraw it now, take it out where it comes from, and build again. Never excuse it.
 
 The same goes for a publish that says `another machine served or took back a build; nothing was sent`: a draft, a
 publish or a rollback was sent while this one was being built. The newer one stays, and a new build is compared with it.

@@ -3,6 +3,7 @@ the lake's files a build reads, the release that was served before covenant, goi
 push writes. A whole build with dbt is in test_quality.py, test_drafts.py and test_smoke_dbt.py."""
 
 import json
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from shutil import copyfile
@@ -14,6 +15,7 @@ from covenant.build import release
 from covenant.build import run as covenant_run
 from covenant.files import read_records
 from covenant.lake.exports import Event
+from covenant.lake.secrets import SecretFound, refuse
 
 from coffeedata import build, quality, releases
 from coffeedata.lake import Lake
@@ -286,6 +288,51 @@ def test_a_remote_lakes_files_are_of_one_state_with_what_is_staged_here_over_the
 
     build.lake_files(Lake("hf://datasets/someone/coffee-x@abc", staging=tmp_path / "other"), ["equipment"])
     assert asked[-1][1] == "abc"
+
+
+LIKE_A_KEY = "pass" + "word: roast2026"
+
+
+@pytest.mark.parametrize(("column", "sent"), [("title", True), ("name", False)])
+def test_a_stores_words_that_look_like_a_password_do_not_hold_back_a_release(lake, column, sent):
+    for b in (W1, W2):
+        _before(lake, b)
+        _serve_before(lake, b)
+    [table] = lake.root.glob(f"releases/*/build={W2}/dim_coffee.parquet")
+    duckdb.sql(f"copy (select * exclude (name), '{LIKE_A_KEY}' as {column} from '{table}') to '{table}'")
+    build.ready(lake)
+    build.rollback(lake, W1, "away")
+    build.rollback(lake, W2, "and back, so that the marts are written again")
+    if not sent:
+        with pytest.raises(SecretFound, match=column):
+            build.push(lake)
+        return
+    build.push(lake)
+    marts = duckdb.sql(f"select {column} from '{lake.root}/marts/dim_coffee.parquet'")
+    assert marts.fetchall() == [(LIKE_A_KEY,)]
+
+
+RELEASE = "releases/run_date=2026-12-21/build=b"
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "column", "sent"),
+    [
+        (f"{RELEASE}/ops/product_decisions.parquet", "a.parquet", "tags", True),
+        (f"{RELEASE}/ops/product_decisions.parquet", "a.parquet", "reason", False),
+        (f"{RELEASE}/ops/mart_flags.parquet", "a.parquet", "evidence", True),
+        ("marts/dim_coffee.parquet", "main.dim_coffee.parquet", "tasting_notes", True),
+        ("marts/dim_coffee.parquet", "main.dim_coffee.parquet", "release_build_id", False),
+        ("builds/b/dbt/a.parquet", "a.parquet", "title", False),
+    ],
+)
+def test_only_the_columns_with_a_stores_words_are_excused(tmp_path, lake, name, file, column, sent):
+    """As a push names them: a table covenant writes by its name, a file of releases.py by its path."""
+    remote = build.project(lake).config.remote
+    for text, goes in ((LIKE_A_KEY, sent), ("hf" + "_" + "a1" * 17, False)):
+        duckdb.sql(f"copy (select '{text}' as {column}) to '{tmp_path / file}' (format parquet)")
+        with nullcontext() if goes else pytest.raises(SecretFound, match=column):
+            refuse({name: tmp_path / file}, remote.not_secret, remote.secret_shapes)
 
 
 def test_nothing_is_pushed_to_one_revision_of_the_dataset(tmp_path, monkeypatch):

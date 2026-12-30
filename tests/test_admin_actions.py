@@ -488,6 +488,17 @@ def test_a_stale_or_discarded_draft_never_publishes(tmp_path, lake, pg_url, monk
     assert gone.status_code == 409 and "discarded" in gone.json()["reasons"][0]
 
 
+def test_release_says_that_a_held_build_waits_to_be_served(tmp_path, lake, pg_url):
+    b3 = "20261105T120000-cccccc"
+    Lake(str(lake.root)).write("builds", f"builds/run_date={W3}/build={b3}.parquet", build_rows(
+        b3, W3, {"kind": "build", "unique_id": "build", "status": "pass"}, {"kind": "held", "unique_id": "build"},
+        built_at=datetime(2026, 11, 5, 12, 30, tzinfo=UTC)))  # fmt: skip
+    _, c, _ = make(tmp_path, lake.root, pg_url)
+    page = c.get(f"/part/release?build={b3}").text
+    assert "<strong>Held:</strong> not served yet" in page and "Never served." not in page
+    assert f"week {W3} · held</option>" in page and f"week {W1} · passed</option>" in page
+
+
 def test_roll_back_only_to_a_release_that_was_served(tmp_path, lake, pg_url):
     import pyarrow as pa
     import pyarrow.parquet as pq

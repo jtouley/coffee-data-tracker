@@ -8,6 +8,8 @@ updates:
     groups:
       actions: {patterns: ["*"]}
   # Weekly, so that covenant's release is not a month away. It comes in a pull request of its own.
+  # Read its changelog before merging: the jobs run it once the image is pinned again, but weekly.yml, usage-health.yml
+  # and importers.yml run it from main at once, with HF_TOKEN.
   - package-ecosystem: uv
     directory: /
     schedule: {interval: weekly}

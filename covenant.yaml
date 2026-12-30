@@ -88,6 +88,21 @@ remote:
         - {path: "marts/{table}.parquet", tables: [main.fct_shot, main.mart_bag], with: run}  # not a release's: written though a catalog check failed
         - {files: "coffeedata.releases:files"}
         - {files: "coffeedata.releases:files", with: run}
+  # A push is refused where something in it looks like a key. In these columns it is a store's own words, public already,
+  # such as a tag "secret: roast2026": it must not hold back a week. A key of any other kind there still does (RUNBOOK
+  # 5.1 f), and what this repository writes itself, such as builds/, is looked at for every kind.
+  not_secret:
+    - {place: "releases/*.parquet.title", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.coffee_name", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.tags", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.description", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.evidence", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.product_type", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.tasting_notes", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.title", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.coffee_name", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.tasting_notes", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.coffee_title", kind: a password by its name, reason: "what a store wrote on its own page"}
 # The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
 # row: how DuckDB reads the two names of a lambda (macro cleaned_variants), and nothing else here.
 sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_append, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
