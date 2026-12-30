@@ -80,7 +80,8 @@ pinned lake revisions in `eval/floor_inputs.py` (RULES.md, Private inputs). Then
 ## prod-health: the served release looks wrong
 
 Production has no labels, so each rule is watched through proxies of the served release's `dim_coffee`. The
-population is listed retail coffees: `is_listed` and not wholesale, as the site counts them. Each metric is listed
+population is the current retail catalog, as the site and the build count it: `dim_coffee.is_retail_current` (listed, not
+a roaster's archived back catalog, not wholesale), worked out by the same rule for a release from before the column. Each metric is listed
 in `config/prod_health.toml` with its baseline, its history, its bounds and any `flagged` history values.
 
 The issue, the run's summary and its log name each metric, its status and the bound it crossed, never the measured
@@ -262,7 +263,9 @@ had stored nothing since it was switched on showed only as a log line.
 - **`prod:usage-build`** says the reports weren't built, or which of their checks failed. The checks include the privacy
   ones (thresholds, no city beside a query), so read a named check's file in `dbt_usage/tests/` first. A pinned geo file missing from the dataset, or not
   the locked one: run the `usage-geo` workflow, then pin its lock (docs/usage/README.md, "The geo database"). The
-  events are still judged, and the detector's issue is left as it is.
+  events are still judged, and the detector's issue is left as it is. It also says when the served release's catalog
+  couldn't be read: the reports were built, but no click was checked against it. Check the `LAKE_URL` variable, then
+  run the workflow again.
 - **With no event stored, the reports are not built** (there is nothing to build from) and both other issues are
   left as they are.
 - **`prod:usage-search-text`** is the build's detector, as before; only its schedule is new.
@@ -300,7 +303,7 @@ as one aggregate over every connector. It is a benchmark, not a gate. Nothing fa
 release on it; the gate's floors stay `run_ok_rate` (90% of the roasters with a catalog) and `adapter_ok_rate`.
 A miss opens the `prod:crawl-slo` issue as a warning on Tuesday, and that is all it does.
 
-**The indicator**, as dbt computes it (`int_crawl_slo_roasters`, then `mart_crawl_slo`; the edge cases are unit
+**The indicator**, as dbt computes it (`dec_crawl_slo_roasters`, then `mart_crawl_slo`; the edge cases are unit
 tests in `dbt/models/crawl_slo.yml`). Each run is judged on what that run stored: its manifests and its fetches.
 
 - **Which runs are scored.** The scheduled weekly runs only. The repo has no single flag for that, so two existing
@@ -328,7 +331,7 @@ tests in `dbt/models/crawl_slo.yml`). Each run is judged on what that run stored
   does not (the owner: "unreachable and no-catalog roasters count against the SLO").
 - **Chains count** like any other roaster: they are crawled, and only left out of the public tables.
 - **Not counted**, only among the roasters the run didn't list, with the reason in `excluded_reason`:
-  - `opted_out`: it opted out before the run started (`stg_registry.opted_out_at`, the first registry row that
+  - `opted_out`: it opted out before the run started (`int_registry.opted_out_at`, the first registry row that
     says so). An opt-out in the seed list (`config/roasters.csv`) has no date and is taken as from the start;
   - `alias`: another roaster_id serves the same store, which is counted once. **The one attribute read as it is
     now**, not as it was at the run: raw records no date for it. It only removes a roaster the run didn't list,
@@ -355,9 +358,9 @@ after the run (the alias aside). The same raw gives the same rows, and building 
 gives that run's numbers again, with the window ending at it; `tests/test_crawl_slo.py` checks both, and the
 review's case of a store first crawled in a later run.
 
-**Out of the gate.** The three models and their tests are tagged `report_only`: `coffeedata build` builds them in
+**Out of the gate.** The models (these three and their steps, `dec_slo_*`) and their tests are tagged `report_only`: `coffeedata build` builds them in
 the step after the gate, whose outcome never decides the build, and nothing in the gate reads them. Their data
-tests are warnings for good. `mart_crawl_slo_profile` holds the run's metrics, which `quality.record_build` writes
+tests are warnings for good, but for the keys of the steps, which a join has to rely on. `mart_crawl_slo_profile` holds the run's metrics, which `quality.record_build` writes
 to the builds table beside `mart_build_profile`'s; when the SLO's step fails, the build is recorded without them,
 and prod-health shows them as "not measured". `tests/test_crawl_slo.py` breaks the measurement on purpose and
 checks the gate still passes.
@@ -373,7 +376,7 @@ checks the gate still passes.
 | `build:crawl_slo_not_fetched:<outcome>` | never by itself | `report only` in the issue's table: how the run left the roasters it didn't fetch (any above 0), so a miss says why. `unavailable`: the store was found closed or password-protected, or its robots.txt disallows the crawl. `challenged`: an edge's challenge page. `failed`: tried and failed (an HTTP error such as 429, an unreadable robots.txt, product pages that failed); fetch-health's list names each store. `quarantined`: it crashed its crawl twice. `not_attempted`: the crawl has stopped trying it (unreachable after `max_failures` failed runs) or never reached it. The five add up to roasters less ok |
 
 When it fires: read which platforms are marked `report only`, then the outcomes for the run, on a local copy of
-the build's database (`select platform, outcome, count(*) from int_crawl_slo_roasters where counted and run_date
+the build's database (`select platform, outcome, count(*) from dec_crawl_slo_roasters where counted and run_date
 = '<run>' group by all`). A platform-wide failure is fetch-health's and the `fetch` rule's to act on; the SLO issue
 stays open, updated each Tuesday, until a run is above 99% and the window is back within budget. Until the
 served build's image has these models, the metrics show as "not measured" and nothing opens.
@@ -412,7 +415,7 @@ around it:
 **The enrichment split (revision 2026-11-12).** Until then `abstain:enrichment` counted the coffees Claude had
 filled in (`enrichment_method = 'llm'`). That measures the backlog, not the rules: in run 2026-11-09 WooCommerce
 went from 0.013 to 0.196 because blocked stores reached the front of Claude's oldest-first queue, and nothing
-regressed. It is now the rules' own abstain rate, from `dim_coffee.rules_complete` (`stg_products.needs_llm`, the
+regressed. It is now the rules' own abstain rate, from `dim_coffee.rules_complete` (`int_products.needs_llm`, the
 rules' `extract.needs_llm`). Releases built before that column are read from their values: Claude's rows (Claude is
 only asked when the rules abstain) plus the rules' rows that fail the same test. Over the four releases in the
 history it is 0.88–0.93 on every platform, flat. Claude's progress moved to `coverage:enrichment`, which went 0,
@@ -450,7 +453,8 @@ closes on the next build that passes. The issue gives the build's status, the ru
   status (model, test, unit_test) and, when sent, the lots, lots per importer, weeks and latest week. dbt's own output
   went to a file on the runner, never printed or uploaded, since a failing query's error can quote a lot's value.
 - **Reproduce** with read access to the private dataset:
-  `COFFEEDATA_IMPORTERS=<its hf:// URL> uv run coffeedata importer-build` prints dbt's output on your own console.
+  `COFFEEDATA_IMPORTERS=<its hf:// URL> uv run coffeedata importer-build`, then read `build/importers-dbt.log`: dbt's
+  output never goes to the console.
   In the issue and its comments, give the failing model or test and the kind of error, never a value.
 - **Recover.** Fix it on main. The next Wednesday's run builds again; to build sooner, dispatch
   `gh workflow run importers` (a dispatch never fetches Royal, and stored weeks are skipped). Never re-run a

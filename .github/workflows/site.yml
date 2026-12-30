@@ -22,8 +22,8 @@ on:
     - cron: "17 11 * * 2"  # Tuesdays, after the Cloud Run build (06:17, ends by 10:17)
   push:
     branches: [main]
-    # The contract and public.py too: the pages' schema.org Dataset (JSON-LD) and catalog.json's release header are
-    # built from them.
+    # The contract, in full in facts.json, and public.py too: the pages' schema.org Dataset (JSON-LD) and
+    # catalog.json's release header are built from them.
     paths:
       - "src/coffeedata/templates/**"
       - "src/coffeedata/site.py"
@@ -32,7 +32,7 @@ on:
       - "src/coffeedata/beacon.py"
       - "config/usage.toml"
       - "src/coffeedata/public.py"
-      - "contracts/public-catalog.odcs.yaml"
+      - "contracts/facts.json"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 permissions:
@@ -40,6 +40,9 @@ permissions:
 concurrency:
   group: ${{ github.event_name == 'schedule' && 'site-weekly' || 'site' }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
+env:
+  UV_NO_DEV: "1"  # only what the images install: no development tool in a job that holds a secret
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -62,7 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-        with: {python-version: "3.12"}
+        with: {python-version: "3.13"}
       - run: uv sync --locked --extra snowflake
       - name: Check lake config
         run: test -n "$COFFEEDATA_LAKE" || { echo "Set the LAKE_URL repository variable (see docs/USAGE.md, Run it on GitHub)"; exit 1; }

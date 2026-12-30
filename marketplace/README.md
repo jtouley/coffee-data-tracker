@@ -8,7 +8,7 @@ dbt test fails the build if any of them ever exposes descriptions, images, store
 - Roasters known only from OpenStreetMap are excluded, and no published value (a roaster's name, city or state)
   comes from OpenStreetMap: a roaster also known from Overture, the curated seed or a manual add publishes those
   sources' values (`public_values_have_open_provenance` fails the build otherwise).
-- Chains (more than 20 stores, or marked by hand in `dbt/seeds/chain_overrides.csv`) are excluded.
+- Chains (more than 20 stores, or marked by hand in `config/seeds/chain_overrides.csv`) are excluded.
 
 `coffeedata export-public --to <dest>` writes them as Parquet. With `PUBLIC_EXPORT_URL` set, the weekly run does
 it automatically. A directory or Hugging Face export also writes `manifest.json`: the release (`release_build_id`,
@@ -50,8 +50,8 @@ never holds the site back):
   statement it would run.
 - It replaces each table in one transaction.
 - On every load, a migration included, it then writes each table's, share view's and column's description
-  from the public contract, read at load time, so **the listing's data dictionary comes from
-  `contracts/public-catalog.odcs.yaml`**: `comment on table` / `comment on view`, and `alter table|view ... alter
+  from the public contract, read at load time in `contracts/facts.json`, so **the listing's data dictionary comes from
+  `contracts/public-catalog.odcs.yaml`** and, where it leaves a description out, from the table below: `comment on table` / `comment on view`, and `alter table|view ... alter
   column ... comment` for columns (Snowflake refuses `comment on column` with a qualified name). A migration
   writes the view's descriptions into its definition (`create or replace secure view ... (col comment '...', ...)
   copy grants comment = '...' as select ...`), so recreating a view can't drop them. A column in the export that
@@ -88,9 +88,9 @@ wholesale (not `PUBLIC_COFFEE`'s rows), and `roasters_with_coffee` the roasters 
 - `coverage_claims_name_metrics` fails the build when a claim names a metric the profile doesn't have: that's a
   bug in the claim or the profile, not drift.
 - A claim whose text isn't in the copy, or has no number, fails CI
-  (`test_the_listings_coverage_claims_parse_and_point_at_their_copy`). In a build it's logged and skipped, and
-  a missing `LISTING.md` is logged and checks nothing: the ingest image copies the file, but the check never
-  stops a build.
+  (`test_the_listings_coverage_claims_parse_and_point_at_their_copy`). In a build it's logged and skipped. A
+  build that could read no claim at all (a missing `LISTING.md`, or none that parses) is kept and not served:
+  nothing compared the copy with it. The ingest image copies the file.
 
 Both results are in the build's record (`builds/`, like every other check) and in the job log.
 

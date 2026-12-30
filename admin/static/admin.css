@@ -26,6 +26,7 @@ main:focus { outline: none; }
 .answer { font-size: 1.0625rem; line-height: 1.4; margin: 16px 0 4px; color: var(--ink); }
 .src { font-size: 0.8125rem; color: var(--ink-2); margin: 0 0 8px; }
 .stale, .notice { display: block; font-size: 0.9375rem; color: var(--ink); background: var(--panel); border-radius: 8px; padding: 12px 16px; margin: 12px 0 0; }
+main :is(p, li, summary) { overflow-wrap: anywhere; } /* a build's id is 70 characters */
 code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.875em; overflow-wrap: anywhere; }
 dl.facts { display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); gap: 0 16px; margin: 8px 0 0;
   font-size: 0.8125rem; }

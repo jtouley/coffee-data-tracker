@@ -3,7 +3,7 @@
 This evaluates the grams `dim_coffee` prices bags with: `price_per_100g` needs a bag's weight, and most coffees
 without one have a price but no parsed weight (the lake review's finding N1). `main` uses the grams the crawler
 stored: read from each option's own title (`models.parse_grams`), or, on Shopify, the variant's own `grams` field.
-The change (`coffeedata.bag_weight`, run in dbt by `stg_variant_grams` over each coffee's latest version) reads the
+The change (`coffeedata.bag_weight`, run in dbt by `int_variant_grams` over each coffee's latest version) reads the
 stored text again at build time. The current rules (round 2, frozen at `a4baff0`):
 
 1. **Every option's title is read again.** A hyphen may sit between number and unit (`1-lb-custom-whole-bean`), a
@@ -256,7 +256,7 @@ sealed `pred_<name>_<set>.json`, and, for those test sets, refuses a rule with n
 - The crawler still stores what `parse_grams` reads; the build reads the stored text again. Moving the same rules
   into the adapters, and storing what the adapters drop today (Shopify's option names, Square Online's item
   variations), is crawler work for after it's unfrozen.
-- Review L4: `stg_products` and the classifier (`classify._bag_sized`) still read the stored grams, so a stored
+- Review L4: `int_products` and the classifier (`classify._bag_sized`) still read the stored grams, so a stored
   misread ("1/2 lb" as 907 g) still counts as bag-size evidence there. That keeps `is_coffee` unchanged by this
   change; moving the classifier onto these grams is a classifier change and is measured on its own eval.
 - The first release built after merge records the changed prices as `attributes_changed` in `release_changes`

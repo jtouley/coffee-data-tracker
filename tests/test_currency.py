@@ -1,5 +1,5 @@
 """Each price's currency as the store states it (raw 1.6.0, snapshots.variants.currency), and the public tables'
-USD-only, US-only rule (stg_snapshots, public_roaster, tests/public_prices_are_usd.sql).
+USD-only, US-only rule (int_snapshots, public_roaster, tests/public_prices_are_usd.sql).
 
 Store shapes: aromacoffee.co.za's Store API states `currency_code: ZAR` (checked 2026-11-04), lacabra.com's
 products.json sets cart_currency=DKK, a Square Online page embeds storeInfo.currency, Squarespace's priceMoney and
@@ -284,6 +284,14 @@ NOT_US = {
 }
 
 
+def test_every_store_count_and_date_of_the_seed_can_be_read():
+    """A build stops at one that can't, so it has to show here first."""
+    with (Path(__file__).parent.parent / "config" / "roasters.csv").open() as f:
+        for row in csv.DictReader(f):
+            assert not row["locations"] or int(row["locations"]) >= 0, row["roaster_id"]
+            assert not row["last_probed"] or date.fromisoformat(row["last_probed"]), row["roaster_id"]
+
+
 def test_the_seed_corrects_the_roasters_outside_the_us():
     with (Path(__file__).parent.parent / "config" / "roasters.csv").open() as f:
         rows = {r["roaster_id"]: r for r in csv.DictReader(f)}
@@ -447,7 +455,7 @@ def test_the_datasets_schema_file_is_stale_when_it_lacks_a_nested_field(tmp_path
 @dbt
 def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch):
     """Every file, the zero-row schema file too, written before variants.currency existed: Lake() refreshes the
-    schema file, so stg_snapshots binds v.currency and the build passes with the old prices as before."""
+    schema file, so int_snapshots binds v.currency and the build passes with the old prices as before."""
     from .test_dbt import build
 
     monkeypatch.setenv("COFFEEDATA_LAKE", str(tmp_path / "lake"))

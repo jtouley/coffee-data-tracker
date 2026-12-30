@@ -1,10 +1,10 @@
 # ODPS data product: Coffee Data, and the output ports it serves. Each port's contract is an ODCS file in this
-# folder (contractId = that file's id); tests/test_contracts.py checks both against Bitol's schemas.
+# folder (contractId = that file's id). `covenant check` holds both to Bitol's schemas and the port to its contract.
 apiVersion: v1.1.0
 kind: DataProduct
 id: coffee-data
 name: Coffee Data
-version: 3.5.0
+version: 3.9.0
 status: active
 domain: coffee
 description:
@@ -47,7 +47,7 @@ inputPorts:
           OpenStreetMap via the Overpass API, read to discover US roasters (registry source osm). Roasters known only
           from OpenStreetMap are excluded from the public tables (dbt/models/public/public_roaster.sql), and no
           published value comes from it: a public roaster's name, city and state are its open sources'
-          (stg_registry; the quality rule public_values_have_open_provenance).
+          (int_registry; the quality rule public_values_have_open_provenance).
       - property: license
         value: ODbL-1.0
       - property: inPublicTables
@@ -69,11 +69,130 @@ inputPorts:
       - type: implementation
         url: https://github.com/jtouley/coffee-data-tracker/blob/main/docs/ATTRIBUTION.md
         description: How product catalogs are read and attributed.
+  # The lake's own tables that the public ones are made from. Their contracts are public, their rows are not.
+  - name: fetches
+    version: 1.12.0
+    contractId: fetches
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The private record of the weekly reads. The public tables take from it when a store was read and how that
+          went: read, read in part or not, and how many products and coffees it held. That decides a roaster's status
+          and last read, and whether a coffee is still listed. The record itself, with its errors, is not published.
+  - name: snapshots
+    version: 1.12.0
+    contractId: snapshots
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          Each product as its store listed it on a read, kept privately. The public tables take the facts a shopper
+          sees: its name, link, bags, prices, whether it is in stock, and when it was first and last seen.
+  - name: bodies
+    version: 1.12.0
+    contractId: bodies
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The stores' product descriptions, kept privately. They help to tell whether a product is a coffee and what
+          it is made of. The text is not published.
+  - name: enrichments
+    version: 1.3.1
+    contractId: enrichments
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          What was read out of each description: origin, process, varietals, elevation, roast, tasting notes. These
+          are published, with how they were read (attributes_source).
+  - name: verdicts
+    version: 1.2.2
+    contractId: verdicts
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          Claude's answer to whether a product is a coffee. It decides which products are published, and is not
+          published itself.
+  - name: registry
+    version: 1.2.2
+    contractId: registry
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The roasters that discovery found or the owner added. The public tables take a roaster's name, city and
+          state from its open sources only, and leave out one that opted out.
+  - name: candidates
+    version: 1.2.2
+    contractId: candidates
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The places a discovery run read. Only one that the owner flagged as a roaster is used, as a row of registry
+          is.
+  - name: probes
+    version: 1.2.2
+    contractId: probes
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The checks of a roaster's site. The public tables take its platform and whether it answers from them, and
+          they show which addresses are one store. The addresses are not published.
+  - name: run_overrides
+    version: 1.3.0
+    contractId: run_overrides
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's decisions on whether a store's read of a week counts. They decide which reads the public tables
+          are made from, and are not published.
+  - name: owner_decisions
+    version: 1.0.0
+    contractId: owner_decisions
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's decisions on whether a product is a coffee. They decide which products are published, and are not
+          published themselves.
+  - name: keyword_filters
+    version: 1.0.0
+    contractId: keyword_filters
+    tags: [product-catalogs]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's words that say a product is no coffee. They decide which products are published, and are not
+          published themselves.
+  - name: roaster_list
+    version: 1.0.0
+    contractId: roaster_list
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The list of roasters kept in this repository (config/roasters.csv). The public tables take a roaster's name,
+          city and state from it where its sources are open, and leave out one that opted out.
+  - name: chain_overrides
+    version: 1.0.0
+    contractId: chain_overrides
+    tags: [roaster-discovery]
+    customProperties:
+      - property: description
+        value: >-
+          The owner's decisions on whether a roaster is a chain, over its store count. They decide which roasters are
+          published, and are not published themselves.
 outputPorts:
   - name: public-catalog
     description: Facts-only public tables (public_coffee, public_roaster, public_price_event, public_market_weekly).
     type: tables
-    version: 3.5.0
+    version: 3.9.0
     contractId: coffee-data-public-catalog
 customProperties:
   - property: license
@@ -193,7 +312,7 @@ customProperties:
           column change, e.g. 'Tanzania' becomes 'Tanzania, United Republic of', 'Vietnam' 'Viet Nam', 'Ivory Coast'
           "Côte d'Ivoire", and Puerto Rico is its own country, PR). The 2026-11-09 release carried 52 origin values
           in public_market_weekly for about 46 countries (Brasil and Brazil, two spellings of DR Congo, "Hawaii,
-          Usa"). A versioned seed (dbt/seeds/origin_country_iso.csv) maps each captured spelling; a list of several
+          Usa"). A versioned seed (config/seeds/origin_country_iso.csv) maps each captured spelling; a list of several
           origins, a continent or New Guinea has no country; a new spelling warns and is published with no country until mapped (two
           quality rules added). The raw captured value stays in the private lake. Snowflake's PUBLIC_COFFEE and
           PUBLIC_MARKET_WEEKLY get the new column through snowflake_migrate (marketplace/README.md). Measured over the
@@ -205,7 +324,7 @@ customProperties:
         outcome: >-
           "Chains should still be scraped, but filtered from the public result. A chain is anything with over 20
           stores." A roaster is a chain when its store count (the registry's locations: US Overture roastery places
-          that list its website) is over 20 (dbt var chain_store_threshold), unless dbt/seeds/chain_overrides.csv
+          that list its website) is over 20 (dbt var chain_store_threshold), unless config/seeds/chain_overrides.csv
           decides otherwise, either way, with a reason. A chain is still crawled and stays in the lake and the
           internal marts; public_roaster leaves it out, and with it its coffees, price events and market counts,
           the site, the public dataset and the shares. public-catalog contract 3.1.0, a minor version: a quality
@@ -215,7 +334,7 @@ customProperties:
         decided: "2026-11-13"
         outcome: >-
           Issue #90: excluding roasters known only from OpenStreetMap kept ODbL roasters out but not ODbL values, since
-          stg_registry took a roaster's name, city and state from its newest registry row whatever the source. A
+          int_registry took a roaster's name, city and state from its newest registry row whatever the source. A
           roaster known from an open source (overture, overture-<release>, curated, manual, each matched as a whole
           name) now takes them from open sources only, per field; a value only OpenStreetMap gave stays null.
           public-catalog contract 3.2.0, a minor version: a quality rule added
@@ -227,10 +346,10 @@ customProperties:
         outcome: >-
           The site's State filter showed Michigan with 4 roasters while public_roaster had 52: 1,766 of the 1,900
           public roasters carried Overture's ISO 3166-2 form (US-MI) and 134 the seed's USPS code (MI), and the filter
-          knew only the codes. stg_registry now writes a US roaster's state as its USPS code (seeds/usps_states.csv)
+          knew only the codes. int_registry now writes a US roaster's state as its USPS code (config/seeds/usps_states.csv)
           and cleans its city once before it is served: whitespace, a trailing state, one-case text, and the Census
-          Gazetteer's spelling of the place in the roaster's state (seeds/us_places.csv, public domain), never a
-          place in another state; no fuzzy matching. The values as picked stay in the private stg_registry
+          Gazetteer's spelling of the place in the roaster's state (config/seeds/us_places.csv, public domain), never a
+          place in another state; no fuzzy matching. The values as picked stay in the private int_registry
           (state_raw, city_raw). public-catalog contract 3.3.0, a minor version: two quality rules added
           (tests/public_states_are_usps.sql, tests/public_cities_are_clean.sql, error), and state, roaster_state and
           city values now match their descriptions (the 2026-12-14 release: 1,766 roasters' and 43,203 coffees'
@@ -245,7 +364,7 @@ customProperties:
           spacing, hyphens and accents): the one with the most accented letters (an accent is information an
           unaccented form lost, and a form once seen keeps winning), then the one most of its coffees carry, then a
           place name's capitalisation (particles such as de and la in lower case), then fewer capitals, then byte
-          order. Never across countries. The captured value stays in the private stg_products
+          order. Never across countries. The captured value stays in the private int_products
           and stg_enrichments. public-catalog contract 3.4.0, a minor version: a quality rule added
           (tests/public_origin_regions_are_distinct.sql, error); no table, column, type or enum changed, so
           Snowflake needs no migrate. On that release: 35 regions merged, 36 spellings and 109 coffees changed
@@ -259,6 +378,41 @@ customProperties:
           can't be read any more, nobody saw its coffees removed. public-catalog contract 3.5.0, a minor version:
           is_listed's meaning is stated more fully and fewer coffees are listed; no table, column, type, enum or rule
           changed, so Snowflake needs no migrate. Measured in eval/run_quality.
+      - topic: the contract writes dbt's tests
+        decided: "2026-12-26"
+        outcome: >-
+          public-catalog contract 3.6.0, a minor version: it now names the layer its tables stand in and their foreign
+          keys, each quality rule has an id, and the columns that name the release say that they change with every
+          build. covenant generates the dbt contracts and tests of the public tables from it, where dbt's YAML
+          repeated them by hand. No table, column, type, enum or value changed, so Snowflake needs no migrate.
+      - topic: how much a week may change
+        decided: "2026-12-26"
+        outcome: >-
+          public-catalog contract 3.7.0, a minor version: each table says how many of its rows a new release may change
+          or drop, with the reason, and which columns move every week. A build over a limit is held until a person has
+          looked at it. No table, column, type, enum or value changed, so Snowflake needs no migrate.
+      - topic: half a cent goes up
+        decided: "2026-12-26"
+        outcome: >-
+          public-catalog contract 3.8.0, a minor version: price_per_100g and the market's median, p10 and p90 are
+          rounded as the number is written, where they went by how a DOUBLE stores it. A bag of 200 g for 13.01 costs
+          6.505 per 100 g: that is 6.51 now, and was 6.50. So a figure on half a cent goes up by one cent, once, and
+          no other figure moves. No table, column, type or enum changed, so Snowflake needs no migrate.
+      - topic: the lake's tables are named as inputs
+        decided: "2026-12-28"
+        outcome: >-
+          This product goes to 3.9.0, a minor version: its inputPorts name what covenant finds under the public
+          tables, each with what is taken from it: nine private tables of the lake, the owner's decisions and keyword
+          filters a build is handed, and the list of roasters in config/. No column or row of them is newly
+          published. The public-catalog contract stays 3.8.0: no table, column, type, enum or value changed, so
+          Snowflake needs no migrate.
+      - topic: three checks became references
+        decided: "2026-12-29"
+        outcome: >-
+          public-catalog contract 3.9.0, a minor version: public_roaster.state and public_coffee.roaster_state are
+          declared foreign keys into the USPS codes, and a price event's coffee and roaster a composite one into
+          public_coffee, in place of hand tests. No table, column, type, enum or value changed, so Snowflake needs
+          no migrate.
 team:
   name: registry.coffee
   members:

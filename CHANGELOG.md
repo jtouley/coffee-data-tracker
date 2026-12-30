@@ -132,7 +132,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 - Chains leave the public data. A roaster is a chain when it has more than 20 stores (dbt var
   `chain_store_threshold`; the store count is the registry's `locations`, from discovery's Overture scan), unless
-  `dbt/seeds/chain_overrides.csv` decides otherwise, either way, with a reason. `int_roaster_state.is_chain` decides
+  `config/seeds/chain_overrides.csv` decides otherwise, either way, with a reason. `int_roaster_state.is_chain` decides
   it; a chain is still crawled and stays in the lake and the internal marts, and `public_roaster` leaves it out, so
   its coffees, price events and market counts leave every public table, the site, the public dataset and the
   shares (`public_market_weekly` no longer counts them). The seed's `is_chain` column is gone: its four curated
@@ -140,7 +140,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   `public_tables_have_no_chain`.
 
 - One store, one roaster: a roaster_id whose site resolves to another roaster's store (the same host, any case,
-  without www/shop/store; never a parked, shortener, directory or platform host, `dbt/seeds/shared_hosts.csv`) is an
+  without www/shop/store; never a parked, shortener, directory or platform host, `config/seeds/shared_hosts.csv`) is an
   alias (`dim_roaster.status`, `canonical_roaster_id`), never crawled, never in `dim_coffee`, `fct_price_event` or
   the public tables; a hand-checked `alias_of` in `config/roasters.csv` covers a rebrand that doesn't redirect. The
   grouping never reads the crawl status and the canonical id is sticky (an opt-out, then a publishable id, then the
@@ -219,6 +219,25 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Changed
 
+- **covenant writes the seven dbt models that call our Python rules,** from `transform` in their contracts. The rows are the
+  same. The rules' functions stand beside the rules, in `products`, `bag_weight`, `screen_rules`, `screen_verdict` and
+  `importers`, and each column's type stands in its contract alone.
+- **[covenant](https://github.com/jtouley/covenant) writes the generated dbt models and runs the code gates,** in place of
+  `src/coffeedata/dbt_codegen.py` and four hooks. It is a development tool: no image has it. The same tables come out,
+  row by row. Nine tests have other names (`odcs__*__enum_*`, `unique_key_*`), eight internal contracts a new minor
+  version, since they name the files their rules are in, and `make contracts` still regenerates everything.
+- **A figure on half a cent goes up,** as it is written, and no longer by how a DOUBLE stores it: 13.01 for 200 g is
+  6.505 per 100 g, which is 6.51 now and was 6.50. That holds for `price_per_100g`, the market's median, p10 and p90
+  (public-catalog contract 3.8.0, marts 1.3.0), and the ratios and averages of `fct_shot`, `mart_bag`, `mart_dial_in`
+  and `mart_crawl_slo` (macro `covenant_round`). Such a figure moves by one step of its last digit, once.
+  `release_changes` calls the market cells it moves unexplained in the first build, a warning; the build is served.
+  It takes back what DuckDB 2.0.1 did to a half cent, below.
+- **Python 3.13 and DuckDB 2.0.1 everywhere,** with dbt-core 1.12.8, dbt-duckdb 1.12.0, pyarrow 27 and
+  huggingface-hub 2.8. DuckDB 2.0.1 rounds a half cent by the number's exact stored value, where 2.0.0 mostly rounded
+  it as written: 6.795 is now 6.79 and was 6.80. On the lake of 2026-12-22 that moves one price in `public_coffee`
+  and 25 figures in 22 rows of `public_market_weekly` by one cent. `release_changes` calls those 22 rows unexplained,
+  once. Python 3.13 also refuses a certificate that names no Authority Key Identifier; the crawler still reads a store
+  that has one, and still refuses a wrong name or an unknown issuer.
 - **The Shopify crawl goes at half its pace, and stops for 14 minutes on an edge's challenge.** On 2026-12-07, at
   3 requests/s, Cloudflare in front of Shopify answered 429 + `cf-mitigated: challenge` from 10 minutes in, for
   ~10 minutes, and 114 stores' robots.txt were refused. `SHOPIFY_RPS` is 1.5 (about 29 minutes for 1,200 stores),
@@ -234,7 +253,7 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
   `shopify_limiter` and `limiters`. A week-over-week `cooldowns` comparison drops across this change.
 - **Origin countries are ISO 3166-1.** `origin_country` in dim_coffee and the public tables is the ISO English short
   name, with `origin_country_code` (alpha-2) beside it; the captured spelling stays in the lake and in
-  `dim_coffee.origin_country_raw`. A versioned seed (`dbt/seeds/origin_country_iso.csv`, source and version in its
+  `dim_coffee.origin_country_raw`. A versioned seed (`config/seeds/origin_country_iso.csv`, source and version in its
   YAML) maps each captured spelling; a list of several origins, a continent or New Guinea has no country; a new
   spelling is published with no country and warns (`origin_countries_are_mapped`), opening a triage issue. The 2026-11-09 release's 52 market origins for about 46
   countries become 45. Puerto Rico is its own country, "New Guinea" no longer reads as Guinea, and a country inside a

@@ -1,0 +1,959 @@
+# What dim_coffee puts together.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-coffees
+name: Coffee Data coffees
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    What each product is as of its latest record: its attributes, origin, flavors, prices and stock.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_llm_enrichments
+  physicalName: int_llm_enrichments
+  physicalType: table
+  description: >-
+    One row per product and description (roaster_id, product_id, body_hash) that Claude extracted attributes from.
+    int_coffee_attributes takes them over the rules'. The rules' own rows in stg_enrichments are from before the
+    build ran the rules itself (int_products), so nothing reads them.
+  customProperties:
+  - {property: source, value: stg_enrichments}
+  - {property: filter, value: method = 'llm'}
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: body_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The description they were read from.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: origin_country
+    logicalType: string
+    physicalType: varchar
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+  - name: producer
+    logicalType: string
+    physicalType: varchar
+  - name: process
+    logicalType: string
+    physicalType: varchar
+  - name: varietals
+    logicalType: array
+    physicalType: varchar[]
+    items: {logicalType: string}
+  - name: elevation_masl_min
+    logicalType: integer
+    physicalType: integer
+  - name: elevation_masl_max
+    logicalType: integer
+    physicalType: integer
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+  - name: tasting_notes
+    logicalType: array
+    physicalType: varchar[]
+    items: {logicalType: string}
+  - name: is_blend
+    logicalType: boolean
+    physicalType: boolean
+  - name: is_decaf
+    logicalType: boolean
+    physicalType: boolean
+- name: int_coffee_attributes
+  physicalName: int_coffee_attributes
+  physicalType: table
+  description: >-
+    One row per product (coffee_id), as of its latest record: its cleaned title and its attributes, Claude's where it
+    read the description and else the rules'. Coffee or not: dim_coffee keeps the coffees.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - property: joins
+    value:
+      product:
+        model: int_products
+        'on': {input_hash: input_hash}
+      llm:
+        model: int_llm_enrichments
+        'on': {roaster_id: roaster_id, product_id: product_id, body_hash: body_hash}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_latest_records).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+    description: >-
+      The title, cleaned (int_products.clean_title).
+    customProperties:
+    - {property: from, value: product.clean_title}
+  - name: is_wholesale
+    description: >-
+      A roaster's wholesale listing (int_products).
+    required: true
+    customProperties:
+    - {property: from, value: product.is_wholesale}
+  - name: classified_by
+    customProperties:
+    - {property: from, value: product.classified_by}
+  - name: verdict_model
+    customProperties:
+    - {property: from, value: product.verdict_model}
+  - name: enrichment_method
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Whose attributes these are: llm (Claude's) or rules.
+    required: true
+    customProperties:
+    - {property: expression, value: case when llm.roaster_id is null then 'rules' else 'llm' end}
+  - name: origin_read
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The origin that enrichment_method read, blank ones too.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.origin_country else llm.origin_country end}
+  - name: origin_country_raw
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The origin as the text spells it; null when it gives none or a blank.
+    customProperties:
+    - property: expression
+      value: case when trim(origin_read) <> '' then origin_read end
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Origin region as the text spells it, or null.
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.origin_region else llm.origin_region end
+  - name: producer
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Farm, estate, co-op or washing station, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.producer else llm.producer end}
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Processing method the text names, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.process else llm.process end}
+  - name: varietals
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The coffee plant varieties the text names. Null for a non-coffee.
+    items: {logicalType: string}
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.varietals else llm.varietals end}
+  - name: elevation_masl_min
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Lowest growing elevation (m).
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.elevation_masl_min else llm.elevation_masl_min end
+  - name: elevation_masl_max
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Highest growing elevation (m).
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.elevation_masl_max else llm.elevation_masl_max end
+  - name: roast_level
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roast the text names, or null.
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.roast_level else llm.roast_level end}
+  - name: tasting_notes
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The roaster's tasting notes. Null for a non-coffee.
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        case enrichment_method when 'rules' then product.tasting_notes else llm.tasting_notes end
+  - name: is_blend
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A blend of several origins.
+    required: true
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.is_blend else llm.is_blend end}
+    - {property: default, value: false}
+  - name: is_decaf
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Decaffeinated.
+    required: true
+    customProperties:
+    - {property: expression, value: case enrichment_method when 'rules' then product.is_decaf else llm.is_decaf end}
+    - {property: default, value: false}
+  - name: rules_complete
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The rules alone describe it fully (int_products.needs_llm is false).
+    required: true
+    customProperties:
+    - {property: expression, value: not product.needs_llm}
+    - {property: default, value: false}
+# One row per bag of each product's latest record, with the bag-weight rules' grams (int_variant_grams, by position):
+# the crawler's reading of the option's title, corrected where it misread it, and filled from the product title or
+# description where the options state no weight (coffeedata.bag_weight; eval/bag_grams). A product whose version has no
+# row there keeps its stored grams (variant_grams_are_valid fails the build first).
+- name: int_coffee_variants
+  physicalName: int_coffee_variants
+  physicalType: table
+  description: >-
+    One row per bag of each product's latest record, with the weight the bag-weight rules read.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: elements, value: {of: variants, position: position}}
+  - property: joins
+    value:
+      product:
+        model: int_products
+        'on': {input_hash: input_hash}
+      weight:
+        model: int_variant_grams
+        'on': {grams_key: grams_key}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_latest_records).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The bag's place in the store's list, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: variant_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's id of the bag, unique within the product's record.
+    customProperties:
+    - {property: expression, value: 'variants[position].variant_id'}
+  - name: available
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the store has it; true when the store doesn't say.
+    customProperties:
+    - {property: expression, value: 'variants[position].available'}
+  - name: price_usd
+    logicalType: number
+    physicalType: double
+    description: >-
+      Its price in US dollars; null when the store states another currency, or none.
+    customProperties:
+    - {property: expression, value: 'variants[position].price_usd'}
+  - name: grams
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Its weight in grams as the rules read it (int_variant_grams), else as the crawler did; null when neither did.
+    customProperties:
+    - property: expression
+      value: >-
+        case when weight.grams is null then variants[position].grams else weight.grams[position] end
+  - name: is_wholesale
+    description: >-
+      Whether the product is a wholesale listing.
+    required: true
+    customProperties:
+    - {property: from, value: product.is_wholesale}
+# One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock.
+- name: int_coffee_prices
+  physicalName: int_coffee_prices
+  physicalType: table
+  description: >-
+    One row per product with a bag in its latest record: its lowest prices, its sizes and whether any bag is in stock.
+  customProperties:
+  - {property: source, value: int_coffee_variants}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: any_available
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The store has at least one of its bags.
+    required: true
+    customProperties:
+    - {property: measure, value: {any: available}}
+  - name: min_price_usd
+    logicalType: number
+    physicalType: double
+    description: >-
+      The lowest price above 0 of any bag, sold out or not.
+    customProperties:
+    - {property: expression, value: min(price_usd) filter (where price_usd > 0)}
+  - name: price_per_100g
+    logicalType: number
+    physicalType: double
+    description: >-
+      The lowest price per 100 g of a retail bag in stock (macros is_retail_bag, price_per_100g).
+    customProperties:
+    - property: expression
+      value: >-
+        min(price_per_100g(price_usd, grams)) filter (where available and not is_wholesale and is_retail_bag(price_usd,
+        grams))
+  - name: bag_sizes_g
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      The distinct bag weights, smallest first; null when none is known.
+    items: {logicalType: integer}
+    customProperties:
+    - {property: expression, value: list(distinct grams order by grams) filter (where grams is not null)}
+# One row per product (coffee_id): whether its store lists it now, and whether a shopper can buy it. Every product is
+# kept either way: a sold-out one the roaster tags as archived or a past offering is history, not out for now.
+- name: int_coffee_stock
+  physicalName: int_coffee_stock
+  physicalType: table
+  description: >-
+    One row per product (coffee_id): whether its store lists it now, and whether it can be bought.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: joins, value: {price: {model: int_coffee_prices, 'on': {coffee_id: coffee_id}}}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_latest_records).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: is_listed
+    description: >-
+      The store lists it (its last run is current: int_runs.is_current).
+    required: true
+    customProperties:
+    - {property: from, value: int_runs.is_current}
+  - name: in_stock
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Listed, with at least one bag available.
+    required: true
+    customProperties:
+    - {property: expression, value: 'is_listed and coalesce(price.any_available, false)'}
+  - name: catalog_status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      available, preorder, sold_out, archived (the roaster's back catalog) or delisted.
+    customProperties:
+    - property: expression
+      value: >-
+        case when not is_listed then 'delisted' when price.any_available and is_preorder(tags, run_date) then 'preorder'
+        when price.any_available then 'available' when is_past_offering(tags) then 'archived' else 'sold_out' end
+- name: int_coffee_notes
+  physicalName: int_coffee_notes
+  physicalType: table
+  description: >-
+    One row per tasting note of a product that the flavor wheel knows (the flavor_lexicon seed).
+  customProperties:
+  - {property: source, value: int_coffee_attributes}
+  - {property: elements, value: {of: tasting_notes, element: note, position: note_no}}
+  - property: joins
+    value:
+      flavor: {model: flavor_lexicon, 'on': {note: note}}
+  - {property: filter, value: flavor.category is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: note_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The place of the note among the product's notes, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: note
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The note.
+    required: true
+  - name: category
+    required: true
+    customProperties:
+    - {property: from, value: flavor.category}
+- name: int_coffee_flavors
+  physicalName: int_coffee_flavors
+  physicalType: table
+  description: >-
+    One row per product with at least one tasting note in the flavor_lexicon seed: the categories its notes fall in.
+  customProperties:
+  - {property: source, value: int_coffee_notes}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_coffee_attributes).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: flavor_categories
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The distinct categories, in alphabetical order.
+    items: {logicalType: string}
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        list(distinct category order by category)
+- name: int_origin_captured
+  physicalName: int_origin_captured
+  physicalType: table
+  description: >-
+    One row per origin that the rules read of a product version (int_products) or that Claude extracted (int_llm_enrichments), as captured.
+  customProperties:
+  - property: source
+    value:
+    - model: int_products
+      columns: {raw_value: origin_country}
+      values: {roaster_id: null, product_id: null, body_hash: null}
+      filter: "trim(origin_country) <> ''"
+    - model: int_llm_enrichments
+      columns: {raw_value: origin_country}
+      values: {input_hash: null}
+      filter: "trim(origin_country) <> ''"
+  properties:
+  - name: input_hash
+    description: >-
+      The product version the rules read.
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: what Claude extracted is of no version}
+  - name: roaster_id
+    description: >-
+      The roaster whose product Claude read.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: product_id
+    description: >-
+      That product.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: body_hash
+    description: >-
+      That description.
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: only what Claude extracted is of a product and its description}
+  - name: raw_value
+    description: >-
+      The origin as captured.
+    required: true
+- name: int_origin_spellings
+  physicalName: int_origin_spellings
+  physicalType: table
+  description: >-
+    One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows).
+  customProperties:
+  - {property: source, value: int_origin_captured}
+  - {property: grain, value: [raw_value]}
+  properties:
+  - name: raw_value
+    description: >-
+      The origin as captured, unchanged.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: spelling_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The spelling trimmed and in lower case, as the origin_country_iso seed is looked up by.
+    required: true
+    customProperties:
+    - {property: expression, value: lower(trim(raw_value))}
+- name: int_origin_names
+  physicalName: int_origin_names
+  physicalType: table
+  description: >-
+    One row per origin spelling the origin_country_iso seed has, by how it is looked up: trimmed, in lower case.
+  customProperties:
+  - {property: source, value: origin_country_iso}
+  properties:
+  - name: spelling_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The spelling, trimmed and in lower case.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - {property: expression, value: lower(trim(raw_value))}
+  - name: kind
+  - name: alpha2
+  - name: alpha3
+  - name: iso_short_name
+  - name: region
+- name: int_origin_unread
+  physicalName: int_origin_unread
+  physicalType: table
+  description: >-
+    One row per origin spelling the origin_country_iso seed does not have as a whole, so perhaps a list.
+  customProperties:
+  - {property: source, value: int_origin_spellings}
+  - {property: matching, value: [{model: int_origin_names, 'on': {spelling_key: spelling_key}, rows: drop}]}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: parts
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The spelling split on , & / ( ) and the word "and".
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        regexp_split_to_array(raw_value, '(?i)\s*(?:,|&|/|\(|\)|\band\b)\s*')
+- name: int_origin_pieces
+  physicalName: int_origin_pieces
+  physicalType: table
+  description: >-
+    One row per piece of an origin spelling that int_origin_unread split, the empty ones too.
+  customProperties:
+  - {property: source, value: int_origin_unread}
+  - {property: elements, value: {of: parts, element: part, position: part_no}}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: part_no
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its place in the spelling, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: part
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The piece, as it stands there.
+- name: int_origin_parts
+  physicalName: int_origin_parts
+  physicalType: table
+  description: >-
+    One row per part of an origin spelling the origin_country_iso seed doesn't have as a whole: the spelling split
+    on commas, ampersands, slashes, brackets and the word "and". Examples: "Colombia, Ethiopia", "Colombia/Costa
+    Rica", "Central America And Indonesia", "Kenya, Hawaii (Usa)". "Trinidad and Tobago" is in the seed, one
+    country, never split.
+  customProperties:
+  - {property: source, value: int_origin_pieces}
+  - {property: filter, value: trim(part) <> ''}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: part_no
+    description: >-
+      The part's place in the spelling, from 1; an empty part keeps its number and has no row.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: spelling_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The part trimmed and in lower case.
+    required: true
+    customProperties:
+    - {property: expression, value: lower(trim(part))}
+- name: int_origin_readings
+  physicalName: int_origin_readings
+  physicalType: table
+  description: >-
+    One row per origin spelling read part by part (int_origin_parts), with what the origin_country_iso seed says of its parts.
+  customProperties:
+  - {property: source, value: int_origin_parts}
+  - property: joins
+    value:
+      named: {model: int_origin_names, 'on': {spelling_key: spelling_key}}
+  - {property: grain, value: [raw_value]}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many parts it has.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: unknown_parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the seed does not know.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where named.kind is null)
+  - name: other_parts
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those the seed knows as no country.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(*) filter (where named.kind <> 'country')
+  - name: countries
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many countries its parts are of.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        count(distinct named.alpha2)
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The alpha-2 code its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.alpha2)
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The alpha-3 code its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.alpha3)
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO short name its parts share; of several, the first.
+    customProperties:
+    - property: expression
+      value: >-
+        min(named.iso_short_name)
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national regions of its parts, each once.
+    customProperties:
+    - property: expression
+      value: >-
+        string_agg(distinct named.region, ', ' order by named.region)
+- name: int_origin_lists
+  physicalName: int_origin_lists
+  physicalType: table
+  description: >-
+    One row per origin spelling read as a list of places (int_origin_parts), with what the parts say together: one
+    country named by all of them, several places, or a part nobody knows. Several origins, or a country beside a
+    region or an ambiguous place, are a blend or a multi-origin offer (extract.py's rule for a title naming several
+    countries), never one country. "Hawaii, Usa" is one: every part is of the same country.
+  customProperties:
+  - {property: source, value: int_origin_readings}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: list_kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the parts name together.
+    required: true
+    enum:
+    - value: country
+    - value: multiple
+    - value: unmapped
+    customProperties:
+    - property: expression
+      value: >-
+        case when parts < 2 or unknown_parts > 0 then 'unmapped' when countries = 1 and other_parts = 0 then 'country' else 'multiple' end
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2 code of the one country; null unless list_kind is country.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.alpha2 end
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its alpha-3 code.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.alpha3 end
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its ISO 3166-1 English short name.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.iso_short_name end
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national places the parts name, in alphabetical order.
+    customProperties:
+    - property: expression
+      value: >-
+        case when list_kind = 'country' then src.region end
+- name: int_origin_codes
+  physicalName: int_origin_codes
+  physicalType: table
+  description: >-
+    One row per origin spelling: the origin_country_iso seed's reading of the whole of it, else its reading as a list (int_origin_lists).
+  customProperties:
+  - {property: source, value: int_origin_spellings}
+  - property: joins
+    value:
+      whole: {model: int_origin_names, 'on': {spelling_key: spelling_key}}
+      listed: {model: int_origin_lists, 'on': {raw_value: raw_value}}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the spelling is; unmapped when neither reading says.
+    required: true
+    customProperties:
+    - {property: from, value: whole.kind}
+    - {property: default, value: [{from: listed.list_kind}, unmapped]}
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 alpha-2 code, for one country.
+    customProperties:
+    - {property: from, value: whole.alpha2}
+    - {property: default, value: {from: listed.alpha2}}
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 alpha-3 code, for one country.
+    customProperties:
+    - {property: from, value: whole.alpha3}
+    - {property: default, value: {from: listed.alpha3}}
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ISO 3166-1 short name, for one country.
+    customProperties:
+    - {property: from, value: whole.iso_short_name}
+    - {property: default, value: {from: listed.iso_short_name}}
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national region the spelling names, if it does.
+    customProperties:
+    - {property: from, value: whole.region}
+    - {property: default, value: {from: listed.region}}
+- name: int_origin_country
+  physicalName: int_origin_country
+  physicalType: table
+  description: >-
+    One row per origin spelling the lake holds as captured (int_products' rules, stg_enrichments' Claude rows),
+    resolved to ISO 3166-1 through the origin_country_iso seed: kind country with its codes, short name and any
+    sub-national region the spelling names; multiple for a list of several places (a blend or a multi-origin offer);
+    not_a_country or ambiguous as the seed lists them; unmapped for anything else. Never a guess: a spelling neither
+    reading knows has no code, origin_countries_are_mapped warns of it in dim_coffee, and triage opens an issue.
+  customProperties:
+  - {property: source, value: int_origin_codes}
+  - property: joins
+    value:
+      shown: {model: origin_display_name, 'on': {alpha2: alpha2}}
+  properties:
+  - name: raw_value
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: kind
+    description: >-
+      What the spelling is: country, one of the kinds the seed or int_origin_lists names for text that is no one
+      country, or unmapped.
+    required: true
+    enum:
+    - value: country
+    - value: multiple
+    - value: not_a_country
+    - value: ambiguous
+    - value: unmapped
+  - name: alpha2
+    description: >-
+      ISO 3166-1 alpha-2 code; null unless kind is country.
+  - name: alpha3
+    description: >-
+      ISO 3166-1 alpha-3 code; null unless kind is country.
+  - name: iso_short_name
+    description: >-
+      ISO 3166-1 English short name; null unless kind is country.
+  - name: region
+    description: >-
+      The sub-national place the spelling names (Hawaii, Sumatra), if any.
+  - name: display_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the site shows: the origin_display_name seed's name under var origin_names common, else iso_short_name.
+    customProperties:
+    - property: expression
+      value: >-
+        case $origin_names when 'common' then coalesce(shown.display_name, iso_short_name) when 'iso' then iso_short_name
+        else error('var origin_names is neither iso nor common') end
+# One row per product that names an origin: the origin as ISO 3166-1 (int_origin_country). The short name and code are
+# null when the captured value isn't one country (a blend's list, a continent, an unmapped spelling). A sub-national
+# place the spelling names (Hawaii) fills origin_region when the extraction gave none.
+- name: int_coffee_origins
+  physicalName: int_coffee_origins
+  physicalType: table
+  description: >-
+    One row per product that names an origin country or region: the country as ISO 3166-1 (int_origin_country) and the
+    region as captured.
+  customProperties:
+  - {property: source, value: int_coffee_attributes}
+  - {property: filter, value: origin_country_raw is not null or origin_region is not null}
+  - {property: joins, value: {iso: {model: int_origin_country, 'on': {raw_value: origin_country_raw}}}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_coffee_attributes).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: origin_country
+    description: >-
+      The ISO short name; null when the text names no one country.
+    customProperties:
+    - {property: from, value: iso.iso_short_name}
+  - name: origin_country_code
+    description: >-
+      Its alpha-2 code.
+    customProperties:
+    - {property: from, value: iso.alpha2}
+  - name: origin_country_display
+    description: >-
+      The name the site shows (var origin_names).
+    customProperties:
+    - {property: from, value: iso.display_name}
+  - name: origin_region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The region as captured, else the one the country's spelling names. dec_origin_regions gives its one spelling.
+    customProperties:
+    - {property: default, value: {from: iso.region}}
+  - name: region_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the spellings of one region share (macro origin_region_key).
+    customProperties:
+    - {property: expression, value: 'origin_region_key(coalesce(src.origin_region, iso.region))'}

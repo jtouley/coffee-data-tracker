@@ -154,11 +154,28 @@ def snapshot(snapshot_id: str, created_at: str, decisions: Iterable[dict], setti
 
 
 def chain_flags(doc: dict | None) -> list[dict] | None:
-    """The chain flags a snapshot builds with ([{roaster_id, chain}], dbt var chain_flags), or None when it carries
-    none (a snapshot from before chain flags, or no snapshot): dbt then reads its seed, dbt/seeds/chain_overrides.csv."""
+    """The chain flags a snapshot builds with ([{roaster_id, chain}], dbt var chains_path), or None when it carries
+    none (a snapshot from before chain flags, or no snapshot): the build then reads
+    config/seeds/chain_overrides.csv."""
     if not doc or "chains" not in doc:
         return None
     return [dict(c) for c in doc["chains"]]
+
+
+def write_chains(doc: dict | None, path: Path) -> Path | None:
+    """The chain flags dbt reads in place of config/seeds/chain_overrides.csv (dec_chain_overrides), as that list has
+    them: true or false in words. A snapshot whose list is empty gives a file without rows: every flag was cleared.
+    None, and no file, where the snapshot carries no list (chain_flags): the build then reads the seed."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if (flags := chain_flags(doc)) is None:
+        return None
+    rows = [{"roaster_id": f["roaster_id"], "is_chain": str(f["chain"]).lower()} for f in flags]
+    schema = pa.schema([("roaster_id", pa.string()), ("is_chain", pa.string())])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(rows, schema=schema), path)
+    return path
 
 
 def prefilter(doc: dict | None) -> tuple[classify.KeywordFilter, ...]:

@@ -1,0 +1,97 @@
+# Written for covenant (contracts.md): the fields each lot's page states, by the package's own code.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-by-hand
+name: 'Importers: what the package''s code reads'
+version: 1.1.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: Holds what the model in Python gives to what reads it.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_importer_stated
+  physicalName: int_importer_stated
+  physicalType: table
+  description: The fields each lot's page states, read from its cells by importers.stated, the code the weekly snapshot
+    uses to check a page. Royal's listing states only its name this way; int_royal_rules reads the rest.
+  customProperties:
+  - {property: source, value: stg_importer_lots}
+  - {property: transform, value: {callable: stated}}
+  properties:
+  - name: week
+    logicalType: date
+    physicalType: DATE
+    description: The Monday of the week the page was fetched.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: importer
+    logicalType: string
+    physicalType: VARCHAR
+    description: The importer's key.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: row
+    logicalType: integer
+    physicalType: INTEGER
+    description: The lot's position on the page.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: lot_id
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's lot number.
+  - name: name
+    logicalType: string
+    physicalType: VARCHAR
+    description: The lot's name.
+  - name: origin
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's origin, as written.
+  - name: region
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's region.
+  - name: process
+    logicalType: string
+    physicalType: VARCHAR
+    description: The page's process.
+  - name: status
+    logicalType: string
+    physicalType: VARCHAR
+    description: The lot's availability.
+  - name: est_arrival
+    logicalType: string
+    physicalType: VARCHAR
+    description: The estimated arrival, as written.
+  - name: warehouse
+    logicalType: string
+    physicalType: VARCHAR
+    description: The warehouse.
+  - name: bags
+    logicalType: integer
+    physicalType: BIGINT
+    description: Bags available.
+  - name: bag_size
+    logicalType: string
+    physicalType: VARCHAR
+    description: The bag weight, as written.
+  - name: bag_kg
+    logicalType: number
+    physicalType: DOUBLE
+    description: The bag weight in kilograms.
+  - name: problems
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The cells that read as null.

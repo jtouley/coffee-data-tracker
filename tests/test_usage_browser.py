@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient
 from app.auth import COOKIE, Sessions
 from app.main import create_app
 from coffeedata import site
+from coffeedata.lake import BUILD_ID
 
 from .test_app_browser import BROWSER, PW, _accounts, _playwright, _serve
 from .test_catalog_browser import BUILD
@@ -70,7 +71,7 @@ def problems(e: dict) -> list[str]:
         or e.get("surface") not in SURFACES
     ):
         out.append(f"event {e.get('event')} on {e.get('surface')}")
-    if e.get("release") is not None and not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{6}", e["release"]):
+    if e.get("release") is not None and not re.fullmatch(BUILD_ID, e["release"]):
         out.append(f"release {e['release']}")
     if e.get("event") == "click_out" and not e.get("roaster_id"):
         out.append("a click_out without its roaster")

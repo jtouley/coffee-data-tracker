@@ -48,7 +48,7 @@ CHECKS = {
             group by coffee_id
         ),
         l as (
-            select s.coffee_id, p.is_coffee, s.title from stg_snapshots s join stg_products p using (input_hash)
+            select s.coffee_id, p.is_coffee, s.title from int_snapshots s join int_products p using (input_hash)
             qualify row_number() over (partition by s.coffee_id order by s.run_date desc) = 1
         )
         select o.coffee_id, o.roaster_id, format('{} events; latest title {}', o.events, l.title),
@@ -87,8 +87,8 @@ def evidence(con: duckdb.DuckDBPyConnection, check: str, key: str, detail: str) 
     if check != "orphan_event":
         return f"Check {check}: {key}: {detail}"
     hist = con.execute(
-        """select s.run_date, s.title, s.product_type, p.is_coffee from stg_snapshots s
-           join stg_products p using (input_hash) where s.coffee_id = ? order by s.run_date""",
+        """select s.run_date, s.title, s.product_type, p.is_coffee from int_snapshots s
+           join int_products p using (input_hash) where s.coffee_id = ? order by s.run_date""",
         [key],
     ).fetchall()
     events = con.execute(

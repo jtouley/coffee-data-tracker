@@ -117,10 +117,10 @@ its schedule or its request order.
 | Selection, run loop, per-place screen | `src/coffeedata/screen.py` (new) | `discover.probe`'s loop with `on_batch` writes, deadline and flush (`discover.py:342-409`); `cli.probe_todo`'s ordering (`cli.py:210`); `discover._home` and `_api` (section 2.1) |
 | Product parsing | unchanged adapters | `shopify.parse_product` (`adapters/shopify.py:139`), `woocommerce.parse_product` (`adapters/woocommerce.py:91`). No variation-price lookups (`woocommerce.variation_prices`, `:256`); prices aren't needed |
 | Phase 2 platforms | `screen.py` | `squarespace.COMMON_SHOP_PATHS` and `_collection` (`adapters/squarespace.py:18`, `:73`); `square_online.site_ids` from the home page already fetched (`adapters/square_online.py:43`) |
-| Features to tier (pure functions) | `src/coffeedata/screen_rules.py` (new) | `products.decide` (`products.py:41`), `classify.is_wholesale` (`classify.py:125`), `extract.rules` (`extract.py:329`), `bag_weight.product_grams` (as `dbt/models/staging/stg_variant_grams.py:19` calls it); #130's `ROAST_WORDS`, `SERVES_WORDS`, `brand_key`, `is_own`, `KnownRoasters` and `named_coffee`, with its review fixes (`3c8af60:src/coffeedata/screen.py:86-186`). Also `screen_rules.next_due`, the one re-screen function (section 3.5) |
+| Features to tier (pure functions) | `src/coffeedata/screen_rules.py` (new) | `products.decide` (`products.py:41`), `classify.is_wholesale` (`classify.py:125`), `extract.rules` (`extract.py:329`), `bag_weight.product_grams` (as `dbt/models/intermediate/int_variant_grams.py:19` calls it); #130's `ROAST_WORDS`, `SERVES_WORDS`, `brand_key`, `is_own`, `KnownRoasters` and `named_coffee`, with its review fixes (`3c8af60:src/coffeedata/screen.py:86-186`). When a place is due again is `int_screen_due`'s, in the registry contract (section 3.5) |
 | Claude on the undecided | `src/coffeedata/screen_verdict.py` + `screen_definition.md` (new) | `verdict.py`'s shape: `pending` (`:170`), `submit` (`:192`), `collect` (`:250`), a definition versioned by its hash (`:36-38`), work derived rather than tracked |
 | Raw tables | `src/coffeedata/lake.py` `SCHEMAS` | `write_partition` (`lake.py:887`) |
-| dbt | `dbt/staging.yml` (stg_screens, stg_screen_products, stg_screen_verdicts, generated into `dbt/models/staging/generated/`); `intermediate/int_screen_products.py`, `int_screen_features.sql`; `marts/screen_scores.py` (ops, not public) | `stg_products.py`'s pattern: a dbt Python model calling `coffeedata` code |
+| dbt | `contracts/models/sources.odcs.yaml` (stg_screens, stg_screen_products, stg_screen_verdicts); `intermediate/int_screen_products.py`, `int_screen_features.sql`, `int_screen_tiers.py`; `ops/screen_scores.sql` (ops, not public) | `int_products.py`'s pattern: a dbt Python model calling `coffeedata` code |
 | Admin | `admin/sources.py`, `admin/controlplane.py`, a new migration, `part_sources.html` (the #131 stack) | `SourceList._make` (`admin/sources.py:120`), `flag_sources` (`admin/controlplane.py:443`), undo (`:501`) |
 | Job and schedule | `src/terraform/ingestion.tf` `local.ingest_jobs` and schedules (the owner applies) | the `probe` entry's shape (`ingestion.tf:114-117`) |
 | Evaluation | `eval/roaster_screen/` (new); `tests/test_roaster_screen_accuracy.py` (new) | #130's `eval/screen/`; `tests/evalfloor.floors` (`tests/evalfloor.py:101`); `eval/sealed/score_sealed.py`'s print-totals-only scoring |
@@ -134,7 +134,7 @@ A place is due when all of these hold:
   (`unreviewed`, or no flag, is due);
 - it is not opted out (main `src/coffeedata/registry.py:107`; `:109` on `admin-sources`);
 - it passes `registry.is_storefront_host` (main `registry.py:89`; `:91` on `admin-sources`);
-- `screen_rules.next_due` of its latest screen is on or before the run date (section 3.5).
+- the `next_due` of its latest screen (`int_screen_due`) is on or before the run date (section 3.5).
 
 Never-screened places go first. After that, the order is a salted hash of the domain, so a run cut off by its
 deadline carries on next time. The state comes from `--state`, or the job's own wave list (D5). Each place is
@@ -148,11 +148,11 @@ re-screen is a new row, never an update. Nothing derived is stored: no tier, no 
 | Table | One row per | Columns |
 |---|---|---|
 | `screens` | screen of one place | `run_date`, `batch_id`, `screen_id` (uuid), `screened_at`, `roaster_id` (domain), `state`, `status` (the probe's vocabulary: `ok`, `blocked`, `unreachable`, `robots_unavailable`, `http_<code>`), `refusal` (`robots_disallow`, `robots_401_403`, `challenge`, `http_429`, null), `http_status`, `final_host`, `platform`, `page_size`, `products_read`, `page_full` (the page was full, so there may be more), `page_timeout` (the product page timed out at every size tried), `edge` (the edge that challenged us, from its header: `siteground`, `cloudflare`, `other`, null), `home_title`, `home_text` (visible text, first 50,000 characters, as #130's `HOME_TEXT_CHARS`), `requests`, `bytes`, `crawl_delay_s`, `duration_s`, `code_version` |
-| `screen_products` | product read in a screen | `screen_id`, `roaster_id`, `product_id`, `handle`, `title`, `vendor`, `product_type`, `tags`, `variants` (`title`, `grams`, `price`, `currency`, `available`), `body_hash`, `body_text` (first 1,500 characters, as `stg_products` reads) |
+| `screen_products` | product read in a screen | `screen_id`, `roaster_id`, `product_id`, `handle`, `title`, `vendor`, `product_type`, `tags`, `variants` (`title`, `grams`, `price`, `currency`, `available`), `body_hash`, `body_text` (first 1,500 characters, as `int_products` reads) |
 | `screen_verdict_batches`, `screen_verdicts` | Claude batch / answer | as `llm_batches` and `verdicts`: `evidence_hash`, `model`, `definition`, `label` (`roaster_online`, `not`, `unsure`), `reason` (one sentence), `usage` |
 
 These are private: they hold third-party listings of places that aren't in the registry. They are never exported,
-and `raw_contracts.py` and `contract_docs.py` mark them internal.
+and their contract (`contracts/internal/screen.odcs.yaml`) marks them internal.
 
 ### 2.5 dbt derivation (idempotent)
 
@@ -160,7 +160,8 @@ and `raw_contracts.py` and `contract_docs.py` mark them internal.
   `extract.rules(item)` (roast level, origin country, blend), the bag grams, and #130's `named_coffee` (coffee named
   in the title, type or tags).
 - `int_screen_features.sql`: one row per `screen_id` with the features in section 4.1.
-- `screen_scores.py`: one row per domain. It takes the latest screen (`arg_max` over `(screened_at, batch_id)`), the
+- `int_screen_tiers.py`: one row per `screen_id`, the tier from `screen_rules.tier(features)`.
+- `screen_scores.sql`: one row per domain. It takes the latest screen (`arg_max` over `(screened_at, batch_id)`), the
   tier from `screen_rules.tier(features)`, and the Claude verdict for that screen's `evidence_hash` under
   `var('screen_verdict_model')` and the definition version. Its columns:
   - `tier`
@@ -168,8 +169,8 @@ and `raw_contracts.py` and `contract_docs.py` mark them internal.
   - `reasons` (signal codes such as `own_vendor 8/9`, `origins 4`, `bags 340g,907g`, `serves:Stumptown`)
   - `rule_version`
   - `screened_at`
-  - `next_due`, from `screen_rules.next_due(screened_at, status, refusal, tier, tries)`: the same function the job's
-    selection calls, so the two can't drift; computed from `screened_at`, never from the clock
+  - `next_due`, from `int_screen_due`: the same SQL the job's selection runs, so the two can't drift; computed from
+    `screened_at`, never from the clock
 - **Idempotent.** The output is a pure function of the raw tables, the seeds, the vars and the code. There is no
   `now()`, the tie-breaks are deterministic, and nothing depends on an earlier build's tables. A rules change re-scores
   every past screen without a request.
@@ -265,7 +266,8 @@ Every refusal is a `screens` row: `status` and `refusal` say what the site said,
 | Suggested or review, with no owner action | 180 days (the evidence goes stale) |
 | Flagged by the owner | never: the flag wins |
 
-One function, `screen_rules.next_due`, holds this table. The job's selection and dbt's `next_due` both call it.
+One table, `int_screen_due` (`contracts/models/registry.odcs.yaml`), holds these rules. `screen_scores` shows its day and the
+job's selection runs the same SQL over the lake (`screen.next_due`).
 
 ## 4. The roaster-level classifier
 

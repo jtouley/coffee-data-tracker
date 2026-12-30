@@ -12,7 +12,7 @@ label, because the lake has no Claude extraction.
 | snapshots | 141,347 | One row per product per run. Runs: 2026-10-26 (100,311), 10-27 (1,756), 10-28 (39,280). 103,427 distinct products from 1,890 roasters. 91 products changed `body_hash` between runs. 16,986 rows have an empty `body_hash` (no description); every non-empty hash resolves in `bodies`. |
 | bodies | 83,674 | Unique by `body_hash`. Text length: median 396 characters, max 66,907. |
 | enrichments | 48,781 | **`method` = `rules` only.** 24,652 rows have an origin; 43,233 distinct body hashes. No `llm` rows. |
-| verdicts | 0 | No Claude classifier verdicts, so `stg_products` uses the rules alone. |
+| verdicts | 0 | No Claude classifier verdicts, so `int_products` uses the rules alone. |
 | marts/dim_coffee | 44,293 | The current classifier's coffees, 44,190 of them listed. `enrichment_method` = `rules` for all; 23,262 have an origin. |
 
 There is no Claude reference for origin. main's rules re-run on the eval set give exactly 23,262 origins,

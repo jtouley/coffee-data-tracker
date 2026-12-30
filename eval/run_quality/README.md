@@ -1,7 +1,7 @@
 # Run quality: which batch counts for a roaster-week
 
-The field is the batch `stg_run_walk` counts for each roaster-week (the week's newest successful batch, unless an
-override pins one), and so `stg_run_quality`'s suspect flag, `stg_runs`, `is_current` and prices in the release.
+The field is the batch `int_run_walk` counts for each roaster-week (the week's newest successful batch, unless an
+override pins one), and so `int_run_quality`'s suspect flag, `int_runs`, `is_current` and prices in the release.
 Changes that alter which batches exist or count are measured here.
 
 **Running total (CLAUDE.md step 9): 359 products** since this field's last full evaluation (it has had none): the
@@ -18,7 +18,7 @@ measured count to the running total above.
 
 ## When a store we can't read stops being listed (2026-12-29)
 
-A failed fetch, and an empty one `stg_run_walk` holds out as suspect, leave the last catalog in place, and nothing but
+A failed fetch, and an empty one `int_run_walk` holds out as suspect, leave the last catalog in place, and nothing but
 a person's override ended that: a store that closed, moved or refuses us stayed listed and in stock for good. Now a
 store with no product read for `unread_delist_weeks` (4) crawled weeks lists nothing, with no removal events: the
 records can't tell a closed store from one we can't read any more, so nothing may say its coffees were removed.

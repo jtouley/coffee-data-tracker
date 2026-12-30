@@ -8,7 +8,7 @@
     <p class="body">Adding, removing or undoing a filter shows what it changes in the served release first. The change goes into the next draft and reaches the catalog when you publish it (Release). A new filter that, with the changes since the last full check, moves more than 50 coffees waits on Release until you have checked each product it takes out that Claude calls coffee or hasn’t seen. Removing a filter never waits: it only hands products back to Claude and the rules.</p>
     <p class="body">Each week Claude also looks at up to {{ sample }} of the new products the published filters took out, picked at random about evenly across stores. Its answer never changes the filter. The list shows, for the last four weeks, the share Claude called coffee, weighted by how many products each store had excluded, with a 95% interval. A filter whose share is above zero is worth a second look.</p>
     <p class="body">A filter marked “in draft” isn’t published yet: it takes nothing out until a draft carrying it is published.</p>
-    <p class="meta">From the control plane and build {{ build or "—" }}’s <code>product_decisions</code> · read {{ read_at.strftime("%H:%M:%S") }} UTC</p>
+    <p class="meta">From the control plane and build {{ build | short if build else "—" }}’s <code>product_decisions</code> · read {{ read_at.strftime("%H:%M:%S") }} UTC</p>
   {% endcall %}
   {% if kf is not none and build and not writes_off %}
   <dialog class="sheet panel" id="add-filter" aria-labelledby="add-filter-h">
@@ -48,7 +48,7 @@
   <div class="state empty"><p class="body">No keyword filters yet. Add a word that only ever names something that isn’t coffee, such as “tea towel” or “grinder brush”.</p></div>
   {% else %}
   <div class="frame" tabindex="0" role="region" aria-label="Keyword filters"><table class="dense kf-list stack">
-    <caption class="vh">The keyword filters: what each takes out of build {{ build }}, and the weekly check of a sample against Claude</caption>
+    <caption class="vh">The keyword filters: what each takes out of build {{ build | short }}, and the weekly check of a sample against Claude</caption>
     <thead><tr><th scope="col">Word or phrase</th><th scope="col">In</th><th scope="col" class="n">Takes out</th><th scope="col">Checked by Claude, 4 weeks</th><th scope="col">Why</th><th scope="col" class="act"><span class="vh">More</span></th></tr></thead>
     <tbody>{% for x in kf.filters %}<tr>
       <th scope="row">“{{ x.phrase }}”{% if x.published is false %} <span class="meta">in draft</span>{% endif %}</th><td class="c-in" data-label="In">{{ field_name[x.field] }}</td><td class="n c-out"{% if x.published is not false %} data-label="Takes out"{% endif %}>{% if x.matches is none %}—{% elif x.published is false %}would take out {{ n(x.matches) }}{% else %}{{ n(x.matches) }}{% endif %}</td>

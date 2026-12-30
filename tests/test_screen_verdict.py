@@ -16,8 +16,10 @@ import httpx
 import pyarrow.parquet as pq
 import pytest
 
-from coffeedata import cli, control, raw_contracts, screen_verdict
+from coffeedata import cli, control, screen_verdict
 from coffeedata.lake import SCHEMAS, Lake
+
+from .lakehelp import contracted, contracted_values
 
 RUN = "2026-12-02"
 AT = datetime(2026, 12, 1, 7, tzinfo=UTC)
@@ -191,17 +193,13 @@ def test_submit_and_collect_write_exactly_the_contracts_columns(seeded, monkeypa
     batches, verdicts = _rows(seeded, "screen_verdict_batches"), _rows(seeded, "screen_verdicts")
     assert list(batches[0]) == SCHEMAS["screen_verdict_batches"].names
     assert (
-        list(verdicts[0])
-        == SCHEMAS["screen_verdicts"].names
-        == raw_contracts.columns("screen", "screen_verdicts")
+        list(verdicts[0]) == SCHEMAS["screen_verdicts"].names == list(contracted("screen", "screen_verdicts"))
     )
     by = {v["screen_id"]: v for v in verdicts}
     assert (by["s-a"]["label"], by["s-d"]["label"]) == ("roaster_online", "unsure")  # unsure is a fine answer
     assert {v["definition"] for v in verdicts} == {screen_verdict.DEFINITION_VERSION}
     assert by["s-a"]["roaster_id"] == "a.test" and by["s-a"]["evidence_hash"]
-    assert {v["label"] for v in verdicts} <= set(
-        raw_contracts.CONTRACTS["screen"]["values"]["screen_verdicts.label"]
-    )
+    assert {v["label"] for v in verdicts} <= set(contracted_values("screen", "screen_verdicts", "label"))
     # decided now: nothing is pending, and a second collect finds nothing open
     assert screen_verdict.pending(seeded, "claude-haiku-5-5", SCORES) == []
     assert screen_verdict.collect(seeded, RUN, client=client) == {"collected": 0}

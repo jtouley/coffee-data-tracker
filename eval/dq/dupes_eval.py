@@ -4,7 +4,7 @@
     python dupes_eval.py predict <data-dir> <rule> <out.json>      # a candidate rule's verdict per item
     python dupes_eval.py score   <data-dir> <labels-dir> <set> <pred.json>... [--examples N]
 
-A pair's features come from the listed, non-wholesale coffees (int_current_catalog), titles normalized as the dbt
+A pair's features come from the listed, non-wholesale coffees (dim_coffee.is_retail_current), titles normalized as the dbt
 rule does: lower case, runs of anything but a-z0-9 to one space, trimmed.
 """
 
@@ -22,7 +22,7 @@ from common import SETS, fmt, reference, split_of
 FEATURES = """
 with t as (
     select distinct roaster_id, trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) as nt
-    from int_current_catalog where not is_wholesale and title is not null
+    from dim_coffee where is_retail_current and title is not null
 ),
 t2 as (select * from t where nt <> ''),
 df as (select nt, count(*) as d from t2 group by nt),
@@ -124,16 +124,16 @@ def evidence(con: duckdb.DuckDBPyConnection, p: dict, names: dict) -> str:
     with c as (
         select roaster_id, trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) as nt, any_value(title) as title,
                min(min_price_usd) as price, any_value(bag_sizes_g) as sizes
-        from int_current_catalog where not is_wholesale and roaster_id in (?, ?) group by all
+        from dim_coffee where is_retail_current and roaster_id in (?, ?) group by all
     )
     select x.title, x.price, x.sizes, y.price, y.sizes
     from c x join c y on x.nt = y.nt and x.roaster_id = ? and y.roaster_id = ? order by x.nt limit 12
     """
     shared = con.execute(q, [p["a"], p["b"], p["a"], p["b"]]).fetchall()
     only = """
-    select any_value(title) from int_current_catalog
-    where not is_wholesale and roaster_id = ? and trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) not in (
-        select trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) from int_current_catalog where roaster_id = ?)
+    select any_value(title) from dim_coffee
+    where is_retail_current and roaster_id = ? and trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) not in (
+        select trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) from dim_coffee where is_current and roaster_id = ?)
     group by trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) order by 1 limit 5
     """
     lines = [

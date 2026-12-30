@@ -36,7 +36,7 @@ PAGE = 100
 # filters' normalized text and unfiltered_is_coffee).
 CACHE_VERSION = "v4"
 FACET_VALUES = 40
-BUILD_ID = re.compile(r"^[0-9A-Za-z-]{1,64}$")
+BUILD_ID = re.compile(r"^[0-9A-Za-z-]{1,80}$")
 
 
 @dataclass
@@ -216,7 +216,7 @@ class Catalog:
                 "coffee_id": [r[0] for r in src_rows],
                 "kf_title": [classify.keyword_text(r[1]) for r in src_rows],
                 "kf_type": [classify.keyword_text(r[2]) for r in src_rows],
-                "kf_tags": [classify.keyword_text(" | ".join(r[3] or [])) for r in src_rows],
+                "kf_tags": [classify.keyword_text(" | ".join(products.decoded_tags(r[3]))) for r in src_rows],
             })  # fmt: skip
             con.register("kf_text", kf)
             con.execute(

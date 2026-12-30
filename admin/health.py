@@ -288,6 +288,13 @@ def refusal_shares(rows: list[dict]) -> dict[str, dict]:
     return out
 
 
+def verdict(b: dict) -> str:
+    """How a build ended: `held` passed and waits for the owner to serve it (`rollback --to`, RUNBOOK 4.2)."""
+    if not b["passed"]:
+        return "failed"
+    return "held" if b.get("held") and not b.get("served_at") else "passed"
+
+
 def chain(week: dict, served: dict | None, now: datetime, dead: set[str]) -> list[dict]:
     """Tuesday: merge, enrich, (classify, only when it ran), the build's verdict, and whether this week's release
     was served. Each with its status and when."""
@@ -299,7 +306,7 @@ def chain(week: dict, served: dict | None, now: datetime, dead: set[str]) -> lis
         last = mine[-1] if mine else None
         if job == "build" and week["builds"]:
             b = week["builds"][0]
-            out.append({"job": job, "status": "passed" if b["passed"] else "failed", "at": b["built_at"],
+            out.append({"job": job, "status": verdict(b), "at": b["built_at"],
                         "build_id": b["build_id"]})  # fmt: skip
             continue
         out.append({"job": job, "status": state(last, dead) if last else "missing",

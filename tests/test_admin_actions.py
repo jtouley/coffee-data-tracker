@@ -49,12 +49,12 @@ def post(c, url, body):
 
 def chains_published(lake_root, week: str = W1, build: str = B1) -> None:
     """The served build's snapshot carries the seed's chain flags (control.chain_flags' first rows,
-    dbt/seeds/chain_overrides.csv), as after the first Publish with chain flags: a test about something else then has
+    config/seeds/chain_overrides.csv), as after the first Publish with chain flags: a test about something else then has
     no chain flag pending."""
     import csv
     from pathlib import Path
 
-    with (Path(__file__).resolve().parents[1] / "dbt" / "seeds" / "chain_overrides.csv").open(
+    with (Path(__file__).resolve().parents[1] / "config" / "seeds" / "chain_overrides.csv").open(
         newline=""
     ) as f:
         chains = [
@@ -486,6 +486,17 @@ def test_a_stale_or_discarded_draft_never_publishes(tmp_path, lake, pg_url, monk
     assert "discarded" in c.get("/part/release").text
     gone = post(c, f"/api/drafts/{r['draft_id']}/publish", {"key": "k5", "reason": "go ahead"})
     assert gone.status_code == 409 and "discarded" in gone.json()["reasons"][0]
+
+
+def test_release_says_that_a_held_build_waits_to_be_served(tmp_path, lake, pg_url):
+    b3 = "20261105T120000-cccccc"
+    Lake(str(lake.root)).write("builds", f"builds/run_date={W3}/build={b3}.parquet", build_rows(
+        b3, W3, {"kind": "build", "unique_id": "build", "status": "pass"}, {"kind": "held", "unique_id": "build"},
+        built_at=datetime(2026, 11, 5, 12, 30, tzinfo=UTC)))  # fmt: skip
+    _, c, _ = make(tmp_path, lake.root, pg_url)
+    page = c.get(f"/part/release?build={b3}").text
+    assert "<strong>Held:</strong> not served yet" in page and "Never served." not in page
+    assert f"week {W3} · held</option>" in page and f"week {W1} · passed</option>" in page
 
 
 def test_roll_back_only_to_a_release_that_was_served(tmp_path, lake, pg_url):

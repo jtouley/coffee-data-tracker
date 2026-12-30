@@ -31,11 +31,12 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
 
-from . import discover, lineage, screen_rules
+from . import dbt_sql, discover, lineage
 from .adapters import shopify, woocommerce
 from .http import (
     CHALLENGE_STATUSES,
@@ -63,7 +64,7 @@ PAGE_SIZES: dict[str, tuple[int, ...]] = {"shopify": (250,), "woocommerce": (25,
 HOME_TEXT_CHARS = (
     50_000  # of the home page's visible text (#130's cap, which its wording rules were tuned on)
 )
-BODY_TEXT_CHARS = 1_500  # of each product's description, as stg_products reads
+BODY_TEXT_CHARS = 1_500  # of each product's description, as int_products reads
 TITLE_CHARS = 300
 WORKERS = 16
 MAX_PER_RUN = 3_000
@@ -104,8 +105,9 @@ def client(deadline_s: float | None = None, **kw) -> ScreenClient:
     """The screen's client: the probe's pacing (1 s per host, 12 s timeout, the client's own two tries), and
     Shopify's shared budget for every Shopify request (ratelimit: SHOPIFY_RPS, 8 at once)."""
     limiters = {"shopify": PlatformLimiter("shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY)}
-    return ScreenClient(**({"min_interval": 1.0, "timeout": 12, "retries": 2, "deadline_s": deadline_s,
-                            "limiters": limiters} | kw))  # fmt: skip
+    settings: dict[str, Any] = {"min_interval": 1.0, "timeout": 12, "retries": 2, "deadline_s": deadline_s,
+                                "limiters": limiters}  # fmt: skip
+    return ScreenClient(**(settings | kw))
 
 
 # --- one screen ----------------------------------------------------------------------------------------------------
@@ -343,10 +345,6 @@ CANDIDATES_SQL = """
 select roaster_id, arg_max(state, (added_at, coalesce(state, ''))) as state
 from {candidates} where roaster_id is not null group by roaster_id
 """
-SCREENS_SQL = """
-select roaster_id, screened_at, status, refusal from {screens}
-where roaster_id is not null order by roaster_id, screened_at, batch_id, screen_id
-"""
 
 
 def order_key(domain: str) -> str:
@@ -354,16 +352,14 @@ def order_key(domain: str) -> str:
     return hashlib.sha256(f"{ORDER_SALT}:{domain}".encode()).hexdigest()
 
 
-def last_screens(rows: list[tuple]) -> dict[str, dict]:
-    """Each place's latest screen and how many transient screens in a row it ends (screen_rules.next_due's `tries`),
-    from SCREENS_SQL's rows, oldest first."""
-    last: dict[str, dict] = {}
-    for rid, at, status, refusal in rows:
-        before = last.get(rid)
-        again = before is not None and screen_rules.transient(before["status"], before["refusal"])
-        tries = before["tries"] + 1 if before and again and screen_rules.transient(status, refusal) else 1
-        last[rid] = {"screened_at": at, "status": status, "refusal": refusal, "tries": tries}
-    return last
+def next_due(lake: Lake, con) -> dict[str, date]:
+    """The first day each screened place may be screened again: the build's own int_screen_due over the lake as it is
+    now, so the job and screen_scores can't disagree. The home pages' text is no part of it and stays unread."""
+    models = dbt_sql.Models(
+        con, lambda t: f"(select * replace (null::varchar as home_text) from {lake.scan(t)})", {}
+    )
+    models.make("int_screen_due")
+    return dict(con.execute("select roaster_id, next_due from int_screen_due where is_latest").fetchall())
 
 
 def select(
@@ -379,23 +375,13 @@ def select(
     cands = retry_transient(
         lambda: con.execute(CANDIDATES_SQL.format(candidates=lake.scan("candidates"))).fetchall()
     )
-    screens = retry_transient(
-        lambda: con.execute(SCREENS_SQL.format(screens=lake.scan("screens"))).fetchall()
-    )
-    last = last_screens(screens)
+    due = retry_transient(lambda: next_due(lake, con))
     doc = registry.read_served(lake) if doc is None else doc
     known = {s.roaster.roaster_id for s in registry.current(lake, seed, doc=doc)}
     flagged: set[str] = set()
     if doc:  # False: the snapshot couldn't be read, so no flags apply (as the crawl does)
         flagged = set(decisions.source_roasters(doc)) | set(decisions.not_roasters(doc))  # type: ignore[arg-type]
     day = date.fromisoformat(run_date)
-
-    def due(rid: str) -> bool:
-        s = last.get(rid)
-        return (
-            s is None
-            or screen_rules.next_due(s["screened_at"], s["status"], s["refusal"], None, s["tries"]) <= day
-        )
 
     todo = [
         rid
@@ -404,9 +390,9 @@ def select(
         and rid not in known
         and rid not in flagged
         and registry.is_storefront_host(rid)
-        and due(rid)
+        and (rid not in due or due[rid] <= day)
     ]
-    todo.sort(key=lambda rid: (rid in last, order_key(rid)))
+    todo.sort(key=lambda rid: (rid in due, order_key(rid)))
     return todo if cap is None else todo[:cap]
 
 

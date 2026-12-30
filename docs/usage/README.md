@@ -6,13 +6,16 @@ private usage dataset and in `build/usage.duckdb`, which no public job opens.
 
 ## How it builds
 
-`coffeedata usage-build [--log-file F] [--catalog DIR] [--alerts-out F]` (`src/coffeedata/usage_build.py`):
+`coffeedata usage-build [--log-file F] [--served | --catalog DIR] [--alerts-out F]` (`src/coffeedata/usage_build.py`):
 
 1. Reads `config/geo.lock`, finds each locked file in `build/geo/` or copies it there from the usage dataset
    (`$COFFEEDATA_USAGE`, a local folder or `hf://datasets/jtouley/coffee-usage`, read only), and checks its sha256.
    A file that isn't the locked one stops the build before dbt runs.
-2. Builds `dbt_usage/`, a dbt project of its own like `dbt_importers/`, into `build/usage.duckdb` (the project
-   refuses any other target): models first, then every test, so a failing check never stops a report.
+2. Has [covenant](https://github.com/jtouley/covenant) build `dbt_usage/`, a dbt project of its own like
+   `dbt_importers/`, with settings of its own (`dbt_usage/covenant.yaml`, `src/coffeedata/private_build.py`): models
+   first, then every test, so a failing check never stops a report. dbt reads only the files this build was given, in
+   `build/usage-build/`, which goes when the build ends; the database moves to `build/usage.duckdb` (the project
+   refuses any other target). dbt's output goes to `build/usage-dbt.log`.
 3. Prints counts only. With `--alerts-out`, writes the triage alerts for `python -m coffeedata.triage usage`: whether
    the reports were built and passed their checks and, when it ran, the search-text detector's ("N searches in week W matched the
    email pattern", never the text).
@@ -22,18 +25,22 @@ With `--alerts-out` it first reads the dataset's event file names for the newest
 nothing to build from. `.github/workflows/usage-health.yml` runs it each Tuesday and opens the triage issues
 (docs/TRIAGE.md): until then nothing ran this command on a schedule.
 
-`--catalog` names a folder with the served release's `dim_roaster.parquet` and `dim_coffee.parquet`: the ids clicks
-are checked against (`usage_click_ids_known`, warn) and the vocabulary a query's words are checked against.
-Without it every word counts as unknown, so every query needs 5 days.
+`--served` reads the served release's `dim_roaster` and `dim_coffee` from the lake (`$COFFEEDATA_LAKE`, read only):
+the ids clicks are checked against (`usage_click_ids_known`, warn; the command prints the names of the checks that
+warned) and the vocabulary a query's words are checked against. The weekly run passes it. If they can't be read, the
+reports are still built and `prod:usage-build` says so. `--catalog` names a folder with the two files instead.
+Without either, no click is checked and every word counts as unknown, so every query needs 5 days.
 
 ## Models
 
 | Layer | Model | Grain |
 |---|---|---|
 | staging | `stg_usage_events` | event (dedup by `event_id`), every raw column but the IP prefix |
-| staging | `stg_usage_ip_prefixes` | event: its prefix only (a view; read only by `int_usage_location`) |
+| passing | `stg_usage_kept_copies` | event: the one copy that counts, as sent, with its prefix. Never stored |
+| passing | `int_usage_blocks` | event: the block its prefix stands for (read only by `int_usage_location_agreed`). Never stored |
 | staging | `stg_geo_ranges`, `stg_geo_cities` | the two locked geo files |
 | staging | `stg_usage_catalog` | the served release's roaster and coffee ids and their words |
+| staging | `ops_usage_build` | locked geo file: its release and sha256 |
 | intermediate | `int_usage_location` | event: the place every geo row in its prefix's block agrees on |
 | intermediate | `int_usage_vocabulary` | word |
 | intermediate | `int_usage_events` | event: normalized query, source, location, bot flag |
@@ -48,22 +55,37 @@ Without it every word counts as unknown, so every query needs 5 days.
 | marts | `mart_roaster_clicks_weekly` | week, roaster_id, surface, device, source, country, region |
 | marts | `mart_coffee_clicks_weekly` | week, coffee_id |
 | marts | `mart_click_context_weekly` | week, roaster_id, context_kind, context_value |
-| marts/ops | `ops_usage_build` | locked geo file |
+
+Between these, covenant writes a model for each step of a report's rule (`int_usage_*`), from the contracts in
+`dbt_usage/contracts/`: each names its grain. None is SQL by hand, which `covenant lint sql` refuses. Some steps hold
+searches as typed; they are in the private database only, as `stg_usage_events` is.
+
+A build is handed its files, and `dbt_usage/contracts/handed_files.odcs.yaml` says what stands in those that are no
+events. The models of `dbt_usage/models/passing` are ephemeral: dbt writes them into what reads them, so the prefix
+stays in raw alone, and covenant keeps their rows out of logs, reports and tables of failing rows.
 
 Thresholds (vars in `dbt_usage/dbt_project.yml`): a query, place, filter combination, source, medium, campaign or
 click context is shown for a week only if it occurred on 3 distinct UTC days in the 90 days ending on the week's last
 day (5 for a query with a word outside the release's vocabulary); a click context counts days with that roaster. A
 city is named only with 50,000 people (GeoNames), events on 10 days in the window and 20 in the week, in a region
-that passes; otherwise "other, <region>". A city x facet cell needs 10 events, and secondary suppression keeps a
-small cell from being worked out by subtraction, within a place or from a total another mart publishes (the week's
-page views, a source's landings, a surface's page views or clicks, the filter combinations):
-- A place's page views are held back (null) when they or its other events are under 10.
-- In a facet, '(other)' is the same values at every place: a value is named for a week when at least as many places
-  have 10 or more of it as have fewer. A place with a cell under 10 has the whole facet held back for that week.
-- When exactly one place is held back in a week (page views) or a week and facet, a second is held back with it,
-  a place that isn't a named city when there is one, else the smallest. What is hidden is then always whole places,
-  two or more, so a published total less the places shown is a sum over them, never one place's count. A week with
-  a single place is that place whatever is held back.
+that passes; otherwise "other, <region>".
+
+A count under 10 at one place is never shown, nor can it be worked out: other reports publish each week's totals, and a
+reader knows these rules, so what is hidden mustn't tell anything either.
+
+- Only a place with 50 events or more in the week is split, by page views or by a facet. The report shows every place's
+  events, so which places those are is no news.
+- Those places show their page views all together, or none does: one count under 10, of page views or of the other
+  events, holds back every place's. The same when the smaller places leave one alone, or under 10 between them.
+- A facet names the same values at each of those places, from the week's largest total down, and calls the rest '(other)':
+  as many names as leave no cell under 10, at any of them or at the smaller places together. '(other)' is always two
+  values or more. When not even the first value can be named, no place shows the facet that week.
+- A week with one place, or with under 10 page views or other events in all, isn't reported by place: its totals would
+  be that place's.
+
+`tests/test_usage_floors.py` tries every way a small week's events can fall, with the floors at 3 and 6, against the
+compiled models: no count under the floor is ever the only one that fits what is shown. The reports by surface, device,
+source and query are totals over every place, and show any count.
 
 Click ids are the collector's free text (up to 120 characters): `int_usage_events` keeps a roaster or coffee id
 only when the served release has it, else `(unknown)`, so no report shows text a page sent as an id. Bots are left
@@ -86,16 +108,16 @@ real networks sit there as well, so they are kept; they rarely matter, since a /
 
 ## Tests
 
-dbt: enforced contracts on the marts, `unique`/`not_null` on every event model's `event_id`, `accepted_values` on event, surface, device, sort and
-source (the collector's values), grain tests on every mart, `usage_click_ids_known` (warn), `usage_events_are_fresh`
+dbt: enforced contracts on the marts and on every model covenant writes, a grain test on every model, the contracts'
+lists of values on event, surface, device, sort and source (the collector's values), `usage_click_ids_known` (warn), `usage_events_are_fresh`
 (warn, 3 days), `report_rows_meet_threshold`, `cities_meet_floors`, `no_city_with_query_or_roaster`,
 `ip_prefix_only_in_location`, `search_text_looks_personal` (error, `store_failures` off), `usage_rows_without_event_id`
-(warn), two volume bands (warn), and twelve unit tests (`models/unit_tests.yml`). The gates check by meaning:
+(warn), two volume bands (warn), and twelve cases over several models each, the location lookup among them
+(`tests/usage_rules.yml`, run by `tests/unit_chain.py`). The gates check by meaning:
 `no_city_with_query_or_roaster` lists every mart's columns (a renamed or new column fails until reviewed),
 `report_rows_meet_threshold` also checks the source beside a roaster's clicks and a city, and `cities_meet_floors`
-recomputes each facet's total to catch a hidden cell, and fails a week with exactly one place's page views held back
-(against `mart_usage_page_views_weekly`), a week and facet with exactly one place held back, and an '(other)' that
-holds a value another place names. The detector counts a phone number only as one is written
+recomputes every cell from the events and fails when a small place is split, a large one is left out, places name
+different values, a name or '(other)' isn't what was counted, or what is left over is one place's or under 10. The detector counts a phone number only as one is written
 (one run of 7-15 digits, groups split by `-` or `.`, a leading `+`, a bracketed area code, or 3-3-4), and a card
 only with 13-19 digits that pass the Luhn check, so "gesha 2023 2024" counts as neither.
 
@@ -131,7 +153,8 @@ the lock. The build copies them from there into `build/geo/` (ignored) and check
 1. Run the `usage-geo` workflow by hand on `main` (`.github/workflows/usage-geo.yml`). It downloads both sources,
    runs `coffeedata geo-update`, and adds the two files to the usage dataset with `coffeedata geo-publish`. It only
    adds: a name the dataset already holds with other contents is refused. That happens to a second run on a day when
-   GeoNames changed between the two: pin the first run's lock, or run it again the next day.
+   GeoNames changed between the two: pin the first run's lock, or run it again the next day. The same goes for a month
+   whose files an older pyarrow wrote: 27 writes other bytes from the same download, so that month's stored files stay.
 2. Open a PR that replaces `config/geo.lock` with the one in the run's summary.
 
 The first lock was merged before its files were uploaded, so every weekly build failed until they were (issue #267).

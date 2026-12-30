@@ -23,19 +23,22 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
+
 from . import geo
 from .importers import MAIN_DB, PUBLIC_FOLDERS, SERVED_DB
 
 DBT_PROJECT = "dbt_usage"
-# The private database's one name and place, relative to the checkout; the project refuses any other
-# (dbt_usage/macros/private_target.sql).
+# The private database's one name and place, relative to the checkout; the project refuses any other but the one
+# covenant builds, in its own folder beside it while it runs (BUILDS; only_into in dbt_usage/covenant.yaml).
 DB = "build/usage.duckdb"
+BUILDS = "build/usage-build"
 # Where the locked geo files are kept between builds (not committed: build/ is ignored).
 GEO_CACHE = "build/geo"
 # Where dbt's output goes by default: never the console (usage_build.build).
@@ -58,7 +61,7 @@ def dataset() -> str:
 
 
 def sources(root: str) -> list[str]:
-    """The raw event globs dbt reads: the dataset's, when it has any events (DuckDB fails on a glob with no match)."""
+    """The raw event globs: the dataset's, when it has any events (DuckDB fails on a glob with no match)."""
     if "://" in root:
         return [f"{root.rstrip('/')}/{EVENTS_GLOB}"]
     base = Path(root)
@@ -163,6 +166,7 @@ def events_alert(state: dict[str, Any], today: str) -> dict:
 
 
 BUILD_KEY = "prod:usage-build"
+CATALOG = "served catalog read"
 # build_alert's checks, in the order a build reaches them: one a stage, so a new cause changes the issue's fingerprint
 # (triage comments on it) and a later stage that wasn't reached is left out, not called ok.
 BUILT, DETECTED, CHECKED = "reports built", "search-text detector ran", "report checks passed"
@@ -188,6 +192,7 @@ def build_alert(stages: dict[str, str | None]) -> dict:
             "dbt's models or a check failed: its output stays on the runner, so reproduce on a private copy of the "
             "usage dataset (`COFFEEDATA_USAGE=<folder> uv run coffeedata usage-build`) and read build/usage-dbt.log. "
             "Never paste it anywhere public.",
+            "The served release couldn't be read: check the LAKE_URL variable, then re-run the check.",
             "Re-run by hand once fixed (`gh workflow run usage-health`); this issue closes when the reports build and "
             "every check passes.",
         ],
@@ -262,8 +267,8 @@ def private_db() -> Path:
     """The private database's path, after checking that it isn't a link, a public build's database or inside a
     folder a public job uploads (ValueError otherwise)."""
     root = ROOT.resolve()
-    db = root / DB
-    for part in (Path(DB), *list(Path(DB).parents)[:-1]):
+    db, builds = root / DB, root / BUILDS
+    for part in (Path(DB), Path(BUILDS), *list(Path(DB).parents)[:-1]):
         if (root / part).is_symlink():
             raise ValueError(f"{root / part} is a link; the usage database is a file of its own, at {db}")
     bases = {root, Path.cwd().resolve()}
@@ -273,26 +278,73 @@ def private_db() -> Path:
     folders = [(b / f).resolve() for b in bases for f in PUBLIC_FOLDERS]
     if (export := os.environ.get("PUBLIC_EXPORT_URL")) and "://" not in export:
         folders.append(Path(export).resolve())
-    if any(db.is_relative_to(f) for f in folders):
+    if any(p.is_relative_to(f) for f in folders for p in (db, builds)):
         raise ValueError(f"{db} is inside a folder a public job uploads")
     return db
 
 
-def dbt_vars(
-    root: str, lock: dict, local: dict[str, Path], catalog: dict[str, str] | None = None, today: str = ""
-) -> dict:
-    """The build's vars: the raw globs, the verified geo files and the lock, the served release's tables (optional)
-    and the day of the build (for the freshness warning only)."""
+# What the reports read of the served release (dbt_usage/contracts/handed_files.odcs.yaml).
+CATALOG_COLUMNS = {
+    "dim_roaster": ("roaster_id", "roaster_name", "city", "state"),
+    "dim_coffee": ("coffee_id", "title", "origin_country", "process"),
+}
+
+
+def served_catalog(folder: Path) -> tuple[dict[str, str], str | None]:
+    """The two catalog tables of the release customers get now, copied from $COFFEEDATA_LAKE (read only) into
+    `folder`, and why there are none, in words safe for a public issue. A catalog that can't be read stops no
+    build: the search-text detector must still run."""
+    from . import quality
+    from .lake import Lake
+
+    folder.mkdir(parents=True, exist_ok=True)
+    missed = "so no click was checked against the catalog and every word of a search counted as unknown."
+    try:
+        lake = Lake(read_only=True)
+        release = quality.served(lake)
+        if release is None:
+            return {}, f"The lake serves no release, {missed}"
+        files, con = quality.release_files(lake, release["build_id"]), lake.connect()
+        for table, columns in CATALOG_COLUMNS.items():
+            con.execute(
+                f"copy (select {', '.join(columns)} from read_parquet(?, hive_partitioning = false)) "
+                f"to '{str(folder / f'{table}.parquet').replace("'", "''")}' (format parquet)",
+                [files[table]],
+            )
+    except Exception as e:  # noqa: BLE001 - duckdb's, the Hub's and the network's errors; a message can hold a URL
+        return {}, f"The served release couldn't be read ({type(e).__name__}), {missed}"
+    return {table: str((folder / f"{table}.parquet").resolve()) for table in CATALOG_COLUMNS}, None
+
+
+def catalog_of(
+    given: Path | None, served: bool, folder: Path
+) -> tuple[dict[str, str], dict[str, str | None]]:
+    """The catalog a build is given, a folder's or the served release's, and the served one's stage of build_alert."""
+    if served:
+        catalog, problem = served_catalog(folder)
+        return catalog, {CATALOG: problem}
+    return {t: str((given / f"{t}.parquet").resolve()) for t in CATALOG_COLUMNS} if given else {}, {}
+
+
+def handed(lock: dict, local: dict[str, Path], catalog: dict[str, str], folder: Path) -> dict[str, dict]:
+    """The files of a build beside the events, by the table each is read as (dbt_usage/contracts/handed_files.odcs.yaml):
+    the verified geo files, what the lock says of them (written into `folder`), and the served release's two tables,
+    without a file where no release is given."""
+    said = [
+        {"geo_key": k} | {f: lock[k][f] for f in ("file", "release", "sha256")}
+        for k in (geo.DBIP, geo.CITIES)
+    ]
+    folder.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(said), folder / "geo_lock.parquet")
+    named = {
+        "geo_ranges": local[geo.DBIP],
+        "geo_cities": local[geo.CITIES],
+        "geo_lock": folder / "geo_lock.parquet",
+        "catalog_roasters": catalog.get("dim_roaster"),
+        "catalog_coffees": catalog.get("dim_coffee"),
+    }
     return {
-        "usage_sources": sources(root),
-        "geo_db": str(local[geo.DBIP].resolve()),
-        "geo_cities": str(local[geo.CITIES].resolve()),
-        "geo_lock": {
-            k: {f: lock[k][f] for f in ("file", "release", "sha256")} for k in (geo.DBIP, geo.CITIES)
-        },
-        "catalog_roasters": (catalog or {}).get("dim_roaster", ""),
-        "catalog_coffees": (catalog or {}).get("dim_coffee", ""),
-        "today": today,
+        table: {f"{table}.parquet": Path(path).resolve()} if path else {} for table, path in named.items()
     }
 
 
@@ -303,11 +355,17 @@ def build(
     today: str = "",
     target: Path | None = None,
     log: Path | None = None,
-    unit_tests: bool = False,
 ) -> bool:
-    """Verify the locked geo files, then build dbt_usage/ into DB (replaced: derived, always rebuilt from raw).
-    Refuses a database holding anything but this project's tables. Returns whether every model and test passed."""
+    """Verify the locked geo files, then have covenant build dbt_usage/ (private_build.py) into DB (replaced: derived,
+    always rebuilt from raw). Refuses a database holding anything but this project's tables. Models are built first
+    and then every test runs, as in the main build: a failing check (the detector above all) never stops a report
+    from being built. A model that fails leaves no database: the reports and the detector would read a half-built one
+    as if it were whole. dbt's unit tests check the SQL over hand-written rows, so they run only when asked. dbt's
+    output goes to `log` (DBT_LOG by default), never the console: a failing query's error can quote a value it read
+    (a search), and CI's log is public. Returns whether every model and test passed."""
     import duckdb
+
+    from . import private_build
 
     root = root or dataset()
     lock = geo.read_lock(lock_path)
@@ -326,43 +384,15 @@ def build(
             raise ValueError(
                 f"{db} holds tables the usage project doesn't own ({', '.join(sorted(foreign))})"
             )
-        db.unlink()
-    db.with_name(db.name + ".wal").unlink(missing_ok=True)
-    db.parent.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if k not in ("COFFEEDATA_DB", "COFFEEDATA_IMPORTERS_DB")}
-    env["COFFEEDATA_USAGE_DB"] = DB
-    project = str(PROJECT.resolve())
-    target = (target or PROJECT / "target").resolve()
-    # dbt's output never goes to the console: a failing query's error can quote a value it read (a search), and CI's
-    # log is public. It goes to a file under build/ (ignored, never uploaded) unless the caller names another.
-    log = log or ROOT / DBT_LOG
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text("")
-    variables = json.dumps(dbt_vars(root, lock, local, catalog, today))
-    # Models first, then every test, as the main build does: a failing check (the detector above all) never stops a
-    # report from being built. dbt's unit tests check the SQL over hand-written rows, so they run only when asked.
-    # Each step's run_results.json is kept (run_results.<step>.json), so the counts cover both.
-    units = [] if unit_tests else ["resource_type:unit_test"]
-    steps = (("models", ["build", "--exclude", "resource_type:test", "resource_type:unit_test"]),
-             ("tests", ["test", *(["--exclude", *units] if units else [])]))  # fmt: skip
-    for name in (n for n, _ in steps):
-        (target / f"run_results.{name}.json").unlink(missing_ok=True)
-    passed = True
-    for name, step in steps:
-        (target / "run_results.json").unlink(missing_ok=True)
-        cmd = ["dbt", *step, "--project-dir", project, "--profiles-dir", project,
-               "--target-path", str(target), "--vars", variables]  # fmt: skip
-        with log.open("a") as out:
-            r = subprocess.run(cmd, env=env, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
-        if (target / "run_results.json").exists():
-            (target / "run_results.json").replace(target / f"run_results.{name}.json")
-        passed = passed and r.returncode == 0
-        if name == "models" and r.returncode != 0:
-            # never leave a half-built database: the reports and the detector would read it as if it were whole
-            db.unlink(missing_ok=True)
-            db.with_name(db.name + ".wal").unlink(missing_ok=True)
-            break
-    return passed
+    builds = ROOT.resolve() / BUILDS
+    private_build.clear(db, builds)
+    if "://" in root:
+        files = private_build.fetched(root, EVENTS_GLOB, builds)
+    else:
+        files = private_build.under(Path(root), EVENTS_GLOB)
+    given = {"usage_events": files} | handed(lock, local, catalog or {}, builds / "given")
+    private = private_build.Private(DBT_PROJECT, db, builds, given, {"today": today})
+    return private_build.build(private, target=target, log=log or ROOT / DBT_LOG).passed
 
 
 def run_counts(target: Path) -> dict[str, dict[str, int]]:
@@ -381,15 +411,20 @@ def run_counts(target: Path) -> dict[str, dict[str, int]]:
     return counts
 
 
-def failed_checks(target: Path) -> list[str] | None:
-    """The names of the tests that failed or errored, or None when the test step left no results to read: names from
-    this repository's files, never a result's message."""
+def failed_checks(target: Path, statuses: tuple[str, ...] = ("fail", "error")) -> list[str] | None:
+    """The names of the tests that failed or errored (or ended in another of `statuses`), or None when the test step
+    left no results to read: names from this repository's files, never a result's message."""
     try:
         results = json.loads((target / "run_results.tests.json").read_text())["results"]
     except (OSError, ValueError, KeyError):
         return None
-    bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in ("fail", "error")]
+    bad = [str(r.get("unique_id", "")).split(".") for r in results if r.get("status") in statuses]
     return sorted({parts[2] if len(parts) > 2 else "unknown" for parts in bad})
+
+
+def warned(target: Path) -> str:
+    """The names of the checks that warned, for the command's output."""
+    return ", ".join(failed_checks(target, ("warn",)) or []) or "none"
 
 
 def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
@@ -400,7 +435,9 @@ def detector_counts(db: Path, target: Path) -> list[tuple[str, str, int]]:
     compiled = next((target / "compiled").rglob(f"{DETECTOR}.sql"), None)
     if compiled is None:
         raise ValueError(f"no compiled {DETECTOR} in {target}")
-    with duckdb.connect(str(db), read_only=True) as con:
+    with duckdb.connect() as con:
+        # dbt named the database as covenant had it (warehouse.duckdb) in what it compiled
+        con.execute(f"attach '{str(db).replace("'", "''")}' as warehouse (read_only)")
         rows = con.execute(
             f"select cast(week as varchar), pattern, searches from ({compiled.read_text()})"
         ).fetchall()
@@ -431,8 +468,11 @@ def detector_alert(counts: list[tuple[str, str, int]]) -> dict:
     }
 
 
-def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
-    """A finished build's two alerts, build_alert's and the detector's: the second is None when it couldn't run."""
+def judge(
+    passed: bool, db: Path, target: Path, catalog: dict[str, str | None] | None = None
+) -> tuple[dict, dict | None]:
+    """A finished build's two alerts, build_alert's and the detector's: the second is None when it couldn't run.
+    `catalog`: the stage of the served catalog, when this build was to read it."""
     import duckdb
 
     built, found = db.exists(), None
@@ -441,5 +481,5 @@ def judge(passed: bool, db: Path, target: Path) -> tuple[dict, dict | None]:
             found = detector_counts(db, target)
         except (duckdb.Error, ValueError):
             found = None
-    outcome = build_alert(build_stages(passed, built, found, failed_checks(target)))
+    outcome = build_alert((catalog or {}) | build_stages(passed, built, found, failed_checks(target)))
     return outcome, None if found is None else detector_alert(found)

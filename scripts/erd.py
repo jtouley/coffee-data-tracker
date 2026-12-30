@@ -12,9 +12,9 @@ output over that target dir. `make erd` runs the same test with ERD_WRITE=1, whi
 
 What dbterd gives (pinned in pyproject.toml): the entities a selection names, every column of the relation dbt
 built with its type (catalog.json), and an edge for each `relationships` test (manifest.json). What this script
-adds, from the dbt properties files and the public contract:
-  * keys: PK from a `grain` test, the contract's primaryKey, or the one `unique` column; UK for other unique columns;
-    FK on the child column of each of dbterd's edges;
+adds, from the dbt properties files and the contracts (contracts/facts.json):
+  * keys: PK from a contract's key, a `unique_key` test, or the one `unique` column; UK for other unique columns; FK
+    on the child column of each of dbterd's edges;
   * each edge's severity and optionality (`|o` when the child column may be null), and the edges to entities
     outside a diagram, which dbterd leaves out;
   * a column whose type is a struct, or a list of structs, as a nested entity of its own, marked nested;
@@ -43,9 +43,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = Path("dbt/models")
-SEEDS = Path("dbt/seeds")
 TESTS = Path("dbt/tests")
-PUBLIC_CONTRACT = Path("contracts/public-catalog.odcs.yaml")
+FACTS = Path("contracts/facts.json")  # what every contract says, as covenant writes it
 ARTIFACTS = Path("dbt/target")
 OUT_MAIN = Path("docs/ERD.md")
 OUT_INTERNAL = Path("docs/ERD-internal.md")
@@ -64,7 +63,19 @@ MAIN = (
     "dim_equipment",
     "base_snapshots",
 )
-LAYERS = ("public", "marts", "intermediate", "staging", "base", "seeds")
+LAYERS = (
+    "public",
+    "marts",
+    "personal",
+    "ops",
+    "reports",
+    "decisions",
+    "intermediate",
+    "staging",
+    "covenant_served",  # the served tables a contract compares this build with, as covenant reads them
+    "base",
+    "seeds",
+)
 
 # ERD.md's boxes: one with more columns than this shows its keys, FK and `*_id` columns, nested columns and the
 # ones named here, then `+N more`. A name here that the built relation doesn't have fails the generator.
@@ -87,28 +98,33 @@ DERIVED_KEYS = (
         "coffee_id",
         "`roaster_id || ':' || product_id`: the roaster's normalized domain, a colon, the store's product id. "
         "There is no separate fetch or product table: the roaster is the prefix of every coffee_id.",
-        (("dbt/models/staging/stg_snapshots.sql", "s.roaster_id || ':' || s.product_id as coffee_id"),),
+        (
+            (
+                "dbt/models/intermediate/int_snapshots.sql",
+                "(roaster_id || ':' || product_id) as varchar) as \"coffee_id\"",
+            ),
+        ),
     ),
     (
         "variant_id",
         "The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based "
         "position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix "
-        "at fetch time when a store repeats one SKU across its offers; stg_snapshots adds it to older rows.",
+        "at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows.",
         (
             ("src/coffeedata/adapters/generic.py", 'vid = f"{vid}#{i}"'),
-            ("dbt/models/staging/stg_snapshots.sql", "v.variant_id || '#' || (i - 1)"),
+            ("dbt/macros/products.sql", "v.variant_id || '#' || (i - 1)"),
         ),
     ),
     (
         "fct_shot.coffee_id",
         "A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's "
         "coffee_id (`canonical_roaster_id || ':' || product_id`), the one dim_coffee keeps.",
-        (("dbt/macros/canonical_coffee_id.sql", "a.canonical_roaster_id || ':' || substr("),),
+        (("dbt/macros/store_coffee_id.sql", "{{ canonical_roaster_id }} || ':' || substr("),),
     ),
 )
 
 # Integrity invariants beside the diagram: (singular test, what it holds). The test file must exist; its severity is
-# read from it. relationships and grain tests are listed from the YAML on top of these.
+# read from it. relationships and unique_key tests are listed from the YAML on top of these.
 INVARIANTS = (
     (
         "roaster_aliases_resolve",
@@ -125,13 +141,13 @@ INVARIANTS = (
     ),
     (
         "public_prices_are_usd",
-        "Every public price was stated in USD by the store (checked against stg_snapshots.variants), and no public "
+        "Every public price was stated in USD by the store (checked against int_snapshots.variants), and no public "
         "roaster is outside the US.",
     ),
     (
         "public_tables_are_one_release",
-        "Every row of every public table carries this build's release_build_id and release_run_date (runs when the "
-        "build sets build_id and as_of_run).",
+        "Every row of every public table carries this build's release_build_id and release_run_date (runs in "
+        "`coffeedata build`).",
     ),
     (
         "public_tables_are_facts_only",
@@ -163,7 +179,7 @@ HOW_TO_READ = (
     (
         "Snapshot-based.",
         "Each weekly run fetches every roaster's catalog and stores what it listed: one lake `snapshots` row per "
-        "fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `stg_snapshots` keeps the "
+        "fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `int_snapshots` keeps the "
         "fetch that counts for each roaster and week (grain roaster_id, run_date, product_id), and the catalog "
         "marts are derived from those rows; prices, stock and listings over time are differences between consecutive runs "
         "(`fct_price_event`).",
@@ -177,9 +193,8 @@ HOW_TO_READ = (
     ),
     (
         "Variants are nested.",
-        "A product's bag sizes are a list of structs inside its snapshot row (`variants`), not a table of their "
-        "own; models unnest them where they need one row per bag (`fct_price_event`, then "
-        "`public_price_event`).",
+        "A product's bag sizes are a list of structs inside its snapshot row (`variants`), as the store lists them; "
+        "`int_snapshot_variants` has one row per bag, for the catalog's prices and the price events.",
     ),
     (
         "One path to the roaster.",
@@ -190,7 +205,7 @@ HOW_TO_READ = (
     ),
     (
         "USD-only prices in the marts.",
-        "The lake keeps each price as the store states it, with its currency; `stg_snapshots` sets a variant's "
+        "The lake keeps each price as the store states it, with its currency; `int_snapshots` sets a variant's "
         "price_usd only when the price is in USD (is_usd), so dim_coffee, fct_price_event and the public tables "
         "never hold another currency (`public_prices_are_usd`).",
     ),
@@ -205,6 +220,16 @@ HOW_TO_READ = (
 _REF = re.compile(r"""ref\(\s*['"](\w+)['"]\s*\)""")
 _SEVERITY = re.compile(r"""severity\s*=\s*['"](\w+)['"]""")
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class Edge:
+    """One of dbterd's edges: a relationships test from child.child_col to parent.parent_col."""
+
+    child: str
+    child_col: str
+    parent: str
+    parent_col: str
 
 
 @dataclass
@@ -227,9 +252,9 @@ class Entity:
     grain: list[str] = field(default_factory=list)
     grain_nullable: list[str] = field(
         default_factory=list
-    )  # the grain test's `nullable`: key parts that may be null
+    )  # the unique_key test's `may_be_empty`: key parts that may be null
     grain_severity: str = "error"
-    contract_pk: list[str] = field(default_factory=list)
+    warned: list[Edge] = field(default_factory=list)  # references that only warn, which dbterd doesn't draw
     documented: bool = False
 
     def col(self, name: str) -> Column:
@@ -241,7 +266,7 @@ class Entity:
     def pk(self) -> list[str]:
         # a warn grain may repeat (e.g. stg_probes), so it is no identity: only an error grain is a key
         grain = self.grain if self.grain_severity == "error" else []
-        keys = list(dict.fromkeys(grain + self.contract_pk))
+        keys = list(grain)
         if not keys:
             uniques = [c.name for c in self.columns.values() if c.unique]
             if len(uniques) == 1:
@@ -256,16 +281,6 @@ class Table:
     name: str
     columns: list[tuple[str, str]] = field(default_factory=list)
     pk: set[str] = field(default_factory=set)  # dbterd's own PK marks (a contract's primary_key constraint)
-
-
-@dataclass(frozen=True)
-class Edge:
-    """One of dbterd's edges: a relationships test from child.child_col to parent.parent_col."""
-
-    child: str
-    child_col: str
-    parent: str
-    parent_col: str
 
 
 def _split_top(s: str) -> list[str]:
@@ -343,8 +358,6 @@ def _layer(name: str, root: Path) -> str:
     for p in sorted((root / MODELS).rglob(f"{name}.*")):
         if p.suffix in (".sql", ".py"):
             return _model_layer(p, root)
-    if (root / SEEDS / f"{name}.csv").exists():
-        return "seeds"
     return "unknown"
 
 
@@ -354,37 +367,36 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
     for path in sorted((root / MODELS).rglob("*.yml")):
         doc = yaml.safe_load(path.read_text()) or {}
         rel = path.relative_to(root).as_posix()
-        for kind in ("models", "seeds"):
-            for node in doc.get(kind) or []:
-                name = node["name"]
-                e = entities.setdefault(name, Entity(name, _layer(name, root)))
-                e.documented = True
-                e.yaml_path = e.yaml_path or rel
-                e.description = e.description or " ".join(str(node.get("description") or "").split())
-                for t in _tests(node):
+        for node in doc.get("models") or []:
+            name = node["name"]
+            e = entities.setdefault(name, Entity(name, _layer(name, root)))
+            e.documented = True
+            e.yaml_path = e.yaml_path or rel
+            e.description = e.description or " ".join(str(node.get("description") or "").split())
+            for t in _tests(node):
+                tname, args = _test_name_args(t)
+                if tname == "unique_key" and not e.grain:
+                    a = args.get("arguments") or args
+                    e.grain = [str(c) for c in a.get("columns") or []]
+                    e.grain_nullable = [str(c) for c in a.get("may_be_empty") or []]
+                    e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
+            for cnode in node.get("columns") or []:
+                c = e.col(cnode["name"])
+                for con in cnode.get("constraints") or []:
+                    if isinstance(con, dict) and con.get("type") == "not_null":
+                        c.not_null = True
+                for t in _tests(cnode):
                     tname, args = _test_name_args(t)
-                    if tname == "grain" and not e.grain:
+                    if tname == "not_null":
+                        c.not_null = True
+                    elif tname == "unique":
+                        c.unique = True
+                    elif tname == "relationships":
                         a = args.get("arguments") or args
-                        e.grain = [str(c) for c in a.get("columns") or []]
-                        e.grain_nullable = [str(c) for c in a.get("nullable") or []]
-                        e.grain_severity = str((args.get("config") or {}).get("severity") or "error")
-                for cnode in node.get("columns") or []:
-                    c = e.col(cnode["name"])
-                    for con in cnode.get("constraints") or []:
-                        if isinstance(con, dict) and con.get("type") == "not_null":
-                            c.not_null = True
-                    for t in _tests(cnode):
-                        tname, args = _test_name_args(t)
-                        if tname == "not_null":
-                            c.not_null = True
-                        elif tname == "unique":
-                            c.unique = True
-                        elif tname == "relationships":
-                            a = args.get("arguments") or args
-                            m = _REF.search(str(a.get("to", "")))
-                            if m:
-                                sev = str((args.get("config") or {}).get("severity") or "error")
-                                c.fks.append((m.group(1), str(a.get("field")), sev))
+                        m = _REF.search(str(a.get("to", "")))
+                        if m:
+                            sev = str((args.get("config") or {}).get("severity") or "error")
+                            c.fks.append((m.group(1), str(a.get("field")), sev))
     for path in sorted((root / MODELS).rglob("*")):
         if path.suffix in (".sql", ".py") and path.stem not in entities:
             entities[path.stem] = Entity(path.stem, _model_layer(path, root))
@@ -396,26 +408,33 @@ def load(root: Path = ROOT) -> dict[str, Entity]:
                 e.col(g)
             else:
                 e.col(g).not_null = True
-    _apply_contract(entities, root)
+    _apply_contracts(entities, root)
     return entities
 
 
-def _apply_contract(entities: dict[str, Entity], root: Path) -> None:
-    contract = yaml.safe_load((root / PUBLIC_CONTRACT).read_text())
-    for obj in contract.get("schema") or []:
-        e = entities.get(obj["name"])
-        if e is None:
-            continue
-        pk = []
-        for prop in obj.get("properties") or []:
-            c = e.col(prop["name"])
-            if prop.get("required"):
-                c.not_null = True
-            if prop.get("unique"):
-                c.unique = True
-            if prop.get("primaryKey"):
-                pk.append((int(prop.get("primaryKeyPosition") or 0), prop["name"]))
-        e.contract_pk = [n for _, n in sorted(pk)]
+def _apply_contracts(entities: dict[str, Entity], root: Path) -> None:
+    """The contracts' keys, required columns and references, for the models they describe. One that only warns is an
+    odcs_check in dbt, so dbterd doesn't draw the reference."""
+    for contract in json.loads((root / FACTS).read_text())["contracts"]:
+        for table in contract["tables"]:
+            if e := entities.get(table["model"]):
+                _apply_table(e, table)
+                e.yaml_path = contract["path"]
+
+
+def _apply_table(e: Entity, table: dict) -> None:
+    if table["key"]:
+        e.grain = table["key"]
+        e.grain_severity = "warn" if "primaryKey" in table["only_warns"] else "error"
+    for column in table["columns"]:
+        c = e.col(column["name"])
+        c.not_null, c.unique = column["required"], column["unique"]
+        severity = "warn" if "relationships" in column["only_warns"] else "error"
+        parents = [to.partition(".") for to in column["references"]]
+        c.fks = [(parent, pcol, severity) for parent, _, pcol in parents]
+        if severity == "warn":
+            e.warned += [Edge(e.name, c.name, parent, pcol) for parent, _, pcol in parents]
+    e.grain_nullable = [k for k in e.grain if not e.col(k).not_null]
 
 
 # dbterd ------------------------------------------------------------------------------------------------------------
@@ -484,12 +503,15 @@ def parse_dbterd(text: str) -> tuple[dict[str, Table], list[Edge]]:
     return tables, sorted(set(edges), key=lambda e: (e.parent, e.child, e.child_col))
 
 
-def drawn(artifacts: Path, names: list[str]) -> tuple[dict[str, Table], list[Edge]]:
+def drawn(
+    artifacts: Path, names: list[str], entities: dict[str, Entity]
+) -> tuple[dict[str, Table], list[Edge]]:
     tables, edges = parse_dbterd(run_dbterd(artifacts, names))
     missing = [n for n in names if n not in tables]
     if missing:
         raise SystemExit(f"erd: dbterd drew no {', '.join(missing)} (not in catalog.json?)")
-    return tables, edges
+    warned = [e for n in names for e in entities[n].warned if e.parent in names]
+    return tables, sorted([*edges, *warned], key=lambda e: (e.parent, e.child, e.child_col))
 
 
 # The diagram --------------------------------------------------------------------------------------------------------
@@ -630,12 +652,10 @@ def key_text(e: Entity) -> str:
     parts = []
     if e.grain:
         warn = "" if e.grain_severity == "error" else f" ({e.grain_severity}, not a key)"
-        parts.append(f"grain test{warn}: " + ", ".join(e.grain))
+        parts.append(f"unique_key{warn}: " + ", ".join(e.grain))
         if e.grain_nullable:
             parts.append("nullable: " + ", ".join(e.grain_nullable))
-    if e.contract_pk:
-        parts.append("contract primaryKey: " + ", ".join(e.contract_pk))
-    uniques = sorted(c.name for c in e.columns.values() if c.unique)
+    uniques = sorted(c.name for c in e.columns.values() if c.unique and e.grain != [c.name])
     if uniques:
         parts.append("unique: " + ", ".join(uniques))
     return "; ".join(parts) or "none tested"
@@ -720,7 +740,7 @@ def _declared_tests(entities: dict[str, Entity], names: list[str]) -> list[str]:
         e = entities[n]
         if e.grain:
             rows.append(
-                f"| `{n}` has one row per ({', '.join(e.grain)}) | `grain` | {e.grain_severity} | {_link(e.yaml_path)} |"
+                f"| `{n}` has one row per ({', '.join(e.grain)}) | `unique_key` | {e.grain_severity} | {_link(e.yaml_path)} |"
             )
         for c in e.columns.values():
             for parent, pcol, sev in c.fks:
@@ -761,15 +781,15 @@ def render_main(
         "Drawn by [dbterd](https://github.com/datnguye/dbterd) from the manifest and catalog of the fixture build",
         "(the recorded storefronts, built as a weekly run): each box's columns and types are the relation dbt built,",
         "and an edge is a `relationships` test, so a join without one isn't drawn and is listed below instead.",
-        "scripts/erd.py adds the keys (PK: a `grain` test, a contract primaryKey or the one `unique` column), each",
-        "edge's severity and optionality, and the nested structs; a `nested` entity is a struct inside its parent's",
-        f"row, not a table. A box of more than {TRIM_OVER} columns shows its keys, `*_id` and nested columns and a few",
-        "others, then `+N more`; the Entities table has the full count.",
+        "scripts/erd.py adds the keys (PK: a contract's key, a `unique_key` test or the one `unique` column), the",
+        "references a contract only warns of, each edge's severity and optionality, and the nested structs; a",
+        "`nested` entity is a struct inside its parent's row, not a table. A box of more than",
+        f"{TRIM_OVER} columns shows its keys, `*_id` and nested columns and a few others, then `+N more`; the",
+        "Entities table has the full count.",
         "",
-        "Contracts are enforced at the public edge: the public tables (dbt enforces the",
-        "[public contract](../contracts/public-catalog.odcs.yaml)'s columns and types) and the base models (the internal",
-        "raw contracts). The marts have no enforced contract, so their types here are what the build makes, read from",
-        "it each time CI checks this file, not a promise a contract keeps.",
+        "Every table here has a contract that dbt enforces: the public tables the",
+        "[public contract](../contracts/public-catalog.odcs.yaml), the marts those of",
+        "[contracts/models/](../contracts/models/), and the base models the internal raw contracts.",
         "",
         "`public_market_weekly` has no edge by design: it is an aggregate per origin × process, with no coffee or",
         "roaster key to join on.",
@@ -865,8 +885,8 @@ def generate(root: Path = ROOT, artifacts: Path | None = None) -> dict[Path, str
                 f"erd: no {f} in {artifacts}; run `make erd` (a fixture build, then dbt docs generate)"
             )
     entities = load(root)
-    tables, edges = drawn(artifacts, list(MAIN))
-    drawings = {layer: drawn(artifacts, names) for layer, names in internal_layers(entities)}
+    tables, edges = drawn(artifacts, list(MAIN), entities)
+    drawings = {layer: drawn(artifacts, names, entities) for layer, names in internal_layers(entities)}
     return {
         OUT_MAIN: render_main(entities, tables, edges, root),
         OUT_INTERNAL: render_internal(entities, drawings),

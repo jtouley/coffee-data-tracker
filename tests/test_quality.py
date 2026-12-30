@@ -13,7 +13,7 @@ import pytest
 from coffeedata import quality
 from coffeedata.lake import Lake
 
-from .lakehelp import build_rows, manifest, needs_dbt, old_file, product, run
+from .lakehelp import ANY_SHARE, build_rows, builds_with, manifest, needs_dbt, old_file, product, run
 from .test_dbt import build, run_dbt
 
 pytestmark = needs_dbt
@@ -35,7 +35,7 @@ def _events(con):
 def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path):
     _weeks(lake, FULL, FULL, FULL[:12], FULL)  # week 3 came back with 12 of 40 products
     con = build(lake, tmp_path)
-    q = con.execute("select run_date, suspect, counted from stg_run_quality order by 1").fetchall()
+    q = con.execute("select run_date, suspect, counted from int_run_quality order by 1").fetchall()
     assert [(str(d), s, c) for d, s, c in q] == [
         ("2026-10-05", False, True), ("2026-10-12", False, True),
         ("2026-10-19", True, False), ("2026-10-26", False, True),
@@ -49,7 +49,7 @@ def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
     for d, cat in zip(dates, [FULL, FULL] + [FULL[:12]] * 5, strict=True):
         run(lake, d, RID, cat)
     con = build(lake, tmp_path)
-    q = con.execute("select suspect, counted from stg_run_quality order by run_date").fetchall()
+    q = con.execute("select suspect, counted from int_run_quality order by run_date").fetchall()
     assert q == [(False, True)] * 2 + [(True, False)] * 5
 
 
@@ -119,7 +119,7 @@ def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_pat
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
     con = build(lake, tmp_path)
-    assert con.execute("select suspect, counted from stg_run_quality where run_date = '2026-10-19'").fetchone() == (
+    assert con.execute("select suspect, counted from int_run_quality where run_date = '2026-10-19'").fetchone() == (
         True, False)  # fmt: skip
 
 
@@ -129,14 +129,14 @@ def test_overrides_accept_reject_and_pin_a_batch(lake, tmp_path):
     assert (date(2026, 10, 19), "removed", 28) in _events(build(lake, tmp_path))
 
     quality.add_override(lake, RID, "2026-10-12", "reject", "bad scrape", None)  # the latest override wins
-    weeks = build(lake, tmp_path).execute("select run_date from stg_runs order by 1").fetchall()
+    weeks = build(lake, tmp_path).execute("select run_date from int_runs order by 1").fetchall()
     assert [str(w[0]) for w in weeks] == ["2026-10-05", "2026-10-19"]
 
     first = run(lake, "2026-10-26", RID, FULL[:30])
     run(lake, "2026-10-26", RID, FULL[:31], hour=18)  # latest batch of the week would win...
     quality.add_override(lake, RID, "2026-10-26", "use_batch", "the morning fetch was complete", first)
     con = build(lake, tmp_path)  # ...but the pinned one counts
-    assert con.execute("select batch_id from stg_runs where run_date = '2026-10-26'").fetchone()[0] == first
+    assert con.execute("select batch_id from int_runs where run_date = '2026-10-26'").fetchone()[0] == first
 
     with pytest.raises(ValueError, match="use_batch needs"):
         quality.add_override(lake, RID, "2026-10-26", "use_batch", "x", None)
@@ -413,7 +413,7 @@ def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
     )
     assert listed == {"p.com": 30, "c.com": 20}
     q = con.execute(
-        "select run_date, partial, suspect, counted from stg_run_quality where roaster_id = 'p.com' order by 1"
+        "select run_date, partial, suspect, counted from int_run_quality where roaster_id = 'p.com' order by 1"
     )
     assert [(str(d), p, s, c) for d, p, s, c in q.fetchall()] == [
         ("2026-10-19", False, False, True), ("2026-10-26", True, False, True),
@@ -424,7 +424,7 @@ def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
 def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week(lake, tmp_path):
     """fct_price_event agrees with dim_coffee across a partial week: complete, partial (3 of 30), complete reads no
     bag as removed and then relisted. And a week with a complete batch and a later partial one (a secondary crawler)
-    counts the complete one (stg_run_walk), so the products only it saw keep their weeks."""
+    counts the complete one (int_run_walk), so the products only it saw keep their weeks."""
     run(lake, "2026-10-19", "p.com", FULL[:30])
     run(lake, "2026-10-26", "p.com", FULL[:3], partial=True)
     run(lake, "2026-11-02", "p.com", FULL[:30])
@@ -437,7 +437,7 @@ def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week
     ).fetchall()
     assert events == [("h.com", "new", 30), ("p.com", "new", 30)]
     assert con.execute(
-        "select batch_id from stg_runs where roaster_id = 'h.com' and run_date = '2026-10-26'"
+        "select batch_id from int_runs where roaster_id = 'h.com' and run_date = '2026-10-26'"
     ).fetchone() == (complete,)
     weeks = con.execute("select roaster_id, min(weeks_listed), count(*) filter (where is_listed) from dim_coffee "
                         "group by 1 order by 1").fetchall()  # fmt: skip
@@ -506,7 +506,6 @@ def test_an_accepted_drop_restarts_the_bands_so_the_new_level_passes(lake, monke
 
     monkeypatch.setenv("COFFEEDATA_LAKE", str(lake.root))
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
-    monkeypatch.setattr(cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event"])
     # Six weeks around 100 listed coffees: the bands are active.
     _passing_builds(
         lake, [{"listed_coffees": n, "in_stock_coffees": n} for n in (100, 104, 98, 101, 97, 103)]
@@ -586,28 +585,18 @@ def test_older_raw_files_without_the_new_columns_build_the_same_tables(lake, tmp
              "roaster_id": RID} for p in FULL[:2]))  # fmt: skip
     run(lake, "2026-10-26", RID, [p | {"payload_hash": f"h{p['product_id']}"} for p in FULL[:2]])
     con = build(lake, tmp_path, as_of_run="2026-10-26", min_attempted_share=0, min_ok_share=0)
-    assert con.execute("select count(*) from stg_runs").fetchone()[0] == 2
+    assert con.execute("select count(*) from int_runs").fetchone()[0] == 2
     assert _events(con) == [(date(2026, 10, 19), "new", 2)]  # the same products both weeks: no change
-    for t in ("stg_snapshots", "dim_coffee", "fct_price_event"):  # lake metadata, never in a mart
+    for t in ("int_snapshots", "dim_coffee", "fct_price_event"):  # lake metadata, never in a mart
         assert "payload_hash" not in [c[0] for c in con.execute(f"describe {t}").fetchall()], t
 
 
 def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, tmp_path):
+    from coffeedata import build as builds
     from coffeedata import cli
 
-    real_dbt_build = cli.dbt_build
-    # The real seed list has ~2,700 roasters this lake never fetches; completeness has its own test above.
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real_dbt_build(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
     monkeypatch.setenv("COFFEEDATA_LAKE", str(lake.root))
-    monkeypatch.setattr(
-        cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event", "fct_shot"]
-    )
-    passed_vars = []
-    real_dbt = cli.dbt_build
-    monkeypatch.setattr(
-        cli, "dbt_build", lambda lk, db, extra=None: passed_vars.append(extra) or real_dbt(lk, db, extra)
-    )
+    passed_vars = builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     for k, v in {"GITHUB_RUN_ID": "77", "GITHUB_SERVER_URL": "https://github.com",
                  "GITHUB_REPOSITORY": "me/coffee", "GITHUB_ACTOR": "weekly-bot"}.items():  # fmt: skip
@@ -619,12 +608,7 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     current = lake.root / "marts" / "dim_coffee.parquet"
     run(lake, "2026-10-19", RID, FULL[:30])
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-19")  # each build on its run's day: fresh
-    reads = []
-    real_served = quality.served
-    monkeypatch.setattr(quality, "served", lambda lk: reads.append(1) or real_served(lk))
     assert cli.cmd_build(args("2026-10-19")) is True
-    assert len(reads) == 1  # nothing served yet is an answer too: serve doesn't read it again
-    monkeypatch.setattr(quality, "served", real_served)
     first_release = current.read_bytes()
     # What's served has exactly the built columns: a release's path (run_date=.../build=...) must not add any.
     import duckdb
@@ -639,16 +623,16 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
         assert cols(served_db, obj["name"]) == [p["name"] for p in obj["properties"]], obj["name"]
     served_db.close()
     built.close()
-    run(lake, "2026-10-26", RID, FULL[5:32])  # 5 gone, 2 new: within tolerance
+    run(lake, "2026-10-26", RID, FULL[4:32])  # 4 gone, 2 new: within what the contract allows
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
-    reads = []
-    real_served = quality.served
-    monkeypatch.setattr(quality, "served", lambda lk: reads.append(1) or real_served(lk))
-    assert cli.cmd_build(args("2026-10-26")) is True
-    assert len(reads) == 1  # serve logs the release the build already read, without reading it again
-    monkeypatch.setattr(quality, "served", real_served)
+    # --rebuild: built once more with every row worked out, and refused unless that gives the same tables.
+    assert cli.cmd_build(argparse.Namespace(**vars(args("2026-10-26")), rebuild=True)) is True
     second_release = current.read_bytes()
     b1, b2 = (b for b, _, _ in quality.builds(Lake()))
+    # The rules ran for the new products alone: the other rows are the first release's.
+    made = json.loads((builds.home(lake) / "builds" / b2 / "manifest.json").read_text())["carried"]
+    for t in ("int_products", "int_variant_grams"):
+        assert (made[t]["kept"], made[t]["worked_out"]) == (30, 2), made
     # Every served row says which build and which run it came from.
     lineage = (
         duckdb.connect()
@@ -672,8 +656,8 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     assert [ok for _, _, ok in quality.builds(Lake())] == [True, True, False]
     for b in (b1, b2, b3):  # every build's release, passing or not, with every table customers read
         assert set(quality.release_files(Lake(), b)) == set(quality.RELEASE_TABLES)
-    with pytest.raises(ValueError, match="failed its checks"):
-        quality.serve(Lake(), b3, "no", cli.SERVED_DB)
+    with pytest.raises(ValueError):
+        builds.rollback(Lake(), b3, "no")
 
     failed = quality.build_diff(Lake())  # default: the latest build against the last passing one
     assert failed["new_passed"] is False and failed["failing"] == ["test.coffeedata.latest_run_is_fresh"]
@@ -682,23 +666,27 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     d = quality.build_diff(Lake(), b1, b2)
     assert d["new_passed"] is True and d["failing"] == []
     assert d["code"] == {"added": [], "removed": [], "changed": []}
-    assert d["metrics"]["listed_coffees"] == {"old": 30.0, "new": 27.0}
+    assert d["metrics"]["listed_coffees"] == {"old": 30.0, "new": 28.0}
     assert d["coffees"] == {
-        "coffees_new": 2, "coffees_gone": 0, "delisted": 5, "relisted": 0,
-        "went_out_of_stock": 5, "came_back_in_stock": 0,
+        "coffees_new": 2, "coffees_gone": 0, "delisted": 4, "relisted": 0,
+        "went_out_of_stock": 4, "came_back_in_stock": 0,
     }  # fmt: skip
-    assert d["roasters_most_changed"] == [(RID, 30, 27)]
+    assert d["roasters_most_changed"] == [(RID, 30, 28)]
+
+    # The log says of each of these releases that it holds the rules' answers alone.
+    alone = " [rules only, allowed by COFFEEDATA_ALLOW_RULES_ONLY=1]"
 
     # A problem found later: roll back to the release before the served one, with the reason on record.
-    reads = []
-    real_served = quality.served
-    monkeypatch.setattr(quality, "served", lambda lk: reads.append(1) or real_served(lk))
-    assert quality.rollback(Lake(), reason="bad prices from one roaster", db=cli.SERVED_DB) == b1
-    assert len(reads) == 1  # serve logs the release rollback replaced, without reading it again
-    monkeypatch.setattr(quality, "served", real_served)
+    def back(to, reason):
+        # As `coffeedata rollback` does where Claude is not set up: these releases hold the rules' answers alone.
+        found = builds.rollback(Lake(), to, reason, rules_only=True)
+        builds.push(Lake())
+        return found
+
+    assert back(None, "bad prices from one roaster") == b1
     assert current.read_bytes() == first_release
     assert quality.served(Lake())["build_id"] == b1
-    assert quality.served(Lake())["reason"] == "bad prices from one roaster"
+    assert quality.served(Lake())["reason"] == "bad prices from one roaster" + alone
     # The site workflow renders the served release and writes nothing to the lake.
     before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in lake.root.rglob("*") if p.is_file())
     site_db, site_out = tmp_path / "site.duckdb", tmp_path / "site"
@@ -716,9 +704,9 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     )  # fmt: skip
     url = "https://github.com/me/coffee/actions/runs/77"
     assert log == [
-        ("serve", b1, "2026-10-19", "build for 2026-10-19", "weekly-bot", None, url),
-        ("serve", b2, "2026-10-26", "build for 2026-10-26", "weekly-bot", b1, url),
-        ("rollback", b1, "2026-10-19", "bad prices from one roaster", "weekly-bot", b2, url),
+        ("serve", b1, "2026-10-19", "build for 2026-10-19" + alone, "weekly-bot", None, url),
+        ("serve", b2, "2026-10-26", "build for 2026-10-26" + alone, "weekly-bot", b1, url),
+        ("rollback", b1, "2026-10-19", "bad prices from one roaster" + alone, "weekly-bot", b2, url),
     ]
     # Every build row carries the build's environment.
     env = (
@@ -731,10 +719,10 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
     for *_, dbt_version, versions, took in env:
         assert dbt_version and json.loads(versions)["dbt-core"] == dbt_version and took > 0
     # 'served' serves the same release again (the Snowflake migration re-exports it without a crawl).
-    assert quality.rollback(Lake(), "served", "re-export for Snowflake migration", cli.SERVED_DB) == b1
+    assert back("served", "re-export for Snowflake migration") == b1
     assert current.read_bytes() == first_release
     # It is logged as a re-export, not a rollback: the served release didn't change. So is --to the served build.
-    assert quality.rollback(Lake(), b1, "re-export by id", cli.SERVED_DB) == b1
+    assert back(b1, "re-export by id") == b1
     last = (
         Lake().connect()
         .execute(f"select action, build_id, previous_build_id, reason from {Lake().scan('serving_log')} "
@@ -742,30 +730,15 @@ def test_releases_are_recorded_served_gated_and_rolled_back(lake, monkeypatch, t
         .fetchall()
     )  # fmt: skip
     assert [r[0] for r in last] == ["serve", "serve", "rollback", "reexport", "reexport"]
-    assert sorted(last[-2:]) == [("reexport", b1, b1, "re-export by id"),
-                                 ("reexport", b1, b1, "re-export for Snowflake migration")]  # fmt: skip
+    assert sorted(last[-2:]) == [("reexport", b1, b1, "re-export by id" + alone),
+                                 ("reexport", b1, b1, "re-export for Snowflake migration" + alone)]  # fmt: skip
     assert quality.served(Lake())["build_id"] == b1  # the lookup the next build reconciles against: unchanged
-    with pytest.raises(ValueError, match="action must be one of"):
-        quality.serve(Lake(), b1, "no", cli.SERVED_DB, action="rolback")
     # The next build is compared with what customers get now (b1), not the newest passing build (b2).
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
     cli.cmd_build(args("2026-10-26"))
     assert passed_vars[-1]["baseline_build"] == b1
     # Diffing the first build has nothing before it to compare with, never a later build.
     assert "error" in quality.build_diff(Lake(), new=b1)
-
-
-def test_a_crashed_dbt_step_is_not_recorded_with_old_results(monkeypatch, tmp_path):
-    from coffeedata import cli
-
-    monkeypatch.setattr(cli, "DBT_TARGET", tmp_path)
-    (tmp_path / "run_results.json").write_text('{"results": [{"unique_id": "test.x", "status": "pass"}]}')
-    (tmp_path / "manifest.json").write_text("{}")
-    monkeypatch.setattr(
-        cli.subprocess, "run", lambda *a, **k: argparse.Namespace(returncode=2)
-    )  # crashes early
-    passed, results = cli.dbt_build(Lake(str(tmp_path / "lake")), tmp_path / "c.duckdb")
-    assert passed is False and results == [{}, {}] and not (tmp_path / "manifest.json").exists()
 
 
 def test_a_build_with_no_pass_verdict_is_never_a_baseline(lake, tmp_path):
@@ -802,7 +775,7 @@ def test_a_first_week_use_batch_that_does_not_pin_is_no_override(lake, tmp_path)
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
     con = build(lake, tmp_path)  # same as in later weeks: the week counts as if there were no override
-    assert con.execute("select counted from stg_run_quality").fetchone() == (True,)
+    assert con.execute("select counted from int_run_quality").fetchone() == (True,)
 
 
 def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
@@ -820,7 +793,7 @@ def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
     ]
     assert len(times) == 2 and times[0] < times[1]
     con = build(lake, tmp_path)
-    assert con.execute("select override_action, counted from stg_run_quality where run_date = '2026-10-26'"
+    assert con.execute("select override_action, counted from int_run_quality where run_date = '2026-10-26'"
                        ).fetchone() == ("accept", True)  # fmt: skip
 
 
@@ -881,7 +854,8 @@ def test_a_release_that_could_not_be_written_in_full_is_recorded_as_failed(lake,
     con = duckdb.connect(str(db))
     con.execute("create table dim_coffee as select 1 as x")  # every other release table is missing
     con.close()
-    assert quality.record_build(lake, db, "2026-10-26", tmp_path / "none.json", [{}, {}], True, "bx") is False
+    args = (lake, db, "2026-10-26", tmp_path / "none.json", [{}, {}], True, "bx")
+    assert quality.record_build(*args, built_at=datetime.now(UTC), lake_url=lake.url) is False
     assert [ok for b, _, ok in quality.builds(lake) if b == "bx"] == [False]
 
 
@@ -1057,10 +1031,12 @@ def test_run_manifest_modes_are_the_writers(lake, tmp_path):
     for mode in ("full", "sample", "only", "retry_failed"):
         manifest(lake, "2026-10-26", [RID], mode=mode)
     build(lake, tmp_path).close()
-    assert _test(lake, tmp_path, "run_manifest_mode_values").returncode == 0
-    manifest(lake, "2026-10-26", [RID], mode="partial")  # not a mode: run_completeness wouldn't know it
-    r = _test(lake, tmp_path, "run_manifest_mode_values")
-    assert r.returncode != 0 and re.search(r"FAIL 1 run_manifest_mode_values", r.stdout), r.stdout[-3000:]
+    assert _test(lake, tmp_path, "odcs__run_manifests__enum_mode").returncode == 0
+    _break(tmp_path, "update base_run_manifests set mode = 'partial' where mode = 'only'")  # not a mode
+    r = _test(lake, tmp_path, "odcs__run_manifests__enum_mode")
+    assert r.returncode != 0 and re.search(r"FAIL 1 odcs__run_manifests__enum_mode", r.stdout), r.stdout[
+        -3000:
+    ]
 
 
 def test_a_partial_a_quarantined_and_a_closed_store_pass_every_release_rule(lake, tmp_path):
@@ -1083,7 +1059,7 @@ def test_a_partial_a_quarantined_and_a_closed_store_pass_every_release_rule(lake
     r = build(lake, tmp_path, check=False, **release)
     assert r.returncode == 0, r.stdout[-4000:]
     for rule in ("public_coffee_is_fresh", "public_tables_are_one_release", "public_tables_invariants",
-                 "run_manifest_mode_values", "run_ok_rate", "run_is_complete"):  # fmt: skip
+                 "odcs__run_manifests__enum_mode", "run_ok_rate", "run_is_complete"):  # fmt: skip
         assert re.search(rf"PASS {rule}\b", r.stdout), rule
     assert re.search(r"WARN 1 fill_and_freshness_in_band", r.stdout), r.stdout[-3000:]
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
@@ -1162,10 +1138,10 @@ def test_coverage_claims_pass_inside_the_tolerance_warn_outside_it_and_fail_on_a
     assert "names coffees_listed, which mart_build_profile doesn't have" in msg
 
 
-def test_a_build_from_a_directory_without_marketplace_warns_and_is_still_recorded(
-    lake, monkeypatch, tmp_path, caplog
+def test_a_build_that_read_no_coverage_claim_is_recorded_and_not_served(
+    lake, monkeypatch, tmp_path, caplog, capfd
 ):
-    """The ingest image before LISTING.md was copied in: the build runs, warns and records its release."""
+    """An ingest image without LISTING.md: nothing compared the copy with the build, so it can't pass quietly."""
     from coffeedata import cli
 
     image = tmp_path / "image"  # the checkout without marketplace/
@@ -1175,18 +1151,17 @@ def test_a_build_from_a_directory_without_marketplace_warns_and_is_still_recorde
             (image / entry.name).symlink_to(entry)
     monkeypatch.chdir(image)
     monkeypatch.setattr(quality, "LISTING", image / "marketplace" / "LISTING.md")
-    real_dbt_build = cli.dbt_build
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real_dbt_build(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setenv("COFFEEDATA_LAKE", str(lake.root))
-    monkeypatch.setattr(cli, "MARTS", ["dim_coffee", "dim_roaster", "mart_market", "fct_price_event"])
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     monkeypatch.setattr(cli, "_today", lambda: "2026-10-26")
     run(lake, "2026-10-26", RID, FULL)
     args = argparse.Namespace(
         db=str(tmp_path / "coffee.duckdb"), run_date="2026-10-26", accept_volume_change=False
     )
-    assert cli.cmd_build(args) is True
+    assert cli.cmd_build(args) is False
     assert "coverage claims not checked: " in caplog.text and "LISTING.md can't be read" in caplog.text
-    [(build_id, _, _)] = quality.builds(Lake())
-    assert quality.served(Lake())["build_id"] == build_id
+    said = "".join(capfd.readouterr())
+    assert "coverage_claims_name_metrics" in said and "no claim of the listing was read" in said
+    [(_, _, passed)] = quality.builds(Lake())
+    assert not passed and quality.served(Lake()) is None

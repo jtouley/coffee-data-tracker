@@ -1,10 +1,10 @@
 """The vocabulary of the importer rules, for the private dbt project that derives each lot's values (dbt_importers/).
 
 The rules themselves are SQL models there (int_importer_rules: process, varieties, altitude, harvest months, grower,
-certifications; int_importer_name_rules: what an InterAmerican product name states), tested by dbt unit tests. Their
+certifications; int_importer_name_rules: what an InterAmerican product name states), tested by tests/importer_rules.yml. Their
 words and patterns live here and in the catalog's own vocabularies (extract.py, origins.py), so an importer lot and a
-roaster listing are described in the same terms; `vocabulary()` hands them all to dbt as one table
-(stg_importer_vocab.py), the way stg_products.py calls the catalog's rules. Every build re-derives every stored
+roaster listing are described in the same terms; `vocabulary()` hands them all to dbt as one table,
+stg_importer_vocab, through a list that `make contracts` writes from it (VOCABULARY_CSV) and the tests hold to it. Every build re-derives every stored
 week from raw, so a better rule applies to all of them; the importers dataset keeps only the latest build's copy
 (importers.DERIVED), which nothing reads back.
 
@@ -18,12 +18,18 @@ decides and where it abstains, not how often it is right.
 
 from __future__ import annotations
 
+import csv
+import io
 import re
+import sys
+from pathlib import Path
 
 from .extract import _PROCESS, _VARIETAL, _VARIETAL_NAME
 from .origins import ALIASES, COUNTRIES, REGIONS, canonical_country
 
 RULES_VERSION = "3"
+
+VOCABULARY_CSV = Path(__file__).resolve().parents[2] / "dbt_importers" / "lists" / "importer_vocab.csv"
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 # A month's name or its three-letter abbreviation, as a whole word: "Dec" and "December", never "declined".
@@ -298,3 +304,27 @@ def vocabulary() -> list[dict]:
             if r.get("value2"):
                 r["value2"] = re2(str(r["value2"]))
     return [{"value2": None, "ord": None} | r for r in rows]
+
+
+def render_vocabulary() -> str:
+    """`vocabulary()` as the CSV the build reads. covenant trims a list's values and reads an empty one as no value,
+    so a word or pattern that would come back changed is refused here."""
+    rows = vocabulary()
+    for row in rows:
+        for value in row.values():
+            if isinstance(value, str) and (not value or value != value.strip(" ")):
+                raise ValueError(f"{row['kind']} {row['term']}: a list can't hold {value!r}")
+    out = io.StringIO()
+    names = ["kind", "term", "value", "value2", "ord"]
+    writer = csv.DictWriter(out, names, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return out.getvalue()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--write"]:
+        sys.exit(f"usage: python -m coffeedata.importer_rules --write   (rewrites {VOCABULARY_CSV.name})")
+    VOCABULARY_CSV.parent.mkdir(exist_ok=True)
+    VOCABULARY_CSV.write_text(render_vocabulary(), encoding="utf-8")
+    print(VOCABULARY_CSV)

@@ -1,0 +1,58 @@
+# ODPS data product: what a release serves beside the public tables. Internal: the site, the app and the MCP server
+# read it. covenant holds that every served table (covenant.yaml, build.served_layers) is the output of one product.
+apiVersion: v1.1.0
+kind: DataProduct
+id: coffee-data-internal
+name: Coffee Data internal marts
+version: 1.4.0
+status: active
+domain: coffee
+description:
+  purpose: The served catalog as the site, the app and the MCP server read it.
+  usage: >-
+    Internal to the project, served with each weekly release (quality.RELEASE_TABLES). Readers outside it use the
+    product coffee-data.
+  limitations: >-
+    Holds rows the public tables leave out: chains, roasters outside the US and places known from OpenStreetMap
+    alone.
+tags: [internal]
+inputPorts:  # the lake's own tables and the files a build is handed, all internal; a list of config/seeds is no input, but the one a snapshot can replace is
+  - name: raw
+    version: 1.12.0
+    contractId: coffee-data-internal-raw
+  - name: discovery
+    version: 1.2.2
+    contractId: coffee-data-internal-discovery
+  - name: enrichment
+    version: 1.3.1
+    contractId: coffee-data-internal-enrichment
+  - name: verdict
+    version: 1.2.2
+    contractId: coffee-data-internal-verdict
+  - name: run-overrides
+    version: 1.3.0
+    contractId: run_overrides
+  - name: decisions
+    version: 1.0.0
+    contractId: coffee-data-internal-decisions
+  - name: prefilter
+    version: 1.0.0
+    contractId: coffee-data-internal-prefilter
+  - name: roasters
+    version: 1.0.0
+    contractId: coffee-data-internal-roasters
+  - name: chains
+    version: 1.0.0
+    contractId: coffee-data-internal-chains
+outputPorts:
+  - name: marts
+    description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
+    type: tables
+    version: 1.6.0
+    contractId: coffee-data-marts
+team:
+  name: registry.coffee
+  members:
+    - username: jtouley
+      name: Jason Touleyrou
+      role: owner

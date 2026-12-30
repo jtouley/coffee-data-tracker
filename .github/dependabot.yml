@@ -7,14 +7,18 @@ updates:
     schedule: {interval: monthly}
     groups:
       actions: {patterns: ["*"]}
+  # Weekly, so that covenant's release is not a month away. It comes in a pull request of its own.
+  # Read its changelog before merging: the jobs run it once the image is pinned again, but weekly.yml, usage-health.yml
+  # and importers.yml run it from main at once, with HF_TOKEN.
   - package-ecosystem: uv
     directory: /
-    schedule: {interval: monthly}
+    schedule: {interval: weekly}
     groups:
+      covenant: {patterns: [odcs-covenant]}
       python: {patterns: ["*"]}
   # The images pinned by digest in ingest.Dockerfile (/) and app/Dockerfile (/app): Python's base and uv. Weekly,
   # because the pin now decides how long a Debian security fix takes to reach a build. For Python only the digest
-  # of 3.12-slim moves: ci tests 3.12, so a newer Python is a change someone makes on purpose.
+  # of 3.13-slim moves: ci tests 3.13, so a newer Python is a change someone makes on purpose.
   - package-ecosystem: docker
     directories: ["/", "/app"]
     schedule: {interval: weekly}

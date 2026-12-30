@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 import yaml
 
@@ -246,6 +248,61 @@ def test_models_that_fail_open_the_build_alert_and_leave_the_detectors_issue_alo
     assert triage.sync([fine], gh, now="2026-12-08") == [("closed", "prod:usage-build", 1)]
 
 
+def _serve(lake: Path, build: str = "20261116T060000-abcdef", tables=("dim_roaster", "dim_coffee")) -> Path:
+    """A local lake that serves one release, with a column the usage build doesn't read."""
+    (lake / "marts").mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.table({"build_id": [build]}), lake / "marts/release.parquet")
+    folder = lake / "releases" / "run_date=2026-11-16" / f"build={build}"
+    folder.mkdir(parents=True)
+    for table in tables:
+        row = {c: ["x"] for c in usage_build.CATALOG_COLUMNS[table]} | {"price": [1.0]}
+        pq.write_table(pa.table(row), folder / f"{table}.parquet")
+    return lake
+
+
+def test_the_served_releases_catalog_is_copied_with_only_the_columns_the_reports_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("COFFEEDATA_LAKE", str(_serve(tmp_path / "lake")))
+    files, problem = usage_build.served_catalog(tmp_path / "o'neil")
+    assert problem is None and set(files) == {"dim_roaster", "dim_coffee"}
+    asked = yaml.safe_load((ROOT / "dbt_usage/contracts/handed_files.odcs.yaml").read_text())["schema"]
+    asked = {t["name"]: tuple(c["name"] for c in t["properties"]) for t in asked}
+    for table, name in (("dim_roaster", "catalog_roasters"), ("dim_coffee", "catalog_coffees")):
+        assert tuple(pq.read_schema(files[table]).names) == usage_build.CATALOG_COLUMNS[table] == asked[name]
+
+
+@pytest.mark.parametrize("tables", [(), ("dim_roaster",), None])
+def test_a_catalog_that_cant_be_read_opens_the_build_issue_and_the_detector_still_runs(
+    tmp_path, monkeypatch, tables
+):
+    lake = tmp_path / "secret-lake"
+    if tables is not None:
+        _serve(lake, tables=tables)
+    monkeypatch.setenv("COFFEEDATA_LAKE", str(lake))
+    given = []
+
+    def built(**kw):
+        given.append(kw["catalog"])
+        (tmp_path / usage_build.DB).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / usage_build.DB).write_bytes(b"")
+        (kw["target"] / "run_results.tests.json").write_text(json.dumps({"results": [
+            {"unique_id": "test.usage.usage_events_are_fresh", "status": "warn"}]}))  # fmt: skip
+        return True
+
+    monkeypatch.setattr(usage_build, "build", built)
+    monkeypatch.setattr(usage_build, "detector_counts", lambda *a: [])
+    monkeypatch.setattr(usage_build, "ROOT", tmp_path.resolve())
+    monkeypatch.setattr(cli, "_today", lambda: "2026-11-24")
+    monkeypatch.setenv("COFFEEDATA_USAGE", str(_dataset(tmp_path / "usage", "2026-11-24")))
+    said = []
+    monkeypatch.setattr(cli, "_print", said.append)
+    cli.main(["usage-build", "--served", "--alerts-out", str(tmp_path / "alerts.json")])
+    _events, outcome, detector = json.loads((tmp_path / "alerts.json").read_text())
+    assert given == [{}] and outcome["firing"] and "no click was checked" in outcome["summary"]
+    assert str(tmp_path) not in json.dumps(outcome) and "secret-lake" not in json.dumps(outcome)
+    assert outcome["checks"][0] == {"name": usage_build.CATALOG, "status": "warning"}
+    assert detector["key"] == usage_build.ALERT_KEY and said[0]["warnings"] == "usage_events_are_fresh"
+
+
 def _triage_usage(path: Path) -> str:
     env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_TOKEN", "GH_TOKEN")}
     r = subprocess.run(
@@ -284,7 +341,8 @@ def test_the_usage_health_workflow_reads_with_the_hub_token_and_alerts_without_i
     build, alert = wf["jobs"]["build"], wf["jobs"]["alert"]
     assert build["if"] == "github.ref == 'refs/heads/main'" and "permissions" not in build
     reads = [s for s in build["steps"] if "HF_TOKEN" in str(s.get("env"))]
-    assert len(reads) == 1 and "coffeedata usage-build --alerts-out" in reads[0]["run"]
+    assert len(reads) == 1 and "coffeedata usage-build --served --alerts-out" in reads[0]["run"]
+    assert reads[0]["env"]["COFFEEDATA_LAKE"] == "${{ vars.LAKE_URL }}"  # the release that --served reads
     assert reads[0]["env"]["HF_TOKEN"] == "${{ secrets.HF_READ_TOKEN || secrets.HF_TOKEN }}"
     (upload,) = [s for s in build["steps"] if "upload-artifact" in s.get("uses", "")]
     assert upload["with"]["path"].endswith("/usage/alerts.json")  # one file: never build/ or the database

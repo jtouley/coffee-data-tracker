@@ -1,0 +1,380 @@
+# Written for covenant (contracts.md): the usage project's on how many days a thing was seen.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-counted
+name: 'Usage: on how many days a thing was seen'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The one count behind every threshold.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_counted
+  physicalName: int_usage_counted
+  physicalType: table
+  description: 'One row per (thing, kind, event, place_no): an event that counts toward the days a thing was seen.'
+  customProperties:
+  - property: source
+    value:
+    - model: int_usage_events
+      values:
+        thing: country
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['country', country, null, null, null, null])
+        key_1:
+          expression: cast(country as varchar)
+        key_2: null
+        key_3: null
+        key_4: null
+        key_5: null
+      filter: not bot
+    - model: int_usage_events
+      values:
+        thing: region
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['region', country, region, null, null, null])
+        key_1:
+          expression: cast(country as varchar)
+        key_2:
+          expression: cast(region as varchar)
+        key_3: null
+        key_4: null
+        key_5: null
+      filter: not bot
+    - model: int_usage_events
+      values:
+        thing: city
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['city', country, region, city, null, null])
+        key_1:
+          expression: cast(country as varchar)
+        key_2:
+          expression: cast(region as varchar)
+        key_3:
+          expression: cast(city as varchar)
+        key_4: null
+        key_5: null
+      filter: not bot
+    - model: int_usage_landings
+      values:
+        thing: source
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['source', source_kind, source, null, null, null])
+        key_1:
+          expression: cast(source_kind as varchar)
+        key_2:
+          expression: cast(source as varchar)
+        key_3: null
+        key_4: null
+        key_5: null
+    - model: int_usage_landings
+      values:
+        thing: campaign
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['campaign', source_kind, source, utm_medium, utm_campaign, null])
+        key_1:
+          expression: cast(source_kind as varchar)
+        key_2:
+          expression: cast(source as varchar)
+        key_3:
+          expression: cast(utm_medium as varchar)
+        key_4:
+          expression: cast(utm_campaign as varchar)
+        key_5: null
+    - model: int_usage_filter_views
+      values:
+        thing: filters
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['filters', origin, process, state, in_stock, sort])
+        key_1:
+          expression: cast(origin as varchar)
+        key_2:
+          expression: cast(process as varchar)
+        key_3:
+          expression: cast(state as varchar)
+        key_4:
+          expression: cast(in_stock as varchar)
+        key_5:
+          expression: cast(sort as varchar)
+    - model: int_usage_searches
+      values:
+        thing: query
+        kind: ''
+        place_no: 1
+        thing_key:
+          expression: counted_key(['query', query_norm, null, null, null, null])
+        key_1:
+          expression: cast(query_norm as varchar)
+        key_2: null
+        key_3: null
+        key_4: null
+        key_5: null
+    - model: int_usage_searched_places
+      values:
+        thing: searched_place
+        kind:
+          expression: cast(place_type as varchar)
+        thing_key:
+          expression: counted_key(['searched_place', place_type, place, null, null, null])
+        key_1:
+          expression: cast(place_type as varchar)
+        key_2:
+          expression: cast(place as varchar)
+        key_3: null
+        key_4: null
+        key_5: null
+      columns:
+        place_no: position
+    - model: int_usage_click_contexts
+      values:
+        thing: click_context
+        kind:
+          expression: cast(context_kind as varchar)
+        thing_key:
+          expression: counted_key(['click_context', roaster_id, context_kind, context_value, null, null])
+        key_1:
+          expression: cast(roaster_id as varchar)
+        key_2:
+          expression: cast(context_kind as varchar)
+        key_3:
+          expression: cast(context_value as varchar)
+        key_4: null
+        key_5: null
+      filter: context_value <> ''
+      columns:
+        place_no: position
+  properties:
+  - name: thing
+    logicalType: string
+    physicalType: varchar
+    description: country, region, city, source, campaign, filters, query, searched_place or click_context.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: Which of an event's several, else empty.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: place_no
+    description: Its place in a list, else 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: thing_key
+    logicalType: string
+    physicalType: varchar
+    description: The thing and its parts, as one text.
+  - name: week
+  - name: received_date
+  - name: key_1
+    logicalType: string
+    physicalType: varchar
+    description: Part 1 of the thing.
+  - name: key_2
+    logicalType: string
+    physicalType: varchar
+    description: Part 2 of the thing.
+  - name: key_3
+    logicalType: string
+    physicalType: varchar
+    description: Part 3 of the thing.
+  - name: key_4
+    logicalType: string
+    physicalType: varchar
+    description: Part 4 of the thing.
+  - name: key_5
+    logicalType: string
+    physicalType: varchar
+    description: Part 5 of the thing.
+- name: int_usage_counted_dates
+  physicalName: int_usage_counted_dates
+  physicalType: table
+  description: One row per (thing, day) on which it was seen.
+  customProperties:
+  - {property: source, value: int_usage_counted}
+  - property: grain
+    value:
+    - thing_key
+    - week
+    - received_date
+    - thing
+    - key_1
+    - key_2
+    - key_3
+    - key_4
+    - key_5
+  properties:
+  - name: thing_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: thing
+  - name: key_1
+  - name: key_2
+  - name: key_3
+  - name: key_4
+  - name: key_5
+- name: int_usage_counted_weeks
+  physicalName: int_usage_counted_weeks
+  physicalType: table
+  description: One row per (thing, week) in which it was seen.
+  customProperties:
+  - {property: source, value: int_usage_counted_dates}
+  - property: grain
+    value:
+    - thing_key
+    - week
+    - thing
+    - key_1
+    - key_2
+    - key_3
+    - key_4
+    - key_5
+  properties:
+  - name: thing_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: thing
+  - name: key_1
+  - name: key_2
+  - name: key_3
+  - name: key_4
+  - name: key_5
+- name: int_usage_counted_window
+  physicalName: int_usage_counted_window
+  physicalType: table
+  description: 'One row per (thing, week, day): each day on which the thing was seen among the usage_window_days days
+    ending on the week''s last day (design section 3).'
+  customProperties:
+  - {property: source, value: int_usage_counted_weeks}
+  - property: pairs
+    value:
+      seen:
+        model: int_usage_counted_dates
+        'on':
+          thing_key: thing_key
+  - property: filter
+    value: seen.received_date between week + 6 - ($usage_window_days - 1) and week + 6
+  properties:
+  - name: thing_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: received_date
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: from, value: seen.received_date}
+  - name: thing
+  - name: key_1
+  - name: key_2
+  - name: key_3
+  - name: key_4
+  - name: key_5
+- name: int_usage_counted_days
+  physicalName: int_usage_counted_days
+  physicalType: table
+  description: 'One row per (thing, week): on how many distinct UTC days the thing was seen in the window. Days, not counts:
+    one person repeating a search would pass any count (design section 3).'
+  customProperties:
+  - {property: source, value: int_usage_counted_window}
+  - {property: grain, value: [thing, key_1, key_2, key_3, key_4, key_5, week]}
+  properties:
+  - name: thing
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: key_1
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - property: keyMayBeEmpty
+      value: this thing has fewer parts than five, or the event lacks this one
+  - name: key_2
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - property: keyMayBeEmpty
+      value: this thing has fewer parts than five, or the event lacks this one
+  - name: key_3
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - property: keyMayBeEmpty
+      value: this thing has fewer parts than five, or the event lacks this one
+  - name: key_4
+    primaryKey: true
+    primaryKeyPosition: 5
+    customProperties:
+    - property: keyMayBeEmpty
+      value: this thing has fewer parts than five, or the event lacks this one
+  - name: key_5
+    primaryKey: true
+    primaryKeyPosition: 6
+    customProperties:
+    - property: keyMayBeEmpty
+      value: this thing has fewer parts than five, or the event lacks this one
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 7
+    required: true
+  - name: days
+    logicalType: integer
+    physicalType: bigint
+    description: Days in the window.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: is_often_seen
+    logicalType: boolean
+    physicalType: boolean
+    description: Seen on usage_min_days days or more.
+    customProperties:
+    - {property: expression, value: days >= $usage_min_days}
+  - name: is_very_often_seen
+    logicalType: boolean
+    physicalType: boolean
+    description: Seen on usage_min_days_unknown_word days or more.
+    customProperties:
+    - {property: expression, value: days >= $usage_min_days_unknown_word}

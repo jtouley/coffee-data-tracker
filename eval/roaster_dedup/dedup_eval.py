@@ -25,7 +25,7 @@ from pathlib import Path
 
 import duckdb
 
-from coffeedata import registry
+from coffeedata import dbt_sql
 
 SALT = "coffeedata-roaster-dedup-2026-11-10"
 SETS = ("train", "validation", "test")
@@ -36,7 +36,7 @@ SAMPLE = {"C2": 60, "N1": 60, "R1": 40}
 # The change's own host key (dbt/macros/roaster_alias.sql, as registry renders it for the crawl). The split was drawn
 # with the round-1 expression (no scheme, path or leading-dot handling); on the 11-09 lake both give every roaster
 # the same key, so the sets are unchanged (README, Split).
-HOST_KEY = registry.alias_macros().host_key("host")
+HOST_KEY = dbt_sql.macros().host_key("host")
 NT = "trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g'))"
 
 
@@ -102,8 +102,8 @@ def _pairs(con: duckdb.DuckDBPyConnection) -> dict[str, list[tuple[str, str]]]:
         f"create temp table h as select roaster_id, status, roaster_name, city, state, {HOST_KEY} as k from dim_roaster"
     )
     con.execute(f"""
-        create temp table t as select distinct roaster_id, {NT} as nt from int_current_catalog
-        where not is_wholesale and title is not null and {NT} <> ''""")
+        create temp table t as select distinct roaster_id, {NT} as nt from dim_coffee
+        where is_retail_current and title is not null and {NT} <> ''""")
     con.execute("""
         create temp table ov as
         with df as (select nt, count(*) as d from t group by nt), n as (select roaster_id, count(*) as n from t group by 1),
@@ -221,21 +221,21 @@ def evidence(con: duckdb.DuckDBPyConnection, a: str, b: str) -> str:
         with c as (
             select roaster_id, {NT} as nt, any_value(title) as title, min(min_price_usd) as price,
                    any_value(bag_sizes_g) as sizes
-            from int_current_catalog where not is_wholesale and roaster_id in (?, ?) group by all
+            from dim_coffee where is_retail_current and roaster_id in (?, ?) group by all
         )
         select x.title, x.price, x.sizes, y.price, y.sizes
         from c x join c y on x.nt = y.nt and x.roaster_id = ? and y.roaster_id = ? order by x.nt limit 12""",
         [a, b, a, b],
     ).fetchall()
     n_shared = con.execute(
-        f"""select count(distinct x.nt) from (select {NT} as nt from int_current_catalog where not is_wholesale and roaster_id = ?) x
-            join (select {NT} as nt from int_current_catalog where not is_wholesale and roaster_id = ?) y using (nt)""",
+        f"""select count(distinct x.nt) from (select {NT} as nt from dim_coffee where is_retail_current and roaster_id = ?) x
+            join (select {NT} as nt from dim_coffee where is_retail_current and roaster_id = ?) y using (nt)""",
         [a, b],
     ).fetchone()[0]
     only = f"""
-        select any_value(title) from int_current_catalog
-        where not is_wholesale and roaster_id = ? and {NT} not in (
-            select {NT} from int_current_catalog where roaster_id = ? and title is not null)
+        select any_value(title) from dim_coffee
+        where is_retail_current and roaster_id = ? and {NT} not in (
+            select {NT} from dim_coffee where is_current and roaster_id = ? and title is not null)
         group by {NT} order by 1 limit 5"""
     lines = [
         f"Store A: {store(a)}",

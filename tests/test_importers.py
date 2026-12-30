@@ -23,6 +23,7 @@ from coffeedata import importers
 from coffeedata.http import PoliteClient
 from coffeedata.lake import GLOBS, IMPORTER_TABLES, LAKE_TABLES, SCHEMAS, Lake
 
+from . import unit_chain
 from .lakehelp import importer_offers, needs_dbt
 
 FIXTURES = Path(__file__).parent / "fixtures" / "importers"
@@ -214,8 +215,8 @@ def test_a_bad_cell_is_null_and_counted_not_a_failed_week():
 
 
 # --- the derived values: the private dbt project (dbt_importers/) ----------------------------------------------------
-# The rules themselves are dbt unit tests (dbt_importers/models/unit_tests.yml), run here by
-# test_the_private_dbt_project_derives_every_stored_week.
+# The rules themselves are unit cases over several models each (tests/importer_rules.yml), run here by
+# test_the_rules_unit_cases_hold.
 
 
 # --- the weekly job -------------------------------------------------------------------------------------------------
@@ -290,13 +291,42 @@ def test_the_rules_whitespace_is_pythons():
     assert rules.re2(r"^\s*(a)[\s,]\S") == rf"^[{rules.WS}]*(a)[{rules.WS},][^{rules.WS}]"
 
 
+def test_the_vocabulary_the_build_reads_is_the_packages():
+    """`make contracts` writes the list from importer_rules.vocabulary(). It is held to it twice: the file is what the
+    package writes, and read as a build reads it, it is the package's rows, each value with its type. A word a list
+    can't hold is refused when it is written."""
+    from covenant import seeds
+    from covenant.project import Project
+
+    assert rules.VOCABULARY_CSV.read_text(encoding="utf-8") == rules.render_vocabulary(), "run make contracts"
+    root = Path(__file__).parent.parent
+    project = Project.load(root, config=root / "dbt_importers/covenant.yaml")
+    assert seeds.rows(project, "stg_importer_vocab") == rules.vocabulary()
+
+
+def test_a_build_refuses_a_list_that_is_behind_the_package(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "RULES_VERSION", "4")
+    with pytest.raises(
+        ValueError, match="importer_vocab.csv is behind importer_rules.py: run make contracts"
+    ):
+        importers.build(_local(tmp_path))
+
+
+@pytest.mark.parametrize("value", ["", " washed", "washed "])
+def test_a_word_a_list_would_change_is_refused(monkeypatch, value):
+    row = {"kind": "country", "term": "x", "value": value, "value2": None, "ord": None}
+    monkeypatch.setattr(rules, "vocabulary", lambda: [row])
+    with pytest.raises(ValueError, match="a list can't hold"):
+        rules.render_vocabulary()
+
+
 NOT_FT_ORG = (None, ["fair_trade", "organic"])
 
 
 @needs_dbt
 def test_the_private_dbt_project_derives_every_stored_week(tmp_path):
     """Two stored weeks of both pages, derived by the private dbt project into its own database file: every week
-    re-derived from raw at each build, with the rules' dbt unit tests passing first."""
+    re-derived from raw at each build, with any dbt unit test of the project passing first."""
     lake = _local(tmp_path)
     with _client(_pages(), []) as client:
         importers.snapshot(lake, client, now=lambda: NOW)
@@ -777,19 +807,18 @@ def test_importer_models_are_built_only_in_their_own_project_and_database():
     # the main build runs the main project only
     import inspect
 
-    from coffeedata import cli
+    from coffeedata import build
 
-    build_src = inspect.getsource(cli.dbt_build)
-    assert set(re.findall(r'"--project-dir",\s*"([^"]+)"', build_src)) == {"dbt"}
-    assert "importer" not in build_src
-    # the private project's database is only COFFEEDATA_IMPORTERS_DB, which has no default (importers.build sets it)
+    assert yaml.safe_load((root / "covenant.yaml").read_text())["dbt"] == "dbt"
+    assert "importer" not in inspect.getsource(build)
+    # the private project's database is only COVENANT_WAREHOUSE, which has no default (covenant sets it for importers.build)
     profile = yaml.safe_load((root / "dbt_importers/profiles.yml").read_text())
     outputs = profile[private["profile"]]["outputs"]
-    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COFFEEDATA_IMPORTERS_DB') }}"]
+    assert [o["path"] for o in outputs.values()] == ["{{ env_var('COVENANT_WAREHOUSE') }}"]
     # ... and the project refuses, before building anything, any value but its one fixed file
-    assert private["on-run-start"] == ["{{ refuse_unless_private_target() }}"]
-    macro = (root / "dbt_importers/macros/private_target.sql").read_text()
-    assert f"set fixed = '{importers.DB}'" in macro
+    assert private["on-run-start"] == ["{{ covenant_only_into() }}"]
+    allowed = yaml.safe_load((root / "dbt_importers/covenant.yaml").read_text())["build"]["only_into"]
+    assert allowed == [importers.DB, importers.BUILDS]
     assert importers.DB == "build/importers.duckdb"
     assert importers.DB not in (importers.MAIN_DB, importers.SERVED_DB)
     from coffeedata import cli as cli_module
@@ -936,23 +965,30 @@ def test_an_interrupted_builds_work_tables_never_stop_the_next(tmp_path):
         assert con.execute("select count(*) from importer_offers").fetchone() == (16,)
 
     project = str(Path(__file__).parent.parent / "dbt_importers")
-    sources = json.dumps({"importer_sources": [str(s) for s in lake.sources("importer_raw")]})
+    # the raw files, laid out as covenant does for a build
+    (tmp_path / "staged").mkdir()
+    (tmp_path / "staged/importer_raw").symlink_to(lake.root / "raw")
+    given = unit_chain.staged(tmp_path / "staged", Path(project))
+    env = {**os.environ, "COVENANT_WAREHOUSE": importers.DB, **given}
     for tables, ok in ((("importer_offers__dbt_tmp",), True), (("dim_coffee__dbt_tmp",), False)):
         leave(*tables)
         r = subprocess.run(
             ["dbt", "run", "--select", "stg_importer_lots", "--project-dir", project, "--profiles-dir", project,
-             "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l"), "--vars", sources],
-            cwd=tmp_path, env={**os.environ, "COFFEEDATA_IMPORTERS_DB": importers.DB}, capture_output=True, text=True,
+             "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l")],
+            cwd=tmp_path, env=env, capture_output=True, text=True,
         )  # fmt: skip
         assert (r.returncode == 0) is ok, r.stdout[-2000:]
         if not ok:
-            assert "holds tables the importers project doesn't own (dim_coffee__dbt_tmp)" in r.stdout
+            assert (
+                "holds tables that are not of the project coffeedata_importers: dim_coffee__dbt_tmp"
+                in r.stdout
+            )
 
 
 @needs_dbt
 def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
     """No lot drops out of importer_offers: one stored with no cells (an empty list, or none) is an offer with its
-    keys and null values, and the project's row-count test (every_lot_is_an_offer) holds."""
+    keys and null values, and the two tables' references to each other hold."""
     lake = _local(tmp_path)
     base = {
         "week": MON,
@@ -973,8 +1009,30 @@ def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
         for field in ("lot_id", "name", "origin", "process", "process_type", "varieties", "certifications",
                       "not_certified", "grower_type", "altitude_min_m", "harvest_months"):  # fmt: skip
             assert empty[field] is None, (empty["importer"], field)
-    tests = (Path(__file__).parent.parent / "dbt_importers/tests/every_lot_is_an_offer.sql").read_text()
-    assert "ref('stg_importer_lots')" in tests and "ref('importer_offers')" in tests
+    models = Path(__file__).parent.parent / "dbt_importers/models"
+    assert "week_importer_row_in_importer_offers" in (models / "staging/stg_importer_lots.yml").read_text()
+    assert "week_importer_row_in_stg_importer_lots" in (models / "marts/importer_offers.yml").read_text()
+
+
+@needs_dbt
+def test_the_rules_unit_cases_hold(tmp_path):
+    """tests/importer_rules.yml, over hand-written rows: where each importer rule decides and where it abstains. Each
+    rule spans several models, so unit_chain.py builds the models between a case's rows and the one it expects."""
+    lake = _local(tmp_path)
+    with _client(_pages(), []) as client:
+        importers.snapshot(lake, client, now=lambda: NOW)
+    importer_offers(lake, tmp_path)  # the project's own build, for each table's columns and the vocabulary
+    cases = yaml.safe_load((Path(__file__).parent / "importer_rules.yml").read_text())["unit_tests"]
+    assert len(cases) == 6 and len({c["name"] for c in cases}) == 6
+    project = Path(__file__).parent.parent / "dbt_importers"
+    manifests: dict[str, dict] = {}
+    for case in cases:
+        variables = (case.get("overrides") or {}).get("vars") or {}
+        key = json.dumps(variables, sort_keys=True)
+        if key not in manifests:
+            work = tmp_path / f"compiled{len(manifests)}"
+            manifests[key] = unit_chain.compiled(project, work, variables, database="importers")
+        unit_chain.run_case(case, manifests[key], tmp_path / importers.DB, database="importers")
 
 
 @needs_dbt
@@ -982,7 +1040,7 @@ def test_a_lot_stored_with_no_cells_stays_an_offer_with_null_values(tmp_path):
     "target", ["build/coffee.duckdb", "build/served.duckdb", "build/site/importers.duckdb", "x.duckdb"]
 )
 def test_the_private_project_itself_refuses_any_other_database(tmp_path, monkeypatch, target):
-    """Run directly with COFFEEDATA_IMPORTERS_DB set wrong, the private project stops at on-run-start: no model is
+    """Run directly with COVENANT_WAREHOUSE set wrong, the private project stops at on-run-start: no model is
     built and no table is written there."""
     import subprocess
 
@@ -993,9 +1051,10 @@ def test_the_private_project_itself_refuses_any_other_database(tmp_path, monkeyp
     project = str(root / "dbt_importers")
     r = subprocess.run(
         ["dbt", "run", "--project-dir", project, "--profiles-dir", project,
-         "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l"),
-         "--vars", json.dumps({"importer_sources": [f"{tmp_path}/none/*.parquet"]})],
-        cwd=tmp_path, env={**os.environ, "COFFEEDATA_IMPORTERS_DB": target}, capture_output=True, text=True,
+         "--target-path", str(tmp_path / "t"), "--log-path", str(tmp_path / "l")],
+        cwd=tmp_path, capture_output=True, text=True,
+        # the raw files too, as covenant names them: without them dbt could stop before the guard
+        env={**os.environ, "COVENANT_WAREHOUSE": target, **unit_chain.staged(tmp_path / "staged", Path(project))},
     )  # fmt: skip
     assert r.returncode != 0 and "builds only into build/importers.duckdb" in r.stdout, r.stdout[-2000:]
     path = tmp_path / target

@@ -25,31 +25,24 @@
 {%- set place_marts = ['mart_usage_locations_weekly', 'mart_usage_city_facets_weekly'] %}
 {%- set pairs = [] %}
 {%- for table, columns in allowed.items() %}{% for c in columns %}{% do pairs.append((table, c)) %}{% endfor %}{% endfor %}
-with allowed as (
-    select * from (values
-    {%- for table, c in pairs %}
-        ('{{ table }}', '{{ c }}'){{ ',' if not loop.last }}
-    {%- endfor %}
-    ) as t(table_name, column_name)
-),
-
-marts as (
-    select table_name, column_name from information_schema.columns
-    where table_name like 'mart\_%' escape '\'
-)
-
+{%- set marts = "table_name like 'mart\\_%' escape '\\'" %}
 -- a column no list names, in a listed mart or in a mart no list knows
 select m.table_name, 'unlisted column ' || m.column_name as breach
-from marts as m
-left join allowed as a on a.table_name = m.table_name and a.column_name = m.column_name
-where a.column_name is null
-union all
+from information_schema.columns as m
+anti join (values
+{%- for table, c in pairs %}
+    ('{{ table }}', '{{ c }}'){{ ',' if not loop.last }}
+{%- endfor %}
+) as a(table_name, column_name) on a.table_name = m.table_name and a.column_name = m.column_name
+where m.{{ marts }}
+union all by name
 -- the visitor's city anywhere but the place marts (belt and braces over the list)
-select table_name, 'city in ' || table_name
-from marts
-where (column_name ilike '%city%' or column_name ilike '%town%')
-  and table_name not in ('{{ place_marts | join("', '") }}')
-union all
-select 'mart_usage_city_facets_weekly', 'facet ' || facet
+select table_name, 'city in ' || table_name as breach
+from information_schema.columns
+where {{ marts }}
+    and (column_name ilike '%city%' or column_name ilike '%town%')
+    and table_name not in ('{{ place_marts | join("', '") }}')
+union all by name
+select 'mart_usage_city_facets_weekly' as table_name, 'facet ' || facet as breach
 from {{ ref('mart_usage_city_facets_weekly') }}
 where facet not in ('surface', 'device', 'origin', 'process', 'in_stock', 'sort', 'source')

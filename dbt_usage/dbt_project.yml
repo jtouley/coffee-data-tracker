@@ -1,10 +1,11 @@
 # Site and app usage: a private dbt project of its own, never part of the main build (dbt/), like dbt_importers/.
 #
 # It reads the private usage dataset (jtouley/coffee-usage: raw events, and the pinned geo files config/geo.lock
-# names) and builds into a database file of its own, build/usage.duckdb (set by `coffeedata usage-build`; any other
-# target is refused), which nothing public opens: not the main build, the release, the public tables or contracts,
-# the site, the public dataset, Snowflake or the MCP server (tests/test_usage_dbt.py). Every build re-derives
-# everything from raw and the locked geo files: same raw plus same lock gives the same rows.
+# names) and builds into a database file of its own, build/usage.duckdb (`coffeedata usage-build`, which has covenant
+# build it in a folder beside it; any other target is refused). Nothing public opens it: not the main build, the
+# release, the public tables or contracts, the site, the public dataset, Snowflake or the MCP server
+# (tests/test_usage_dbt.py). Every build re-derives everything from raw and the locked geo files: same raw plus same
+# lock gives the same rows.
 name: coffeedata_usage
 version: "0.1.0"
 config-version: 2
@@ -16,22 +17,11 @@ test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target"]
 
-# Before anything is built: the target is the private database and nothing else (macros/private_target.sql).
+# Before anything is built: the target is the private database and nothing else (only_into in covenant.yaml).
 on-run-start:
-  - "{{ refuse_unless_private_target() }}"
+  - "{{ covenant_only_into() }}"
 
 vars:
-  # The raw event files to read (usage_build.sources(): the staged glob and the Hub's when remote). Empty: no events.
-  usage_sources: []
-  # The locked geo files, verified against config/geo.lock by usage_build before dbt runs (empty: no location).
-  geo_db: ""
-  geo_cities: ""
-  # The lock's entries, recorded in ops_usage_build ({key: {file, release, sha256}}).
-  geo_lock: {}
-  # The served release's dim_roaster and dim_coffee (parquet paths): the ids clicks are checked against and the
-  # vocabulary a query's words are checked against. Empty: no ids to check, and every word counts as unknown.
-  catalog_roasters: ""
-  catalog_coffees: ""
   # The day of the build, for the freshness warning (empty: no check). Never the wall clock inside a model.
   today: ""
   # The coded columns' values: the collector's (lake.USAGE_VALUES, contract usage 1.0.0). A new one is added there
@@ -50,11 +40,15 @@ vars:
   usage_min_days_unknown_word: 5
   # City floors (design section 5): a city is named only with at least city_min_population people (GeoNames), events
   # on city_min_days distinct days in the window and city_min_week_events in the week shown; a city x facet cell
-  # needs city_cell_min_events. Below any of them the event counts under "other, <region>".
+  # needs city_cell_min_events. Below any of them the event counts under "other, <region>". Only a place of
+  # city_split_min_events or more is split (page views, facets): which those are shows in the report itself.
   city_min_population: 50000
   city_min_days: 10
   city_min_week_events: 20
   city_cell_min_events: 10
+  city_split_min_events: 50
+  # DB-IP's filler (geo.FILLER_SLASH32S): an IPv6 row reaching across this many /32s or more.
+  geo_filler_slash32s: 16
   # Volume bands (warn only): a roaster's week above roaster_band_ratio x the median of its previous
   # band_weeks weeks (and above roaster_band_floor clicks), or the week's events outside 1/volume_band_ratio to
   # volume_band_ratio x the median of the previous band_weeks weeks once band_min_weeks of them exist.
@@ -67,10 +61,6 @@ vars:
 models:
   coffeedata_usage:
     +materialized: table
-    staging:
-      # Views over raw and the geo files; stg_usage_events is a table because every later model reads it.
-      +materialized: view
-      stg_usage_events: {+materialized: table}
 
 data_tests:
   coffeedata_usage:

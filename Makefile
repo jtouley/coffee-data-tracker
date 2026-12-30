@@ -58,10 +58,12 @@ fmt:
 	uv run ruff check --fix src app admin tests
 	uv run ruff format src app admin tests
 
-contracts:  ## regenerate the internal ODCS contracts (contracts/internal/) from lake.SCHEMAS and contract_docs.py, the usage wire schema, and the dbt models generated from the contracts and dbt/staging.yml (dbt/models/base/, dbt/models/staging/generated/); then `make erd` if a model changed
-	uv run python -m coffeedata.raw_contracts --all
+contracts:  ## after a change to a contract, dbt/staging.yml or an importer rule's words: rewrite the usage wire schema, the importers' word list, dbt's generated models and tests, and contracts/facts.json; then `make erd` if a model changed
 	uv run python -m app.usage_events --write
-	uv run python -m coffeedata.dbt_codegen --write
+	uv run python -m coffeedata.importer_rules --write
+	uv run covenant generate
+	uv run covenant --config dbt_usage/covenant.yaml generate
+	uv run covenant --config dbt_importers/covenant.yaml generate
 
 erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixture dbt build, dbt docs generate, then dbterd and scripts/erd.py over its manifest and catalog. The smoke dbt test fails while they are stale
 	ERD_WRITE=1 REQUIRE_DBT=1 uv run pytest -q -m smoke -p no:cacheprovider \
@@ -70,16 +72,23 @@ erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixt
 lint:  ## the same checks as the pre-commit hooks, on every file
 	uv run pre-commit run --all-files
 
-UNIT_TESTS = uv run pytest -q -n auto -m "not smoke"
+UNIT_TESTS = uv run pytest -q -n auto --durations=20 -m
 
 test: lint  ## offline: unit tests + dbt builds over synthetic lakes, one pytest-xdist worker per CPU; `make smoke` runs the rest
-	$(UNIT_TESTS)
+	$(UNIT_TESTS) "not smoke"
 
-test-only:  ## `make test` without the lint first: CI's test job (ci's lint job runs the hooks)
-	$(UNIT_TESTS)
+test-only:  ## `make test` without the lint first; PART=dbt-1, dbt-2, dbt-3 or rest for one of the four parts CI runs at once (PART=dbt: all dbt parts)
+	$(UNIT_TESTS) "$(PART_$(or $(PART),all))"
+
+PART_all = not smoke
+PART_dbt = dbt and not smoke
+PART_dbt-1 = dbt and not dbt_second and not dbt_third and not smoke
+PART_dbt-2 = dbt and dbt_second and not smoke
+PART_dbt-3 = dbt and dbt_third and not dbt_second and not smoke
+PART_rest = not dbt and not smoke
 
 CHECK_DBT_TESTS = tests/test_fixture_rows.py tests/test_lake.py tests/test_contracts.py tests/test_raw_contracts.py \
-	tests/test_dbt_codegen.py
+	tests/test_generated_models.py
 
 check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS (about 2 min): fixture rows, contracts, the smoke dbt build, dbt's unit tests
 	@export REQUIRE_DBT=1; s=0; \
@@ -88,7 +97,7 @@ check-dbt:  ## before pushing a change under dbt/, to a contract or lake.SCHEMAS
 	uv run pytest -q tests/test_dbt.py::test_dbt_unit_tests & unit=$$!; \
 	wait $$rows || s=1; wait $$smoke || s=1; wait $$unit || s=1; exit $$s
 
-test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): as long as CI's test job, which runs them
+test-dbt:  ## every test that builds dbt over a fixture lake (the `dbt` marker): both dbt parts of CI's test job
 	REQUIRE_DBT=1 uv run pytest -q -n auto -m "dbt and not smoke"
 
 smoke:  ## the fast smoke suite CI requires on every PR: dbt, ingestion and web over the recorded fixtures, no network

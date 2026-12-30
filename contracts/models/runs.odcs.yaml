@@ -1,0 +1,2067 @@
+# From the raw fetches to one row per product and week.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-runs
+name: Coffee Data runs and records
+version: 1.2.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    Which weekly runs count, what each fetch and probe of a roaster answered, and every product's record in the runs
+    that count.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_counted_run
+  physicalName: int_counted_run
+  physicalType: table
+  description: >-
+    One row: the latest run that counts for some roaster (int_runs).
+  customProperties:
+  - {property: source, value: int_runs}
+  - {property: grain, value: []}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      That run; null when none counts.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: measure, value: {max: run_date}}
+    - {property: keyMayBeEmpty, value: a build whose lake has no run that counts has no date}
+- name: int_build_run
+  physicalName: int_build_run
+  physicalType: table
+  description: >-
+    One row: the run this build is of (var as_of_run, else the latest).
+  customProperties:
+  - {property: source, value: int_stored_runs}
+  - {property: grain, value: []}
+  - {property: joins, value: {counted: {model: int_counted_run, 'on': {}}}}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce($as_of_run, max(run_date))
+    - {property: keyMayBeEmpty, value: a build with no run in the lake and none named has no date}
+  - name: counted_run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The same run, or without the var the latest one that counts for some roaster (int_runs).
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce($as_of_run, max(counted.run_date))
+- name: int_manifest_listings
+  physicalName: int_manifest_listings
+  physicalType: table
+  description: >-
+    One row per roaster and manifest of a run that lists it (stg_run_manifests, whose own key only warns): what that manifest gives, and the place it has among the run's manifests.
+  customProperties:
+  - {property: source, value: stg_run_manifests}
+  - {property: grain, value: [run_date, roaster_id, manifest_id, started_at]}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: manifest_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: the crawl success SLO it feeds measures and never blocks}
+  - name: started_at
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: the crawl success SLO it feeds measures and never blocks}
+  - name: is_full
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Its mode is full.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        bool_or(mode = 'full')
+    - {property: default, value: false}
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's status it gives; of two, the greater by text.
+    customProperties:
+    - {property: measure, value: {max: status}}
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The adapter it gives, likewise.
+    customProperties:
+    - {property: measure, value: {max: adapter}}
+  - name: listed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When its ingest started. A manifest that does not say so is taken as the latest.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(started_at, timestamptz 'infinity')
+  - name: listed_as
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its manifest_id; one without any comes after all others.
+    required: true
+    customProperties:
+    - {property: expression, value: manifest_id}
+    - {property: default, value: '~'}
+- name: int_run_manifest_roasters
+  physicalName: int_run_manifest_roasters
+  physicalType: table
+  description: >-
+    One row per run and roaster that a manifest of the run lists, over all of the run's manifests. A roaster can be
+    in several of a run's manifests (a resume, a retry). Its status and adapter are the latest one's that gives
+    them.
+  customProperties:
+  - {property: source, value: int_manifest_listings}
+  - {property: grain, value: [run_date, roaster_id]}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster a manifest lists.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: started_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the first ingest that lists it started.
+    customProperties:
+    - {property: measure, value: {min: started_at}}
+  - name: full_run
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A manifest of mode full lists it.
+    customProperties:
+    - {property: measure, value: {any: is_full}}
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's status, as the latest manifest that gives one saw it.
+    customProperties:
+    - {property: measure, value: {last: status, by: [listed_at, listed_as], where: [has status]}}
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its adapter, likewise.
+    customProperties:
+    - {property: measure, value: {last: adapter, by: [listed_at, listed_as], where: [has adapter]}}
+- name: int_run_records
+  physicalName: int_run_records
+  physicalType: table
+  description: >-
+    One row per run and roaster that the lake holds a fetch of, and one per run and roaster that a manifest of the run lists.
+  customProperties:
+  - property: source
+    value:
+    - model: int_roaster_runs
+      columns: {started_at: first_at, attempted_at: first_at}
+      values: {in_manifest: false, full_run: false}
+    - model: int_run_manifest_roasters
+      values: {attempted_at: null, in_manifest: true}
+  properties:
+  - name: run_date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: in_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It is of a manifest, written before the ingest fetches; else of a fetch.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: started_at
+    description: >-
+      When the ingest that lists it started, or its first fetch ran.
+  - name: attempted_at
+    description: >-
+      When its first fetch ran; null for a manifest.
+  - name: full_run
+    description: >-
+      The manifest is of an ingest that set out to fetch every roaster (mode full).
+    required: true
+- name: int_stored_runs
+  physicalName: int_stored_runs
+  physicalType: table
+  description: >-
+    One row per run the lake holds a manifest or a fetch of. A manifest is what an ingest set out to fetch, written
+    before it fetches.
+  customProperties:
+  - {property: source, value: int_run_records}
+  - {property: grain, value: [run_date]}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: started_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When its first ingest or fetch started.
+    customProperties:
+    - {property: measure, value: {min: started_at}}
+  - name: first_attempt_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When its first fetch ran; null for a run that fetched nothing.
+    customProperties:
+    - {property: measure, value: {min: attempted_at}}
+  - name: has_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An ingest of the run recorded what it set out to fetch.
+    customProperties:
+    - {property: measure, value: {any: in_manifest}}
+  - name: has_full_manifest
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of them set out to fetch every roaster (mode full).
+    customProperties:
+    - {property: measure, value: {any: full_run}}
+- name: int_run_picks
+  physicalName: int_run_picks
+  physicalType: table
+  description: >-
+    One row per roaster-week with a successful fetch: the batch picked for it (the latest complete one, unless an
+    override pins another) and the week's override, before int_run_walk says whether it counts. A complete batch
+    wins over a partial one, so a secondary crawler's later, partial read never replaces it. Of two fetched in the
+    same second it is the later batch id, so the pick never depends on the order rows are read.
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: filter, value: status = 'ok'}
+  - property: joins
+    value:
+      decided:
+        model: stg_run_overrides
+        'on': {roaster_id: roaster_id, run_date: run_date}
+  - {property: latest, value: {key: [roaster_id, run_date], order: [pinned desc, partial, fetched_at desc, batch_id desc]}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The weekly run's date.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: batch_id
+    description: >-
+      The batch picked.
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: products
+  - name: coffees
+  - name: partial
+  - name: override_action
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A person's decision on the week, if any (stg_run_overrides).
+    customProperties:
+    - {property: from, value: decided.action}
+  - name: override_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why the owner's override picked this batch, for one that did.
+    customProperties:
+    - {property: from, value: decided.reason}
+  - name: pinned
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The override names this batch (use_batch), and it was read.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        decided.action = 'use_batch' and batch_id = decided.batch_id
+    - {property: default, value: false}
+  - name: week
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The place of the week among the roaster's weeks with a successful fetch, from 1.
+    required: true
+    customProperties:
+    - {property: expression, value: dense_rank() over (partition by roaster_id order by run_date)}
+- name: int_priced_products
+  physicalName: int_priced_products
+  physicalType: table
+  description: >-
+    One row per roaster and run with products in the catalog (int_snapshots): how many of them had a price.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: grain, value: [roaster_id, run_date]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: products
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The products with an option that has a price in US dollars.
+    customProperties:
+    - property: expression
+      value: >-
+        count(distinct product_id) filter (where list_bool_or(list_transform(variants, lambda v: coalesce(v.price_usd > 0,
+        false))))
+- name: int_catalog_reads
+  physicalName: int_catalog_reads
+  physicalType: table
+  description: >-
+    One row per roaster and run whose fetch brought products, with the counts of the roaster's previous such run.
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - {property: filter, value: read_catalog}
+  - property: joins
+    value:
+      of_priced:
+        model: int_priced_products
+        'on': {roaster_id: roaster_id, run_date: run_date}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The run.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: products
+    description: >-
+      The products the fetch brought.
+  - name: priced
+    description: >-
+      How many of them had a priced variant; null when the week has no snapshots.
+    customProperties:
+    - {property: from, value: of_priced.products}
+  - name: previous_products
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The products of its previous such run; null when this is the first.
+    customProperties:
+    - {property: previous, value: {column: products, per: [roaster_id], by: [run_date]}}
+  - name: previous_priced
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of those had a priced variant.
+    customProperties:
+    - {property: expression, value: lag(of_priced.products) over (partition by roaster_id order by run_date)}
+- name: int_run_walk
+  physicalName: int_run_walk
+  physicalType: table
+  description: >-
+    One row per roaster-week with a successful fetch, in order: whether it counts, and the counted weeks it was judged
+    against.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain (registry roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      The weekly run's date (the Monday of its week).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: batch_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The batch that counts for the week.
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When that batch's fetch started.
+  - name: products
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Products in that batch.
+  - name: coffees
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Coffees as the crawl recorded them (null from an ELT crawl).
+  - name: partial
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The batch read only part of the catalog; it counts, but never enters the baseline.
+    required: true
+  - name: history
+    logicalType: array
+    physicalType: bigint[]
+    description: >-
+      The product counts of the counted, complete weeks before this one (the baseline's input).
+    items: {logicalType: integer}
+  - name: override_action
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A person's decision on the week, if any.
+  - name: override_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The free-text reason the person gave with `coffeedata override`.
+  - name: counted
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The week counts in history: accepted or pinned by an override, partial, or not suspect; never when rejected.
+# Every roaster-week with a successful fetch: the batch that counts for it, and whether its catalog looks broken
+# (suspect_run, against the median of its last 4 counted weeks). int_run_walk decides which weeks count; the rule is
+# applied here again, in plain SQL, so dbt unit tests can check it (they can't run a recursive model).
+- name: int_run_quality
+  physicalName: int_run_quality
+  physicalType: table
+  description: >-
+    One row per roaster-week with a successful fetch: the batch that counts, and whether the week looks broken.
+  customProperties:
+  - {property: source, value: int_run_walk}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: batch_id
+    description: >-
+      The batch that counts for the week (the latest ok one, or the one an override pins).
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: products
+  - name: coffees
+  - name: partial
+    description: >-
+      The batch read only part of the catalog; a partial week is never suspect.
+    required: true
+  - name: baseline_products
+    logicalType: number
+    physicalType: double
+    description: >-
+      The median product count of the roaster's last 4 counted, complete weeks.
+    customProperties:
+    - {property: expression, value: list_median(history)}
+  - name: suspect
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The product count fell far below the baseline (suspect_run), and the week isn't partial.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        not partial and suspect_run(products, history, $suspect_min_products, $suspect_drop_ratio)
+  - name: override_action
+    enum:
+    - value: accept
+    - value: reject
+    - value: use_batch
+  - name: override_reason
+  - name: counted
+    required: true
+- name: int_crawled_runs
+  physicalName: int_crawled_runs
+  physicalType: table
+  description: >-
+    One row per adapter and run in which it read any store.
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: filter, value: status = 'ok' and adapter is not null}
+  - {property: grain, value: [adapter, run_date]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: week
+    logicalType: date
+    physicalType: date
+    description: >-
+      The Monday of its week.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        date_trunc('week', run_date)
+# A roaster is only missed in a week in which the connector that reads it worked for some store: a crawl that didn't run
+# delists nobody, then or later.
+- name: int_crawled_weeks
+  physicalName: int_crawled_weeks
+  physicalType: table
+  description: >-
+    One row per adapter and week in which it read any store.
+  customProperties:
+  - {property: source, value: int_crawled_runs}
+  - {property: grain, value: [adapter, week]}
+  properties:
+  - name: adapter
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+# A week held out as suspect did read some products, so it is a read. One a person rejected counts as missing, and an
+# empty one read none.
+- name: int_roaster_reads
+  physicalName: int_roaster_reads
+  physicalType: table
+  description: >-
+    One row per roaster and run that read some of its products (int_run_quality), whether or not the week counts, with the next such run.
+  customProperties:
+  - {property: source, value: int_run_quality}
+  - {property: filter, value: "(products is null or products > 0) and override_action is distinct from 'reject'"}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: adapter
+    description: >-
+      The adapter that read it.
+    customProperties:
+    - {property: from, value: stg_fetches.adapter}
+  - name: next_read
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next run that read some.
+    customProperties:
+    - {property: next, value: {column: run_date, per: [roaster_id], by: [run_date]}}
+  - name: since_counted
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It is the roaster's last read that counts, or a later one.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        max(run_date) filter (where counted) over (partition by roaster_id) <= run_date
+    - {property: default, value: false}
+- name: int_unread_weeks
+  physicalName: int_unread_weeks
+  physicalType: table
+  description: >-
+    One row per read of a roaster and week that its adapter crawled after it and before the next one, since the last read that counts: none of its products was read then.
+  customProperties:
+  - {property: source, value: int_roaster_reads}
+  - {property: pairs, value: {crawled: {model: int_crawled_weeks, 'on': {adapter: adapter}}}}
+  - property: filter
+    value: >-
+      since_counted and crawled.week > date_trunc('week', run_date)
+      and (next_read is null or crawled.week < date_trunc('week', next_read))
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The run that read some.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: adapter
+    description: >-
+      The adapter that read it.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: from, value: crawled.adapter}
+  - name: week
+    description: >-
+      The week that read none.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+    customProperties:
+    - {property: from, value: crawled.week}
+- name: int_unread_spells
+  physicalName: int_unread_spells
+  physicalType: table
+  description: >-
+    One row per read of a roaster after which weeks were crawled that read none of its products (int_unread_weeks): how many in a row.
+  customProperties:
+  - {property: source, value: int_unread_weeks}
+  - {property: grain, value: [roaster_id, run_date]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: weeks
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many such weeks.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+# A store that closed, moved or refuses us would otherwise stay listed, and in stock, for good (eval/run_quality). It is
+# listed again by its next week that counts, not by one held out as suspect, though such a week stops the count before
+# then. Its history is kept.
+- name: int_unread_roasters
+  physicalName: int_unread_roasters
+  physicalType: table
+  description: >-
+    One row per roaster of which unread_delist_weeks crawled weeks in a row read no product, and none has counted since: nothing of it is listed (int_runs.is_current).
+  customProperties:
+  - {property: source, value: int_unread_spells}
+  - {property: filter, value: weeks >= $unread_delist_weeks}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+# One row per roaster-week that counts in history (int_run_quality: the latest successful batch, or the one an override
+# pins, and not a suspect run nobody has accepted), so re-running a week never double-counts. prev/next_run give each
+# roaster's run sequence; prev/next_complete_run skip its partial runs (a partial catalog can't show that a product is
+# gone, so fct_price_event reads removals and relistings against complete runs only). is_current: a product seen in this
+# run is listed now. That is the latest run, or any run since the latest complete one: a partial run (a catalog read
+# only in part) lists what it read and leaves the products it didn't read as they were, instead of delisting them.
+# Without partial runs it equals is_latest_run, and the prev/next_complete_run columns equal prev/next_run. A roaster
+# whose counted runs are all partial has every run current: nothing it ever listed is delisted until a complete run
+# lands. No run of a roaster that wasn't read for weeks is current (int_unread_roasters).
+- name: int_runs
+  physicalName: int_runs
+  physicalType: table
+  description: >-
+    One row per (roaster, run_date) that counts in history; re-runs of a week collapse here.
+  customProperties:
+  - {property: source, value: int_run_quality}
+  - {property: filter, value: counted}
+  - property: joins
+    value:
+      unread: {model: int_unread_roasters, 'on': {roaster_id: roaster_id}}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: batch_id
+    description: >-
+      The batch that counts for the run.
+    required: true
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: partial
+    description: >-
+      The counted fetch read only part of the catalog (stg_fetches.partial).
+    required: true
+  - name: prev_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's previous counted run.
+    customProperties:
+    - {property: previous, value: {column: run_date, per: [roaster_id], by: [run_date]}}
+  - name: next_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next counted run.
+    customProperties:
+    - {property: next, value: {column: run_date, per: [roaster_id], by: [run_date]}}
+  - name: prev_complete_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's previous counted run that wasn't partial (equals prev_run without partial runs). fct_price_event
+      reads relistings against it.
+    customProperties:
+    - property: expression
+      value: >-
+        max(run_date) filter (where not partial) over (partition by roaster_id order by run_date rows between unbounded
+        preceding and 1 preceding)
+  - name: next_complete_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The roaster's next counted run that wasn't partial (equals next_run without partial runs). fct_price_event reads
+      removals at it, so a partial run never removes a bag.
+    customProperties:
+    - property: expression
+      value: >-
+        min(run_date) filter (where not partial) over (partition by roaster_id order by run_date rows between 1
+        following and unbounded following)
+  - name: is_latest_run
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The roaster's latest counted run.
+    required: true
+    customProperties:
+    - {property: expression, value: run_date = max(run_date) over (partition by roaster_id)}
+  - name: is_current
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A product seen in this run is listed now: the latest run, or any run since the latest complete (non-partial) one.
+      Equals is_latest_run when the roaster has no partial runs. A roaster whose counted runs are all partial has every
+      run current, so nothing it ever listed is delisted until a complete run lands. Never true for a roaster once
+      unread_delist_weeks (4) crawled weeks have passed since the last week that read any of its products
+      (int_unread_roasters).
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        unread.roaster_id is null and run_date >= coalesce(max(run_date) filter (where not partial) over (partition by
+        roaster_id), min(run_date) over (partition by roaster_id))
+  - name: next_complete_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the fetch of next_complete_run ended; empty where there is none.
+    customProperties:
+    - property: expression
+      value: >-
+        min_by(fetched_at, run_date) filter (where not partial) over (partition by roaster_id order by run_date rows
+        between 1 following and unbounded following)
+- name: int_uncounted_records
+  physicalName: int_uncounted_records
+  physicalType: table
+  description: >-
+    One row per record of the lake (a product a store listed, as a batch read it) from an ok fetch whose crawl recorded
+    no coffee count (stg_fetches.coffees is null: an ELT crawl loads without classifying), its tags as the store sent
+    them.
+  customProperties:
+  - {property: source, value: snapshots}
+  - property: joins
+    value:
+      fetched: {model: stg_fetches, 'on': {roaster_id: roaster_id, batch_id: batch_id}}
+  - {property: filter, value: fetched.status = 'ok' and fetched.coffees is null}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: fetched_at
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product version (macro product_input_hash).
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        product_input_hash(title, product_type, tags, body_hash, list_transform(variants, lambda v: v.grams))
+  - name: title
+  - name: product_type
+  - name: tags
+  - name: body_hash
+  - name: grams
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      Each option's stored grams, in order.
+    items: {logicalType: integer}
+    customProperties:
+    - property: expression
+      value: >-
+        list_transform(variants, lambda v: v.grams)
+- name: int_uncounted_products
+  physicalName: int_uncounted_products
+  physicalType: table
+  description: >-
+    One row per product of a fetch whose crawl recorded no coffee count: its newest record there.
+  customProperties:
+  - {property: source, value: int_uncounted_records}
+  - {property: latest, value: {key: [roaster_id, batch_id, product_id], order: [fetched_at desc, input_hash]}}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: input_hash
+    required: true
+  - name: title
+  - name: product_type
+  - name: tags
+  - name: body_hash
+  - name: grams
+- name: int_fetch_product_inputs
+  physicalName: int_fetch_product_inputs
+  physicalType: table
+  description: >-
+    One row per fetch and product, for every ok fetch whose crawl recorded no coffee count (ELT), with what the
+    crawl's coffee rule reads. Fetches from before ELT keep the count their crawl recorded, so they aren't here. The
+    row is picked first (int_uncounted_products) and its tags are decoded after: a window keeps every column it is
+    given for every row, and int_tag_map's one value holds thousands of tags. A batch holds one row per product; the order only makes a repeat pick the same row.
+  customProperties:
+  - {property: source, value: int_uncounted_products}
+  - property: joins
+    value:
+      of_tags: {model: int_tag_map, 'on': {}}
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain (registry roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The ingest batch that wrote the fetch (fetches.batch_id; one per chunk of up to 200 roasters).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product within the roaster's catalog.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: input_hash
+    description: >-
+      The product version's key (product_input_hash), so each version is classified once.
+    required: true
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product's title.
+  - name: product_type
+    logicalType: string
+    physicalType: varchar
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The store's tags, HTML entities decoded (decode_html_entities; the lake keeps the raw value).
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        decode_tags_with(src.tags, of_tags.tag_map)
+  - name: body_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The description's hash (raw bodies).
+  - name: grams
+    description: >-
+      Each variant's bag size in grams, where known.
+- name: int_crawl_rule_inputs
+  physicalName: int_crawl_rule_inputs
+  physicalType: table
+  description: >-
+    One row per product version (input_hash) of int_fetch_product_inputs: everything a row of int_crawl_rule_coffees
+    is made from. input_hash is made from every other column, so the rows of one version are alike, and each is
+    classified once, however many fetches list it.
+  customProperties:
+  - {property: source, value: int_fetch_product_inputs}
+  - {property: latest, value: {key: [input_hash], order: [roaster_id, batch_id, product_id]}}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
+  properties:
+  - name: input_hash
+    description: >-
+      The product version's key (product_input_hash).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+  - name: product_type
+  - name: tags
+  - name: grams
+  - name: body_hash
+  - name: body_text
+    logicalType: string
+    physicalType: varchar
+    customProperties:
+    - {property: from, value: of_body.body_text}
+# Coffees per ok fetch, counted as the crawl counted them before ELT: the rules alone (int_crawl_rule_coffees: no stored
+# verdicts, not the build's listed count, no suspect-run filter). Only for fetches whose crawl recorded no count
+# (int_fetch_product_inputs); dim_roaster reads `coalesce(stg_fetches.coffees, this)`, so a roaster's status is decided
+# as it was before ELT. registry.connect_for_state counts the same way for the crawl's own selection.
+- name: int_fetch_coffees
+  physicalName: int_fetch_coffees
+  physicalType: table
+  description: >-
+    One row per ok fetch without a recorded coffee count, with its coffees counted as the crawl counted them before ELT:
+    classify.is_coffee, the rules alone (no stored verdicts, no listing or suspect-run filter).
+  customProperties:
+  - {property: source, value: int_fetch_product_inputs}
+  - {property: joins, value: {rule: {model: int_crawl_rule_coffees, 'on': {input_hash: input_hash}}}}
+  - {property: grain, value: [roaster_id, batch_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Distinct products in the fetch that the rule calls coffee.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows, where: [rule.is_coffee]}}
+# stg_fetches, with each ok fetch's coffee count as its crawl recorded it, or, for a fetch whose crawl recorded none (an
+# ELT crawl loads without classifying), as int_fetch_coffees counts it with the same rule. What dim_roaster's status
+# reads.
+- name: int_fetches
+  physicalName: int_fetches
+  physicalType: table
+  description: >-
+    One row per fetch attempt (stg_fetches), with every ok fetch's coffee count: as its crawl recorded it, else as
+    int_fetch_coffees counts it with the same rule. dim_roaster's status reads it.
+  customProperties:
+  - {property: source, value: stg_fetches}
+  properties:
+  - name: run_date
+    description: >-
+      The weekly run's date (stg_fetches.run_date).
+  - name: batch_id
+    description: >-
+      The write batch that holds the attempt (stg_fetches.batch_id).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the attempt started, UTC (stg_fetches.fetched_at).
+  - name: roaster_id
+    description: >-
+      The roaster's normalized domain (stg_fetches.roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: adapter
+    description: >-
+      The catalog adapter used (stg_fetches.adapter).
+  - name: status
+    description: >-
+      ok, error, unavailable or crashed (stg_fetches.status).
+  - name: error
+    description: >-
+      The failure message, for a status other than ok; for an ok fetch marked partial, the reason it is partial
+      (stg_fetches.error).
+  - name: products
+    description: >-
+      Products the attempt read (stg_fetches.products).
+  - name: coffees
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      stg_fetches.coffees where the crawl recorded it, else int_fetch_coffees.coffees (null only for a fetch that isn't
+      ok, or an ok fetch with no snapshots).
+    customProperties:
+    - {property: default, value: {from: int_fetch_coffees.coffees}}
+  - name: partial
+    description: >-
+      An ok fetch that read only part of the catalog (stg_fetches.partial).
+    required: true
+  - name: challenge
+# One row per roaster and weekly run that tried it: whether the run fetched it (any attempt succeeded, so a re-run that
+# fixed a failure counts), when its attempts ran, the adapter of its latest attempt, and the most products a successful
+# attempt returned (null: none succeeded, or older files without the count). Failure streaks (dim_roaster) and run
+# completeness (run_completeness) count runs, not attempts.
+- name: int_roaster_runs
+  physicalName: int_roaster_runs
+  physicalType: table
+  description: >-
+    One row per roaster and run, over all of the run's attempts (a run counts, not an attempt).
+  customProperties:
+  - {property: source, value: stg_fetches}
+  - {property: grain, value: [roaster_id, run_date]}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster's normalized domain (registry roaster_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The weekly run's date (the Monday of its week).
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: runs_back
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many runs back it is, from 1, the roaster's newest.
+    customProperties:
+    - {property: expression, value: row_number() over (partition by roaster_id order by run_date desc)}
+  - name: ok
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Any attempt in the run was ok.
+    required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'ok')}
+  - name: first_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      The run's first attempt.
+    customProperties:
+    - {property: measure, value: {min: fetched_at}}
+  - name: last_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      The run's last attempt.
+    customProperties:
+    - {property: measure, value: {max: fetched_at}}
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The latest attempt's adapter.
+    customProperties:
+    - {property: measure, value: {last: adapter, by: [fetched_at], where: [has adapter]}}
+  - name: products
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      The most products an ok attempt read in the run.
+    customProperties:
+    - {property: measure, value: {max: products, where: {status: ok}}}
+  - name: read_catalog
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An ok attempt in the run brought products (false when it brought none, or older files don't say).
+    required: true
+    customProperties:
+    - {property: expression, value: max(products) filter (where status = 'ok') > 0}
+    - {property: default, value: false}
+  - name: catalog_ok
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An attempt was ok, and it did not read a catalog known to be empty.
+    customProperties:
+    - property: expression
+      value: >-
+        bool_or(status = 'ok') and coalesce(max(products) filter (where status = 'ok') > 0, true)
+  - name: unavailable
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The store was found closed in the run (fetch status unavailable) and no attempt was ok. Such a run says nothing
+      about whether the crawl worked.
+    required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'unavailable') and not bool_or(status = 'ok')}
+  - name: quarantined
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The store was quarantined in the run (fetch status crashed: in flight in two attempts of its crawl that died) and
+      no attempt was ok. One store's problem, not the platform's: left out of the ok rates.
+    required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'crashed') and not bool_or(status = 'ok')}
+  - name: read_all
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      An ok attempt read the whole catalog.
+    required: true
+    customProperties:
+    - {property: expression, value: bool_or(status = 'ok' and not partial)}
+    - {property: default, value: false}
+  - name: partial
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The run's ok attempts all read only part of the catalog (stg_fetches.partial), none of it whole. Still ok for the
+      ok rates when it brought back products.
+    required: true
+    customProperties:
+    - {property: expression, value: ok and not read_all}
+  - name: last_partial_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why the latest attempt that read part of the catalog did so, whatever the others read.
+    customProperties:
+    - {property: measure, value: {last: error, by: [fetched_at], where: [gives_partial_reason]}}
+  - name: partial_reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, for a partial run (the latest partial ok attempt's stg_fetches.error); null otherwise.
+    customProperties:
+    - {property: expression, value: case when ok and not read_all then last_partial_reason end}
+  - name: last_challenge
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The edge that challenged the latest challenged attempt, whether or not another was ok.
+    customProperties:
+    - {property: measure, value: {last: challenge, by: [fetched_at], where: [has challenge]}}
+  - name: challenge
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      No attempt was ok and an edge answered a failed one with a challenge: the edge of the latest such attempt
+      (stg_fetches.challenge). Null otherwise.
+    customProperties:
+    - {property: expression, value: case when not ok then last_challenge end}
+# One row per roaster the lake has a fetch of: its last runs, counted as runs and not as attempts (int_roaster_runs).
+- name: int_roaster_fetch_history
+  physicalName: int_roaster_fetch_history
+  physicalType: table
+  description: >-
+    One row per roaster the lake has a fetch of: how its last max_failures runs went, and the first that read a catalog.
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: recent_runs
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of its last max_failures (3) runs there are.
+    required: true
+    customProperties:
+    - {property: expression, value: count(*) filter (where runs_back <= $max_failures)}
+  - name: recent_failures
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many of those had no ok fetch.
+    required: true
+    customProperties:
+    - {property: expression, value: count(*) filter (where runs_back <= $max_failures and not ok)}
+  - name: last_fetch
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When it was last tried.
+    customProperties:
+    - {property: measure, value: {max: last_at}}
+  - name: first_catalog_run
+    logicalType: date
+    physicalType: date
+    description: >-
+      The first run that read a catalog there (an ok fetch with products); null when none did.
+    customProperties:
+    - {property: measure, value: {min: run_date, where: [read_catalog]}}
+# One row per roaster a fetch ever read: its newest ok one, with its coffee count (int_fetches). Two in the same second:
+# the later batch id.
+- name: int_last_ok_fetch
+  physicalName: int_last_ok_fetch
+  physicalType: table
+  description: >-
+    One row per roaster a fetch ever read: its newest ok one.
+  customProperties:
+  - {property: source, value: int_fetches}
+  - {property: filter, value: status = 'ok'}
+  - {property: latest, value: {key: [roaster_id], order: [fetched_at desc, batch_id desc]}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    description: >-
+      The run it was in.
+  - name: batch_id
+    description: >-
+      Its write batch.
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When.
+  - name: products
+    description: >-
+      Products it read.
+  - name: coffees
+    description: >-
+      How many are coffee, as its crawl recorded or the build counts (int_fetches).
+- name: int_site_probes
+  physicalName: int_site_probes
+  physicalType: table
+  description: >-
+    One row per probe that says something about its site: stg_probes without the ones a pause or an unreadable
+    robots.txt stopped. Those (http_429, http_430, pause_<code>: discover._refused) are no answer, so they don't
+    count as probes and the next probe run tries the roaster again.
+  customProperties:
+  - {property: source, value: stg_probes}
+  - property: filter
+    value: >-
+      status not in ('robots_unavailable', 'http_429', 'http_430') and not starts_with(status, 'pause_')
+  - property: promises
+    value:
+      primaryKey: {severity: warning, reason: 'two probes of a roaster may share a second, as in stg_probes, which has
+          no batch_id to tell them apart by'}
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster probed.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: probed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: status
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ok, or how the site failed.
+  - name: final_host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The host an ok probe ended at.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+
+# One row per roaster an ok probe reached: the newest one (int_site_probes).
+- name: int_last_good_probe
+  physicalName: int_last_good_probe
+  physicalType: table
+  description: >-
+    One row per roaster an ok probe reached: the newest one, and of two in one second the first by host and platform.
+  customProperties:
+  - {property: source, value: int_site_probes}
+  - {property: filter, value: status = 'ok'}
+  - {property: latest, value: {key: [roaster_id], order: [probed_at desc, final_host, platform]}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: probed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When.
+  - name: final_host
+    description: >-
+      The host it ended at: its store's (macro host_key).
+  - name: platform
+    description: >-
+      The platform it recognised.
+- name: int_last_probe
+  physicalName: int_last_probe
+  physicalType: table
+  description: >-
+    One row per roaster probed: its newest probe, ok or not. Of two in one second, the first by status.
+  customProperties:
+  - {property: source, value: int_site_probes}
+  - {property: latest, value: {key: [roaster_id], order: [probed_at desc, status]}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: probed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When.
+  - name: status
+# One row per roaster of the registry: where its store is and what runs it, as its last ok probe found it, else as the
+# seed list recorded it. A failed probe never erases a host or a platform already known; only the fetch history decides
+# that a store is out of reach (dec_roaster_crawl).
+- name: int_roaster_sites
+  physicalName: int_roaster_sites
+  physicalType: table
+  description: >-
+    One row per roaster of the registry: its store's host and platform, as the last ok probe or else the seed list has
+    them, and its newest probe.
+  customProperties:
+  - {property: source, value: int_registry}
+  - property: joins
+    value:
+      good_probe:
+        model: int_last_good_probe
+        'on': {roaster_id: roaster_id}
+      probe:
+        model: int_last_probe
+        'on': {roaster_id: roaster_id}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster (int_registry).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's host; the roaster_id when neither gives one.
+    required: true
+    customProperties:
+    - {property: from, value: good_probe.final_host}
+    - {property: default, value: [{column: seed_host}, {column: roaster_id}]}
+  - name: host_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its host as one store's key (macro host_key).
+    required: true
+    customProperties:
+    - {property: expression, value: host_key(host)}
+  - name: id_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster_id as such a key; it differs from the roaster_id only when that isn't normalized.
+    required: true
+    customProperties:
+    - {property: expression, value: host_key(roaster_id)}
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's platform; http_<code> for a site that answered only with an error, null when unknown.
+    customProperties:
+    - {property: from, value: good_probe.platform}
+    - {property: default, value: {column: seed_platform}}
+  - name: probed_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      Its newest probe in the lake; null when none is.
+    customProperties:
+    - {property: from, value: probe.probed_at}
+  - name: last_probed
+    logicalType: date
+    physicalType: date
+    description: >-
+      The day of its newest probe.
+    customProperties:
+    - {property: expression, value: cast(probed_at as date)}
+    - {property: default, value: {column: seed_probed}}
+  - name: probe_status
+    description: >-
+      What that probe found, ok or how the site failed.
+    customProperties:
+    - {property: from, value: probe.status}
+- name: int_listed_tags
+  physicalName: int_listed_tags
+  physicalType: table
+  description: >-
+    One row per tag of a product in one of the lake's records, as the store sent it.
+  customProperties:
+  - {property: source, value: snapshots}
+  - {property: elements, value: {of: tags, element: raw_tag, position: place}}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: batch_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: product_id
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: place
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Its place in the product's list, from 1.
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: raw_tag
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The tag, not decoded; null where the store sent none in the list.
+- name: int_escaped_tags
+  physicalName: int_escaped_tags
+  physicalType: table
+  description: >-
+    One row per distinct tag in the lake that holds a '&', with its HTML character references decoded
+    (macros/html_entities.sql). Tags are decoded here and nowhere else, each once: a few thousand of them, where the
+    snapshots repeat them in every run.
+  customProperties:
+  - {property: source, value: int_listed_tags}
+  - {property: filter, value: "contains(raw_tag, '&')"}
+  - {property: grain, value: [raw_tag]}
+  properties:
+  - name: raw_tag
+    description: >-
+      The tag as the lake has it.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: tag
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The tag decoded; the same text when nothing in it was a reference.
+    required: true
+    customProperties:
+    - {property: expression, value: decode_html_entities(raw_tag)}
+- name: int_tag_map
+  physicalName: int_tag_map
+  physicalType: table
+  description: >-
+    One row, always: int_escaped_tags as one map, to look a product's tags up in (macro decode_tags_with).
+  customProperties:
+  - {property: source, value: int_escaped_tags}
+  - {property: grain, value: []}
+  properties:
+  - name: escaped_tags
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      How many tags the map holds.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: tag_map
+    logicalType: object
+    physicalType: 'map(varchar, varchar)'
+    description: >-
+      A tag as the lake has it to its decoded form; null when no tag has a '&'.
+    customProperties:
+    - property: expression
+      value: >-
+        map_from_entries(list(struct_pack(k := raw_tag, v := tag) order by raw_tag))
+- name: int_snapshots
+  physicalName: int_snapshots
+  physicalType: table
+  description: >-
+    One row per roaster, counted run and product: what the store listed at the fetch that counts for the week, with
+    prices in USD only, tags decoded, and a bag the store doesn't call sold out read as available. Tags are decoded
+    here, since some stores' APIs return them HTML-escaped; the lake keeps the raw value, and input_hash stays over
+    it, so stored verdicts and enrichments still join. payload_hash is fetch metadata of the lake (real changes,
+    repeated fetches) and in no mart.
+  customProperties:
+  - {property: source, value: snapshots}
+  - property: joins
+    value:
+      run: {model: int_runs, 'on': {roaster_id: roaster_id, run_date: run_date}}
+      of_registry: {model: int_registry, 'on': {roaster_id: roaster_id}}
+      of_tags: {model: int_tag_map, 'on': {}}
+  - {property: filter, value: batch_id = run.batch_id}
+  properties:
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product: <roaster domain>:<store product id>.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - {property: expression, value: "roaster_id || ':' || product_id"}
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    required: true
+  - name: product_id
+    logicalType: string
+    physicalType: varchar
+    required: true
+  - name: handle
+    logicalType: string
+    physicalType: varchar
+  - name: url
+    logicalType: string
+    physicalType: varchar
+  - name: title
+    logicalType: string
+    physicalType: varchar
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+  - name: vendor
+    logicalType: string
+    physicalType: varchar
+  - name: product_type
+    logicalType: string
+    physicalType: varchar
+  - name: tags
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      The store's tags.
+    items: {logicalType: string}
+    customProperties:
+    - property: expression
+      value: >-
+        decode_tags_with(src.tags, of_tags.tag_map)
+  - name: image
+    logicalType: string
+    physicalType: varchar
+  - name: body_hash
+    logicalType: string
+    physicalType: varchar
+  - name: variants
+    logicalType: array
+    physicalType: 'STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]'
+    description: >-
+      Each bag size or option: variant id, title, price as the store states it (price_usd: the name predates currency),
+      grams where known, availability, and currency: the price's currency as the store states it (ISO 4217), null when
+      the store states none and before raw 1.6.0. dbt publishes USD prices only.
+    items: {logicalType: object}
+    customProperties:
+    - property: expression
+      value: >-
+        cleaned_variants(src.variants, of_registry.country)
+  - name: published_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+    description: >-
+      When the fetch started (UTC).
+    customProperties:
+    - {property: from, value: run.fetched_at}
+  - name: input_hash
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Everything the classifier and the extraction rules read (macro product_input_hash).
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        product_input_hash(title, product_type, src.tags, body_hash,
+        list_transform(src.variants, lambda v: v.grams))
+  - name: grams_key
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Everything the bag-weight rules read (macro variant_grams_key): the title, description hash, raw tags, handle, and
+      each option's title, stated price and stored grams. int_variant_grams runs once per value.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        variant_grams_key(title, body_hash, src.tags, handle, list_transform(src.variants,
+        lambda v: struct_pack(title := v.title, price := v.price_usd, grams := v.grams)))
+# One row per product version (input_hash) of int_snapshots: the title, type, tags, bag sizes and description that the
+# classifier and the extraction rules read, which every record of the version shares.
+- name: int_product_versions
+  physicalName: int_product_versions
+  physicalType: table
+  description: >-
+    One row per product version (input_hash) the counted runs hold: the title, type, tags, bag sizes and description
+    hash that every record of the version shares.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: latest, value: {key: [input_hash], order: [coffee_id, run_date]}}
+  properties:
+  - name: input_hash
+    description: >-
+      The version's key (macro product_input_hash).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+  - name: product_type
+  - name: tags
+  - name: body_hash
+  - name: grams
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      Each variant's bag size in grams as the crawler read it, in the store's order.
+    items: {logicalType: integer}
+    customProperties:
+    - {property: expression, value: 'list_transform(variants, lambda v: v.grams)'}
+- name: int_product_inputs
+  physicalName: int_product_inputs
+  physicalType: table
+  description: >-
+    One row per distinct product version (input_hash: title, type, tags, bag sizes and description), with the
+    description's text. What int_products runs the classifier and the extraction rules over, once per version.
+  customProperties:
+  - {property: source, value: int_product_versions}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
+  properties:
+  - name: input_hash
+    description: >-
+      Everything the classifier and the extraction rules read (macro product_input_hash).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+    description: >-
+      The product's title.
+  - name: product_type
+  - name: tags
+    description: >-
+      The store's tags, HTML entities decoded (int_snapshots.tags).
+  - name: body_hash
+    description: >-
+      The description's hash (raw bodies).
+  - name: grams
+    description: >-
+      Each variant's stored bag size in grams, where known.
+  - name: body_text
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The description as text; null when the lake holds no body for the hash.
+    customProperties:
+    - {property: from, value: of_body.body_text}
+- name: int_owner_filters
+  physicalName: int_owner_filters
+  physicalType: table
+  description: >-
+    One row, always: the owner's keyword filters (stg_prefilter) as one list.
+  customProperties:
+  - {property: source, value: stg_prefilter}
+  - {property: grain, value: []}
+  properties:
+  - name: filters
+    logicalType: array
+    physicalType: 'STRUCT(phrase VARCHAR, field VARCHAR, applies BOOLEAN, baseline BOOLEAN)[]'
+    description: >-
+      Each filter, in the order of its key; an empty list when there is none.
+    items: {logicalType: object}
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        list(struct_pack(phrase := phrase, field := field, applies := applies, baseline := baseline) order by filter_key)
+    - {property: default, value: []}
+- name: int_product_rule_inputs
+  physicalName: int_product_rule_inputs
+  physicalType: table
+  description: >-
+    One row per product version (input_hash) with everything a row of int_products is made from: its text, Claude's
+    verdict and the owner's keyword filters. The filters are the same on every row: int_products keeps the rows
+    whose input here is as it was in the build in use, so a filter that is edited has every version worked out
+    again.
+  customProperties:
+  - {property: source, value: int_product_inputs}
+  - property: joins
+    value:
+      of_verdict: {model: stg_verdicts, 'on': {input_hash: input_hash}}
+      of_owner: {model: int_owner_filters, 'on': {}}
+  properties:
+  - name: input_hash
+    description: >-
+      The product version's key (macro product_input_hash).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+  - name: product_type
+  - name: tags
+  - name: grams
+  - name: body_hash
+  - name: body_text
+  - name: verdict
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Claude's label for the version (stg_verdicts), or null.
+    customProperties:
+    - {property: from, value: of_verdict.label}
+  - name: verdict_model
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The model that gave the label, or null.
+    customProperties:
+    - {property: from, value: of_verdict.model}
+  - name: filters
+    description: >-
+      The owner's keyword filters (stg_prefilter), the same on every row, so that a filter that changes has every
+      version worked out again.
+    customProperties:
+    - {property: from, value: of_owner.filters}
+# One row per product (coffee_id): its latest record in int_snapshots, with the run of its first one. Everything that
+# asks what a product is now, or since when it is known, reads this: the catalog, the bag weights, the flags, the
+# owner's list of products and the release's changes.
+- name: int_latest_records
+  physicalName: int_latest_records
+  physicalType: table
+  description: >-
+    One row per product (coffee_id), coffee or not: its latest record, with int_snapshots' columns and the run of its
+    first one. Every "what is it now" and "since when is it known" reads this.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: latest, value: {key: [coffee_id], order: [run_date desc]}}
+  properties:
+  - name: coffee_id
+    description: >-
+      <roaster domain>:<store product id> (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+  - name: roaster_id
+  - name: product_id
+  - name: handle
+  - name: url
+  - name: title
+  - name: platform
+  - name: vendor
+  - name: product_type
+  - name: tags
+  - name: image
+  - name: body_hash
+  - name: variants
+  - name: published_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: input_hash
+  - name: grams_key
+    required: true
+  - name: first_record
+    logicalType: date
+    physicalType: date
+    description: >-
+      The run the product was first recorded in, whether or not it counted as coffee then.
+    required: true
+    customProperties:
+    - {property: expression, value: min(run_date) over (partition by coffee_id)}
+# One row per bag (variant) of each product's record in int_snapshots: the one place the nested variants are taken
+# apart. The catalog's prices read the latest record's bags, and the price events every run's.
+- name: int_snapshot_variants
+  physicalName: int_snapshot_variants
+  physicalType: table
+  description: >-
+    One row per product, run and bag: int_snapshots' variants, each on a row of its own, in the store's order.
+  customProperties:
+  - {property: source, value: int_snapshots}
+  - {property: elements, value: {of: variants, position: position}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The product (int_snapshots.coffee_id).
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: run_date
+    description: >-
+      The run that recorded it.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The bag's place in the store's list, from 1: how int_variant_grams' grams are matched to it.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: roaster_id
+  - name: fetched_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: input_hash
+  - name: variant_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The store's id of the bag, unique within the product's record.
+    customProperties:
+    - {property: expression, value: 'variants[position].variant_id'}
+  - name: title
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The product's title as listed.
+    customProperties:
+    - {property: expression, value: 'variants[position].title'}
+  - name: price_usd
+    logicalType: number
+    physicalType: double
+    description: >-
+      Its price when it is in US dollars, else null (macro cleaned_variants).
+    customProperties:
+    - {property: expression, value: 'variants[position].price_usd'}
+  - name: grams
+    logicalType: integer
+    physicalType: integer
+    description: >-
+      Its weight as the crawler read it; int_coffee_variants has the rules' reading.
+    customProperties:
+    - {property: expression, value: 'variants[position].grams'}
+  - name: available
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether the store has it; true when the store doesn't say.
+    required: true
+    customProperties:
+    - {property: expression, value: 'variants[position].available'}
+  - name: currency
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The price's currency as the store states it; null when it states none.
+    customProperties:
+    - {property: expression, value: 'variants[position].currency'}
+  - name: is_usd
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      Whether its price is in US dollars.
+    required: true
+    customProperties:
+    - {property: expression, value: 'variants[position].is_usd'}
+- name: int_variant_grams_inputs
+  physicalName: int_variant_grams_inputs
+  physicalType: table
+  description: >-
+    One row per distinct input of the bag-weight rules (grams_key) among each coffee's latest run: what
+    coffeedata.bag_weight reads. Its grain differs from int_product_inputs (input_hash), which leaves out the
+    options' titles and prices, the tags' order and the handle. Older runs' grams are never used, so they aren't
+    worked out again.
+  customProperties:
+  - {property: source, value: int_latest_records}
+  - {property: latest, value: {key: [grams_key], order: [coffee_id]}}
+  - property: joins
+    value:
+      of_body: {model: stg_bodies, 'on': {body_hash: body_hash}}
+  properties:
+  - name: grams_key
+    description: >-
+      int_snapshots.grams_key (macro variant_grams_key).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: title
+  - name: body_text
+    logicalType: string
+    physicalType: varchar
+    customProperties:
+    - {property: from, value: of_body.body_text}
+  - name: tags
+  - name: handle
+  - name: variants
+    logicalType: array
+    physicalType: 'STRUCT(title VARCHAR, price DOUBLE, grams INTEGER)[]'
+    description: >-
+      Each option's title, price as the store states it, and the grams the crawler stored.
+    items: {logicalType: object}
+    customProperties:
+    - property: expression
+      value: >-
+        list_transform(src.variants, lambda v: struct_pack(title := v.title, price := v.price, grams := v.grams))

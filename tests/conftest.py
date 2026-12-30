@@ -97,6 +97,8 @@ def pytest_configure(config):
     """Every row written to a lake during the tests (Lake.write, which write_partition and the writers go through)
     has the columns its contract requires, so a fixture row no writer would write fails at the write, not only in a
     dbt build's not_null test. Installed once, before any fixture of any scope runs."""
+    config.addinivalue_line("markers", "dbt_second: in a file of DBT_SECOND, CI's second dbt part")
+    config.addinivalue_line("markers", "dbt_third: in a file of DBT_THIRD, CI's third dbt part")
     Lake.write = _checked_write  # type: ignore[method-assign]
 
 
@@ -132,10 +134,32 @@ def fixture_items(roasters):
     return recorded_items(roasters)
 
 
+# The files whose dbt tests CI runs in its second and third dbt part (the `dbt_second` and `dbt_third` markers; the
+# Makefile's PART). The other dbt tests are the first part, so a new file is always in one of the three. By whole
+# files, split so that the parts take about as long.
+DBT_SECOND = {"test_quality.py"}
+DBT_THIRD = {
+    "test_admin_browser.py",
+    "test_chain.py",
+    "test_connectors.py",
+    "test_crawl_slo.py",
+    "test_dq_rules.py",
+    "test_drafts.py",
+    "test_flags.py",
+    "test_reproducible.py",
+    "test_verdict.py",
+}
+
+
 def pytest_collection_modifyitems(items):
     """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
-    `make test-dbt` selects."""
+    `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`, of one in DBT_THIRD
+    `dbt_third`."""
     for item in items:
+        if item.path.name in DBT_SECOND:
+            item.add_marker(pytest.mark.dbt_second)
+        if item.path.name in DBT_THIRD:
+            item.add_marker(pytest.mark.dbt_third)
         if "dbt_installed" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.dbt)
 
@@ -171,24 +195,6 @@ def no_network(monkeypatch):
     from .smoke import block_network
 
     block_network(monkeypatch)
-
-
-@pytest.fixture(autouse=True, scope="session")
-def _own_dbt_target(tmp_path_factory):
-    """Under pytest-xdist (`pytest -n`), each worker gets its own dbt target and log folders: a `coffeedata build`
-    in two workers at once would otherwise overwrite each other's run_results.json in the checkout's dbt/target."""
-    if not os.environ.get("PYTEST_XDIST_WORKER"):
-        yield
-        return
-    from coffeedata import cli
-
-    target = tmp_path_factory.getbasetemp() / "dbt-target"
-    mp = pytest.MonkeyPatch()
-    mp.setenv("DBT_TARGET_PATH", str(target))
-    mp.setenv("DBT_LOG_PATH", str(tmp_path_factory.getbasetemp() / "dbt-logs"))
-    mp.setattr(cli, "DBT_TARGET", target)
-    yield
-    mp.undo()
 
 
 @pytest.fixture(scope="session")

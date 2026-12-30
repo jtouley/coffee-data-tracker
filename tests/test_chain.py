@@ -289,7 +289,7 @@ class Reached(Exception):
 def commands(lake, monkeypatch):
     """The three commands with their work replaced by `Reached`, as the Cloud Run jobs configure them, long after
     the deadline (so nothing waits). Returns run(command, COFFEEDATA_AFTER_JOB's value or None)."""
-    from coffeedata import quality, verdict
+    from coffeedata import build, quality, verdict
 
     def reached(*a, **k):
         raise Reached
@@ -298,7 +298,7 @@ def commands(lake, monkeypatch):
     monkeypatch.setattr(verdict, "require", lambda *a: True)
     monkeypatch.setattr(verdict, "collect", reached)
     monkeypatch.setattr(quality, "latest_run", reached)
-    monkeypatch.setattr(cli, "dbt_build", reached)
+    monkeypatch.setattr(build, "make", reached)
     monkeypatch.setattr(cli, "_today", lambda: TUESDAY)
     monkeypatch.setattr(chain, "_utc_now", lambda: datetime(2026, 11, 3, 9, 0, tzinfo=UTC))
     monkeypatch.setattr(chain, "UNREADABLE_WAITS", ())

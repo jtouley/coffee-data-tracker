@@ -2,9 +2,9 @@
 {% set data = changes %}
 <h2 class="section group-title" id="changes">Changes</h2>
 {% if not data.recorded %}
-  <p class="answer">Not recorded for this build</p><p class="body">Build {{ build }} has no <code>release_changes</code> ops table. Builds write it from #124 on.</p>
+  <p class="answer">Not recorded for this build</p><p class="body">Build {{ build | short }} has no <code>release_changes</code> ops table. Builds write it from #124 on.</p>
 {% elif not data.total %}
-  <p class="answer">No changes</p><p class="body">Build {{ build }}’s public tables are the same as the release served when it was built: <code>release_changes</code> has no rows.</p>
+  <p class="answer">No changes</p><p class="body">Build {{ build | short }}’s public tables are the same as the release served when it was built: <code>release_changes</code> has no rows.</p>
 {% else %}
   {% set by = {} %}
   <p class="answer">{{ n(data.total) }} rows change{% if data.unexplained %} · <span class="unexplained">{{ n(data.unexplained) }} unexplained</span>{% else %} · none unexplained{% endif %}</p>

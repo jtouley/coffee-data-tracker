@@ -1,0 +1,70 @@
+# The private importers project as covenant (github.com/jtouley/covenant) sees it: a project of its own, whose build
+# `coffeedata importer-build` starts (src/coffeedata/private_build.py). Paths are the checkout's:
+# `covenant --root . --config dbt_importers/covenant.yaml check`.
+version: 1
+name: coffeedata_importers
+contracts: ["dbt_importers/contracts/*.odcs.yaml"]
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+dbt: dbt_importers
+seeds: {files: dbt_importers/lists}  # written by `make contracts` from importer_rules.vocabulary()
+raw: {dir: null, read: typed}  # checked, with no table of its own: stg_importer_lots reads it
+handwritten: allow
+enum_severity: error
+required:
+  contract: [description.purpose, description.usage, description.limitations]
+  table: [description]
+custom_properties: [audience, consumers, lakeGlob, producer]
+layers:
+  staging: {dir: staging, reads_lake: true}
+  intermediate: {dir: intermediate}
+  marts: {dir: marts}
+contracted_layers: []
+build:
+  only_into: [build/importers.duckdb, build/importers-build]  # never a public database, by hand or by covenant
+  private: true  # what dbt says can quote a lot's value, so it stays in a file
+  tests: with  # what reads a model whose check failed isn't built: no database is kept then
+  unit_tests: false  # the tests run them (importers.build(unit_tests=True))
+  packages: [coffeedata]  # its Python models' code
+  command: coffeedata importer-build
+# The package's code that a contract may name under `transform`: covenant writes the dbt model that calls it.
+transforms:
+  stated: "coffeedata.importers:stated_row"  # the code the weekly snapshot checks a page with
+# What the contracts call by name: macros of the project (macros/rule_helpers.sql, macros/reading_rules.sql).
+rules:
+  strip: {arguments: [VARCHAR], returns: VARCHAR, macro: strip, description: "Text without whitespace at either end"}
+  lines: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: lines, description: "A text's non-empty lines"}
+  one_value: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: one_value, description: "The one value a list agrees on"}
+  process_kind: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: VARCHAR, macro: process_kind, description: "One process in the catalog's terms"}
+  month_range: {arguments: [BIGINT, BIGINT], returns: "VARCHAR[]", macro: month_range, description: "The months from one to another"}
+  month_index: {arguments: [VARCHAR], returns: INTEGER, macro: month_index, description: "A month word's place"}
+  label_parts: {arguments: [VARCHAR, VARCHAR], returns: "VARCHAR[]", macro: label_parts, description: "A line's parts, split where a label can start"}
+  unpunctuated: {arguments: [VARCHAR], returns: VARCHAR, macro: unpunctuated, description: "A value without trailing punctuation"}
+  unlabelled_lines: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: unlabelled_lines, description: "The tags that aren't a label"}
+  catalog_varieties: {arguments: ["VARCHAR[]", "MAP(VARCHAR, VARCHAR)", BOOLEAN], returns: "VARCHAR[]", macro: catalog_varieties, description: "The catalog's spelling of the varieties matched"}
+  names_indonesia: {arguments: [VARCHAR, VARCHAR], returns: BOOLEAN, macro: names_indonesia, description: "Whether an origin or name speaks of Indonesia"}
+  metres: {arguments: [VARCHAR], returns: INTEGER, macro: metres, description: "A figure of metres"}
+  comma_metres: {arguments: [VARCHAR], returns: INTEGER, macro: comma_metres, description: "A figure of metres with thousands commas"}
+  altitude_fits: {arguments: [INTEGER, INTEGER], returns: BOOLEAN, macro: altitude_fits, description: "Whether an altitude is one coffee grows at"}
+  month_context: {arguments: [VARCHAR], returns: BOOLEAN, macro: month_context, description: "Whether a lone may stands where a month can"}
+  first_grower_part: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: VARCHAR, macro: first_grower_part, description: "The first part of a name with a grower's word"}
+  certification_list: {arguments: [BOOLEAN, BOOLEAN, BOOLEAN], returns: "VARCHAR[]", macro: certification_list, description: "The certifications that hold"}
+  title_lot_number: {arguments: [VARCHAR, VARCHAR, VARCHAR], returns: VARCHAR, macro: title_lot_number, description: "The lot number a title gives"}
+  warehouse_parts: {arguments: [VARCHAR, VARCHAR, VARCHAR], returns: 'STRUCT("part" VARCHAR, "name" VARCHAR)[]', macro: warehouse_parts, description: "The title's parts that name a warehouse"}
+  agreed_warehouse: {arguments: ['STRUCT("part" VARCHAR, "name" VARCHAR)[]', "VARCHAR[]", VARCHAR, VARCHAR], returns: VARCHAR, macro: agreed_warehouse, description: "The warehouse title and labels agree on"}
+  labelled_countries: {arguments: ["VARCHAR[]", "MAP(VARCHAR, VARCHAR)"], returns: "VARCHAR[]", macro: labelled_countries, description: "Each labelled origin's country"}
+  has_word: {arguments: [VARCHAR, VARCHAR], returns: BOOLEAN, macro: has_word, description: "Whether a text has a word of its own"}
+  process_tags: {arguments: ["VARCHAR[]", VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: "VARCHAR[]", macro: process_tags, description: "The tags that are a process word and nothing else"}
+  process_kinds_of: {arguments: ["VARCHAR[]", VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: "VARCHAR[]", macro: process_kinds_of, description: "Each text's process"}
+  free_kinds: {arguments: [VARCHAR, "VARCHAR[]", VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: "VARCHAR[]", macro: free_kinds, description: "The processes title and tags name"}
+  variety_matches: {arguments: ["VARCHAR[]", VARCHAR], returns: "VARCHAR[]", macro: variety_matches, description: "The varieties the labels name"}
+  variety_unknown: {arguments: ["VARCHAR[]", VARCHAR, VARCHAR], returns: BOOLEAN, macro: variety_unknown, description: "Whether a label names an unknown variety"}
+  any_matches: {arguments: ["VARCHAR[]", VARCHAR, VARCHAR], returns: BOOLEAN, macro: any_matches, description: "Whether a text fits either pattern"}
+  any_has: {arguments: ["VARCHAR[]", VARCHAR], returns: BOOLEAN, macro: any_has, description: "Whether a text fits a pattern, case and all"}
+  unknown_certification: {arguments: ["VARCHAR[]", VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: BOOLEAN, macro: unknown_certification, description: "Whether a certification label holds unknown words"}
+  claimed: {arguments: ["VARCHAR[]", "VARCHAR[]", VARCHAR, VARCHAR], returns: BOOLEAN, macro: claimed, description: "Whether a certification is claimed"}
+  stated_process: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR], returns: VARCHAR, macro: stated_process, description: "The process words of a name"}
+  grade_forms: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: grade_forms, description: "Grade words in one form each"}
+  first_of_each: {arguments: ["VARCHAR[]"], returns: "VARCHAR[]", macro: first_of_each, description: "Each word once"}
+  screen_range: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: screen_range, description: "The one screen size range"}
+  farm_named: {arguments: [VARCHAR, VARCHAR, VARCHAR], returns: BOOLEAN, macro: farm_named, description: "Whether a name calls a farm after a region"}
+sql_functions: [concat_ws, list, string_split, string_split_regex, regexp_extract_all, regexp_split_to_array, regexp_escape, array_to_string, list_position, chr, list_concat, list_bool_or, list_value, map_from_entries, flatten, range, struct_pack]

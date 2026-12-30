@@ -1,107 +1,31 @@
-"""The ODCS contract (contracts/public-catalog.odcs.yaml) is the definition of the public tables; dbt enforces it.
-
-These tests fail when the two disagree, so a change to a public table starts in the contract: columns and types
-(dbt's enforced contract), required and key columns (not_null constraints and tests, unique tests), allowed values
-(accepted_values), the quality rules (each names the dbt test that enforces it) and the thresholds (dbt vars).
-Both the contract and the ODPS product file must also be valid against Bitol's published JSON schemas.
+"""What only this repository can say of the public contract (contracts/public-catalog.odcs.yaml). covenant writes dbt's
+contracts and tests of the public tables from it and checks both, with the product that serves them
+(tests/test_generated_models.py); these hold the numbers the contract states to the dbt vars its rules use, and what
+its context tells an AI agent.
 """
 
-import json
 from pathlib import Path
 
-import jsonschema
-import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent
 CONTRACTS = ROOT / "contracts"
 ODCS = yaml.safe_load((CONTRACTS / "public-catalog.odcs.yaml").read_text())
-ODPS = yaml.safe_load((CONTRACTS / "coffee-data.odps.yaml").read_text())
-DBT_MODELS = {m["name"]: m for m in yaml.safe_load((ROOT / "dbt/models/schema.yml").read_text())["models"]}
 DBT_VARS = yaml.safe_load((ROOT / "dbt/dbt_project.yml").read_text())["vars"]
 
 
-def _validator(name: str):
-    schema = json.loads((CONTRACTS / "schemas" / name).read_text())
-    return jsonschema.validators.validator_for(schema)(schema)
+def test_only_the_product_names_its_contract():
+    assert "dataProduct" not in ODCS  # ODCS v3.1.0 deprecated it: the ODPS output port is the only link
 
 
-@pytest.mark.parametrize(
-    "doc, schema",
-    [(ODCS, "odcs-json-schema-v3.2.0.json"), (ODPS, "odps-json-schema-v1.1.0.json")],
-    ids=["odcs", "odps"],
-)
-def test_documents_follow_the_bitol_standards(doc, schema):
-    v = _validator(schema)
-    assert [e.message for e in v.iter_errors(doc)] == []
-    assert list(v.iter_errors(doc | {"apiVersion": "v9.9.9"}))  # the validator does catch a bad document
-
-
-def test_the_product_serves_this_contract():
-    # The ODPS output port is the only link between product and contract: ODCS deprecated dataProduct in v3.1.0.
-    assert [p["contractId"] for p in ODPS["outputPorts"]] == [ODCS["id"]]
-    assert [p["version"] for p in ODPS["outputPorts"]] == [ODCS["version"]]  # a breaking change bumps both
-    assert "dataProduct" not in ODCS
-
-
-def _tests(cols: list) -> dict[str, list]:
-    """dbt column tests by column name: plain names, and {test_name: config} for configured ones."""
-    out: dict[str, list] = {}
-    for c in cols:
-        out[c["name"]] = [t if isinstance(t, str) else next(iter(t)) for t in c.get("data_tests") or []]
-    return out
-
-
-@pytest.mark.parametrize("obj", ODCS["schema"], ids=lambda o: o["name"])
-def test_dbt_enforces_each_table_as_contracted(obj):
-    model = DBT_MODELS[obj["name"]]
-    assert (model.get("config") or {}).get("contract") == {"enforced": True}
-    dbt_cols = [(c["name"], c["data_type"]) for c in model["columns"]]
-    assert dbt_cols == [(p["name"], p["physicalType"]) for p in obj["properties"]], "columns or types differ"
-
-    tests = _tests(model["columns"])
-    constraints = {c["name"]: [k["type"] for k in c.get("constraints") or []] for c in model["columns"]}
-    keys = sorted(
-        (p for p in obj["properties"] if p.get("primaryKey")), key=lambda p: p["primaryKeyPosition"]
-    )
-    for p in obj["properties"]:
-        if p.get("required"):
-            assert "not_null" in tests[p["name"]], f"{p['name']} is required by the contract"
-        # A required column is also NOT NULL in the table, so DuckDB refuses a null while building it.
-        assert ("not_null" in constraints[p["name"]]) == bool(p.get("required")), p["name"]
-        if p.get("unique"):
-            assert "unique" in tests[p["name"]], f"{p['name']} is unique by the contract"
-        if p.get("enum"):
-            accepted = next(
-                t["accepted_values"]
-                for t in next(c for c in model["columns"] if c["name"] == p["name"])["data_tests"]
-                if isinstance(t, dict) and "accepted_values" in t
-            )
-            assert sorted(accepted["arguments"]["values"]) == sorted(e["value"] for e in p["enum"])
-    if (
-        len(keys) > 1
-    ):  # a composite key: the grain test (dbt/tests/generic/grain.sql) over exactly its columns
-        grain = [t["grain"]["arguments"] for t in model.get("data_tests") or [] if "grain" in t]
-        assert [sorted(g["columns"]) for g in grain] == [sorted(k["name"] for k in keys)], "composite key"
-        assert not any(g.get("nullable") for g in grain), "a key column of a public table is never null"
-
-
-@pytest.mark.parametrize("obj", ODCS["schema"], ids=lambda o: o["name"])
-def test_dbt_describes_each_table_in_the_contracts_words(obj):
-    """dbt's descriptions of a public table and its columns (dbt docs, the manifest) are the contract's, word for
-    word, so the two can't drift: change the contract first, then copy the text into dbt/models/schema.yml."""
-    model = DBT_MODELS[obj["name"]]
-    assert model["description"] == obj["description"]
-    assert {c["name"]: c.get("description") for c in model["columns"]} == {
-        p["name"]: p["description"] for p in obj["properties"]
+def test_no_promise_of_a_public_table_only_warns():
+    """covenant writes dbt's tests of each promise (keys, required columns, allowed values, foreign keys). A public
+    table asks for none of the two ways to weaken one: every failure holds the release back."""
+    said = [o for obj in ODCS["schema"] for o in (obj, *obj["properties"])]
+    assert not {p["property"] for o in said for p in o.get("customProperties") or []} & {
+        "promises",
+        "keyMayBeEmpty",
     }
-
-
-def test_quality_rules_name_dbt_tests_that_exist():
-    rules = [q for obj in ODCS["schema"] for q in obj.get("quality") or []]
-    assert rules
-    for q in rules:
-        assert q["engine"] == "dbt" and (ROOT / "dbt" / q["implementation"]).is_file(), q["implementation"]
 
 
 def test_thresholds_are_the_ones_dbt_uses():
@@ -113,6 +37,24 @@ def test_thresholds_are_the_ones_dbt_uses():
         assert custom[var] == DBT_VARS[var], var
     sla = {p["property"]: p for p in ODCS["slaProperties"]}
     assert (sla["latency"]["value"], sla["latency"]["unit"]) == (DBT_VARS["max_run_age_days"], "d")
+
+
+def test_a_release_is_compared_on_the_columns_its_contract_takes():
+    """The dbt var compared_columns, by which a column the served release lacks is reported, names each column that
+    rpt_previous_* take of it, and no other."""
+    reports = yaml.safe_load((CONTRACTS / "models/reports.odcs.yaml").read_text())["schema"]
+    source = {
+        t["name"]: next(p["value"] for p in t["customProperties"] if p["property"] == "source")
+        for t in reports
+    }
+    taken = {
+        source[t["name"]]["served"]: [p["name"] for p in t["properties"]]
+        for t in reports
+        if isinstance(source[t["name"]], dict)
+    }
+    assert {t: set(c) for t, c in taken.items()} == {
+        t: set(c) for t, c in DBT_VARS["compared_columns"].items()
+    }
 
 
 def test_the_ai_context_asks_questions_and_points_at_real_files():

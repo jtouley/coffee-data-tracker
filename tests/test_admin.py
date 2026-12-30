@@ -1387,6 +1387,7 @@ def test_the_shared_pager_snaps_and_clamps_a_hand_edited_offset():
     from jinja2 import Environment, FileSystemLoader
 
     env = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / "admin" / "templates"))
+    env.filters["short"] = str  # which _macros.html names, and the pager doesn't use
     page = env.from_string(
         '{% from "_macros.html" import pager %}{% call(o) pager(at, 100, 250) %}?offset={{ o }}{% endcall %}'
     )

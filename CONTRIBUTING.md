@@ -59,14 +59,17 @@ make fmt       # ruff fix and format over src, app and tests
 - One browser test (`tests/test_app_browser.py`) drives owner setup, sign-in and Log shot → Saved → Undo at phone
   width and runs axe on each screen; it needs Node with Playwright and axe-core (`npm ci` in `tests/browser`) and is
   skipped without them, except in CI.
-- `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/`, `eval/sealed/` and
-  `contracts/schemas/`: whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
-  with `pyproject.toml`, ruff and ruff format on the Python files, and mypy over `src` and `app`. The first run
-  downloads the hook repos, so it needs network once.
+- `make lint` runs the pre-commit hooks in `.pre-commit-config.yaml` on every file except `tests/fixtures/` and `eval/sealed/`:
+  whitespace, YAML/TOML, merge-conflict, large-file and private-key checks, `uv.lock` in step
+  with `pyproject.toml`, and [covenant](https://github.com/jtouley/covenant)'s gates: ruff, ruff format, mypy, cognitive
+  complexity, the contracts with the dbt files generated from them, their versions, and dbt's SQL
+  ([the convention](docs/dbt/CONVENTION.md#11-sql-style)). The first run downloads the hook repos, so it needs network
+  once.
 - CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
-  the `tests` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
-  the lint) with `REQUIRE_BROWSER=1`. On a pull request that changes only docs, `test` and `smoke` pass on lint alone;
-  the rule is in [jtouley/shared-ci](https://github.com/jtouley/shared-ci). Run `make lint` before every push, so CI fails only on real test failures;
+  the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
+  the lint) with `REQUIRE_BROWSER=1`, in four parts at once: the tests that build with dbt, in three parts, and the
+  rest. On a pull request that changes only docs, `test` and `smoke` pass on lint alone; the rule is in
+  [jtouley/shared-ci](https://github.com/jtouley/shared-ci). Run `make lint` before every push, so CI fails only on real test failures;
   a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
 - A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
   one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or

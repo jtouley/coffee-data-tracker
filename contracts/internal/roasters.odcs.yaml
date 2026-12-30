@@ -1,0 +1,131 @@
+# Internal ODCS contract: edit it here, then run `make contracts`, which writes dbt's base model and its tests from it.
+# The file is in Git (config/roasters.csv), and a build finds it by the dbt variable config_dir (dbt/macros/lake.sql).
+# `covenant lint versions` says which version a change needs.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-internal-roasters
+version: 1.0.0
+name: Coffee Data internal roaster list contract
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    The seed list of roasters, kept in Git -> dbt (stg_roaster_seed) and the crawl's registry (registry.state_models).
+  usage: >-
+    Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public
+    catalog contract (contracts/public-catalog.odcs.yaml).
+  limitations: >-
+    A CSV file, so each value is text here and stg_roaster_seed types it. Roasters that discovery adds are in the lake's
+    registry instead.
+schema:
+- name: roaster_list
+  physicalName: roaster_list
+  physicalType: table
+  description: >-
+    The hand-kept and Overture-derived roasters the registry starts from, one row per roaster.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's name.
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its city, where the list has one.
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its state, where the list has one.
+  - name: sources
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Where the list knows it from (overture, curated), joined with +.
+  - name: locations
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its store count.
+  - name: confidence
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The source's confidence in the place (Overture), if any.
+  - name: tagged_roastery
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The source tags a place of it as a coffee roastery.
+  - name: roast_in_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A place of it is a coffee place with roast in its name.
+  - name: opted_out
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      'true' for a roaster that asked not to be crawled.
+  - name: final_host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The host the list recorded, if any.
+  - name: platform
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The platform the list recorded, if any.
+  - name: last_probed
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The day its host was last probed, if recorded.
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      ISO 3166-1 alpha-2 where the list states it: a store outside the US.
+  - name: alias_of
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Hand-checked: another roaster_id that serves the same store.
+  customProperties:
+  - property: dbtVariable
+    value: config_dir
+authoritativeDefinitions:
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/config/roasters.csv
+  type: implementation
+  description: The list
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/macros/lake.sql
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/registry.py
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_handed_files.py
+  type: implementation
+  description: Tests that a file that is missing or can't be read stops a build
+customProperties:
+- property: audience
+  value: internal
+- property: producer
+  value: the owner, by pull request
+- property: consumers
+  value:
+  - dbt (stg_roaster_seed)
+  - the crawl (registry.state_models)

@@ -119,6 +119,19 @@ def undecided(tier: str | None, reasons: list[str] | None) -> bool:
     return tier == "review" and not screen_rules.is_doubt(reasons or [])
 
 
+def tiered(features: dict[str, Any]) -> dict[str, Any]:
+    """dbt's int_screen_tiers: a screen's tier, and whether the rules leave it to Claude."""
+    from . import screen_rules
+
+    tier, reasons = screen_rules.tier(features)
+    return {
+        "tier": tier,
+        "reasons": reasons,
+        "undecided": undecided(tier, reasons),
+        "rule_version": screen_rules.RULE_VERSION,
+    }
+
+
 # --- the evidence ---------------------------------------------------------------------------------------------------
 
 

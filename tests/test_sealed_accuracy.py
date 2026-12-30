@@ -2,7 +2,7 @@
 
 It was scored once, on 2026-10-28 (eval/sealed/RESULTS.md), so it joins the floors. Two floors, both stratum-weighted
 as score_sealed.py weights them, over the 592 products the labelers didn't mark unsure:
-- what the build decides (products.decide, stg_products) from Claude's frozen verdicts on the set
+- what the build decides (products.decide, int_products) from Claude's frozen verdicts on the set
   (pred_claude-haiku-5-5.json, the model in production): a verdict counts unless the rules exclude the product;
 - the rules alone (classify.is_coffee), which decide wherever there is no verdict.
 Only totals are printed.

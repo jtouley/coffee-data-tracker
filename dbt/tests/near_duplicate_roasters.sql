@@ -13,26 +13,18 @@
 -- A resolved alias (dim_roaster.status 'alias': the same host, or a hand-checked alias_of) is no longer a duplicate:
 -- dim_coffee leaves aliases out, so what this lists is still to be decided (a rebrand whose old domain doesn't
 -- redirect is set by hand in config/roasters.csv alias_of).
-with t as (
-    select distinct roaster_id, trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g')) as title
-    from {{ ref('int_current_catalog') }}
-    where not is_wholesale and title is not null
-),
-titles as (select * from t where title <> ''),
-listed_by as (select title, count(*) as roasters from titles group by title),
-sizes as (select roaster_id, count(*) as titles from titles group by roaster_id),
-pairs as (
-    select a.roaster_id as roaster_a, b.roaster_id as roaster_b, count(*) as shared,
-           count(*) filter (where l.roasters <= {{ var('near_duplicate_rare_roasters') }}) as shared_rare
-    from titles a
-    join titles b on a.title = b.title and a.roaster_id < b.roaster_id
-    join listed_by l on l.title = a.title
-    group by all
+-- The titles are compared in ops_title_keys, and ops_shared_titles has a row for each title two roasters share
+-- (contracts/models/check-steps.odcs.yaml).
+with pairs as (
+    select roaster_a, roaster_b, count(*) as shared,
+           count(*) filter (where roasters <= {{ var('near_duplicate_rare_roasters') }}) as shared_rare
+    from {{ ref('ops_shared_titles') }}
+    group by roaster_a, roaster_b
 )
 select p.roaster_a, p.roaster_b, p.shared, p.shared_rare, sa.titles as titles_a, sb.titles as titles_b
 from pairs p
-join sizes sa on sa.roaster_id = p.roaster_a
-join sizes sb on sb.roaster_id = p.roaster_b
+inner join {{ ref('ops_roaster_titles') }} sa on sa.roaster_id = p.roaster_a
+inner join {{ ref('ops_roaster_titles') }} sb on sb.roaster_id = p.roaster_b
 where p.shared >= {{ var('near_duplicate_min_shared') }}
   and p.shared >= {{ var('near_duplicate_min_containment') }} * least(sa.titles, sb.titles)
   and p.shared_rare >= {{ var('near_duplicate_min_rare_containment') }} * least(sa.titles, sb.titles)

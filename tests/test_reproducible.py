@@ -20,7 +20,7 @@ import pytest
 from coffeedata import ingest, products, quality
 from coffeedata.lake import Lake
 
-from .lakehelp import at, manifest, needs_dbt, probe, product, run
+from .lakehelp import ANY_SHARE, at, builds_with, manifest, needs_dbt, probe, product, run
 
 pytestmark = needs_dbt
 WEEKS = ("2026-10-19", "2026-10-26")
@@ -32,16 +32,28 @@ ROOT = Path(__file__).parent.parent
 # Models whose rows are about the builds themselves, so two builds never share them: stg_builds reads the lake's
 # builds table, which every build appends its own record to, and the serving log, which publishing appends to; the
 # generated base_builds and base_serving_log are those raw tables as read.
-PER_BUILD_MODELS = ("stg_builds", "base_builds", "base_serving_log")
-# Views whose rows depend on the session's time zone: a known bug, pinned as a strict xfail
-# (test_dbt.py::test_suspected_bug_the_enrichment_tie_break_depends_on_the_session_time_zone). Remove it with the fix.
-TIME_ZONE_DEPENDENT_VIEWS = ("stg_enrichments",)
+PER_BUILD_MODELS = (
+    "stg_builds",
+    "int_past_builds",
+    "int_build_accepts",
+    "int_build_marks",
+    "int_last_reset",
+    "int_run_builds",
+    "int_band_builds",
+    "int_band_metrics",
+    "int_metric_bands",
+    "base_builds",
+    "base_serving_log",
+)
 
 
 def snapshot_views(db: Path, time_zone: str) -> list[str]:
     """Copy every view of db into a table of schema snap, read in a session in time_zone: a view is evaluated when
     it is read, in the reader's session, so comparing views in one session could never show a time-zone dependence.
     Returns the views."""
+    copy = db.with_suffix(".copy")  # a finished build is read-only, and db is another name of its file
+    shutil.copyfile(db, copy)
+    copy.replace(db)
     with duckdb.connect(str(db)) as con:
         con.execute(f"set TimeZone = '{time_zone}'")
         views = [r[0] for r in con.execute(
@@ -204,13 +216,8 @@ def differences(a: duckdb.DuckDBPyConnection, table: str) -> tuple[int, int, lis
 def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypatch, tmp_path, capsys):
     from coffeedata import cli
 
-    real = cli.dbt_build
-    # The real seed list has ~3,200 roasters this lake never fetches (completeness has its own tests), so the build
-    # passes and is served, like a real weekly one.
-    monkeypatch.setattr(cli, "dbt_build", lambda lk, db, extra=None: real(
-        lk, db, (extra or {}) | {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}))  # fmt: skip
+    builds_with(monkeypatch, **ANY_SHARE)
     monkeypatch.setattr(cli, "_today", lambda: WEEKS[1])
-    monkeypatch.setattr(cli, "MARTS", list(quality.SERVED_MARTS))
     monkeypatch.setenv("COFFEEDATA_VERDICT_MODEL", VERDICT_MODEL)
     first, second = tmp_path / "lake-a", tmp_path / "lake-b"
     fixture_lake(first, fixture_items, roasters)
@@ -224,27 +231,28 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
 
     # Every model of the project, tables and views (docs/dbt/CONVENTION.md, section 2: the same raw builds the same
     # rows). Each build's views are read over its own lake, in a session in its own time zone (the first in UTC, the
-    # second in Asia/Tokyo), and kept as tables. dbt's stored test failures are in their own schema.
+    # second in Asia/Tokyo), and kept as tables. The lists of config/seeds and what covenant reads of the served release
+    # are in schemas of their own; so are dbt's stored test failures, which are no model.
     views = snapshot_views(tmp_path / "a.duckdb", "UTC")
     assert snapshot_views(tmp_path / "z.duckdb", "Asia/Tokyo") == views
     con = duckdb.connect(str(tmp_path / "a.duckdb"), read_only=True)
     con.execute(f"attach '{tmp_path / 'z.duckdb'}' as z (read_only)")
-    tables = [r[0] for r in con.execute(
-        "select table_name from information_schema.tables where table_catalog = 'a' and table_schema = 'main' "
-        "and table_type = 'BASE TABLE' order by 1").fetchall()]  # fmt: skip
+    tables = {name: f"{schema}.{name}" for schema, name in con.execute(
+        "select table_schema, table_name from information_schema.tables where table_catalog = 'a' "
+        "and table_schema not in ('snap', 'main_dbt_test__audit') and table_type = 'BASE TABLE' order by 1, 2"
+    ).fetchall()}  # fmt: skip
     models = {p.stem for p in (ROOT / "dbt/models").rglob("*") if p.suffix in (".sql", ".py")}
     assert models <= set(tables) | set(views), models - set(tables) - set(views)
-    assert set(TIME_ZONE_DEPENDENT_VIEWS) <= set(views)
     assert (
         set(quality.RELEASE_TABLES) <= models
-        and {"stg_products", "stg_verdicts", "release_changes"} <= models
+        and {"int_products", "stg_verdicts", "release_changes"} <= models
     )
     # But the per-build models: one row per build the lake has recorded, and each of the two lakes has recorded its own.
-    tables = [f"main.{t}" for t in tables if t not in PER_BUILD_MODELS] + [
-        f"snap.{v}" for v in views if v not in PER_BUILD_MODELS + TIME_ZONE_DEPENDENT_VIEWS
+    compared = [at for t, at in tables.items() if t not in PER_BUILD_MODELS] + [
+        f"snap.{v}" for v in views if v not in PER_BUILD_MODELS
     ]
     differ = []
-    for t in tables:
+    for t in compared:
         n_a, n_z, row_a, row_z = differences(con, t)
         if n_a or n_z:
             differ.append(f"{t}: {n_a} rows only in the first build (e.g. {row_a}), {n_z} only in the second "
@@ -267,9 +275,9 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
     # Each tie went the documented way (the same in both builds, checked above).
     one = lambda q: con.execute(q).fetchone()[0]  # noqa: E731
     week2 = f"roaster_id = '{ONYX}' and run_date = '{WEEKS[1]}'"
-    # The later batch id of two fetched in the same second (stg_run_walk), so Onyx's catalog is w1's, not tie1/2's,
+    # The later batch id of two fetched in the same second (int_run_walk), so Onyx's catalog is w1's, not tie1/2's,
     # and the week's adapter, of two attempts in the same second, by the value (int_roaster_runs).
-    assert one(f"select batch_id from stg_runs where {week2}") == "w1"
+    assert one(f"select batch_id from int_runs where {week2}") == "w1"
     assert one(f"select count(*) from dim_coffee where roaster_id = '{ONYX}' and product_id like 'tie%'") == 0
     assert one(f"select adapter from int_roaster_runs where {week2}") == "shopify"
     # Two partial fetches, or two challenged ones, in the same second: the greater value (int_roaster_runs).
@@ -278,7 +286,7 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
         == "partial: page cap"
     )
     assert one(f"select challenge from int_roaster_runs where roaster_id = '{EDGE}'") == "siteground"
-    # The lake's sources alphabetically after the seed list's (stg_registry), and a tie in added_at by the value.
+    # The lake's sources alphabetically after the seed list's (int_registry), and a tie in added_at by the value.
     vivid = one("select sources from dim_roaster where roaster_id = 'vividcoffee.com'")
     assert vivid == "curated+overture+osm+overture"
     assert (
@@ -290,10 +298,10 @@ def test_the_same_lake_builds_the_same_release(fixture_items, roasters, monkeypa
     assert labels == [("coffee", 2), ("unsure", 1)]
     # Two enrichments in the same second: one of them, always the same (both builds agree above).
     assert one("select count(*) from dim_coffee where enrichment_method = 'llm'") == 1
-    # Prices in another currency (stg_snapshots.is_usd): the CAD bag is in the marts but its week-two price is no
+    # Prices in another currency (int_snapshots.is_usd): the CAD bag is in the marts but its week-two price is no
     # price change, and the GB roaster's coffee is in dim_coffee but in no public table.
-    cad = one("select coffee_id from stg_snapshots, unnest(variants) t(v) where v.currency = 'CAD' limit 1")
-    assert one("select count(*) from stg_snapshots, unnest(variants) t(v) where not v.is_usd") >= 3
+    cad = one("select coffee_id from int_snapshots, unnest(variants) t(v) where v.currency = 'CAD' limit 1")
+    assert one("select count(*) from int_snapshots, unnest(variants) t(v) where not v.is_usd") >= 3
     assert one(f"select count(*) from fct_price_event where coffee_id = '{cad}' and event = 'price'") == 0
     assert (
         one(f"select count(*) from public_price_event where coffee_id = '{cad}' and run_date = '{WEEKS[1]}'")

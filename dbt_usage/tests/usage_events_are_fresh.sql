@@ -7,5 +7,5 @@ select max(received_date) as newest
 from {{ ref('stg_usage_events') }}
 having max(received_date) is null or max(received_date) < date '{{ var('today') }}' - 3
 {%- else %}
-select null as newest where false
+{{ covenant_not_evaluated('no day of the build was given (today)') }}
 {%- endif %}

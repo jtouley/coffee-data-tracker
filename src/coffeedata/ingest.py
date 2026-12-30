@@ -3,7 +3,7 @@
 Writes (never rewrites): a run manifest (the roasters this ingest sets out to fetch, before the first request),
 snapshots (every product, coffee or not), fetches (one row per roaster attempt, ok or error, with its request
 diagnostics) and bodies (description text, once per new body_hash). Extract and load only (ELT): nothing is
-classified or extracted here. The build (stg_products) decides what is a coffee and its rule attributes, and the
+classified or extracted here. The build (int_products) decides what is a coffee and its rule attributes, and the
 post-load enrichment job (enrich.py) picks Claude's candidates from the raw rows. Re-running for the same run
 date only fetches roasters without a successful fetch that day.
 """
@@ -22,6 +22,7 @@ from concurrent.futures import wait as wait_any
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -815,15 +816,19 @@ def run(
     retried_ok: dict[str, bool] = {}  # parked roaster -> whether its latest deferred attempt succeeded
     # Roasters that have answered every attempt this run with a block and never served a catalog page.
     refusing: dict[str, int] = {}  # roaster -> attempts so far
+    # The deadline also stops a catalog still being read: no request is sent after it, and no host's Crawl-delay
+    # is waited out past it (http.DeadlineReached); what was read is stored as a partial fetch. It is the run's
+    # own deadline, as it stands now: the client stops at the same moment, not deadline_s after this point (the
+    # manifest publish and the lake reads above came first)
+    client_settings: dict[str, Any] = {
+        "deadline_s": None if deadline is None else deadline - time.monotonic()
+    }
+    client_settings |= client_kw or {}
     with (
-        # the deadline also stops a catalog still being read: no request is sent after it, and no host's Crawl-delay
-        # is waited out past it (http.DeadlineReached); what was read is stored as a partial fetch. It is the run's
-        # own deadline, as it stands now: the client stops at the same moment, not deadline_s after this point (the
-        # manifest publish and the lake reads above came first)
         PoliteClient(
             limiters=limiters,
             robots_copies=copies,
-            **({"deadline_s": None if deadline is None else deadline - time.monotonic()} | (client_kw or {})),
+            **client_settings,
         ) as client,
         ThreadPoolExecutor(workers) as ex,
     ):

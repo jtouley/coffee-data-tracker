@@ -1,0 +1,287 @@
+# Written for covenant (contracts.md): the usage project's the place an event may be reported under.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-places
+name: 'Usage: the place an event may be reported under'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The thresholds and city floors, and the events with their places.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_city_weeks
+  physicalName: int_usage_city_weeks
+  physicalType: table
+  description: 'One row per (week, country, region, city): its events, bots left out.'
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: not bot}
+  - {property: grain, value: [week, country, region, city]}
+  properties:
+  - name: week
+    description: The Monday (UTC) of the week the events fall in.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: an event may be of no place}
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: an event may be of no region}
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: an event may be of no city}
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: Events.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: int_usage_event_floors
+  physicalName: int_usage_event_floors
+  physicalType: table
+  description: 'One row per event: whether its country, region and city may be named (design section 5). A country or
+    region is shown only once it has events on usage_min_days days in the window; a city only with city_min_population
+    people (GeoNames), events on city_min_days days in the window and city_min_week_events in the week. Counts are over
+    events that aren''t bots.'
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - property: joins
+    value:
+      country_days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: country
+          key_1: country
+          key_2:
+            value: null
+          key_3:
+            value: null
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+      region_days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: region
+          key_1: country
+          key_2: region
+          key_3:
+            value: null
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+      town_days:
+        model: int_usage_counted_days
+        'on':
+          thing:
+            value: city
+          key_1: country
+          key_2: region
+          key_3: city
+          key_4:
+            value: null
+          key_5:
+            value: null
+          week: week
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+  - name: region
+  - name: city
+  - name: city_population
+  - name: country_shown
+    logicalType: boolean
+    physicalType: boolean
+    description: The country may be named.
+    customProperties:
+    - {property: from, value: country_days.is_often_seen}
+    - {property: default, value: false}
+  - name: region_shown
+    logicalType: boolean
+    physicalType: boolean
+    description: The region may be named.
+    customProperties:
+    - {property: from, value: region_days.is_often_seen}
+    - {property: default, value: false}
+  - name: city_days
+    logicalType: integer
+    physicalType: bigint
+    description: Days in the window with an event from the city.
+    customProperties:
+    - {property: from, value: town_days.days}
+    - {property: default, value: 0}
+  - name: city_events
+    logicalType: integer
+    physicalType: bigint
+    description: The city's events in the week.
+    customProperties:
+    - {property: from, value: int_usage_city_weeks.events}
+    - {property: default, value: 0}
+  - name: city_shown
+    logicalType: boolean
+    physicalType: boolean
+    description: The city passes every floor.
+    customProperties:
+    - property: expression
+      value: coalesce(src.city_population, 0) >= $city_min_population and city_days >= $city_min_days and city_events
+        >= $city_min_week_events
+- name: int_usage_event_places
+  physicalName: int_usage_event_places
+  physicalType: table
+  description: 'One row per event: the country, region and city it may be reported under after the thresholds and city
+    floors (design section 5); "other, <region>" for a city under 50,000 people or below the floors. A country or region
+    is shown only past its days, else ''(rare)''; everything below a floor counts as "other, <region>", or "other" in
+    a region that isn''t shown.'
+  customProperties:
+  - {property: source, value: int_usage_event_floors}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: country
+    logicalType: string
+    physicalType: varchar
+    description: The country, '(rare)' below its days, 'unknown' for none.
+    customProperties:
+    - property: expression
+      value: case when src.country is null then 'unknown' when country_shown then src.country else '(rare)' end
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: The region, likewise.
+    customProperties:
+    - property: expression
+      value: case when src.country is null then 'unknown' when not country_shown then '(rare)' when src.region is null
+        then 'unknown' when region_shown then src.region else '(rare)' end
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: The city's name when it passes every floor, else "other, <region>", "other" or "unknown".
+    required: true
+    customProperties:
+    - property: expression
+      value: case when src.country is null then 'unknown' when not country_shown or src.region is null or not region_shown
+        then 'other' when src.city is not null and city_shown then src.city else 'other, ' || src.region end
+- name: int_usage_placed
+  physicalName: int_usage_placed
+  physicalType: table
+  description: One row per event that isn't a bot's, with the place it may be reported under.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: not bot}
+  - property: joins
+    value:
+      place:
+        model: int_usage_event_places
+        'on':
+          event_id: event_id
+      label:
+        model: int_usage_event_labels
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: country
+    customProperties:
+    - {property: from, value: place.country}
+  - name: region
+    customProperties:
+    - {property: from, value: place.region}
+  - name: city
+    customProperties:
+    - {property: from, value: place.city}
+  - name: is_page_view
+    customProperties:
+    - {property: from, value: label.is_page_view}
+  - name: surface
+    customProperties:
+    - {property: from, value: label.surface}
+  - name: device
+    customProperties:
+    - {property: from, value: label.device}
+  - name: source_kind
+- name: int_usage_placed_filters
+  physicalName: int_usage_placed_filters
+  physicalType: table
+  description: 'One row per search or filter_state event that isn''t a bot''s: its filters and reportable place.'
+  customProperties:
+  - {property: source, value: int_usage_filter_views}
+  - property: joins
+    value:
+      place:
+        model: int_usage_event_places
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: country
+    customProperties:
+    - {property: from, value: place.country}
+  - name: region
+    customProperties:
+    - {property: from, value: place.region}
+  - name: city
+    customProperties:
+    - {property: from, value: place.city}
+  - name: origin
+  - name: process
+  - name: in_stock
+  - name: sort
+- name: int_usage_placed_sources
+  physicalName: int_usage_placed_sources
+  physicalType: table
+  description: 'One row per page load''s first event that isn''t a bot''s: its shown source and reportable place.'
+  customProperties:
+  - {property: source, value: int_usage_placed}
+  - {property: filter, value: source_kind is not null}
+  - property: joins
+    value:
+      shown:
+        model: int_usage_landings_shown
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: country
+  - name: region
+  - name: city
+  - name: source
+    customProperties:
+    - {property: from, value: shown.source}

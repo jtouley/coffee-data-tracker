@@ -232,7 +232,7 @@ def test_a_product_the_rules_call_coffee_but_that_is_not_named_as_one_is_not_cou
 
 
 def test_features_match_the_dbt_models_arithmetic():
-    """The same five products as dbt's unit test screen_features_and_the_latest_screen (screen s1): the two
+    """The same five products as dbt's unit test screen_features_are_counted_over_named_coffees (screen s1): the two
     implementations of section 4.1 give the same numbers."""
     rows = [
         {"is_coffee": True, "named": True, "is_wholesale": False, "roast_level": "light", "origin_country": "Ethiopia",

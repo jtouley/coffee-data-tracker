@@ -78,7 +78,7 @@ ALIASES = {
     "flores": "Indonesia",
     "kona": "United States",
     "hawaii": "United States",
-    # Puerto Rico is its own ISO 3166-1 country (PR), so it stays "Puerto Rico" (dbt/seeds/origin_country_iso.csv).
+    # Puerto Rico is its own ISO 3166-1 country (PR), so it stays "Puerto Rico" (config/seeds/origin_country_iso.csv).
     "papa new guinea": "Papua New Guinea",
     "papau new guinea": "Papua New Guinea",
     "paupau new guinea": "Papua New Guinea",

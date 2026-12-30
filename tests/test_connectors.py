@@ -159,7 +159,7 @@ def test_past_the_deadline_roasters_are_left_unattempted(lake):
 
 def test_enrichment_candidates_come_from_raw_with_the_builds_rules(tmp_path, monkeypatch):
     """ELT: the crawl writes no enrichment rows; the post-load job decides from raw snapshots and bodies as
-    stg_products does (a coffee whose rule attributes are incomplete), and waits for the week's merge."""
+    int_products does (a coffee whose rule attributes are incomplete), and waits for the week's merge."""
     from coffeedata import enrich, extract
 
     monkeypatch.setattr(extract, "llm_enabled", lambda: False)

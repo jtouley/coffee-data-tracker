@@ -5,11 +5,11 @@ Monday instead of at Tuesday's build. It judges fetches, not data: it never look
 what they say (prices, weights, the products themselves), so it can't say the data is good, and doesn't claim to
 (the dq-audit of 2026-11-02 found wiped prices, swapped products and short first weeks that it passes).
 
-What it runs is the gate's own rules, not a copy of them: dbt builds run_completeness and stg_run_quality (and
+What it runs is the gate's own rules, not a copy of them: dbt builds run_completeness and int_run_quality (and
 what they read) into a scratch database and runs three of the gate's singular tests with their failing rows stored:
 - run_ok_rate and adapter_ok_rate, with var attempted_only (the roasters a crawl pass has reached: a roaster a pass
   left for its resume slot is not a failure yet), the same thresholds as the build;
-- suspect_runs_need_review: stg_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
+- suspect_runs_need_review: int_run_quality's suspect rule (fewer than half the median of the last 4 counted weeks).
 dbt reads the lake plus a copy of the connector partitions (raw/connector=*/run_date=<week>/, which dbt's globs never
 see) laid out as one more lake root. Only fetches and run_manifests are copied: every column judged here comes from
 them (and earlier weeks); snapshots and bodies are what the build classifies.
@@ -23,7 +23,7 @@ records its rules by name (`rules`). Anything the rules can't tell is left alone
 Main's fetch states, each mapped on purpose (run_completeness carries them):
 - partial (an ok fetch that read only part of the catalog: stopped by the deadline, a page block, a total it
   couldn't reach; fetches.partial, its reason in fetches.error): not failed. The gate counts it as ok when it has
-  products, and stg_run_walk never makes it suspect or puts it in a baseline. So it is never a reason on the list,
+  products, and int_run_walk never makes it suspect or puts it in a baseline. So it is never a reason on the list,
   not even with 0 products (which run_ok_rate counts as not ok): it is listed apart (`partial`, with its reason),
   never re-fetched by this check (a partial fetch isn't done, so the week's own resume passes read it again), never
   held back, never systemic.
@@ -78,6 +78,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -99,7 +100,10 @@ JOB_LIMIT = timedelta(minutes=240)
 # next 4 hours. A later check that has started also shows an earlier one with only its running row has died.
 CHECK_LIMIT = timedelta(minutes=30)
 GATE_TESTS = ("run_ok_rate", "adapter_ok_rate", "suspect_runs_need_review")
-SELECT = ["+run_completeness", "+stg_run_quality", *GATE_TESTS]
+SELECT = ["+run_completeness", "+int_run_quality", *GATE_TESTS]
+# The raw tables those read (tests/test_fetchhealth.py holds them to dbt's own list).
+TABLES = ("bodies", "candidates", "enrichments", "fetches", "probes", "registry", "run_manifests", "run_overrides",
+          "snapshots", "verdicts")  # fmt: skip
 FLAGS = (
     "--store-failures",  # each test's failing rows, which the verdict reads
     "--indirect-selection",
@@ -113,7 +117,7 @@ FLAGS = (
 RULES = {
     "failed": "run_ok_rate",  # a not-ok row of run_ok_rate's population: fetch failed (adapter_ok_rate's too)
     "empty": "run_ok_rate",  # a not-ok row of run_ok_rate's population: ok, but no products for a known catalog
-    "suspect": "suspect_runs_need_review",  # a failing row of the test (stg_run_quality's suspect rule)
+    "suspect": "suspect_runs_need_review",  # a failing row of the test (int_run_quality's suspect rule)
 }
 assert set(RULES.values()) <= set(GATE_TESTS)
 # The one setting for re-fetching: crawl passes re-fetch the list's empty and suspect roasters only when it is on. Off by
@@ -181,18 +185,17 @@ def _rows(con, sql: str) -> list[dict]:
     return [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
 
 
-def judge(db: Path, results: list[dict], running: frozenset[str] = frozenset()) -> dict[str, Any]:
-    """The verdict from the scratch database `db` and dbt's run_results: what's systemic, and the repull list.
+def judge(db: Path, statuses: Mapping[str, str], running: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """The verdict from the scratch database `db` and how each dbt node ended: what's systemic, and the repull list.
     running: connectors with a crawl attempt still running, left out (judged once their pass ends), and while any
     runs, the run as a whole isn't judged."""
     import duckdb
 
     from .quality import failures_table
 
-    statuses = {r.get("unique_id"): r.get("status") for step in results for r in step.get("results") or []}
     broken = sorted(uid for uid, st in statuses.items() if st in ("error", "skipped"))
-    tests = {uid.split(".")[-1]: st for uid, st in statuses.items() if uid and uid.startswith("test.")}
-    if broken or not results or any(not r for r in results) or not set(GATE_TESTS) <= tests.keys():
+    tests = {uid.split(".")[-1]: st for uid, st in statuses.items() if uid.startswith("test.")}
+    if broken or not set(GATE_TESTS) <= tests.keys():
         # A metric error is not a data failure (GX-3): no verdict, and the job fails so someone looks.
         raise CheckError(f"dbt didn't run the check: {', '.join(broken) or 'no results for every step'}")
     con = duckdb.connect(str(db), read_only=True)
@@ -302,7 +305,7 @@ def finding_key(f: dict) -> tuple[str, tuple[str, ...]]:
 
 def run(lake: Lake, day: str, force: bool = False) -> dict[str, Any]:
     """One poll: judge the week's crawl output if a crawl pass has ended since the last check (or `force`)."""
-    from .cli import dbt_build
+    from . import build
     from .connectors import week_of
 
     week = week_of(day)
@@ -365,13 +368,11 @@ def run(lake: Lake, day: str, force: bool = False) -> dict[str, Any]:
     job = control.start(lake, JOB, week)
     try:
         copied = overlay(lake, week, DIR / "overlay")
-        db = DIR / "dq.duckdb"
-        db.unlink(missing_ok=True)
-        _, results = dbt_build(
-            lake, db, {"as_of_run": week, "attempted_only": True}, select=SELECT, target=DIR / "target",
-            extra_roots=(str(DIR / "overlay"),), flags=FLAGS,
+        found = build.part(
+            lake, SELECT, TABLES, DIR / "dbt", {"as_of_run": week, "attempted_only": True}, over=DIR / "overlay",
+            flags=FLAGS,
         )  # fmt: skip
-        out = judge(db, results, running)
+        out = judge(found.warehouse, found.statuses, running)
     except Exception as e:
         control.finish(
             lake, job, "failed", detail={"error": f"{type(e).__name__}: {e}"[:500], "attempts": ended}

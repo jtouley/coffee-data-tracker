@@ -553,14 +553,14 @@ def test_a_city_has_a_page_unless_it_is_the_whole_state(tmp_path):
 
 
 def test_every_country_and_state_has_an_address_of_its_own():
-    with (ROOT / "dbt/seeds/iso_3166_1.csv").open(newline="") as f:
+    with (ROOT / "config/seeds/iso_3166_1.csv").open(newline="") as f:
         iso = {r["alpha2"]: r["iso_short_name"] for r in csv.DictReader(f)}
     slugs = [browse.origin_slug(name) for name in iso.values()]
     assert len(set(slugs)) == len(slugs) == len(iso)
     assert all(re.fullmatch(r"[a-z]+(-[a-z]+)*", s) for s in slugs)
     assert not set(slugs) & set(browse.PROCESSES)
     # A common name the site shows is the address, so what people look for matches; and it names a real country.
-    with (ROOT / "dbt/seeds/origin_display_name.csv").open(newline="") as f:
+    with (ROOT / "config/seeds/origin_display_name.csv").open(newline="") as f:
         for r in csv.DictReader(f):
             assert browse.origin_slug(iso[r["alpha2"]]) == browse.slugify(r["display_name"])
     assert set(browse.ORIGIN_SLUGS) <= set(iso.values())
