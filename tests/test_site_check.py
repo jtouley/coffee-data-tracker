@@ -1,4 +1,4 @@
-"""The website check spike (eval/roaster_screen/site_check.py).
+"""The website check spike (eval/roast_check/site_check.py).
 
 Every site here is made up and served by a fake transport: no request leaves the test. The browser tests need
 Playwright and its Chromium (skipped without them); that Chromium has no network, so the fake transport serves it too.
@@ -19,7 +19,7 @@ import pytest
 
 from coffeedata import netguard, screen, screen_rules
 from coffeedata.http import USER_AGENT
-from eval.roaster_screen import site_check
+from eval.roast_check import site_check
 
 WORDS = "Coffee for the neighbourhood, open every day of the week. " * 6
 KNOWN = screen_rules.KnownRoasters(["Counter Culture Coffee"])
@@ -93,6 +93,7 @@ def test_reads_four_pages_at_most_one_of_each_kind_in_order():
     assert rec["serves_other"]["phrase"].startswith("Proudly serving Counter Culture")
     assert rec["sells_bags"] == {"by": "add_to_cart:12 oz", "page": "https://a.com/shop"}
     assert not rec["used_browser"] and not rec["needs_browser"]
+    assert WORDS.strip() in rec.pop("texts")[0]["text"]
     assert WORDS.strip() not in json.dumps(rec)
 
 
@@ -237,8 +238,11 @@ def test_resume_skips_done_and_survives_a_cut_line(tmp_path):
     out.write_text(json.dumps({"id": 0}) + '\n{"id": 1, "outc')
     web = Web({"b.com/": page(), "c.com/": page()})
     with client(web) as c:
-        assert site_check.run(c, source, out) == 2
+        assert site_check.run(c, source, out, tmp_path / "text.jsonl") == 2
         assert site_check.run(c, source, out) == 0
+    # the pages' text is in its own file, never in the results
+    assert [json.loads(x)["id"] for x in (tmp_path / "text.jsonl").read_text().splitlines()] == [1, 2]
+    assert "texts" not in out.read_text()
     assert not any(a.startswith("a.com") for a in web.asked)
     assert [json.loads(x)["id"] for x in out.read_text().splitlines()[2:]] == [1, 2]
 

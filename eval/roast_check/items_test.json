@@ -1,0 +1,10402 @@
+[
+{
+"id": "rc-002f2533",
+"domain": "parkmanorcoffee.com",
+"name": "Park Manor Coffee Co.",
+"city": "Riverdale",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-0089d99f",
+"domain": "perknjerknm.com",
+"name": "Perk N Jerk",
+"city": "Roswell",
+"state": "NM",
+"stratum": "single"
+},
+{
+"id": "rc-011d4de6",
+"domain": "seasonscafecb.com",
+"name": "Seasons Cafe",
+"city": "Cannon Beach",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-013cff1f",
+"domain": "klekoloworldcoffee.com",
+"name": "Klekolo World Coffee",
+"city": "Middletown",
+"state": "CT",
+"stratum": "single"
+},
+{
+"id": "rc-01937189",
+"domain": "casadefruta.com",
+"name": "Casa De Fruta",
+"city": "Gilroy",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-0197c8ec",
+"domain": "redrockresort.com",
+"name": "Red Rock Grand Caf\u00e9",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-0199b103",
+"domain": "metropolitanbakery.com",
+"name": "Metropolitan Cafe",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-01a2048a",
+"domain": "sandspringssaloon.com",
+"name": "The Sun Up Cafe",
+"city": "Frostburg",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-01e6b427",
+"domain": "mechaniccoffee.com",
+"name": "Mechanic Coffee Company",
+"city": "Verona",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-020d2363",
+"domain": "chateau-espresso.com",
+"name": "Grounds Coffee Co.",
+"city": "Woodinville",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-020e09d0",
+"domain": "thelibrarycoffeeandwinehouse.com",
+"name": "The Library Coffee & Wine House",
+"city": "Houston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-0281fea2",
+"domain": "elisting.us",
+"name": "Calling The Shots Espresso",
+"city": "Bothell",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-0283eeba",
+"domain": "redcoralcoffee.com",
+"name": "Red Coral Coffee",
+"city": "Minneapolis",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-0289f98d",
+"domain": "cafe4050.com",
+"name": "Caf\u00e9 40/50",
+"city": "Irvington",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-0297581d",
+"domain": "takeaway.cafe",
+"name": "Take Away Cafe",
+"city": "Glendale",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-02a32b7b",
+"domain": "artisankitchenandcafe.com",
+"name": "The Artisan Kitchen and Cafe",
+"city": "Richmond",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-02aeef0f",
+"domain": "lussolecaffe.com",
+"name": "Lusso Le Caffe",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-02b34b0d",
+"domain": "peachs.net",
+"name": "Peach's State Road 64",
+"city": "Bradenton",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-02d41458",
+"domain": "trudyskitchenidahocity.com",
+"name": "Trudy's Kitchen",
+"city": "Idaho City",
+"state": "ID",
+"stratum": "rest"
+},
+{
+"id": "rc-02dccef5",
+"domain": "motorsportcafe.com",
+"name": "Motorsport Cafe",
+"city": "Garden Grove",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-0340acef",
+"domain": "abilitiesrichmond.org",
+"name": "Undercover Coffee Shop",
+"city": "Richmond",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-0391d7ba",
+"domain": "thefoxesboxes.com",
+"name": "Foxes Boxes",
+"city": "Wilmington",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-03b73ee5",
+"domain": "flyingrhinocoffee.com",
+"name": "Flying Rhino Coffee + Supply",
+"city": "Toledo",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-03de0601",
+"domain": "coffeecabin.biz",
+"name": "Coffee Cabin",
+"city": "Parker",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-03fed11b",
+"domain": "kitchenettetempleton.com",
+"name": "Kitchenette",
+"city": "Templeton",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-044e8533",
+"domain": "gratitudecoffeebar.com",
+"name": "Gratitude Coffee Bar",
+"city": "Concord",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-04d39414",
+"domain": "gget.com",
+"name": "Go Get Em Tiger",
+"city": "Santa Monica",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-04d78d0b",
+"domain": "kissatencafe.com",
+"name": "Kissaten",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-04db8c17",
+"domain": "snowcapcoldbrew.com",
+"name": "Snowcap Cold Brew",
+"city": "Colchester",
+"state": "VT",
+"stratum": "single"
+},
+{
+"id": "rc-05451de2",
+"domain": "tamingofthebrew.net",
+"name": "Taming Of The Brew",
+"city": "Beaverton",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-058c858f",
+"domain": "javagrande.org",
+"name": "Java Grande",
+"city": "Fulton",
+"state": "MS",
+"stratum": "single"
+},
+{
+"id": "rc-0591a395",
+"domain": "ontariocc.com",
+"name": "Page One Cafe",
+"city": "Ontario",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-05be9d81",
+"domain": "javamancoffee.net",
+"name": "Javaman Coffee",
+"city": "Humble",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-05c0dd6e",
+"domain": "brewhousemaumee.com",
+"name": "Brew House Coffee & Bake Shop",
+"city": "Maumee",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-05d187f0",
+"domain": "innovitasitservices.com",
+"name": "P. DragonCoffee & Co",
+"city": "Bahama",
+"state": "NC",
+"stratum": "multi"
+},
+{
+"id": "rc-0638b072",
+"domain": "sunflowercafe.ca",
+"name": "Sunflower Cafe",
+"city": "Sacramento",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-0687991a",
+"domain": "crushcider.com",
+"name": "Crush Cider Cafe",
+"city": "Hood River",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-06d19e75",
+"domain": "cayascafe.com",
+"name": "Caya's Cafe",
+"city": "Montgomery",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-070be5cf",
+"domain": "nirvanacoffeesystems.com",
+"name": "Nirvana Coffee Roasters",
+"city": "Kissimmee",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-074a7da9",
+"domain": "themorichesspot.com",
+"name": "The Moriches Spot",
+"city": "Brookhaven",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-0774fcc9",
+"domain": "teragramballroom.com",
+"name": "Caf\u00e9 Teragram",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-07bdfdb5",
+"domain": "bossblendcoffee.com",
+"name": "Boss Blend",
+"city": "Newark",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-07f2d120",
+"domain": "calabriausa.com",
+"name": "Calabria USA",
+"city": "Sandy",
+"state": "UT",
+"stratum": "rest"
+},
+{
+"id": "rc-08048d20",
+"domain": "mylightspeed.app",
+"name": "Bitter Bean Coffee Co.",
+"city": "Apple Valley",
+"state": "UT",
+"stratum": "multi"
+},
+{
+"id": "rc-0886a9f2",
+"domain": "havencafebakery.com",
+"name": "Haven Cafe Bakery & Catering Great Barrington",
+"city": "Great Barrington",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-0890e255",
+"domain": "annasgamingcafe.com",
+"name": "Anna's Gaming Cafe",
+"city": "Hoffman Estates",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-08c14aea",
+"domain": "hopecoffeedts.com",
+"name": "HOPE Coffee DTS",
+"city": "Dallas",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-08c63e14",
+"domain": "float-coffee.com",
+"name": "Float Coffee",
+"city": "Savannah",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-08d5ab7c",
+"domain": "lisascoffee.com",
+"name": "Lisa Gourmet Coffee",
+"city": "Fountain Valley",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-090e40b8",
+"domain": "southerncoffeehouse.com",
+"name": "Southern Coffee House & Creamery",
+"city": "Poth",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-09485f0d",
+"domain": "nekocatcafe.com",
+"name": "NEKO Cat Cafe Seattle",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-096533d0",
+"domain": "mscc.co",
+"name": "Main Street Cafe & Coffee",
+"city": "Altavista",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-09aae24a",
+"domain": "time-and-peace.com",
+"name": "Time and Peace Cafe and Gallery",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-09cfbbdf",
+"domain": "localbakecafe.com",
+"name": "Local Bake",
+"city": "Spring",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-09e71968",
+"domain": "carwashwestmonroe.com",
+"name": "Cafe Expresso",
+"city": "West Monroe",
+"state": "LA",
+"stratum": "rest"
+},
+{
+"id": "rc-0aff49bd",
+"domain": "americanocafesi.com",
+"name": "Americano Cafe",
+"city": "Staten Island",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-0c034239",
+"domain": "thepantrycafe.food83.com",
+"name": "The Pantry Cafe",
+"city": "Mossyrock",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-0c7cdf12",
+"domain": "irishdenchapman.com",
+"name": "4:10 Irish Den",
+"city": "Chapman",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-0c995a5a",
+"domain": "1stincoffee.com",
+"name": "1st In Coffee",
+"city": "Marlboro",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-0cc48c7d",
+"domain": "chisagohouse.com",
+"name": "Chisago House",
+"city": "Taylors Falls",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-0cda9cbf",
+"domain": "ytowncoffeerun.com",
+"name": "Coffee Run",
+"city": "Canfield",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-0cf4f8a5",
+"domain": "en.bluepolar.co.kr",
+"name": "Blue Polar Coffee & K - Gelato",
+"city": "Duluth",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-0d2a567b",
+"domain": "javaworldcoffeeco.com",
+"name": "Java World Coffee Company",
+"city": "Santa Anna",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-0dd37f37",
+"domain": "bigbencoffeeshop.com",
+"name": "Big Ben Coffee Shop",
+"city": "Kokomo",
+"state": "IN",
+"stratum": "multi"
+},
+{
+"id": "rc-0dd5735d",
+"domain": "kystatelinejamboree.com",
+"name": "Ky State Line Cafe & Jamboree",
+"city": "Franklin",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-0e496893",
+"domain": "lostweekendnyc.com",
+"name": "Lost Weekend Nyc",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-0ebfcf18",
+"domain": "yellowbirdcoffeebar.com",
+"name": "yellowbird coffee bar",
+"city": "St Paul",
+"state": "MN",
+"stratum": "multi"
+},
+{
+"id": "rc-0ef0f5db",
+"domain": "thewaterstreetcafe.com",
+"name": "Water Street Cafe",
+"city": "Oswego",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-0f565938",
+"domain": "mojoscoffeebar.com",
+"name": "Mojo's Coffee Bar",
+"city": "Newton",
+"state": "KS",
+"stratum": "multi"
+},
+{
+"id": "rc-0fd7ba1a",
+"domain": "riveroakscafe.com",
+"name": "River Oaks Cafe 2",
+"city": "Fort Worth",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-1016a89b",
+"domain": "newgenerationcoffeeservice.com",
+"name": "New Generation Coffee Service",
+"city": "Valencia",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-10841a2e",
+"domain": "portlandcaphe.com",
+"name": "Portland Ca Phe",
+"city": "Portland",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-10a44528",
+"domain": "moondaycoffee.com",
+"name": "Moonday Coffee",
+"city": "Portland",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-112a4216",
+"domain": "coffeehouse.com",
+"name": "Coffee House",
+"city": "Jeanerette",
+"state": "LA",
+"stratum": "big"
+},
+{
+"id": "rc-11306fcb",
+"domain": "thepinerycoffeeco.com",
+"name": "The Pinery Coffee Co.",
+"city": "Wausau",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-116d09e1",
+"domain": "litbrews.com",
+"name": "Lit Brews - Coffee Shop and Book Store Lubbock",
+"city": "Lubbock",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-119c2445",
+"domain": "cafecontinentaldeli.com",
+"name": "CAFE CONTINENTAL",
+"city": "Greenbelt",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-11d9667d",
+"domain": "plgcoffeehousetavern.com",
+"name": "PLG Coffee House and Tavern",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-1209a1c0",
+"domain": "raazlife.com",
+"name": "Raaz",
+"city": "Greensboro",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-1222863f",
+"domain": "zpzl839y.r.us-west-2.awstrack.me",
+"name": "Lighthouse Coffee",
+"city": "Castle Rock",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-123c9872",
+"domain": "bargerton.hcschoolstn.org",
+"name": "Bargerton Cafeteria",
+"city": "Lexington",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-124c1960",
+"domain": "area-coffee.com",
+"name": "AREA Coffee",
+"city": "Mundelein",
+"state": "IL",
+"stratum": "multi"
+},
+{
+"id": "rc-1268f1c5",
+"domain": "riseandgrindwi.com",
+"name": "Rise & Grind Coffee, LLC",
+"city": "Mauston",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-128cb0ac",
+"domain": "wtfcoffeelaboratory.com",
+"name": "WTF Coffee Lab",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-12d3c24c",
+"domain": "boxcoffeebar.com",
+"name": "The Box Coffee Bar - Downtown",
+"city": "Victoria",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-13177712",
+"domain": "grindandgraze.com",
+"name": "Grind & Graze Coffee Bakery",
+"city": "Mission",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-13248ba5",
+"domain": "incredibleediblecakes.com",
+"name": "Incredible Edibles Cafe & Gift Shop",
+"city": "Puyallup",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-138f28f6",
+"domain": "terasolartisans.com",
+"name": "Terasol",
+"city": "Washington",
+"state": "None",
+"stratum": "rest"
+},
+{
+"id": "rc-13a4d765",
+"domain": "driftwood-mo.com",
+"name": "Driftwood Coffee Dining & Spirits",
+"city": "Warsaw",
+"state": "MO",
+"stratum": "single"
+},
+{
+"id": "rc-13e2cfa9",
+"domain": "borobean.food73.com",
+"name": "Boro Bean",
+"city": "Hopewell",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-145d8f34",
+"domain": "lostparrotcafe.com",
+"name": "Lost Parrot Cafe",
+"city": "South Pasadena",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-14774e59",
+"domain": "thestorycaffe.com",
+"name": "The Story Caff\u00e8",
+"city": "Carlsbad",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-14e84a0d",
+"domain": "lighthouselatte.com",
+"name": "Lighthouse Latte",
+"city": "Berkeley Springs",
+"state": "WV",
+"stratum": "single"
+},
+{
+"id": "rc-14f466eb",
+"domain": "metrocoffeehutch.com",
+"name": "Metropolitan Coffee",
+"city": "Hutchinson",
+"state": "KS",
+"stratum": "multi"
+},
+{
+"id": "rc-150aa094",
+"domain": "humblecoffeecolorado.com",
+"name": "Humble Coffee",
+"city": "Colorado Springs",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-152f2e9e",
+"domain": "hchevalcoffee.com",
+"name": "H. Cheval Coffee",
+"city": "Paso Robles",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-15334f8f",
+"domain": "dreamscapecoffee.com",
+"name": "Dreamscape Coffee",
+"city": "Woodstock",
+"state": "VT",
+"stratum": "single"
+},
+{
+"id": "rc-1610c31e",
+"domain": "mokhaport.com",
+"name": "Mokhaport Yemeni Coffee",
+"city": "Tucker",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-16264aa4",
+"domain": "thehumblepigcafe.com",
+"name": "The Humble Pig Cafe",
+"city": "Molalla",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-1627e7d5",
+"domain": "thetreeofjoliet.net",
+"name": "The TreeHouse",
+"city": "Joliet",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-16429444",
+"domain": "cameocafe.com",
+"name": "Cameo Cafe",
+"city": "Vancouver",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-168fba55",
+"domain": "groundupcoffeebar.com",
+"name": "Ground Up Coffee",
+"city": "Mt Dora",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-16945463",
+"domain": "cnu.edu",
+"name": "Einstein's",
+"city": "Newport News",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-16c1cd85",
+"domain": "junctionbelleville.com",
+"name": "Junction",
+"city": "Belleville",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-16d55fe2",
+"domain": "thesmileycafe.com",
+"name": "The Smiley Cafe",
+"city": "Durango",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-16e625d9",
+"domain": "southmiamicafe.com",
+"name": "South Miami Cafe, Inc.",
+"city": "South Miami",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-17936d45",
+"domain": "konaislandcoffee.com",
+"name": "Kona Island Coffee",
+"city": "Mountain View",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-17bfa5eb",
+"domain": "wildgracefarm.com",
+"name": "Wild Grace Farm Store",
+"city": "Liberty",
+"state": "ME",
+"stratum": "rest"
+},
+{
+"id": "rc-17d4b30b",
+"domain": "brilliantcoffeeco.com",
+"name": "Brilliant Coffee Company",
+"city": "Bloomington",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-17e53aeb",
+"domain": "olympiacoffeebar.com",
+"name": "The Coffee Bar",
+"city": "Olympia",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-18072030",
+"domain": "thebakerandthebean.com",
+"name": "The Baker And The Bean",
+"city": "Cheshire",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-180e069b",
+"domain": "porchlightcoffee.com",
+"name": "Porchlight Coffee & Records",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-183ab8a9",
+"domain": "rocasonthesquare.com",
+"name": "Roca's On the Square",
+"city": "Versailles",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-18a40c91",
+"domain": "oddbirdcafe.vercel.app",
+"name": "OddBird Neighborhood Caf\u00e9",
+"city": "Akron",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-18a48efd",
+"domain": "henryandthefish.com",
+"name": "Henry & The Fish",
+"city": "Santa Fe",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-18e5001a",
+"domain": "volcanocoffeehouse.com",
+"name": "Volcano Coffee House",
+"city": "Volcano",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-18f424a1",
+"domain": "gailanncoffeeshoparlington.cafesplanet.com",
+"name": "Gail Ann Coffee Shop",
+"city": "Arlington",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-1908943c",
+"domain": "coffeecommissary.com",
+"name": "Coffee Commisary",
+"city": "Santa Monica",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-190f1fda",
+"domain": "ktbcoffeeshop.com",
+"name": "KTB Coffee Shop",
+"city": "North Arlington",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-191521c5",
+"domain": "mygeauxfresh.com",
+"name": "Geaux Fresh",
+"city": "Minden",
+"state": "LA",
+"stratum": "rest"
+},
+{
+"id": "rc-19560ad2",
+"domain": "thetavernongray.com",
+"name": "Rudie's Coffee House",
+"city": "St Paul",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-19ab3fea",
+"domain": "goldwoodgardens.com",
+"name": "Goldwood Gardens",
+"city": "Columbia City",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-19fbf229",
+"domain": "missioncoffeevisalia.com",
+"name": "Mission Cafe",
+"city": "Visalia",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-1a125c46",
+"domain": "ednaskitchenette.com",
+"name": "Edna's Kitchenette",
+"city": "Flatonia",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-1a4f6ca7",
+"domain": "javascience.com",
+"name": "Caffeine",
+"city": "Oradell",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-1bcf3a9d",
+"domain": "kristi-maries.com",
+"name": "Kristi Marie's",
+"city": "Redwood City",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-1be34c57",
+"domain": "entertheharbor.com",
+"name": "The Harbor",
+"city": "St George",
+"state": "UT",
+"stratum": "rest"
+},
+{
+"id": "rc-1c3c810f",
+"domain": "blankslatenyc.com",
+"name": "Blank Slate Coffee + Kitchen",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-1cbcd093",
+"domain": "missioncoldbrew.com",
+"name": "Mission Cold Brew Co",
+"city": "Fall River",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-1cbf018d",
+"domain": "10000coffeeusa.com",
+"name": "Ten Thousand Coffee",
+"city": "Monterey Park",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-1cf0fe46",
+"domain": "groundedcoffee.com",
+"name": "Grounded",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-1d0c20b9",
+"domain": "paytonsblend.com",
+"name": "Payton's Blend",
+"city": "Baytown",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-1d207fac",
+"domain": "harborlightscoffeehouse.com",
+"name": "Harbor Lights Coffee House",
+"city": "Leavenworth",
+"state": "KS",
+"stratum": "single"
+},
+{
+"id": "rc-1d2d19c2",
+"domain": "casadecafe.com.mx",
+"name": "Casa de Cafe",
+"city": "Whittier",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-1d70c6e1",
+"domain": "nineteenmain.com",
+"name": "Nineteen Main",
+"city": "Pleasant Grove",
+"state": "UT",
+"stratum": "rest"
+},
+{
+"id": "rc-1da01fda",
+"domain": "civiliteagardens.com",
+"name": "Civilitea Gardens",
+"city": "Homewood",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-1db1e09b",
+"domain": "lulascoffeeco.com",
+"name": "Lula's Coffee Co",
+"city": "Florence",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-1db73a4d",
+"domain": "harbs.co.jp",
+"name": "HARBS - Upper East Side",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-1dd7fb33",
+"domain": "dogpatchsfo.com",
+"name": "Dogpatch Bakehouse & Caffe",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-1de5a1bb",
+"domain": "aateaz.com",
+"name": "Ateaz Organic Coffee and Tea",
+"city": "Richmond Hill",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-1e559f3b",
+"domain": "evolvecoffeecompany.com",
+"name": "Evolve Bean",
+"city": "Autryville",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-1ecd3025",
+"domain": "grilliantfood.com",
+"name": "Grilliant",
+"city": "Burbank",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-1f22eebb",
+"domain": "tivoni.com",
+"name": "Tivoni Treats",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-1f67cbc8",
+"domain": "bravocoffeehouse.com",
+"name": "Bravo Coffee House, LLC",
+"city": "El Paso",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-1f7425af",
+"domain": "hybridcoffee.co",
+"name": "Hybrid Coffee + Kitchen",
+"city": "Jersey City",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-1f75a950",
+"domain": "2ndground.com",
+"name": "2ndground",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-1fb19dfd",
+"domain": "leestowncoffeehouse.com",
+"name": "Leestown Coffee House",
+"city": "Lexington",
+"state": "KY",
+"stratum": "single"
+},
+{
+"id": "rc-1fbf5df6",
+"domain": "capitolroasters.com",
+"name": "Capitol Roasters",
+"city": "Charleston",
+"state": "WV",
+"stratum": "rest"
+},
+{
+"id": "rc-1fd7d1bc",
+"domain": "randbcoffee.com",
+"name": "The Pack Coffee Shop",
+"city": "Boerne",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-201d8a11",
+"domain": "hrbl.me",
+"name": "Outdoor Nutrition",
+"city": "Columbus",
+"state": "MS",
+"stratum": "rest"
+},
+{
+"id": "rc-204c5bf4",
+"domain": "mountaindogcafe.com",
+"name": "Mountain Dog Cafe",
+"city": "Stamford",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-20d081d1",
+"domain": "redcedarcoffee.com",
+"name": "Red Cedar Coffee Co",
+"city": "Berea",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-20ea9838",
+"domain": "agr.wa.gov",
+"name": "Hot Shots Espresso",
+"city": "Montesano",
+"state": "WA",
+"stratum": "big"
+},
+{
+"id": "rc-211f4ef9",
+"domain": "hauloverbeach.org",
+"name": "B & B Haulover Beach Cafe",
+"city": "Miami Beach",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-21251536",
+"domain": "briccys.com",
+"name": "Briccy's Coffee",
+"city": "Castle Rock",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-21651a78",
+"domain": "fluffy-bottom-fall-tracks.laceyj-kinsey.chatgpt.site",
+"name": "Fluffy Bottom Beans",
+"city": "Fruitvale",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-21717152",
+"domain": "torrefare.com",
+"name": "Torrefare Coffee Beans",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-21797021",
+"domain": "kellyscoffee.com",
+"name": "Kelly's Coffee & Fudge Factory",
+"city": "Oceanside",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-21940159",
+"domain": "theshorehousecafe.com",
+"name": "Bonadonna's Shore House Caf\u00e9",
+"city": "Seal Beach",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-21ac799d",
+"domain": "sahara-cafe.com",
+"name": "Sahara Cafe",
+"city": "Arlington",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-22368116",
+"domain": "silvercityrv.com",
+"name": "Gil-A Beans Coffee Shop",
+"city": "Silver City",
+"state": "NM",
+"stratum": "single"
+},
+{
+"id": "rc-2238a966",
+"domain": "dzaar.com",
+"name": "Town Hall Cafe at Triumph Composite Systems",
+"city": "Spokane",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-2255ec9c",
+"domain": "firedonthemountain.com",
+"name": "Fired On The Mtn. Cafe",
+"city": "Lincoln",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-2281b3be",
+"domain": "sheratonbirmingham.com",
+"name": "Atrium Cafe",
+"city": "Birmingham",
+"state": "AL",
+"stratum": "rest"
+},
+{
+"id": "rc-2288ce1a",
+"domain": "cedargrovecoffeehouse.com",
+"name": "Cedar Grove Coffee House",
+"city": "Shepherdsville",
+"state": "KY",
+"stratum": "single"
+},
+{
+"id": "rc-22c1abee",
+"domain": "citycafemacon.com",
+"name": "City Cafe",
+"city": "Macon",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-22c83de2",
+"domain": "duinocoffee.com",
+"name": "Duino Coffeehouse",
+"city": "Denton",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-22ea487a",
+"domain": "thecoffeeguy.shop",
+"name": "The Coffee Guy",
+"city": "Trucksville",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-2364d253",
+"domain": "customcupcoffee.com",
+"name": "Custom Cup Coffee",
+"city": "Springfield",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-23ed37b2",
+"domain": "clarkescafeicecream.com",
+"name": "Clarke's Cafe & Ice Cream",
+"city": "Chester",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-2441804d",
+"domain": "themarshmallowmoon.com",
+"name": "The Marshmallow Moon",
+"city": "Gilbert",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-24fd04ab",
+"domain": "driftwoodcafestpete.com",
+"name": "Driftwood Cafe",
+"city": "Saint Petersburg",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-252b8dcd",
+"domain": "warehouse.menu",
+"name": "Warehouse Coffee",
+"city": "Hartselle",
+"state": "AL",
+"stratum": "single"
+},
+{
+"id": "rc-255102cc",
+"domain": "brewson7th.com",
+"name": "Brews on 7th",
+"city": "Sandy",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-25636a45",
+"domain": "javajazzespresso.com",
+"name": "Java Jazz",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-258503c3",
+"domain": "varcinc.com",
+"name": "VARC Inc-The Good Bean",
+"city": "La Crosse",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-2588f073",
+"domain": "korthspirateslair.com",
+"name": "Korth's Pirates Lair Cafe",
+"city": "Isleton",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-263fce66",
+"domain": "seattlesunshinecoffee.com",
+"name": "Seattle Sunshine Coffee",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-266be6fd",
+"domain": "mattieruths.com",
+"name": "Mattie Ruth's Coffee House",
+"city": "Concord",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-267013bd",
+"domain": "monkeymonkeynola.com",
+"name": "Monkey Monkey Coffee & Tea",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "single"
+},
+{
+"id": "rc-26998188",
+"domain": "sugarspicecafe.com",
+"name": "Sugar & Spice Cafe",
+"city": "Poughkeepsie",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-2699ecad",
+"domain": "theyellowhousecafe.com",
+"name": "Yellow House Cafe",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-26c11062",
+"domain": "oneoaklandwarwick.com",
+"name": "One Oakland - Warwick",
+"city": "Warwick",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-272827c4",
+"domain": "javistacoffee.com",
+"name": "Javista - West Hollywood",
+"city": "West Hollywood",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-275c15cb",
+"domain": "alberodeigelati.com",
+"name": "Albero",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-276bc138",
+"domain": "pillowfight.coffee",
+"name": "Pillowfight Coffee",
+"city": "Kenwood",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-27c58626",
+"domain": "thepresscoffeehouse.com",
+"name": "French Press Coffeehouse",
+"city": "Victor",
+"state": "ID",
+"stratum": "single"
+},
+{
+"id": "rc-283048ef",
+"domain": "superiorwaffles.com",
+"name": "Superior Waffles",
+"city": "Superior",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-2837693e",
+"domain": "percyscafeamericana.com",
+"name": "Percys Cafe Americana and Catering",
+"city": "Spokane Valley",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-286bfdff",
+"domain": "mymassage.center",
+"name": "Taste Safety Harbor",
+"city": "Safety Harbor",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-28aeee51",
+"domain": "rootscoffeeutah.com",
+"name": "Roots Coffee & Co.",
+"city": "Salt Lake City",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-28ee9645",
+"domain": "wyldehudson.com",
+"name": "Wylde Hudson",
+"city": "Hudson",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-2906be49",
+"domain": "lonegullcoffeehouse.com",
+"name": "Lone Gull Coffee House",
+"city": "Gloucester",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-29f7ee1a",
+"domain": "barrelistacoffee.com",
+"name": "Barrelista Coffee House",
+"city": "Martinez",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-29faba0e",
+"domain": "taftstreetcoffee.org",
+"name": "Taft Street Coffee",
+"city": "Houston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-2a3cc478",
+"domain": "harborcoffeeatl.com",
+"name": "Harbor Coffee",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-2a4120d6",
+"domain": "milone.com",
+"name": "Milone Coffee & Tea",
+"city": "Modesto",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-2a56e0e0",
+"domain": "cafetenby.com",
+"name": "Cafe Tenby",
+"city": "Port Townsend",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-2a56eae7",
+"domain": "legacycoffeecompany.com",
+"name": "Legacy Coffee Co.",
+"city": "Columbia",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-2a9cf825",
+"domain": "tanlinescoffee.com",
+"name": "Tanlines Coffee",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-2ae0e9ce",
+"domain": "mysticmonkcoffee.com",
+"name": "Mystic Monk Coffee",
+"city": "Powell",
+"state": "WY",
+"stratum": "multi"
+},
+{
+"id": "rc-2b088f5d",
+"domain": "scuttlebuttcoffeeco.com",
+"name": "Scuttlebutt Padanaram",
+"city": "Dartmouth",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-2b1c5792",
+"domain": "theblendthomasville.com",
+"name": "The Blend Coffee Shop",
+"city": "Thomasville",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-2b5c208c",
+"domain": "events.gatewaync.com",
+"name": "Mallard Creek Cafe",
+"city": "Charlotte",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-2b8df6d0",
+"domain": "donmartinscoffee.com",
+"name": "Don Martin's Coffee Co.",
+"city": "San Antonio",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-2ba435ed",
+"domain": "dickeys.com",
+"name": "Donut Factory",
+"city": "Ontario",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-2ba4faf3",
+"domain": "shebrewscoffee.net",
+"name": "Shebrews Coffee and Ice Cream",
+"city": "Severance",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-2bfb6181",
+"domain": "azucanela.com",
+"name": "Azucanela",
+"city": "Hawthorne",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-2c84007d",
+"domain": "nchcchamber.com",
+"name": "Downtown Dog",
+"city": "New Castle",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-2cb49db8",
+"domain": "mainstreetcoffeeny.com",
+"name": "Main Street Coffee",
+"city": "Staten Island",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-2d08caec",
+"domain": "hmcincorporated.com",
+"name": "The Caf\u00e9",
+"city": "Claremont",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-2d24ce1e",
+"domain": "thewhistlepunk.com",
+"name": "The Whistle Punk",
+"city": "Stone Lake",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-2da487e8",
+"domain": "solidgroundsfdl.com",
+"name": "Solid Grounds East",
+"city": "Fond du Lac",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-2db1db33",
+"domain": "cafeseabreeze.com",
+"name": "Cafe Seabreeze",
+"city": "Naples",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-2dc36ab3",
+"domain": "lascassasbusybee.com",
+"name": "Busy Bee Cafe and Thrift",
+"city": "Lascassas",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-2dc4d72d",
+"domain": "bobbysalonandcafe.com",
+"name": "Bobby's Unisex Salon and Cafe",
+"city": "Junction City",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-2e59485d",
+"domain": "localfeeds.com",
+"name": "Aspen Family Coffee",
+"city": "South Hutchinson",
+"state": "KS",
+"stratum": "single"
+},
+{
+"id": "rc-2f23cf06",
+"domain": "atlantacoffeeshops.com",
+"name": "SANYOS COFFEE",
+"city": "Norcross",
+"state": "GA",
+"stratum": "big"
+},
+{
+"id": "rc-2f32e605",
+"domain": "earthsend.com",
+"name": "Cigar Parlour At Earth's End Princeton",
+"city": "Princeton",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-2f53a17e",
+"domain": "barkingbeecoffee.com",
+"name": "Barking Bee Coffee",
+"city": "Pinson",
+"state": "AL",
+"stratum": "single"
+},
+{
+"id": "rc-2f5fd39e",
+"domain": "gloriajeanscoffees.com",
+"name": "Gloria Jean's Coffees",
+"city": "Monroeville",
+"state": "PA",
+"stratum": "multi"
+},
+{
+"id": "rc-2f7bd57d",
+"domain": "coolbrew.com",
+"name": "New Orleans Coffee",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "single"
+},
+{
+"id": "rc-2fb443d8",
+"domain": "cplrayscoffee.com",
+"name": "Cpl Ray's Coffee",
+"city": "Odessa",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-2fc31e91",
+"domain": "coffeeberry.nyc",
+"name": "CoffeeBerry NY",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-303365cb",
+"domain": "cafeaulaitoly.com",
+"name": "Cafe Au Lait",
+"city": "Olympia",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-307549ee",
+"domain": "cornerstonebakerycafe.com",
+"name": "Cornerstone Bakery & Cafe",
+"city": "Ruidoso",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-30a4c56e",
+"domain": "eastvillagecoffeelounge.com",
+"name": "East Village Coffee Lounge",
+"city": "Monterey",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-30c05562",
+"domain": "hilton.com",
+"name": "Lakeside Cafe",
+"city": "Saint Petersburg",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-31019393",
+"domain": "kohalacoffeeco.com",
+"name": "Kohala Coffee Co.",
+"city": "Pahoa",
+"state": "HI",
+"stratum": "single"
+},
+{
+"id": "rc-31473015",
+"domain": "aromatictaste.com",
+"name": "Aromatic TASTE",
+"city": "Ventura",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-318eed1b",
+"domain": "savayacoffee.com",
+"name": "Savaya At The Flin",
+"city": "Tucson",
+"state": "AZ",
+"stratum": "big"
+},
+{
+"id": "rc-31ebdab6",
+"domain": "94celcius.com",
+"name": "94 Celcius",
+"city": "None",
+"state": "None",
+"stratum": "rest"
+},
+{
+"id": "rc-321c75cf",
+"domain": "thefrothycup.com",
+"name": "The Frothy Cup",
+"city": "Idaho Springs",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-322bc033",
+"domain": "jacksonhole.com",
+"name": "Cafe 6311",
+"city": "Teton Village",
+"state": "WY",
+"stratum": "rest"
+},
+{
+"id": "rc-325d03e1",
+"domain": "marketfresholdsmar.com",
+"name": "Market Fresh Caf\u00e9",
+"city": "Oldsmar",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-3307a854",
+"domain": "perkplaceduluth.com",
+"name": "Perk Place Coffeehouse",
+"city": "Duluth",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-3335eb80",
+"domain": "espressowithus.com",
+"name": "Espresso! Coffee Bar",
+"city": "Wilmington",
+"state": "DE",
+"stratum": "single"
+},
+{
+"id": "rc-333d1e10",
+"domain": "rolloinsurance.com",
+"name": "Rollo Insurance - Kilgore",
+"city": "Kilgore",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-334868cc",
+"domain": "dinos.com",
+"name": "Dino's Cappuccinos",
+"city": "Yellow Springs",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-334cf6f2",
+"domain": "manitowoc.chambermaster.com",
+"name": "PK's Beans N' Cream",
+"city": "Manitowoc",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-33ac9567",
+"domain": "pinoncoffeehouse.com",
+"name": "New Mexico Pi\u00f1on Coffee",
+"city": "Rio Rancho",
+"state": "NM",
+"stratum": "multi"
+},
+{
+"id": "rc-33d1ec66",
+"domain": "roostcoffeepullman.com",
+"name": "Roost Coffee & Market",
+"city": "Pullman",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-344f92ab",
+"domain": "hazelwoodroad.com",
+"name": "Hazelwood Espresso",
+"city": "Tacoma",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-348d719d",
+"domain": "coffeecakeexpress.com",
+"name": "Coffecake Express",
+"city": "Oakland",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-35524dc1",
+"domain": "highlandcoffeecompany.com",
+"name": "Highland Coffee Catering",
+"city": "Birmingham",
+"state": "AL",
+"stratum": "single"
+},
+{
+"id": "rc-3577db81",
+"domain": "evangelinecoffeeandbooks.com",
+"name": "Evangeline Coffee and Books",
+"city": "Housatonic",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-35900b39",
+"domain": "beecoffeefl.com",
+"name": "Bee Coffee",
+"city": "Land O Lakes",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-359df402",
+"domain": "lowertowndailyperk.com",
+"name": "Lowertown Daily Perk",
+"city": "Saint Paul",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-35ad26de",
+"domain": "gooseberrypatch.com",
+"name": "Goose-Berry Patch",
+"city": "Penrose",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-35d32899",
+"domain": "drincupcafe.com",
+"name": "Drincup Cafe",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-35e54a13",
+"domain": "victorianteagarden.com",
+"name": "Victorian Tea Garden",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-362e943e",
+"domain": "2mysurprise.com",
+"name": "Surprise! Cafe",
+"city": "Cedarville",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-367a08df",
+"domain": "millerscoffeecompany.com",
+"name": "Millers Coffee Company",
+"city": "Russellville",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-36825729",
+"domain": "moosecreeksweetsespresso.lightspeedordering.com",
+"name": "Moose Creek Resort Sweets & Espresso Cafe",
+"city": "West Glacier",
+"state": "MT",
+"stratum": "single"
+},
+{
+"id": "rc-36b3d29a",
+"domain": "vikingcafe.com",
+"name": "River Bend Cafe",
+"city": "Blanchardville",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-36bff737",
+"domain": "sweetwaterperk.com",
+"name": "Sweetwater Perk & Creamery, LLC",
+"city": "Lake Toxaway",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-36fc65ba",
+"domain": "washougalcoffeecompany.com",
+"name": "Washougal Coffee Company",
+"city": "Washougal",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-3701c855",
+"domain": "anchoredinlovetexas.com",
+"name": "Anchored In Love Coffee Bar",
+"city": "Port Lavaca",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-370c1a3c",
+"domain": "the9wmarket.com",
+"name": "The 9W Market",
+"city": "Palisades",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-375861e9",
+"domain": "packardcafe.com",
+"name": "Packard Cafe & Grill",
+"city": "Long Island City",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-37af1e04",
+"domain": "bobateastaug.com",
+"name": "Boba Tea House St Augustine",
+"city": "St Augustine",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-37f85118",
+"domain": "nickshihocafe.com",
+"name": "Nick's Hi-Ho Cafe",
+"city": "Chicago",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-381033ec",
+"domain": "f42home.com",
+"name": "Foundry42",
+"city": "Port Jervis",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-3817dabf",
+"domain": "ordercopacabanacoffee.com",
+"name": "Copacabana Coffee",
+"city": "Rahway",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-3849e3d5",
+"domain": "wendlls.com",
+"name": "Cuppa Joe",
+"city": "Meeker",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-386c0f48",
+"domain": "andersonoffices.com",
+"name": "Frost Bakery",
+"city": "Alton",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-389a7166",
+"domain": "casserolesoulcafe.com",
+"name": "Casserole Soul Cafe'",
+"city": "Lancaster",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-38f0f9ab",
+"domain": "pennys.coffee",
+"name": "Penny's Coffee Shop",
+"city": "Buffalo",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-38f12739",
+"domain": "troplaughlin.com",
+"name": "Poolside Caf\u00e9",
+"city": "Laughlin",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-3900e8a8",
+"domain": "sancafeny.wix.com",
+"name": "San Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-392aa17f",
+"domain": "stand.coffee",
+"name": "Stand Coffee",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-393dc81c",
+"domain": "nectarcoffeebar.com",
+"name": "A Little Nectar",
+"city": "Portland",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-394f6bce",
+"domain": "stitchcoffeecanton.com",
+"name": "Stitch Coffee",
+"city": "Canton",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-397b4b22",
+"domain": "redleafcoffee.com",
+"name": "Red Leaf Organic Coffee",
+"city": "Warrenton",
+"state": "OR",
+"stratum": "big"
+},
+{
+"id": "rc-39d89617",
+"domain": "emeraldcoastcoffee.com",
+"name": "Emerald Coast Coffee and Grille",
+"city": "Destin",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-39e49b35",
+"domain": "craveespressobar.com",
+"name": "Crave Espresso Bar",
+"city": "Tucson",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-39f09659",
+"domain": "coffeetreeseattle.com",
+"name": "Coffee Tree & Bop",
+"city": "Seattle",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-3a071b25",
+"domain": "luckypennycoffee.com",
+"name": "Lucky Penny Coffee Co.",
+"city": "Mesa",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-3a12cb55",
+"domain": "perkinupcoffeehouse.com",
+"name": "Perkin' Up Coffee House",
+"city": "Acton",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-3a3a745c",
+"domain": "cutawaycafehouston.com",
+"name": "Cutaway Cafe",
+"city": "Rosharon",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-3a5018da",
+"domain": "villageinn.com",
+"name": "Village Inn Coffee Shop",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-3a7d2bb1",
+"domain": "rohrcafe.com",
+"name": "Rohr Caf\u00e9",
+"city": "Columbus",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-3aa4aadc",
+"domain": "javaespress.com",
+"name": "Java Espress",
+"city": "Twin Falls",
+"state": "ID",
+"stratum": "big"
+},
+{
+"id": "rc-3ad8e9bd",
+"domain": "hopecoffeesunnyvale.com",
+"name": "HOPE Coffee Sunnyvale",
+"city": "Sunnyvale",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-3b0a6c0f",
+"domain": "daylily.coffee",
+"name": "Daylily Coffee",
+"city": "Sioux Falls",
+"state": "SD",
+"stratum": "single"
+},
+{
+"id": "rc-3b40dad6",
+"domain": "cafe324.com",
+"name": "Cafe 324",
+"city": "Manchester",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-3ba91dbb",
+"domain": "tfespresso.com",
+"name": "Top Fuel Espresso",
+"city": "Gilbert",
+"state": "AZ",
+"stratum": "multi"
+},
+{
+"id": "rc-3bb2a323",
+"domain": "victorallen.com",
+"name": "Victor Allen's Coffee",
+"city": "Madison",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-3c3d3f7f",
+"domain": "parlourpionnersquare.com",
+"name": "Parlour Pioneer Square",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-3cbb30b3",
+"domain": "shopcrema.com",
+"name": "Crema Shop",
+"city": "Chicago",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-3cd886fd",
+"domain": "thegoatcoffeehouse.com",
+"name": "The Goat Coffee House",
+"city": "Eau Claire",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-3d0c380c",
+"domain": "thepickinchicken.net",
+"name": "Sugar Plum Cafe",
+"city": "Wartrace",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-3d3fc6c6",
+"domain": "beantraderscoffee.com",
+"name": "Bean Traders Homestead Mkt",
+"city": "Durham",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-3d79c76c",
+"domain": "ginkgocoffee.com",
+"name": "Ginkgo Coffeehouse",
+"city": "St Paul",
+"state": "MN",
+"stratum": "multi"
+},
+{
+"id": "rc-3e0de00e",
+"domain": "olliescoffeeandboutique.com",
+"name": "Ollies Coffee and Boutique",
+"city": "Broken Bow",
+"state": "NE",
+"stratum": "single"
+},
+{
+"id": "rc-3e780bff",
+"domain": "gingercornermarket.com",
+"name": "Ginger Corner Market",
+"city": "Pasadena",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-3e9984d5",
+"domain": "honeymooncoffeeco.com",
+"name": "Honey Moon Coffee West Side",
+"city": "Evansville",
+"state": "IN",
+"stratum": "multi"
+},
+{
+"id": "rc-3ed0f8fc",
+"domain": "bakermountainroastery.com",
+"name": "Baker Mountain Roastery",
+"city": "Spencer",
+"state": "None",
+"stratum": "single"
+},
+{
+"id": "rc-3f14ad5d",
+"domain": "cuppagiddyup.com",
+"name": "Cuppa Giddy Up",
+"city": "Middleburg",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-3f974308",
+"domain": "milestable.com",
+"name": "Miles Table",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-3fbb9db9",
+"domain": "talberthouse.org",
+"name": "House Cafe & Catering",
+"city": "Cincinnati",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-3fc32223",
+"domain": "choffeys.com",
+"name": "Choffey's Coffee and Confections",
+"city": "Delaware",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-3fc5590b",
+"domain": "acousticcoffeehouse.net",
+"name": "Acoustic Coffeehouse",
+"city": "Johnson City",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-3ff69f71",
+"domain": "boillinecoffee.com",
+"name": "Boil Line Coffee Company",
+"city": "Danville",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-401eb8e8",
+"domain": "cloudninecoffeetx.com",
+"name": "Cloud Nine Coffee",
+"city": "Cameron",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-401f8784",
+"domain": "hobblecreekcoffeeonmain.com",
+"name": "Hobble Creek Coffee Company",
+"city": "Springville",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-402c4eaa",
+"domain": "thesitdownmarion.com",
+"name": "The Sit Down",
+"city": "Marion",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-40aeb714",
+"domain": "26divine.com",
+"name": "26 Divine Private Dinners and Tea Parties",
+"city": "Charleston",
+"state": "SC",
+"stratum": "rest"
+},
+{
+"id": "rc-40c4df26",
+"domain": "brandingironcafe.com",
+"name": "Branding Iron Coffee & Empanadas",
+"city": "Bondurant",
+"state": "WY",
+"stratum": "single"
+},
+{
+"id": "rc-41888e30",
+"domain": "goldrushcoffee.com",
+"name": "Gold Rush Coffee",
+"city": "Eureka",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-423c193d",
+"domain": "unicornmotorsusa.com",
+"name": "Unicorn Motor Cafe",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-4262957c",
+"domain": "revocupstl.com",
+"name": "Revocup Coffee",
+"city": "Maryland Heights",
+"state": "MO",
+"stratum": "single"
+},
+{
+"id": "rc-43066221",
+"domain": "blackcrowcoffeeco.com",
+"name": "Black Crow Coffee Co Grand Central Dist",
+"city": "St Petersburg",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-4312a863",
+"domain": "folkloreprovisions.com",
+"name": "Folklore Provisions",
+"city": "Bristol",
+"state": "RI",
+"stratum": "rest"
+},
+{
+"id": "rc-43137ec2",
+"domain": "temeculagrind.com",
+"name": "Temecula Grind Coffee House",
+"city": "Temecula",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-4340a1fc",
+"domain": "springfieldmuseums.org",
+"name": "Blake House Caf\u00e9",
+"city": "Springfield",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-439b57e5",
+"domain": "hopscotchcoffeeandrecords.com",
+"name": "Hopscotch Coffee & Records",
+"city": "Winchester",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-43ca5c5a",
+"domain": "craftybeans.co",
+"name": "Crafty Beans",
+"city": "Dupont",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-43e34a87",
+"domain": "lopezcoffeeshop.com",
+"name": "Lopez Coffee Shop",
+"city": "Lopez Island",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-44175975",
+"domain": "islandvintagecoffee.com",
+"name": "Island Vintage Coffee",
+"city": "Waikoloa",
+"state": "HI",
+"stratum": "big"
+},
+{
+"id": "rc-442e1afc",
+"domain": "ponyespresso.com",
+"name": "Pony Espresso",
+"city": "Sebastopol",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-446508d6",
+"domain": "sandellasisheavenly.com",
+"name": "Sandella's Flatbread Cafe & Heavenly Grounds Coffee Shop",
+"city": "Steubenville",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-44a4fd12",
+"domain": "herocoffeeco.com",
+"name": "Hero Coffee Co.",
+"city": "Napa",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-44b40efa",
+"domain": "cafenico.com",
+"name": "Nico's Cafe",
+"city": "Manalapan",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-44e3eb2e",
+"domain": "coffeecoop.net",
+"name": "Coffee Coop",
+"city": "Elma",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-44f877b3",
+"domain": "thecoffeecollectivetn.com",
+"name": "The Coffee Collective",
+"city": "Sparta",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-4525db02",
+"domain": "xn--reunincoffee-4hb.com",
+"name": "Reunion Coffee",
+"city": "Greenville",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-452706d7",
+"domain": "carlitoscoffeehouse.com",
+"name": "Carlitos Caf\u00e9 And Coffee House",
+"city": "Prescott Valley",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-45493062",
+"domain": "elkhornrivercoffee.com",
+"name": "Elkhorn River Coffee Company",
+"city": "Scribner",
+"state": "NE",
+"stratum": "single"
+},
+{
+"id": "rc-454d58e9",
+"domain": "temporarycoffee.com",
+"name": "Temporary Coffee",
+"city": "Houston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-456f843c",
+"domain": "plantriverside.com",
+"name": "Turbine Market + Cafe",
+"city": "Savannah",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-45e153f7",
+"domain": "saerocoffee.com",
+"name": "Saero Coffee",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-45f7ef4e",
+"domain": "rcoffeedrivethru.com",
+"name": "R-Coffee Drive Thru",
+"city": "McMinnville",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-466d4287",
+"domain": "gulfoil.com",
+"name": "Kathy's Place",
+"city": "Starks",
+"state": "LA",
+"stratum": "rest"
+},
+{
+"id": "rc-4676c05d",
+"domain": "javalenciacafe.com",
+"name": "Cafe Valencia",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-46e59ef2",
+"domain": "copow.com",
+"name": "Copow Cafe",
+"city": "Coeur d'Alene",
+"state": "ID",
+"stratum": "rest"
+},
+{
+"id": "rc-470e78ef",
+"domain": "blvdcoffeeco.com",
+"name": "BLVD COFFEE CO 2",
+"city": "Spokane",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-4755f9b5",
+"domain": "sacredgroundsjazzcoffeehouse.org",
+"name": "Sacred Grounds Jazz Coffeehouse",
+"city": "Scottsdale",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-476cb6db",
+"domain": "joscountrydiner.com",
+"name": "Jo's Country Diner & Catering",
+"city": "Arthur",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-477ae73b",
+"domain": "mayalucoffee.com",
+"name": "Mayalu Coffee",
+"city": "Des Moines",
+"state": "IA",
+"stratum": "single"
+},
+{
+"id": "rc-47adc99e",
+"domain": "idlewildcoffeeco.com",
+"name": "Idlewild Coffee Co.",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-481a629d",
+"domain": "antiguabakerycafe.food74.com",
+"name": "Antigua Bakery & Cafe",
+"city": "Harlingen",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-48efae43",
+"domain": "redivivacafe.com",
+"name": "The Blend Caf\u00e9 (New Caledonia Building)",
+"city": "Olympia",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-4949513a",
+"domain": "boraborasmoothiecafe.com",
+"name": "Bora Bora Smoothie Cafe",
+"city": "Colonie",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-494e2a45",
+"domain": "thebeanwavecoffee.com",
+"name": "The BeanWave Coffee",
+"city": "Miami",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-49762a29",
+"domain": "hustleandgrind.net",
+"name": "On The Grind",
+"city": "Windcrest",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-49e4f5f2",
+"domain": "lotusmooncafe.com",
+"name": "Lotus Moon Cafe",
+"city": "Williamsport",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-4a36d2f6",
+"domain": "mamamatchaptown.com",
+"name": "Mama Matcha Green Bar",
+"city": "Provincetown",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-4a3b03d9",
+"domain": "themooregroupofsc.com",
+"name": "Blueline Cafe",
+"city": "Summerville",
+"state": "SC",
+"stratum": "rest"
+},
+{
+"id": "rc-4a3f957b",
+"domain": "theloficoffeebar.com",
+"name": "The Lofi Coffee Bar",
+"city": "Dalton",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-4ac1e5e2",
+"domain": "shopboutiquelovely.com",
+"name": "The Lovely Brew",
+"city": "Monterey",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-4af524e8",
+"domain": "pos.chowbus.com",
+"name": "The Copper Q",
+"city": "Big Bear Lake",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-4b6d7990",
+"domain": "posadalife.org",
+"name": "Posada Java",
+"city": "Green Valley",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-4b6f0417",
+"domain": "lareunioncafe.com",
+"name": "La Reunion",
+"city": "Helena",
+"state": "AL",
+"stratum": "rest"
+},
+{
+"id": "rc-4b9b89f6",
+"domain": "thearbitration.us",
+"name": "Sunrise Coffee Shop and Wine",
+"city": "Madison",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-4bb5e434",
+"domain": "thespotcoffee.com",
+"name": "The Spot Coffee",
+"city": "Peoria",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-4c133cc2",
+"domain": "leafrenchstreetfood.com",
+"name": "L\u00e9a French Cafe",
+"city": "Oak Park",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-4c1c8691",
+"domain": "1848coffee.com",
+"name": "1848 Coffee",
+"city": "New Berlin",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-4c2b34f0",
+"domain": "samandzoes.com",
+"name": "Sam & Zoe's",
+"city": "Nashville",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-4c48ad30",
+"domain": "babybries.com",
+"name": "Baby Brie's Caf\u00e9 & Coffee House",
+"city": "Sarasota",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-4c53e7ee",
+"domain": "mademoisellepatisserie.com",
+"name": "Mademoiselle in the Library",
+"city": "Blue Point",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-4cafcfcf",
+"domain": "jackthedipper.com",
+"name": "Jack the Dipper Ice Cream and Coffee House",
+"city": "Mooresville",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-4cf31830",
+"domain": "electriccoffeeshop.com",
+"name": "Electric Coffee",
+"city": "Boerne",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-4d2ce78d",
+"domain": "butfirstcoffeeshop.com",
+"name": "Seek First... Coffee Shop",
+"city": "Pine Castle",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-4d5a7187",
+"domain": "davantcoffee.com",
+"name": "D'avant Coffee",
+"city": "Palisades Park",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-4d68b2d5",
+"domain": "cowgirlsantafe.com",
+"name": "Cowgirl's de Santa Fe",
+"city": "Santa Fe",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-4d72ac26",
+"domain": "miraclesmokeandsweets.com",
+"name": "Miracle Smoke and Sweets",
+"city": "Miami Beach",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-4dc2c600",
+"domain": "lacunakavabar.com",
+"name": "Lacuna Kava Bar Sedona",
+"city": "Sedona",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-4e607099",
+"domain": "kingsmencoffeeco.com",
+"name": "Kingsmen Coffee",
+"city": "Duncanville",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-4e8390c4",
+"domain": "jacobstable.com",
+"name": "Jacob's Table",
+"city": "Senoia",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-4ef6a8df",
+"domain": "casadecafehp.com",
+"name": "Casa de cafe",
+"city": "Huntington Park",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-4f7178ef",
+"domain": "jeanniesonbridgeport.com",
+"name": "Jeannie's on Bridgeport",
+"city": "University Place",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-4f8bdce7",
+"domain": "globalpeacefactory.com",
+"name": "Coley\u2019s Craft Coffee & Wine Bar",
+"city": "Frisco",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-4f8d2601",
+"domain": "hooliganscoffeehouse.com",
+"name": "Hooligans Coffeehouse",
+"city": "Mesa",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-500a1dc7",
+"domain": "sprucecafeseattle.com",
+"name": "Spruce Cafe",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-503a2ea5",
+"domain": "sethscoffee.com",
+"name": "Seth's Coffee Drive Thru",
+"city": "Appleton",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-50805b70",
+"domain": "joycafe.org",
+"name": "Joy Cafe Inc",
+"city": "Astoria",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-50cfd887",
+"domain": "mochamommasgoodcoffee.com",
+"name": "Mocha Momma's Good Coffee Cafe",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-51446620",
+"domain": "electrifiedbrewbar.com",
+"name": "Electrified Brew Bar",
+"city": "Thornton",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-515aa314",
+"domain": "coracle.coffee",
+"name": "Coracle Coffee",
+"city": "Tulsa",
+"state": "OK",
+"stratum": "single"
+},
+{
+"id": "rc-5189dc02",
+"domain": "coosbaytoyota.com",
+"name": "The Smiling Dog Cafe",
+"city": "Coos Bay",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-5233a353",
+"domain": "cafelataza.com",
+"name": "Cafe La Taza",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-52ecadd8",
+"domain": "klamathcoffees.com",
+"name": "Klamath Coffee",
+"city": "Chiloquin",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-531e1313",
+"domain": "solsticecafe.food",
+"name": "Solstice Cafe",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-53867258",
+"domain": "thetngrind.com",
+"name": "The Tennessee Grind Coffee & Tea",
+"city": "Sevierville",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-539ae189",
+"domain": "twisteateryla.com",
+"name": "TWIST Eatery",
+"city": "Culver City",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-53c6f4f2",
+"domain": "theyesterdaycafe.com",
+"name": "Yesterday Cafe",
+"city": "Houston",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-53db7e07",
+"domain": "delizieromane.com",
+"name": "Delizie Romane",
+"city": "Pasadena",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-53e1a18a",
+"domain": "cotti.com",
+"name": "Cotti Coffee - MTSU",
+"city": "Murfreesboro",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-5408e7b5",
+"domain": "thepalmscaferm.com",
+"name": "The Palms Cafe",
+"city": "Palm Desert",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-543e01eb",
+"domain": "kcgocha.com",
+"name": "GoCha Tea and Beverages",
+"city": "Gladstone",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-54623162",
+"domain": "javajos.com",
+"name": "Java Jo's",
+"city": "Millcreek",
+"state": "UT",
+"stratum": "big"
+},
+{
+"id": "rc-54f0fa22",
+"domain": "banksquarecoffeehouse.com",
+"name": "Bank Square Coffeehouse",
+"city": "Beacon",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-55619c3a",
+"domain": "rexcoffee.nyc",
+"name": "Rex",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-55721c83",
+"domain": "rothrockcoffee.com",
+"name": "Rothrock Coffee",
+"city": "State College",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-55fd5bc3",
+"domain": "4sixty6caterers.com",
+"name": "Sam Mickail's Cut Steakhouse",
+"city": "West Orange",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-560800ad",
+"domain": "cityclerk.nyc.gov",
+"name": "City Perk",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-56234469",
+"domain": "co-workcoffee.com",
+"name": "Co-Work Coffee",
+"city": "Lawrenceburg",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-562941f0",
+"domain": "farmhandkchn.com",
+"name": "Farmhand KCHN and Coffee: Sandwich Shoppe",
+"city": "St Augustine",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-5630bc7a",
+"domain": "greenberrys.com",
+"name": "Greenberry's Coffee and Tea Co",
+"city": "Houston",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-56588c2a",
+"domain": "jbplaycafe.com",
+"name": "Jumping Beans",
+"city": "Livingston",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-5688df46",
+"domain": "proustcoffee.com",
+"name": "Proust Coffee & Waffles",
+"city": "Redmond",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-56aeb92c",
+"domain": "hiltonheadhilton.com",
+"name": "Palmetto Deli and Cafe",
+"city": "Hilton Head Island",
+"state": "SC",
+"stratum": "rest"
+},
+{
+"id": "rc-576b1dcc",
+"domain": "tahoecommercial.com",
+"name": "Java Hut",
+"city": "Kings Beach",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-5780a8d7",
+"domain": "peetsworker.net",
+"name": "Peet's Coffee",
+"city": "El Cajon",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-5791ec0e",
+"domain": "clarkscoffeepdx.com",
+"name": "Clark's Coffee",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-579d35c2",
+"domain": "bizapedia.com",
+"name": "DI Coffee Bar",
+"city": "Tampa",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-57e44681",
+"domain": "genejonescoffee.com",
+"name": "Gene Jones Coffee",
+"city": "Houston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-57f20402",
+"domain": "flightpathcoffeehouse.com",
+"name": "Flightpath Coffeehouse",
+"city": "Austin",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-57f7f2ee",
+"domain": "coffeeburmunq.com",
+"name": "Burmunq",
+"city": "Glendale",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-58034e42",
+"domain": "conwaymedicalcenter.com",
+"name": "CODE BREW Coffee",
+"city": "Conway",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-58522d83",
+"domain": "americanartisans.net",
+"name": "American Artisans Eatery & Gallery",
+"city": "Mena",
+"state": "AR",
+"stratum": "rest"
+},
+{
+"id": "rc-585b5310",
+"domain": "thecoffeehouseaj.com",
+"name": "The Coffeehouse",
+"city": "Annapolis Junction",
+"state": "MD",
+"stratum": "single"
+},
+{
+"id": "rc-58856d76",
+"domain": "valor.coffee",
+"name": "Valor Coffee",
+"city": "Dunwoody",
+"state": "GA",
+"stratum": "multi"
+},
+{
+"id": "rc-58941081",
+"domain": "rockenwagner.com",
+"name": "Rockenwagner",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-589fbc52",
+"domain": "redsgrillcatering.com",
+"name": "Saliches",
+"city": "Lake Wales",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-58ca153b",
+"domain": "rokabillycoffee.com",
+"name": "RoKaBilly Coffee",
+"city": "Carthage",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-58d3a83a",
+"domain": "lanterncoffeecompany.com",
+"name": "Lantern Coffee Co.",
+"city": "Williston",
+"state": "ND",
+"stratum": "single"
+},
+{
+"id": "rc-58dd9269",
+"domain": "griggscoffeestore.com",
+"name": "W.B. Griggs",
+"city": "Montoursville",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-5903868b",
+"domain": "lovewellteaandcoffee.com",
+"name": "Lovewell Tea & Coffee",
+"city": "Ventura",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-59539b53",
+"domain": "herocoffeebarchicago.com",
+"name": "Hero Coffee Bar",
+"city": "Chicago",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-596cf337",
+"domain": "incoffeewt.com",
+"name": "In Coffee We Trust",
+"city": "Hallandale Beach",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-597a9ea3",
+"domain": "mudman.org",
+"name": "MUDMAN Burgers Whitefish",
+"city": "Whitefish",
+"state": "MT",
+"stratum": "rest"
+},
+{
+"id": "rc-59814ac0",
+"domain": "thirdperk.com",
+"name": "Third Perk Coffee Table Book",
+"city": "Dayton",
+"state": "OH",
+"stratum": "multi"
+},
+{
+"id": "rc-59964d10",
+"domain": "bondcoffeecollective.com",
+"name": "Bond Coffee Collective",
+"city": "Chicago",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-59e9ffe6",
+"domain": "espressoyourselffl.net",
+"name": "Espresso Yourself",
+"city": "Coral Springs",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-5a172e7e",
+"domain": "madlymadeleine.com",
+"name": "Madly Madeleine",
+"city": "Santa Rosa Beach",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-5a1d1eb0",
+"domain": "diedrichespresso.com",
+"name": "Diedrich Espresso Oak Harbor",
+"city": "Oak Harbor",
+"state": "WA",
+"stratum": "big"
+},
+{
+"id": "rc-5a97ed9b",
+"domain": "frontporchcafe.com",
+"name": "Front Porch Cafe - Fuquay-Varina",
+"city": "Fuquay-Varina",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-5b4929ca",
+"domain": "colt804.com",
+"name": "Colt 804 Grill",
+"city": "Old Town",
+"state": "ME",
+"stratum": "rest"
+},
+{
+"id": "rc-5b57ff52",
+"domain": "ellenscafe.org",
+"name": "Longwood Cafe",
+"city": "Baltimore",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-5b59a56a",
+"domain": "coffeegrindernewport.com",
+"name": "Coffee Grinder",
+"city": "Newport",
+"state": "RI",
+"stratum": "multi"
+},
+{
+"id": "rc-5b8661aa",
+"domain": "cafemaxny.com",
+"name": "Cafe Max",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-5c00f483",
+"domain": "millstdeli.com",
+"name": "Mill Street Deli & Catering",
+"city": "Waterbury",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-5c156735",
+"domain": "tehillahcoffeeco.com",
+"name": "Tehillah Coffee & Co",
+"city": "Fort Walton Beach",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-5c5e6d1a",
+"domain": "kahwateaks.com",
+"name": "Kahwatea Coffee Shop",
+"city": "Shawnee",
+"state": "KS",
+"stratum": "single"
+},
+{
+"id": "rc-5cff4fdd",
+"domain": "thebristolcafe.com",
+"name": "Bristol Caf\u00e9 and Catering",
+"city": "Statesville",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-5d5cf393",
+"domain": "statescoffee.com",
+"name": "States Coffee",
+"city": "Martinez",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-5d9ed75d",
+"domain": "coffeecupoverflowing.com",
+"name": "Coffee Cup Overflowing",
+"city": "Fairfield Twp",
+"state": "OH",
+"stratum": "multi"
+},
+{
+"id": "rc-5dacb0d5",
+"domain": "milkjarcafe.com",
+"name": "Milk Jar West Chester",
+"city": "West Chester",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-5dc814fa",
+"domain": "socialcostamesa.com",
+"name": "Thunderking Coffee Bar",
+"city": "Costa Mesa",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-5e2fae25",
+"domain": "beanaffair.d4tocchini.com",
+"name": "Bean Affair",
+"city": "Healdsburg",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-5e517f87",
+"domain": "royalny.com",
+"name": "Royal New York",
+"city": "South Plainfield",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-5e7c47e3",
+"domain": "countercafe.com",
+"name": "Counter Cafe",
+"city": "Austin",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-5eac7f2d",
+"domain": "tradecraft.me",
+"name": "Tradecraft Coffee + Tea",
+"city": "Chicago",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-5ecf7022",
+"domain": "thebuzzedgoat.com",
+"name": "The Buzzed Goat",
+"city": "Phoenix",
+"state": "AZ",
+"stratum": "multi"
+},
+{
+"id": "rc-5f42c9ce",
+"domain": "lynncreekmarina.com",
+"name": "The Big Kahuna",
+"city": "Grand Prairie",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-5f6df0b7",
+"domain": "eatyour.coffee",
+"name": "Eat Your Coffee",
+"city": "Boston",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-5faf55e3",
+"domain": "yankeepointmarina.com",
+"name": "YPM Poolside Cafe",
+"city": "Lancaster",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-603780af",
+"domain": "order.greatamericancookies.com",
+"name": "Great American Cookies",
+"city": "Temecula",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-606c0774",
+"domain": "willabs.net",
+"name": "Willa B's Bistro & Emporium",
+"city": "Yankton",
+"state": "SD",
+"stratum": "rest"
+},
+{
+"id": "rc-608d323a",
+"domain": "buck-wild.com",
+"name": "Buck Wild Kitchen & Coffee",
+"city": "Reedsburg",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-60d8b465",
+"domain": "lamoonlv.com",
+"name": "LaMoon",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-610e9b54",
+"domain": "bandbcoffeebar.com",
+"name": "Baristas and Barristers",
+"city": "Montgomery",
+"state": "AL",
+"stratum": "single"
+},
+{
+"id": "rc-6118728c",
+"domain": "thirdtimetogether.co",
+"name": "Third Time Together",
+"city": "Cambridge",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-6141f6f5",
+"domain": "cafedelmundo.com",
+"name": "Cafe Del Mundo",
+"city": "Anchorage",
+"state": "AK",
+"stratum": "multi"
+},
+{
+"id": "rc-61ec3725",
+"domain": "baklavaandcoffee.com",
+"name": "Baklava and Coffee",
+"city": "Folsom",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-61f09c42",
+"domain": "schillinghausmuenster.com",
+"name": "Main Street Kaffee",
+"city": "Muenster",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-61ff162a",
+"domain": "wildgoosegranary.com",
+"name": "Wild Goose Coffee at the Granary",
+"city": "Hayden",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-6253c1ed",
+"domain": "adoptedfarmhouse.com",
+"name": "Farmhouse Coffee Shop",
+"city": "Watertown",
+"state": "TN",
+"stratum": "multi"
+},
+{
+"id": "rc-6259e4f7",
+"domain": "theacaiking.com",
+"name": "The Acai King",
+"city": "Costa Mesa",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-628b95f0",
+"domain": "yanascafe.com",
+"name": "Yanas Cafe",
+"city": "Tarzana",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-62ae8bd6",
+"domain": "debeenespresso.com",
+"name": "DeBeen Espresso",
+"city": "Winston-Salem",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-62aea515",
+"domain": "sndcoffee.com",
+"name": "S & D Coffee",
+"city": "Tampa",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-62b60876",
+"domain": "domainkona.com",
+"name": "Domain Kona Coffee",
+"city": "Captain Cook",
+"state": "HI",
+"stratum": "single"
+},
+{
+"id": "rc-62e32bc3",
+"domain": "k9andcoffee.com",
+"name": "K-9 & Coffee",
+"city": "Glenelg",
+"state": "MD",
+"stratum": "single"
+},
+{
+"id": "rc-62fd7004",
+"domain": "thelavacookie.com",
+"name": "The Lava Cookie Counter Cafe",
+"city": "Oak Ridge North",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-6351be88",
+"domain": "shopsophiescoffee.com",
+"name": "Sophie's Cafe",
+"city": "Sterling",
+"state": "IL",
+"stratum": "multi"
+},
+{
+"id": "rc-6364e1ee",
+"domain": "artbeatlv.com",
+"name": "Art Beat Studio & Cafe",
+"city": "Emmaus",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-64224f78",
+"domain": "1808cafe.com",
+"name": "The 1808 Cafe",
+"city": "Eaton",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-643ef0f9",
+"domain": "coffeeobsession.com",
+"name": "Coffee Obsession",
+"city": "Woods Hole",
+"state": "MA",
+"stratum": "multi"
+},
+{
+"id": "rc-6468ee9e",
+"domain": "parkerspgh.com",
+"name": "Parker's",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-646dfcdc",
+"domain": "ljscafeandcatering.com",
+"name": "LJ's Cafe",
+"city": "Rockville",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-64716f41",
+"domain": "jamesgangcoffeehouse.com",
+"name": "James Gang Coffeehouse & Eatery",
+"city": "Northfield",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-6477d3b4",
+"domain": "curiouscoffee.com",
+"name": "Curious Coffee Co",
+"city": "Denver",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-6499f907",
+"domain": "dazbog.com",
+"name": "Dazbog",
+"city": "Littleton",
+"state": "CO",
+"stratum": "big"
+},
+{
+"id": "rc-64d38f30",
+"domain": "caribbeancoffeehouse.com",
+"name": "Caribbean Coffeehouse",
+"city": "Humboldt",
+"state": "IA",
+"stratum": "rest"
+},
+{
+"id": "rc-64d5366d",
+"domain": "lizasoftroy.com",
+"name": "Liza's of Troy",
+"city": "Troy",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-65103287",
+"domain": "urbantrailcoffee.com",
+"name": "Urban Trail Coffee Co.",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-654cef60",
+"domain": "sbwerks.com",
+"name": "Smile Beverage Werks, P.B.C.",
+"city": "Darien",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-658eca8f",
+"domain": "ipswichfishmarket.com",
+"name": "Chrissi's Cafe and Fine Catering",
+"city": "Ipswich",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-659d5351",
+"domain": "lauritawinery.com",
+"name": "Laurita Equestrian",
+"city": "Allentown",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-65d7e47f",
+"domain": "joebellacoffeeslo.com",
+"name": "Joebella Coffee SLO Downtown",
+"city": "San Luis Obispo",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-65e59058",
+"domain": "swancafe.com",
+"name": "Swan Cafe",
+"city": "Alpharetta",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-66181a45",
+"domain": "hotwaxcoffeeshop.com",
+"name": "HotWax Coffee Shop & Tap House",
+"city": "Tampa",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-66262efc",
+"domain": "nycdelimarket.com",
+"name": "New York Cafe Deli Market",
+"city": "Bellevue",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-66a62d08",
+"domain": "fivestars.com",
+"name": "Bambu Bellevue",
+"city": "Bellevue",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-66b07e19",
+"domain": "brooklynstandarddeli.com",
+"name": "Brooklyn Standard 2",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-66caea27",
+"domain": "mercurycafe.net",
+"name": "Mercury Cafe",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-6776d501",
+"domain": "thehouseofross.org",
+"name": "The House Of Ross",
+"city": "Paducah",
+"state": "KY",
+"stratum": "multi"
+},
+{
+"id": "rc-679abfa5",
+"domain": "groundandpoundcoffee.com",
+"name": "Ground & Pound Coffee",
+"city": "Roswell",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-67a8c65f",
+"domain": "coffeelandla.com",
+"name": "Coffee Land",
+"city": "North Hollywood",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-67c99f2c",
+"domain": "beknowncoffee.com",
+"name": "Be Known Coffee Company",
+"city": "Little River",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-67cd7cb9",
+"domain": "sipatselah.com",
+"name": "Sip at Selah",
+"city": "Norman",
+"state": "OK",
+"stratum": "rest"
+},
+{
+"id": "rc-67e47e6c",
+"domain": "lakeviewbrew.com",
+"name": "Lakeview Brew Coffee Cafe",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "single"
+},
+{
+"id": "rc-67ead0e5",
+"domain": "chicorycoffeeandtea.com",
+"name": "Chicory Coffee & Tea",
+"city": "Sacramento",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-684a4aff",
+"domain": "taichigreentea.com",
+"name": "Tai Chi Green Tea",
+"city": "Vernon Hills",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-687135a7",
+"domain": "beachboardwalk.com",
+"name": "Caf\u00e9 Espresso",
+"city": "Santa Cruz",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-6879f1d7",
+"domain": "ozarkcampfirecoffee.com",
+"name": "Ozark Campfire Coffee & Books",
+"city": "Yellville",
+"state": "AR",
+"stratum": "single"
+},
+{
+"id": "rc-68a720ae",
+"domain": "farmhousecafewendell.com",
+"name": "Farmhouse Cafe",
+"city": "Wendell",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-6926574d",
+"domain": "cafelaguardia.com",
+"name": "Cafe Laguardia",
+"city": "Chicago",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-6942d396",
+"domain": "canyonviewchiro.com",
+"name": "Boona Bean Coffee Company Llc",
+"city": "Bossier City",
+"state": "LA",
+"stratum": "single"
+},
+{
+"id": "rc-69e52f9d",
+"domain": "getblackgold.com",
+"name": "BlackGold Espresso",
+"city": "Prescott",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-69ef38fd",
+"domain": "lovelanekitchen.com",
+"name": "Love Lane Kitchen",
+"city": "Mattituck",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-6a021cb2",
+"domain": "acts29ministries.org",
+"name": "Gathering Place 2.0",
+"city": "Glenwood",
+"state": "IA",
+"stratum": "rest"
+},
+{
+"id": "rc-6a2c31d5",
+"domain": "mustangcafenc.com",
+"name": "Mustang Cafe",
+"city": "Hendersonville",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-6a2c88f0",
+"domain": "theshinybean.com",
+"name": "The Shiny Bean",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-6a3eb4f9",
+"domain": "hardwareonthesquare.com",
+"name": "Hots Coffee | Coffee Shop | Loaded Tea | Snow Cones",
+"city": "San Augustine",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-6a7c3322",
+"domain": "roostersespresso.com",
+"name": "Rooster's Espresso, Inc.",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-6a9834f3",
+"domain": "chebeagueislandboatyard.com",
+"name": "The Niblic",
+"city": "Chebeague Island",
+"state": "ME",
+"stratum": "rest"
+},
+{
+"id": "rc-6b2b7a2a",
+"domain": "clc-church.com",
+"name": "Cherub's Coffee",
+"city": "Kingwood",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-6ba23b80",
+"domain": "18gramscoffeelab.com",
+"name": "18 Grams Coffee Lab",
+"city": "Culpeper",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-6bbfb914",
+"domain": "coffeeoncall.com",
+"name": "South Florida",
+"city": "Delray Beach",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-6bcae99d",
+"domain": "picklemans.com",
+"name": "Pickleman's West Lawrence",
+"city": "Lawrence",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-6be7244c",
+"domain": "drunkencakepops.com",
+"name": "Drunken Cake Pops",
+"city": "Rancho Cucamonga",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-6bea1820",
+"domain": "sweetascyn.net",
+"name": "Sweet As Cyn",
+"city": "Callahan",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-6c0407b0",
+"domain": "mythinklounge.com",
+"name": "Think Lounge",
+"city": "Austin",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-6c423bc7",
+"domain": "oakstreetcoffee.com",
+"name": "Oak Street Coffee",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-6c4944bd",
+"domain": "crossroadscoffeehouse.net",
+"name": "Crossroads Coffeehouse",
+"city": "Cross Plains",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-6c4f126f",
+"domain": "bluebeancafe.com",
+"name": "Blue Bean Cafe",
+"city": "Smithtown",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-6c978134",
+"domain": "margaritavilleresorts.com",
+"name": "Margaritaville Coffee Shop",
+"city": "San Diego",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-6cafbdc4",
+"domain": "littlebeancoffeecompany.com",
+"name": "Little Bean Coffee Company",
+"city": "Mechanicsville",
+"state": "VA",
+"stratum": "multi"
+},
+{
+"id": "rc-6cc17592",
+"domain": "umary.edu",
+"name": "The Crow's Nest",
+"city": "Bismarck",
+"state": "ND",
+"stratum": "rest"
+},
+{
+"id": "rc-6d0b02a3",
+"domain": "plantedeats.com",
+"name": "Planted Eats",
+"city": "Montville",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-6d507ec0",
+"domain": "minnesotanicecafe.com",
+"name": "Minnesota Nice Cafe",
+"city": "Bemidji",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-6e00a20d",
+"domain": "sacredgroundscoffee.net",
+"name": "Sacred Grounds Coffeehouse",
+"city": "Ruidoso",
+"state": "NM",
+"stratum": "single"
+},
+{
+"id": "rc-6e1b6e96",
+"domain": "copperandbounce.com",
+"name": "Airway Cafe",
+"city": "Porterville",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-6e9c02c7",
+"domain": "humblejoescoffee.com",
+"name": "Humble Joe\u2019s Coffee Co.",
+"city": "Seymour",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-6eb0410b",
+"domain": "basilwoodfired.com",
+"name": "Baked & Brewed at Basil",
+"city": "Muncy",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-6f0db7ec",
+"domain": "bryantsbrewing.com",
+"name": "Bryant's Brewing - Coffee Trailer",
+"city": "Palmyra",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-6f2b1f95",
+"domain": "goldcoastcasino.com",
+"name": "Java Vegas",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "single"
+},
+{
+"id": "rc-6f2f17df",
+"domain": "martinskeywest.com",
+"name": "Martin's Cafe Restaurant",
+"city": "Key West",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-6f6d7c34",
+"domain": "buzzbarista.com",
+"name": "Buzz Barista",
+"city": "Houston",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-6f912a39",
+"domain": "epworthvalleycity.com",
+"name": "Epworth's Holy Grounds",
+"city": "Valley City",
+"state": "ND",
+"stratum": "rest"
+},
+{
+"id": "rc-7044e089",
+"domain": "arabicacafe-olmstedfalls.com",
+"name": "Arabica Cafe",
+"city": "Olmsted Falls",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-70859c1a",
+"domain": "thetintohouse.com",
+"name": "El Tinto House",
+"city": "Edison",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-70b9446d",
+"domain": "sanmarcocoffee.com",
+"name": "San Marco Coffee",
+"city": "Burbank",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-70fa4164",
+"domain": "biritemarket.com",
+"name": "Bi-Rite Cafe",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-71086d1e",
+"domain": "luckydog.coffee",
+"name": "Lucky Dog Coffee",
+"city": "Simi Valley",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-7176097b",
+"domain": "dazzlecoffee.com",
+"name": "Dazzle Coffee",
+"city": "Round Rock",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-71875e93",
+"domain": "jojosespresso.com",
+"name": "JoJo's Espresso",
+"city": "Germantown",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-71bbef20",
+"domain": "traxcoffeebar.com",
+"name": "Trax Coffee Bar",
+"city": "Rocky Mount",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-71d4e85c",
+"domain": "hgfishers.com",
+"name": "Higher Grounds Cafe",
+"city": "Fishers",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-71dbdb8e",
+"domain": "barclayscoffeeandtea.com",
+"name": "Barclays Coffee and Tea",
+"city": "Northridge",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-720b7e9f",
+"domain": "zibettoespresso.com",
+"name": "Zibetto Espresso Bar",
+"city": "New York",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-7210952c",
+"domain": "sunshine-cafe.com",
+"name": "Sunshine's Cafe",
+"city": "Statesville",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-725361ea",
+"domain": "theroottemple.com",
+"name": "The Root",
+"city": "Temple",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-72cb2673",
+"domain": "1855coffeehouse.com",
+"name": "1855 Coffee House",
+"city": "Mazomanie",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-72d4a949",
+"domain": "vivscafe.com",
+"name": "Viv's Cafe",
+"city": "Tucson",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-72ec4521",
+"domain": "cremaespressocanton.com",
+"name": "Mo' Joes Coffee House & Cafe",
+"city": "Canton",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-72ee85e8",
+"domain": "bestfriendscoffee.mobilebytes.com",
+"name": "Best Friends Coffee & Bagels",
+"city": "Brownsburg",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-7321e996",
+"domain": "goshen.edu",
+"name": "Java Junction",
+"city": "Goshen",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-737fe8cd",
+"domain": "tiferetcoffeehouse.com",
+"name": "Tiferet by the Park",
+"city": "Sacramento",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-7410f51f",
+"domain": "minnesota.cbslocal.com",
+"name": "Java Jive",
+"city": "Falcon Heights",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-741531ad",
+"domain": "sgtcoffee.co",
+"name": "SGT Coffee Co.",
+"city": "Gahanna",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-742a35e3",
+"domain": "greatfaithcourtyardcafe.com",
+"name": "Great Faith Courtyard Cafe",
+"city": "Green Cove Springs",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-745be229",
+"domain": "keopukonacoffee.com",
+"name": "Angie's Kona Coffee",
+"city": "Holualoa",
+"state": "HI",
+"stratum": "single"
+},
+{
+"id": "rc-746c3223",
+"domain": "zionspokane.church",
+"name": "Awakenings Coffee Bar",
+"city": "Spokane",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-74781935",
+"domain": "thekrakencoffeehouse.com",
+"name": "The Kraken Coffeehouse",
+"city": "Elizabeth City",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-747dacdc",
+"domain": "trailblazercoffee.com",
+"name": "Trailblazer Coffee",
+"city": "Bristol",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-74bc9cda",
+"domain": "diningalongthedelaware.com",
+"name": "Duck Soup Cafe",
+"city": "Solebury Twp",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-74ebcfe8",
+"domain": "frontporchcoffee.com",
+"name": "Front Porch Coffee Company",
+"city": "Abilene",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-755621c7",
+"domain": "roscoes-coffee.com",
+"name": "Roscoe's Coffee",
+"city": "Richland",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-755ecbb9",
+"domain": "cruisincoffee.com",
+"name": "Cruisin Coffee Anacortes",
+"city": "Anacortes",
+"state": "WA",
+"stratum": "big"
+},
+{
+"id": "rc-758322c9",
+"domain": "nectarinegrove.com",
+"name": "Nectarine Grove",
+"city": "Encinitas",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-759230b9",
+"domain": "pplscoffee.com",
+"name": "People's Coffee",
+"city": "Durham",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-75ef7d6c",
+"domain": "eastmocoffee.com",
+"name": "East Moline Coffee Company",
+"city": "East Moline",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-75f51c53",
+"domain": "gistcateringartandsoulcafe.com",
+"name": "Art & Soul Cafe by Gist Catering",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-761800d2",
+"domain": "thebeanbarlaketahoe.com",
+"name": "The Bean Bar",
+"city": "Zephyr Cove",
+"state": "NV",
+"stratum": "single"
+},
+{
+"id": "rc-76737ccd",
+"domain": "fococoffeestop.com",
+"name": "The Coffee Stop",
+"city": "Fort Collins",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-76895540",
+"domain": "canva.com",
+"name": "Coastal Cafe and Creamery",
+"city": "Piedmont",
+"state": "SC",
+"stratum": "multi"
+},
+{
+"id": "rc-768b1136",
+"domain": "folgers.com",
+"name": "Folger Coffee Company",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "multi"
+},
+{
+"id": "rc-76942393",
+"domain": "caffebyrosines.com",
+"name": "Caff\u00e8 by Rosine's",
+"city": "Sand City",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-76c9fad6",
+"domain": "365coffeecompany.com",
+"name": "365 Coffee Company",
+"city": "Stonewall",
+"state": "OK",
+"stratum": "single"
+},
+{
+"id": "rc-76d53bd5",
+"domain": "mylifehealthyfood.com",
+"name": "My Life Healthy Food",
+"city": "Houston",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-76df936b",
+"domain": "themorningpour.com",
+"name": "The Morning Pour",
+"city": "St. Petersburg",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-76fb3783",
+"domain": "hardestyhouse.food-ts.com",
+"name": "Cups & Mugs",
+"city": "Ashland",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-774b9d92",
+"domain": "bubbysbeanery.com",
+"name": "Bubby's Beanery",
+"city": "Toms River",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-774fe67b",
+"domain": "thehottboxcafe.com",
+"name": "The Hott Box Cafe",
+"city": "Grove",
+"state": "OK",
+"stratum": "rest"
+},
+{
+"id": "rc-776b025e",
+"domain": "clallambay.com",
+"name": "By the Bay Cafe",
+"city": "Sekiu",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-776fd56d",
+"domain": "jessiesexpresscafe.com",
+"name": "Jessie's Express Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-77c201bd",
+"domain": "nunoscafe.com",
+"name": "Nuno's Cafe",
+"city": "Orlando",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-77f83f0b",
+"domain": "peacevalleyholisticcenter.com",
+"name": "Peace Valley Cafe",
+"city": "Levittown",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-78118508",
+"domain": "highbrow.coffee",
+"name": "High Brow Coffee",
+"city": "Franklin",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-78434866",
+"domain": "catalystcafewa.com",
+"name": "Catalyst Cafe",
+"city": "Everett",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-78a5e0a0",
+"domain": "cafebleriotnyc.com",
+"name": "Caf\u00e9 Bl\u00e9riot XI",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-790aabfe",
+"domain": "rejavanate.com",
+"name": "Rejavanate (Sandpoint)",
+"city": "Sandpoint",
+"state": "ID",
+"stratum": "single"
+},
+{
+"id": "rc-797865fb",
+"domain": "ciboteca.com",
+"name": "Ciboteca",
+"city": "Santa Monica",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-798b1e83",
+"domain": "blackandbitter.com",
+"name": "Black & Bitter Coffee and Books",
+"city": "Duncanville",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-7999280e",
+"domain": "dymif.com",
+"name": "Dymif",
+"city": "Casper",
+"state": "WY",
+"stratum": "rest"
+},
+{
+"id": "rc-79cad04c",
+"domain": "emeraldcitycafe.com",
+"name": "Emerald City Cafe",
+"city": "Reno",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-79e74373",
+"domain": "cozzicafe.com",
+"name": "Cozzi Cafe",
+"city": "Kennesaw",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-7a0f19a4",
+"domain": "13treescoffeeco.com",
+"name": "13 Trees Coffee Co",
+"city": "Manitou Springs",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-7a163dd4",
+"domain": "cozycoffeewagon.com",
+"name": "Cozy Coffee Wagon",
+"city": "Gilmer",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-7a5cff1f",
+"domain": "btwxtdcafe.com",
+"name": "btwxtd Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-7abad2f7",
+"domain": "katahdincoffee.com",
+"name": "Katahdin Coffee Company",
+"city": "Wells",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-7ae5bdf0",
+"domain": "bentomamas.com",
+"name": "Our Town Galloway",
+"city": "Galloway Twp",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-7b2f1332",
+"domain": "restaurantmichael.com",
+"name": "Cafe 64",
+"city": "River Grove",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-7b3dc7f0",
+"domain": "lemongrovecoffee.com",
+"name": "Lemon Grove Coffee",
+"city": "Lemon Grove",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-7b4c07a3",
+"domain": "60beanscoffee.yolasite.com",
+"name": "60 Beans Coffee",
+"city": "Morristown",
+"state": "TN",
+"stratum": "multi"
+},
+{
+"id": "rc-7b5f2516",
+"domain": "theabqcoffee.com",
+"name": "ABQ Coffee",
+"city": "Albuquerque",
+"state": "NM",
+"stratum": "single"
+},
+{
+"id": "rc-7b789690",
+"domain": "beachbrewusa.com",
+"name": "Beach Brew USA",
+"city": "North Wildwood",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-7ba13b47",
+"domain": "1819coffee.com",
+"name": "1819 Coffee",
+"city": "Thompson's Station",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-7bf0bbc8",
+"domain": "merakidessertbar.com",
+"name": "Meraki",
+"city": "Worcester",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-7bfbeb80",
+"domain": "fairbanksalaska.com",
+"name": "Venue",
+"city": "Fairbanks",
+"state": "AK",
+"stratum": "multi"
+},
+{
+"id": "rc-7c26c660",
+"domain": "holygroundscoffeeshopelmira.com",
+"name": "Holy Grounds Coffee Shop",
+"city": "Elmira",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-7c4514ba",
+"domain": "domscoffee.com",
+"name": "Dom's Coffee",
+"city": "Avon",
+"state": "CT",
+"stratum": "single"
+},
+{
+"id": "rc-7c4fcbac",
+"domain": "arctic-rose-gallery.com",
+"name": "Boheme Coffee Lounge",
+"city": "Anchorage",
+"state": "AK",
+"stratum": "single"
+},
+{
+"id": "rc-7cba9f6f",
+"domain": "sansompark.org",
+"name": "Sansom Park Cafe",
+"city": "Fort Worth",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-7cd96f00",
+"domain": "sunrisebrewcoffee.com",
+"name": "Sunrise Brew Coffee",
+"city": "St. Augustine",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-7ceb5fb2",
+"domain": "luxor-cafe.com",
+"name": "Luxor Cafe",
+"city": "Collegeville",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-7d32f959",
+"domain": "theboundlessbean.com",
+"name": "The Boundless Bean",
+"city": "Bridgewater",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-7d73d78a",
+"domain": "bettyspies.com",
+"name": "Betty's Pies",
+"city": "Two Harbors",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-7dc8a930",
+"domain": "axistesoro.com",
+"name": "Axis Coffee Bar + Eatery",
+"city": "Madera",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-7dcbd2fa",
+"domain": "asteroidcafe.com",
+"name": "Asteroid Cafe",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-7dd8c507",
+"domain": "jittersnshakes.com",
+"name": "Jitters Espresso Bars",
+"city": "Oakland",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-7e735bff",
+"domain": "tuscaloosarestaurant.com",
+"name": "Cafe",
+"city": "Tuscaloosa",
+"state": "AL",
+"stratum": "rest"
+},
+{
+"id": "rc-7e83aed6",
+"domain": "stjohnscoffeehouse.com",
+"name": "Rue de la Course",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "multi"
+},
+{
+"id": "rc-7e97dd1e",
+"domain": "kenton.social",
+"name": "Kenton Stories with Spirit",
+"city": "Maysville",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-7edb85b4",
+"domain": "limestonecoffee.com",
+"name": "Limestone Coffee Company",
+"city": "Medford",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-7f1214aa",
+"domain": "highergroundswindhammenu.my.canva.site",
+"name": "Higher Grounds Coffee Co.",
+"city": "Windham",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-7f12d5b0",
+"domain": "grandluxcafe.com",
+"name": "Grand Lux Cafe, Beverly Center",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-7f7473ab",
+"domain": "jonnypanini.com",
+"name": "Jonny's Panini & Coffee Bar",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-80634ff3",
+"domain": "hedge.coffee",
+"name": "Hedge Coffee",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-8074162a",
+"domain": "robertsonssmokeshop.com",
+"name": "Robertsons",
+"city": "Salt Lake City",
+"state": "UT",
+"stratum": "rest"
+},
+{
+"id": "rc-807fe5f8",
+"domain": "oddrootscoffee.com",
+"name": "Odd Roots Coffee",
+"city": "Austin",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-80a3b8af",
+"domain": "alscafefresno.com",
+"name": "Al's Cafe",
+"city": "Fresno",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-80ab3308",
+"domain": "coffeeexchangepr.com",
+"name": "The Coffee Exchange of Pleasant Ridge",
+"city": "Cincinnati",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-80e146ca",
+"domain": "crackedegglc.com",
+"name": "Cracked Egg Cafe",
+"city": "Canton",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-80ea9aaa",
+"domain": "maggieslunchbox.com",
+"name": "Maggie's Lunchbox",
+"city": "Fenton",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-81c41075",
+"domain": "hometowncoffeejuice.com",
+"name": "Hometown Coffee & Juice",
+"city": "Winnetka",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-82477392",
+"domain": "shinycoffeehealthypoke.com",
+"name": "Shiny Coffee Healthy Poke",
+"city": "Hempstead",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-82ca2d3e",
+"domain": "piyw.top",
+"name": "Java Junkie",
+"city": "Springville",
+"state": "UT",
+"stratum": "multi"
+},
+{
+"id": "rc-82cec4bd",
+"domain": "lecafephin.com",
+"name": "Le Cafe Phin",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-82d4c902",
+"domain": "bluelinecoffee.com",
+"name": "Blue Line Coffee",
+"city": "Omaha",
+"state": "NE",
+"stratum": "multi"
+},
+{
+"id": "rc-82da00c1",
+"domain": "thirstyarmadillocoffeebar.com",
+"name": "Thirsty Armadillo Coffee Bar",
+"city": "Austin",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-8329eaff",
+"domain": "brewdacity.com",
+"name": "Brewdacity",
+"city": "Harrison",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-835b9398",
+"domain": "blackwaterscoffee.com",
+"name": "Black Waters Coffee",
+"city": "Beaver Dam",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-839b4f17",
+"domain": "thehideoutcafela.com",
+"name": "The Hideout Cafe",
+"city": "Los Alamos",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-83cd5cb9",
+"domain": "misto-eats.com",
+"name": "Misto Eats - Cafe, Market and Catering",
+"city": "Red Hook",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-83e3283e",
+"domain": "cheriebloomcolumbus.com",
+"name": "Cherie Bloom Cafe",
+"city": "Columbus",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-8404cc7d",
+"domain": "serendipitybkny.com",
+"name": "Serendipity Brooklyn",
+"city": "BROOKLYN",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-8418f105",
+"domain": "vintageportcatering.com",
+"name": "Vintage Port",
+"city": "Baraboo",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-8454d957",
+"domain": "crazybeansrestaurant.com",
+"name": "Crazy Beans",
+"city": "Brookhaven",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-8468265b",
+"domain": "indigocasual.com",
+"name": "Indigo Casual Gourmet Cafe",
+"city": "Cincinnati",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-84725f79",
+"domain": "joe-beans.com",
+"name": "Joe Beans",
+"city": "La Grande",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-8473138a",
+"domain": "ladybirdcafe1711.com",
+"name": "LADY BIRD CAFE",
+"city": "Biloxi",
+"state": "MS",
+"stratum": "rest"
+},
+{
+"id": "rc-84a6d951",
+"domain": "madhousecoffee.com",
+"name": "Madhouse Coffee",
+"city": "Brisbane",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-85035ecc",
+"domain": "ammoboxcafe.com",
+"name": "Ammo Box Caf\u00e9",
+"city": "Omaha",
+"state": "NE",
+"stratum": "rest"
+},
+{
+"id": "rc-8503cb18",
+"domain": "bestsellerscafe.us",
+"name": "Bestsellers Cafe",
+"city": "Batavia",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-85589dd3",
+"domain": "johnscrackerbarrel.com",
+"name": "John's Cracker Barrel",
+"city": "Neptune Twp",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-85813938",
+"domain": "greentreecoffee.com",
+"name": "Green Tree Coffee & Tea",
+"city": "Lincolnville",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-85a54fa3",
+"domain": "cafe50s.com",
+"name": "Cafe 50's",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-85d55acb",
+"domain": "aspirecoffeeworks.com",
+"name": "Aspire CoffeeWorks",
+"city": "Chicago",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-86139a05",
+"domain": "ashhollowcoffeeco.com",
+"name": "Ash Hollow Coffee Co",
+"city": "Loup City",
+"state": "NE",
+"stratum": "single"
+},
+{
+"id": "rc-8694260b",
+"domain": "cuponnorman.com",
+"name": "Cup",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-86c2b7b0",
+"domain": "creamnsugarcoffeebar.com",
+"name": "Cream N Sugar Coffee Bar",
+"city": "Hickory",
+"state": "PA",
+"stratum": "multi"
+},
+{
+"id": "rc-87011f50",
+"domain": "apiecefulplace.com",
+"name": "A Pieceful Place",
+"city": "Martinsville",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-8725af4a",
+"domain": "outlawcoffee.co",
+"name": "Outlaw Coffee",
+"city": "Washougal",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-87d08644",
+"domain": "stationscafe.com",
+"name": "Stations Cafe",
+"city": "Bethlehem",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-87efd384",
+"domain": "mojodrivethru.com",
+"name": "Mojo Coffee Marble Falls",
+"city": "Marble Falls",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-880b3ea6",
+"domain": "coffeehouseandsalonsystems.com",
+"name": "The CoffeeHouse Co.",
+"city": "O Fallon",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-88193502",
+"domain": "coffeeandtslongviewtx.com",
+"name": "Coffee and Ts",
+"city": "Longview",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-881e548e",
+"domain": "blkdotcoffee.com",
+"name": "Blk Dot Coffee",
+"city": "Long Beach",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-8845946c",
+"domain": "wilderscafe.com",
+"name": "Wilder's Cafe",
+"city": "Crestwood",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-8876ac59",
+"domain": "bonzaicoffeeteabar.com",
+"name": "Bonzai! Coffee + Teabar",
+"city": "Salem",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-887b5817",
+"domain": "kdscafe.com",
+"name": "KD's Cafe and Catering",
+"city": "Waycross",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-88a150d8",
+"domain": "lroomcafe.com",
+"name": "LROOM CAFE",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-88cf763d",
+"domain": "othersidegearcoffeeshop.com",
+"name": "Otherside Gear & Coffee Shop",
+"city": "Grand Lake",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-88e368a5",
+"domain": "boxcarjunction.com",
+"name": "Boxcar Junction Coffee",
+"city": "Southlake",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-88ef0a15",
+"domain": "illydenver.com",
+"name": "illy caff\u00e8",
+"city": "Denver",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-8902d897",
+"domain": "kingsandpriestscoffee.com",
+"name": "Kings & Priests Coffee",
+"city": "Keysville",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-89034576",
+"domain": "shastacoffee.com",
+"name": "Shasta Coffee Company",
+"city": "Lake Shasta",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-890ae1ca",
+"domain": "yafi.coffee",
+"name": "Yafi Coffee and Gelato",
+"city": "Schaumburg",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-89233505",
+"domain": "stoutscoffee.com",
+"name": "Stout's Coffee",
+"city": "Lytle",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-8966ace1",
+"domain": "nashvilledailygrind.com",
+"name": "Daily Grind Coffee House",
+"city": "Nashville",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-897c40a7",
+"domain": "stellarbrewsgv.com",
+"name": "Stellar Brews",
+"city": "Grass Valley",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-89a7fc18",
+"domain": "charandstave.com",
+"name": "Char & Stave",
+"city": "Ardmore",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-89d8bbe5",
+"domain": "hashfoodny.com",
+"name": "Hash",
+"city": "Stone Ridge",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-8a09ae30",
+"domain": "cafevalentino.co.nz",
+"name": "Cafe Valentino",
+"city": "Woodland Hills",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-8a3b3fe8",
+"domain": "orioncoffeeandtea.com",
+"name": "Orion Coffee And Tea",
+"city": "Jeffersonville",
+"state": "OH",
+"stratum": "multi"
+},
+{
+"id": "rc-8a4deed3",
+"domain": "leafandbeannewnan.com",
+"name": "Leaf and Bean",
+"city": "Newnan",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-8a8c9a85",
+"domain": "greentilecoffee.com",
+"name": "Green Tile Coffee",
+"city": "Roswell",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-8ab53849",
+"domain": "aluminumpetunias.com",
+"name": "The Edgemont",
+"city": "Phoenix",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-8abf70d4",
+"domain": "conexcoffeellc.com",
+"name": "Conex Coffee Company",
+"city": "Galveston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-8af1b192",
+"domain": "nostimocafe.net",
+"name": "Nostimo Cafe & Tea",
+"city": "Westminster",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-8af90700",
+"domain": "cafelattepaola.com",
+"name": "Cafe Latt\u00e9 @ The Jackson",
+"city": "Paola",
+"state": "KS",
+"stratum": "single"
+},
+{
+"id": "rc-8b42716b",
+"domain": "acresinn.com",
+"name": "Acres Inn",
+"city": "Pontiac",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-8b4c2a1b",
+"domain": "liquidbeancoffee.com",
+"name": "Liquid Bean Coffee House",
+"city": "Lancaster",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-8b981cfe",
+"domain": "eatatleftys.com",
+"name": "Lefty's Eats & Espresso Xenia",
+"city": "Xenia",
+"state": "OH",
+"stratum": "multi"
+},
+{
+"id": "rc-8baee38a",
+"domain": "yaybeignetatlanta.com",
+"name": "Yay Beignet",
+"city": "Hapeville",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-8bf2f6b5",
+"domain": "aroomcoffee.com",
+"name": "Aroom Coffee Fremont",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-8c22e13e",
+"domain": "twoleavestea.com",
+"name": "Two Leaves & A Bud Tea Company",
+"city": "Basalt",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-8c26242e",
+"domain": "mihabanacafesteakhouse.com",
+"name": "Mi Habana Caf\u00e9",
+"city": "Hialeah Gardens",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-8c8ba21e",
+"domain": "villameola.com",
+"name": "Villa Meola Coffee",
+"city": "Gilbert",
+"state": "AZ",
+"stratum": "multi"
+},
+{
+"id": "rc-8c93b09b",
+"domain": "wheelysnewcastle.com",
+"name": "Wheely\u2019s Cafe",
+"city": "New Castle",
+"state": "DE",
+"stratum": "rest"
+},
+{
+"id": "rc-8ce38638",
+"domain": "banhmiqueen.com",
+"name": "Banh Mi Queen",
+"city": "Fullerton",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-8d16330e",
+"domain": "fivetablescafe.com",
+"name": "Five Tables Cafe",
+"city": "Loveland",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-8d4d74e9",
+"domain": "greenbeanscoffee.com",
+"name": "Drive Thru Joe",
+"city": "Hickam Housing",
+"state": "HI",
+"stratum": "big"
+},
+{
+"id": "rc-8d5d705f",
+"domain": "liljazzis.com",
+"name": "LilJazZi's",
+"city": "Florence",
+"state": "SC",
+"stratum": "rest"
+},
+{
+"id": "rc-8d730e2f",
+"domain": "thechastainatl.com",
+"name": "The Chastain",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-8d7444f1",
+"domain": "paniniz.com",
+"name": "Paniniz Cafe & Catering",
+"city": "Radnor",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-8d79e403",
+"domain": "maplewoodcoffeeandtea.com",
+"name": "Maplewood Coffee & Tea",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-8db2f891",
+"domain": "riseandgrindpowhatan.com",
+"name": "Rise & Grind Cafe",
+"city": "Milwaukee",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-8dc17d99",
+"domain": "5starcafeandbar.com",
+"name": "5 Star Cafe & Bar",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-8def87de",
+"domain": "wdybeignets.com",
+"name": "Way Down Yonder Beignets & Coffee",
+"city": "Columbus",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-8e03e725",
+"domain": "prepcoffee.com",
+"name": "Prep Coffee Red Bank",
+"city": "Red Bank",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-8e2c1f8c",
+"domain": "flatblackcoffeecompany.com",
+"name": "Flat Black Coffee",
+"city": "Dorchester Center",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-8e4fafd0",
+"domain": "encorebostonharbor.com",
+"name": "Bru",
+"city": "Everett",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-8e582ac5",
+"domain": "blueblindsbakery.com",
+"name": "Blue Blinds Bakery",
+"city": "Plymouth",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-8e792464",
+"domain": "unravel.coffee",
+"name": "Unravel Coffee + Bar",
+"city": "Aspen",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-8eaf8244",
+"domain": "urbanspoon.com",
+"name": "The Palm Mexican Restaurant",
+"city": "New Braunfels",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-8ef7fc06",
+"domain": "villagecoffeeandgoods.com",
+"name": "Village Coffee and Goods",
+"city": "Kingston",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-8ef89083",
+"domain": "commonscoffeehouse.co",
+"name": "The Commons Coffeehouse",
+"city": "Gilbert",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-8f0bedd5",
+"domain": "sleepwalkercoffeenj.com",
+"name": "Sleepwalker Coffee",
+"city": "Englewood",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-8f4705d4",
+"domain": "twopersonscoffee.com",
+"name": "Two Persons",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-8f471228",
+"domain": "bellwoodcoffee.com",
+"name": "Bellwood Coffee - Riverside",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "multi"
+},
+{
+"id": "rc-8f4bf71a",
+"domain": "todeyshoes.com",
+"name": "County Line Coffee Company",
+"city": "Powell Butte",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-8f8ccb57",
+"domain": "pojocoffee.com",
+"name": "Pojo Coffee Shoppe",
+"city": "Springtown",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-8f8fa85b",
+"domain": "windscafe.com",
+"name": "Winds Cafe",
+"city": "Yellow Springs",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-8fa2dd0b",
+"domain": "foodio54.com",
+"name": "Half Dollar",
+"city": "Dewey",
+"state": "OK",
+"stratum": "multi"
+},
+{
+"id": "rc-8fa95ab4",
+"domain": "espressomafiamaui.com",
+"name": "Espresso Mafia",
+"city": "Makawao",
+"state": "HI",
+"stratum": "single"
+},
+{
+"id": "rc-8fb86f6b",
+"domain": "giantcenter.com",
+"name": "The Marketplace",
+"city": "Hershey",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-8fff8be4",
+"domain": "condesacoffee.com",
+"name": "Condesa Coffee",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "multi"
+},
+{
+"id": "rc-902da920",
+"domain": "gooddaylgtx.com",
+"name": "Good Day Cafe",
+"city": "La Grange",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-904ab73a",
+"domain": "callofthecanyonfindlay.com",
+"name": "Call of the Canyon Cafe",
+"city": "Findlay",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-9051c843",
+"domain": "justridingalong.org",
+"name": "Liberty Corner Coffee",
+"city": "Bernards Twp",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-90c9d047",
+"domain": "crossroadscoffeeandtea.com",
+"name": "Crossroads Coffee & Tea",
+"city": "Mansfield",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-90f10452",
+"domain": "renegadecoffeekc.com",
+"name": "Renegade Coffee",
+"city": "Kansas City",
+"state": "MO",
+"stratum": "single"
+},
+{
+"id": "rc-912c4722",
+"domain": "steamcafenaples.com",
+"name": "STEAM Cafe",
+"city": "Naples",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-91b32848",
+"domain": "desnudocoffee.com",
+"name": "Desnudo Coffee: South Lamar",
+"city": "Austin",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-91fcf3b3",
+"domain": "wakeupcallblackfoot.com",
+"name": "Wake Up Call",
+"city": "Blackfoot",
+"state": "ID",
+"stratum": "rest"
+},
+{
+"id": "rc-91fff9c9",
+"domain": "narrowescapecoffee.com",
+"name": "Narrow Escape",
+"city": "Lubec",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-92572df3",
+"domain": "oldmilwaukeecoffee.com",
+"name": "Good Morning Carma Premium Coffee",
+"city": "Middleton",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-9273fba3",
+"domain": "thecafeblue.com",
+"name": "Cafe Blue",
+"city": "Westminster",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-9277f792",
+"domain": "callandscoffee.com",
+"name": "Callands Coffee",
+"city": "Chatham",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-92a0fdf5",
+"domain": "dailybrewcoffeehouse.com",
+"name": "Farmhouse Cafe & Gifts",
+"city": "Bloomer",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-92b764df",
+"domain": "pariscoffeegonecoastal.com",
+"name": "Paris Coffee Gone Coastal",
+"city": "Islamorada",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-92c3b5fc",
+"domain": "rohsstreetcafe.com",
+"name": "Rohs Street Cafe",
+"city": "Cincinnati",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-92c6db29",
+"domain": "99shotscoffee.com",
+"name": "99 Shots",
+"city": "Blackfoot",
+"state": "ID",
+"stratum": "single"
+},
+{
+"id": "rc-92ca1e7c",
+"domain": "allanscoffee.com",
+"name": "Allan\u2019s Coffee And Tea",
+"city": "Eugene",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-92e21e75",
+"domain": "unattimocoffee.com",
+"name": "Un Attimo Specialty Coffee",
+"city": "Plantation",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-936f4939",
+"domain": "greatfullgardens.com",
+"name": "Pathways Cafe",
+"city": "Reno",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-93b2f7a2",
+"domain": "corebarjuice.com",
+"name": "CoreBar",
+"city": "Hawthorne",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-93ddb3c3",
+"domain": "mainstboardgamecafe.com",
+"name": "Main St. Board Game Cafe",
+"city": "Huntington",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-93f9256d",
+"domain": "pebble.com",
+"name": "Medford Coffee Company",
+"city": "Medford",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-93ffe57a",
+"domain": "cafe-minerva.com",
+"name": "Cafe Minerva",
+"city": "Hermosa Beach",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-94009e71",
+"domain": "brevedecoffee.com",
+"name": "Brevede Coffee Distillery District",
+"city": "Lexington",
+"state": "KY",
+"stratum": "multi"
+},
+{
+"id": "rc-9433341c",
+"domain": "javajozcoffee.com",
+"name": "Java Jo'z",
+"city": "Lafayette",
+"state": "IN",
+"stratum": "multi"
+},
+{
+"id": "rc-943b2415",
+"domain": "messiah.edu",
+"name": "The Union Caf\u00e9",
+"city": "Grantham",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-9451a549",
+"domain": "evergreencoffeedessert.com",
+"name": "Evergreen Coffee & Dessert",
+"city": "Longview",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-94a6b1ad",
+"domain": "safari-caffeine-lounge.paqe.io",
+"name": "Safari Caffeine Lounge",
+"city": "Ansonia",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-953ce8ec",
+"domain": "thesearethegoodolddays.com",
+"name": "These Are The Good Old Days",
+"city": "Astoria",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9541fcf6",
+"domain": "javabuzznc.com",
+"name": "Java Buzz",
+"city": "Pinehurst",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-95883565",
+"domain": "haroldscoffee.com",
+"name": "Harold's Coffee Lounge",
+"city": "West Palm Beach",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-95d60b23",
+"domain": "vlovevb.com",
+"name": "VLOVE Coffee House",
+"city": "Virginia Beach",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-95f21f9b",
+"domain": "selvacoffeehouse.com",
+"name": "Selva Coffee House",
+"city": "San Diego",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-9661115e",
+"domain": "authentictrends.com",
+"name": "Authentic Trends Company",
+"city": "Franklin",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-9675d0cb",
+"domain": "malonecoffee.com",
+"name": "Malone\u2019s Coffee",
+"city": "Austin",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-9681c97b",
+"domain": "wehavegreatcoffee.com",
+"name": "Off the Wall Cafe",
+"city": "Park Ridge",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-96bd318e",
+"domain": "xpressocafe.net",
+"name": "Xpresso Cafe",
+"city": "Waipahu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-96cec2e7",
+"domain": "touchesfromtheheart.com",
+"name": "Touches From The Heart",
+"city": "Glandorf",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-96eb0ee7",
+"domain": "jujuscafe.org",
+"name": "JuJu's Cafe",
+"city": "Corbett",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-971d04ad",
+"domain": "godsembraceindy.org",
+"name": "God's Embrace Coffee Shop",
+"city": "Indianapolis",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-9732657c",
+"domain": "definedcoffee.com",
+"name": "Defined Coffee",
+"city": "Huntersville",
+"state": "NC",
+"stratum": "multi"
+},
+{
+"id": "rc-979104f3",
+"domain": "blackpresscoffee.com",
+"name": "Black Press Coffee",
+"city": "New York",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-97cbef33",
+"domain": "thedailydripcoffeehouse.com",
+"name": "The Daily Drip Coffeehouse",
+"city": "Shawano",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-97f40c2b",
+"domain": "straydogakron.com",
+"name": "Stray Dog Cafe",
+"city": "Akron",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-9825a9c9",
+"domain": "canocoffee.com",
+"name": "Cano Coffee Company",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-98387c53",
+"domain": "historicwestyshops.com",
+"name": "A Creative Corner",
+"city": "Westminster",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-98ea1c1e",
+"domain": "coco-li.com",
+"name": "COCO Confections and Coffee",
+"city": "Sea Cliff",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-992a55a7",
+"domain": "goodcupsb.com",
+"name": "Good Cup",
+"city": "Santa Barbara",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-9932b219",
+"domain": "doubledaycafe.com",
+"name": "Doubleday Cafe",
+"city": "Cooperstown",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9951377b",
+"domain": "lbcotulsa.com",
+"name": "Laurannae + Cotm",
+"city": "Broken Arrow",
+"state": "OK",
+"stratum": "rest"
+},
+{
+"id": "rc-9983e70d",
+"domain": "salemhouseofprayer.org",
+"name": "Cafe Shine",
+"city": "Salem",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-9991dad5",
+"domain": "chessnyc.com",
+"name": "Chess NYC",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9994ba62",
+"domain": "windhamlocal.com",
+"name": "The Windham Local",
+"city": "Windham",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-99aed600",
+"domain": "hellcatcoffeeco.com",
+"name": "Hellcat Coffee Co. Ltd",
+"city": "Conroe",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-9a1a10fd",
+"domain": "thecoffeehaus.com",
+"name": "Coffee Haus",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-9a4fb5e2",
+"domain": "harlowscasino.com",
+"name": "Delta Delights Caf\u00e9",
+"city": "Greenville",
+"state": "MS",
+"stratum": "rest"
+},
+{
+"id": "rc-9a6dedaa",
+"domain": "stemandbean.com",
+"name": "Stem & Bean",
+"city": "Westford",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-9a994268",
+"domain": "corbettscookiebarkitchen.com",
+"name": "Corbett's Cookie Bar Kitchen",
+"city": "Warwick",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9ab7e1fb",
+"domain": "kekes.com",
+"name": "Keke's Breakfast Cafe",
+"city": "St Johns",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-9ac8c710",
+"domain": "rearviewcoffee.com",
+"name": "Review Coffee",
+"city": "Titusville",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-9ad4b0f2",
+"domain": "cammareribrothers.com",
+"name": "Cammareri Bakery & Cafe",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9ae93130",
+"domain": "sheyegirlcoffee.co",
+"name": "Sheyegirl Coffee Co.",
+"city": "Ashland City",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-9af6f7fd",
+"domain": "bistroella.com",
+"name": "Bistro Ella",
+"city": "Newbury Park",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-9b0cc1ec",
+"domain": "mycrackedbean.com",
+"name": "Cracked Bean LLC",
+"city": "Ross Twp",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-9b66186b",
+"domain": "boudoirbarcafe.com",
+"name": "Boudoir Bar Caf\u00e9 - Coffee & Treats",
+"city": "Whitefish",
+"state": "MT",
+"stratum": "single"
+},
+{
+"id": "rc-9b7538c8",
+"domain": "neighborhoodeatsatl.com",
+"name": "Neighborhood EATS",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-9b7afa9d",
+"domain": "fareastcafetogo.com",
+"name": "Far East Cafe",
+"city": "Miami",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-9b8fb9e5",
+"domain": "thirdcitychristian.org",
+"name": "City Grounds",
+"city": "Grand Island",
+"state": "NE",
+"stratum": "rest"
+},
+{
+"id": "rc-9bdbdaeb",
+"domain": "citycafelunch.com",
+"name": "Clifty Cafe",
+"city": "Elkton",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-9be8ff2f",
+"domain": "zanzibarscoffee.com",
+"name": "Zanzibar's Coffee Adventure",
+"city": "Des Moines",
+"state": "IA",
+"stratum": "single"
+},
+{
+"id": "rc-9bf14dfe",
+"domain": "mulvadi.com",
+"name": "Mulvadi Corporation",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-9c0e71ac",
+"domain": "happy.deafcoffee.com",
+"name": "Deaf Chat Coffee - Geneva, IL",
+"city": "Geneva",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-9c2fc6b9",
+"domain": "bentonparkcafe.com",
+"name": "Benton Park Cafe & Coffee Bar",
+"city": "St Louis",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-9c4cc567",
+"domain": "themillcoffeehouse.com",
+"name": "The Mill Coffee House",
+"city": "Prather",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-9c51eae0",
+"domain": "thelittlecoffeebean.com",
+"name": "The Little Coffee Bean",
+"city": "Upton",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-9c8e45e8",
+"domain": "toscanyc.com",
+"name": "Tosca Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9cc1b755",
+"domain": "camelbackresort.com",
+"name": "Waffle Cabin",
+"city": "Tannersville",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-9cc491ba",
+"domain": "groundleveljax.com",
+"name": "Ground Level Coffee",
+"city": "Jacksonville",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-9cda08e5",
+"domain": "romancingthebeanlittleton.com",
+"name": "Romancing the Bean",
+"city": "Littleton",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-9d08166b",
+"domain": "thelocalcup.com",
+"name": "The Local Cup",
+"city": "Mechanicsville",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-9d17e640",
+"domain": "orilladelcielo.com",
+"name": "Orilla Del Cielo",
+"city": "Galena Park",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-9d4bc1da",
+"domain": "3t3rn0lov.com",
+"name": "3t3rnolov",
+"city": "Laredo",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-9dd36398",
+"domain": "starrynitescafe.com",
+"name": "Starry Nites Cafe",
+"city": "Rochester",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-9dfc38bb",
+"domain": "kainos.coffee",
+"name": "Kainos Coffee",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-9e017e32",
+"domain": "collegesquaremall.com",
+"name": "Breux Deux Cafe",
+"city": "Morristown",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-9e1f8784",
+"domain": "bespokewa.com",
+"name": "Bespoke Caf\u00e9",
+"city": "Darrington",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-9e88beec",
+"domain": "pieshoppefincastle.com",
+"name": "The Pie Shoppe/The Pie Lady",
+"city": "Fincastle",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-9ed139d8",
+"domain": "localistcoffee.com",
+"name": "Localist Coffee",
+"city": "Rochester",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-9f37c5c4",
+"domain": "restaurantsinftlauderdale.com",
+"name": "Crazy Cooks",
+"city": "Davie",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-9f8a2e36",
+"domain": "turtlecoffeeseattle.com",
+"name": "Turtle Coffee",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-9f8c0bca",
+"domain": "thestationbh.com",
+"name": "The Station",
+"city": "Seattle",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-9fdf1994",
+"domain": "javaworkscatering.com",
+"name": "Java Works",
+"city": "McLean",
+"state": "VA",
+"stratum": "multi"
+},
+{
+"id": "rc-9fe93f7e",
+"domain": "bearsbeansandbagels.com",
+"name": "Bear\u2019s Beans & Bagels",
+"city": "Umatilla",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-a004bf95",
+"domain": "voyagercraftcoffeeorders.com",
+"name": "Voyager Craft Coffee",
+"city": "Stanford",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-a02b0646",
+"domain": "cupcakestop.com",
+"name": "RouRou Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-a02ca817",
+"domain": "insomniacoffee.co",
+"name": "Insomnia Coffee Co - Cannon Beach",
+"city": "Cannon Beach",
+"state": "OR",
+"stratum": "big"
+},
+{
+"id": "rc-a040eb71",
+"domain": "cjsurbancafe.com",
+"name": "CJ's Urban Cafe",
+"city": "Moorpark",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a0c5aebe",
+"domain": "mainstreetcoffeeshopjeffers.com",
+"name": "Mainstreet Coffee Shop",
+"city": "Jeffers",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-a0dca417",
+"domain": "coffeeconspiracy.co",
+"name": "Coffee Conspiracy",
+"city": "Capitola",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-a11d118d",
+"domain": "beancounteronline.com",
+"name": "The Bean Counter",
+"city": "Rapid City",
+"state": "SD",
+"stratum": "single"
+},
+{
+"id": "rc-a12da709",
+"domain": "urbanorganics311.com",
+"name": "Urban Organics Coffee Shop | Huntington Square | Downtown Jonesboro Cafe",
+"city": "Jonesboro",
+"state": "AR",
+"stratum": "single"
+},
+{
+"id": "rc-a1490bc4",
+"domain": "lakeaffectcoffee.net",
+"name": "Lake Affect Coffee",
+"city": "New London",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-a15f8afc",
+"domain": "shooterscoffeeco.com",
+"name": "Shooters Coffee",
+"city": "Fort Worth",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-a1cf39d3",
+"domain": "beanandleafcoffee.com",
+"name": "Bean & Leaf Cafe",
+"city": "Manteca",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a1ddf2ce",
+"domain": "bronxcafe.com",
+"name": "Bronx Cafe",
+"city": "Bronx",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-a21ccf46",
+"domain": "cgbdartmouth.org",
+"name": "One Wheelock",
+"city": "Hanover",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-a2621725",
+"domain": "mochaexpress.com",
+"name": "Mocha Express",
+"city": "Kennewick",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-a27c49ff",
+"domain": "crazycatcoffee.net",
+"name": "Crazy Cat Coffee, LLC",
+"city": "Mt Carroll",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-a29bbb2d",
+"domain": "giannos.com",
+"name": "Giannos Life",
+"city": "Jericho",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-a36d022f",
+"domain": "thehumanbean.com",
+"name": "The Human Bean",
+"city": "McAllen",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-a40a2077",
+"domain": "hanspedrkaffe.com",
+"name": "Hans Pedr' Kaffe",
+"city": "Washington",
+"state": "None",
+"stratum": "rest"
+},
+{
+"id": "rc-a41d6433",
+"domain": "rumble.com",
+"name": "Misfit Militia Coffee",
+"city": "Dyersburg",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-a47729df",
+"domain": "burlingtonfcc.com",
+"name": "One More Cup",
+"city": "Burlington",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-a54f1281",
+"domain": "goldenharvestcafe.com",
+"name": "Golden Harvest Cafe",
+"city": "Eureka",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a5921593",
+"domain": "thecornercafediner.com",
+"name": "The Corner Cafe and Diner",
+"city": "San Jose",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a601b514",
+"domain": "yellowdogcoffeecompany.com",
+"name": "Yellow Dog Coffee",
+"city": "Norman",
+"state": "OK",
+"stratum": "multi"
+},
+{
+"id": "rc-a63f6493",
+"domain": "made-coffee.com",
+"name": "MADE Coffee",
+"city": "Fullerton",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-a68d6ae4",
+"domain": "tastyspoonmeals.com",
+"name": "Tasty Spoon",
+"city": "Largo",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-a6ad104e",
+"domain": "getawaycafe.com",
+"name": "Get-Away Cafe",
+"city": "Olympia",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-a744c2f0",
+"domain": "u3coffee.com",
+"name": "U3 Coffee",
+"city": "Forest Park",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-a760f995",
+"domain": "happytravelersweedtours.com",
+"name": "Happy Travelers Tours",
+"city": "Sonoma",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a78e1b53",
+"domain": "maneyaxe.com",
+"name": "Linda Maney - cafe donna",
+"city": "Spokane",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-a7ae7df4",
+"domain": "aromasworld.com",
+"name": "Aromas Abridged",
+"city": "Williamsburg",
+"state": "VA",
+"stratum": "big"
+},
+{
+"id": "rc-a8067362",
+"domain": "reddirtcoffeehouse.com",
+"name": "Red Dirt Coffee House",
+"city": "Arroyo Grande",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-a81785db",
+"domain": "bananadogcafe.com",
+"name": "Banana Dog Cafe",
+"city": "Corolla",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-a85b07fc",
+"domain": "laughlinescoffee.com",
+"name": "Laugh Lines Coffee",
+"city": "Edwardsville",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-a8dc268d",
+"domain": "posh-cafe.com",
+"name": "Posh Caf\u00e9",
+"city": "Santa Monica",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-a8f890c7",
+"domain": "auntieocafe.com",
+"name": "Auntie O's Caf\u00e9",
+"city": "Tampa",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-a90efaeb",
+"domain": "thegrasslandcafe.com",
+"name": "The Grassland Cafe",
+"city": "Halsey",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-a912f048",
+"domain": "cafesprout.co",
+"name": "Ye Old Coffee Shop",
+"city": "New York",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-a9147a9e",
+"domain": "uglymugchipley.com",
+"name": "The Ugly Mug Coffee and Cafe Chipley",
+"city": "Chipley",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-a921d7b4",
+"domain": "a1atecafe.com",
+"name": "A1Ate Cafe",
+"city": "Lohrville",
+"state": "IA",
+"stratum": "rest"
+},
+{
+"id": "rc-a969b10c",
+"domain": "hawksnestcafe.com",
+"name": "The Hawks Nest",
+"city": "Basom",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-a9b524c7",
+"domain": "bloomsum.cafe",
+"name": "Bloom Sum",
+"city": "Mill Hall",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-a9f1c54c",
+"domain": "piccadillycoffeeandtea.com",
+"name": "Piccadilly Coffee & Tea House",
+"city": "Lancaster",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-aa0be561",
+"domain": "remosnyc.com",
+"name": "Remo's",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-aa0d2404",
+"domain": "darrylscoffee.com",
+"name": "Darryl's Coffee",
+"city": "Key West",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-aa127f71",
+"domain": "pilgrimsfullerton.com",
+"name": "Pilgrim's Coffee House",
+"city": "Fullerton",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-aa1c212d",
+"domain": "thelvh.com",
+"name": "Viva Coffee & Espresso",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "multi"
+},
+{
+"id": "rc-aa2e02c8",
+"domain": "roseadelas.com",
+"name": "Roseadela's Shop And Cafe",
+"city": "Salem",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-aa2e122f",
+"domain": "fallscafeagora.com",
+"name": "Cafe Agora",
+"city": "Menomonee Falls",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-aacd2392",
+"domain": "buoycoffeeshop.com",
+"name": "The Buoy Coffee Shop",
+"city": "Cape May",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-aadfada0",
+"domain": "amazoncafes.com",
+"name": "Amazon Cafe",
+"city": "Lancaster",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-ab395948",
+"domain": "jeanniesplace.net",
+"name": "Jeannie's Place",
+"city": "Chickasha",
+"state": "OK",
+"stratum": "rest"
+},
+{
+"id": "rc-ab4ae3a1",
+"domain": "cedargrillmaplevalley.com",
+"name": "Cedar Grill",
+"city": "Maple Valley",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-ab98e903",
+"domain": "gritandgrind.coffee",
+"name": "Grit and Grind Coffee Santa Fe",
+"city": "Santa Fe",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-abc37e7d",
+"domain": "vineyardcafesm.com",
+"name": "Vineyard Cafe",
+"city": "San Mateo",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-abfde802",
+"domain": "scoopandgrindllc.com",
+"name": "Scoop & Grind",
+"city": "Brandon",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-ac07d175",
+"domain": "onescanmenu.com",
+"name": "Primavera Cafe",
+"city": "Bronx",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-ac1abb65",
+"domain": "vesselcraftcoffee.com",
+"name": "Vessel Craft Coffee",
+"city": "Norfolk",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-ace7c25c",
+"domain": "honeybeecafemattoon.com",
+"name": "Honey Bee Cafe",
+"city": "Mattoon",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-aceb8ca9",
+"domain": "westcoastnutritionroseville.com",
+"name": "West Coast Nutrition",
+"city": "Fairfield",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-acf63fa5",
+"domain": "godleygrind.com",
+"name": "Godley Grind Coffee Company & Bakery",
+"city": "Godley",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-ad346e73",
+"domain": "634coffee.com",
+"name": "634 Coffee+Cafe",
+"city": "Bainbridge",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-ad692468",
+"domain": "lutheransunset.org",
+"name": "Windmill Cafe",
+"city": "Clifton",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-ad6ba94f",
+"domain": "beansgreensproteins.com",
+"name": "Beans Greens Proteins",
+"city": "Aurora",
+"state": "IL",
+"stratum": "multi"
+},
+{
+"id": "rc-ad8a5be7",
+"domain": "coffeespeaksnteatalks.com",
+"name": "Coffee Speaks N Tea Talks",
+"city": "Tampa",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-ad9415e1",
+"domain": "hob-nobs.com",
+"name": "Hob Knobs",
+"city": "Phoenix",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-add842de",
+"domain": "wrcoffeeco.com",
+"name": "Warrior River Coffee Company",
+"city": "Warrior",
+"state": "AL",
+"stratum": "multi"
+},
+{
+"id": "rc-ae124a0f",
+"domain": "kiltedcoffee.com",
+"name": "Kilted Coffee",
+"city": "Suffolk",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-ae20632d",
+"domain": "citytowercafe.com",
+"name": "City Tower Cafe",
+"city": "Orange",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-ae42bab5",
+"domain": "brew-crue-coffee-co.myshopify.com",
+"name": "Brew Crue Coffee Co",
+"city": "Paris",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-ae517b26",
+"domain": "glowsocian.store",
+"name": "The Coffee Stop",
+"city": "Miami",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-ae599a60",
+"domain": "atlascoffees.com",
+"name": "Atlas Coffee",
+"city": "Littleton",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-ae6fa10d",
+"domain": "t2tea.com",
+"name": "T2 Tea Fashion Valley",
+"city": "San Diego",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-ae9bdbbb",
+"domain": "shebrewsfulda.com",
+"name": "SheBrews Coffee House",
+"city": "Fulda",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-aec94ada",
+"domain": "weathervanecafe.com",
+"name": "The Weathervane Cafe",
+"city": "Denver",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-af103ad0",
+"domain": "yondercoffee.com",
+"name": "Yonder Coffee",
+"city": "Northridge",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-af26c250",
+"domain": "fleurdeselgourmet.com",
+"name": "Fleur de Sel",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-af61e4e7",
+"domain": "vibecafelombard.com",
+"name": "Common Grounds Vibe Cafe",
+"city": "Lombard",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-af801572",
+"domain": "metbrewmasters.com",
+"name": "Met Brewmasters Coffee Shop",
+"city": "Chamblee",
+"state": "GA",
+"stratum": "multi"
+},
+{
+"id": "rc-afe57a0a",
+"domain": "queensmedicalcenter.net",
+"name": "Cafe Aloha",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-affaab64",
+"domain": "ferrymancafeny.com",
+"name": "The Ferryman Cafe",
+"city": "Dobbs Ferry",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-affac46b",
+"domain": "rejavanatecoffee.com",
+"name": "Rejavanate",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "single"
+},
+{
+"id": "rc-affb29c9",
+"domain": "latteloveri.com",
+"name": "Latte Love Coffee House CRANSTON",
+"city": "Cranston",
+"state": "RI",
+"stratum": "multi"
+},
+{
+"id": "rc-b00ef641",
+"domain": "lagniappebaking.com",
+"name": "Lacniappe Bakehouse",
+"city": "New Orleans",
+"state": "LA",
+"stratum": "rest"
+},
+{
+"id": "rc-b03a50b5",
+"domain": "cafeparadiso.net",
+"name": "Cafe'paradiso",
+"city": "Mount Vernon",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-b04cfa1d",
+"domain": "deesbrewcoffee.com",
+"name": "Dees Brew Coffee",
+"city": "Urbana",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-b06f359e",
+"domain": "graysferrycoffee.com",
+"name": "Grays Ferry Coffee",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-b104dd0e",
+"domain": "amandalee.coffee",
+"name": "Amanda Lee Coffee",
+"city": "Fremont",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-b120c026",
+"domain": "advancedenvironmental.net",
+"name": "Joe's Cafe",
+"city": "Worcester",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-b13db494",
+"domain": "lunadayzadventures.com",
+"name": "Luna Dayz Cafe",
+"city": "Palm Bay",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-b13f079a",
+"domain": "5ea646d4d1216.site123.me",
+"name": "Hi-Fi Cafe",
+"city": "Milwaukee",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-b146e919",
+"domain": "kindredcoffeeic.com",
+"name": "Kindred Coffee",
+"city": "Iowa City",
+"state": "IA",
+"stratum": "single"
+},
+{
+"id": "rc-b18834a9",
+"domain": "casablancaexpress.com",
+"name": "O Deli",
+"city": "Woodland Hills",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-b18cb85e",
+"domain": "coffeeandtea.com",
+"name": "Coffee & Tea Exchange",
+"city": "Chicago",
+"state": "IL",
+"stratum": "multi"
+},
+{
+"id": "rc-b1df4a4f",
+"domain": "thefrenchcorner.com",
+"name": "French Corner",
+"city": "Houston",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-b223dd8f",
+"domain": "cdm.org",
+"name": "FoodShed",
+"city": "San Jose",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-b254e477",
+"domain": "21coffees.com",
+"name": "21 Coffee",
+"city": "Huntington Park",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-b266ab9e",
+"domain": "wa.me",
+"name": "Mr. Phin Coffee",
+"city": "Houston",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-b287b597",
+"domain": "cafeelitecoffee.com",
+"name": "Caf\u00e9 Elite",
+"city": "Lakewood",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-b302ef88",
+"domain": "svcrcoffee.com",
+"name": "Sorrento Valley Coffee Roasters",
+"city": "San Diego",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-b37f896d",
+"domain": "gothamwestmarket.com",
+"name": "Little Chef",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-b3a9f116",
+"domain": "mirinconcitojuice.com",
+"name": "Mi Rinconcito Juice Bar.",
+"city": "Norwalk",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-b3e3cfb4",
+"domain": "cunninghamstowson.com",
+"name": "Cunningham's Cafe & Bakery",
+"city": "Towson",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-b404ddfb",
+"domain": "graysquirrelcoffee.com",
+"name": "Gray Squirrel Coffee Company",
+"city": "Carrboro",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-b40fdd85",
+"domain": "grainandberry.com",
+"name": "Grain and Berry",
+"city": "Tampa",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-b4427d20",
+"domain": "brewhahacoffeehouse.com",
+"name": "Brew Haha Coffeehouse",
+"city": "Overland Park",
+"state": "KS",
+"stratum": "multi"
+},
+{
+"id": "rc-b46cce7a",
+"domain": "monderosa.com",
+"name": "Monderosa Coffee Company",
+"city": "North Little Rock",
+"state": "AR",
+"stratum": "single"
+},
+{
+"id": "rc-b5ccf3f8",
+"domain": "espressocupcafe.com",
+"name": "Espresso Cup Cafe",
+"city": "Edinburg",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-b5e72810",
+"domain": "pias.com",
+"name": "Play It Again Sam",
+"city": "Chestertown",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-b647c89d",
+"domain": "thesweetpeascafe.com",
+"name": "The Little Red House",
+"city": "Dunedin",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-b652ede4",
+"domain": "recruiting.paylocity.com",
+"name": "Black Cap Coffee and Bakery",
+"city": "Stowe",
+"state": "VT",
+"stratum": "multi"
+},
+{
+"id": "rc-b673a58e",
+"domain": "cowgirlsespresso.com",
+"name": "Lv Espresso",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "big"
+},
+{
+"id": "rc-b692e752",
+"domain": "labiciclettadc.com",
+"name": "La Bicicletta",
+"city": "Washington",
+"state": "None",
+"stratum": "rest"
+},
+{
+"id": "rc-b6c0cec6",
+"domain": "ardmorecoffeehouse.com",
+"name": "The Ardmore Coffee House",
+"city": "Fairlawn",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-b6fa8844",
+"domain": "highergroundcoffee.com",
+"name": "Higher Ground",
+"city": "Martin",
+"state": "TN",
+"stratum": "multi"
+},
+{
+"id": "rc-b6fd09af",
+"domain": "jhdavisministries.com",
+"name": "Harvest Cafe",
+"city": "Knoxville",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-b70d3ba9",
+"domain": "anewkindoffun.com",
+"name": "Jena's Eatery",
+"city": "South Beloit",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-b7472f5a",
+"domain": "coyotecoffeeequipment.com",
+"name": "Coyote Coffee Equipment",
+"city": "Tempe",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-b7eb844b",
+"domain": "nevercoffeelab.com",
+"name": "Never Coffee",
+"city": "Portland",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-b85b2352",
+"domain": "inkafesd.com",
+"name": "Inka'fe SD",
+"city": "San Diego",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-b8763e91",
+"domain": "berrybirdcoffee.com",
+"name": "BerryBird Coffee",
+"city": "Kailua-Kona",
+"state": "HI",
+"stratum": "multi"
+},
+{
+"id": "rc-b876eddf",
+"domain": "thebrothersthomascafe.com",
+"name": "The Brothers Thomas Bespoke Cafe",
+"city": "St Petersburg",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-b8cbaffc",
+"domain": "grandmascoffeegarden.com",
+"name": "Grandma\u2019s Coffee Garden",
+"city": "Albuquerque",
+"state": "NM",
+"stratum": "single"
+},
+{
+"id": "rc-b9274bbe",
+"domain": "amitycoffee.co",
+"name": "Amity Coffee Co.",
+"city": "Penn Yan",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-b927656f",
+"domain": "gerrydscatering.com",
+"name": "Athenia Cafe",
+"city": "Clifton",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-b9b31477",
+"domain": "theshante.com",
+"name": "The Shante",
+"city": "Pillager",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-b9c14f02",
+"domain": "eatatmilkweed.com",
+"name": "Milkweed",
+"city": "Boston",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-ba099cf5",
+"domain": "runciblespoonrestaurant.com",
+"name": "The Runcible Spoon",
+"city": "Bloomington",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-ba4d559e",
+"domain": "sammyandanniefoods.com",
+"name": "Sammy and Annie Foods The Store and Cafe",
+"city": "Barneveld",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-baaf264b",
+"domain": "goldcoffee-indy.com",
+"name": "Gold Coffee Pancake House",
+"city": "Indianapolis",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-baf5becd",
+"domain": "mollyscourtyardcafe.com",
+"name": "Molly's Courtyard Cafe",
+"city": "Marietta",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-bc040019",
+"domain": "addictedcoffeebar.com",
+"name": "Addicted Coffee Bar - Lakewood",
+"city": "Lakewood",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-bc4d7504",
+"domain": "seedz-cafe.com",
+"name": "Seedz",
+"city": "Steamboat Springs",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-bc6b260d",
+"domain": "biscottiscafe.com",
+"name": "Biscotti's Cafe",
+"city": "Fort Myers",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-bc8e0fa7",
+"domain": "lazyeyecoffee.com",
+"name": "Lazy Eye Coffee",
+"city": "San Diego",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-bcb7a9e4",
+"domain": "commune-kitchen.com",
+"name": "Commune Kitchen",
+"city": "Arlington",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-bcc3b303",
+"domain": "sausalito-cafe.com",
+"name": "Sausalito Espresso",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-bd0c694b",
+"domain": "sweetwatercafeboston.com",
+"name": "Sweetwater Cafe",
+"city": "Columbus",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-bd42f0c8",
+"domain": "travelerespresso.com",
+"name": "Traveler Espresso",
+"city": "Kennewick",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-bdd4a86c",
+"domain": "greenstatecoffee.com",
+"name": "Green State Coffee",
+"city": "Yakima",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-bdfc0ae3",
+"domain": "naturalspicesofgrenada.com",
+"name": "Natural Spices Of Grenada",
+"city": "Hollywood",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-be060b2f",
+"domain": "unioncoffeebar.com",
+"name": "Union Coffee Bar @ 4th",
+"city": "Marysville",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-be27b28c",
+"domain": "chaisutra.com",
+"name": "Chai Sutra",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-be3bfe2e",
+"domain": "tconner13.organogold.com",
+"name": "The Coffee Spot",
+"city": "Evansville",
+"state": "IN",
+"stratum": "single"
+},
+{
+"id": "rc-be8e595e",
+"domain": "americascupcoffeeshop.com",
+"name": "America's Cup Coffee Shop",
+"city": "Bellingham",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-bea13d7a",
+"domain": "coffeecultor.com",
+"name": "Just Specialty Coffee",
+"city": "San Antonio",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-bf1cddfb",
+"domain": "urracocoffee.com",
+"name": "Urraco Coffee Co",
+"city": "Shelton",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-bf39bdcd",
+"domain": "glorybellcoffee.com",
+"name": "Glory Bell Coffee",
+"city": "Waco",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-bf791c4f",
+"domain": "steeltowncoffee.com",
+"name": "Steeltown Coffee & Tea",
+"city": "Pittsburg",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-bfa7894c",
+"domain": "simplycoffeecompany.com",
+"name": "Simply Coffee Shop",
+"city": "Gresham",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-bfae5903",
+"domain": "thehiveaurora.com",
+"name": "The Hive Coffee and Bakehouse",
+"city": "Aurora",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-bfd07fe6",
+"domain": "getstirred.net",
+"name": "Stirred Catering & Coffee",
+"city": "Van Buren",
+"state": "AR",
+"stratum": "rest"
+},
+{
+"id": "rc-c050d78d",
+"domain": "forest-brew-company-surfside-beach.cloveronline.com",
+"name": "Forest Brew Company",
+"city": "Surfside Beach",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-c095c473",
+"domain": "cherryst.com",
+"name": "Cherry Street Coffee House",
+"city": "Seattle",
+"state": "WA",
+"stratum": "multi"
+},
+{
+"id": "rc-c11d0146",
+"domain": "hookahsmemphis.com",
+"name": "Piink Social Cafe",
+"city": "Memphis",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-c136e353",
+"domain": "teacupfulsonline.com",
+"name": "Teacupfuls",
+"city": "Bend",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-c1a47c56",
+"domain": "greenfrogcoffeeco.com",
+"name": "Rainbo Inn Cafe",
+"city": "Middleton",
+"state": "TN",
+"stratum": "multi"
+},
+{
+"id": "rc-c2278275",
+"domain": "fuzzyscafe.com",
+"name": "Fuzzy's Cafe and Deli",
+"city": "Fitchburg",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-c253bb5f",
+"domain": "brigodooncoffeehouse.com",
+"name": "Brig O'Doon Coffee",
+"city": "Ottsville",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-c280c1d9",
+"domain": "sweetthymellc.com",
+"name": "Sweet Thyme Coffee Shop",
+"city": "Antigo",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-c2831ff3",
+"domain": "redberrycoffeehouse.com",
+"name": "Red Berry Coffeehouse",
+"city": "Stanley",
+"state": "ND",
+"stratum": "rest"
+},
+{
+"id": "rc-c2890664",
+"domain": "destinationscoffeehouse.com",
+"name": "Destinations Coffeehouse",
+"city": "Lincoln",
+"state": "NE",
+"stratum": "single"
+},
+{
+"id": "rc-c28fdf90",
+"domain": "pineresortidaho.com",
+"name": "Pine Cafe",
+"city": "Mountain Home",
+"state": "ID",
+"stratum": "rest"
+},
+{
+"id": "rc-c2a1fb77",
+"domain": "einsteinbros.com",
+"name": "Einstein Bros. Bagels",
+"city": "Tamarac",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-c2ff9874",
+"domain": "smoothbrewaz.com",
+"name": "Smooth Brew Coffee",
+"city": "Phoenix",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-c364280f",
+"domain": "bistrorx.net",
+"name": "The Bistro",
+"city": "Denver",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-c36f0569",
+"domain": "feencoffee.com",
+"name": "Feen Coffee",
+"city": "Huntington Beach",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-c3718f4e",
+"domain": "sipofsilk.com",
+"name": "Sip of Silk",
+"city": "Minneapolis",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-c3b62375",
+"domain": "perkyspizza.com",
+"name": "Perkys Espresso",
+"city": "Puyallup",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-c440a0f3",
+"domain": "ziagianna.com",
+"name": "Zia Gianna",
+"city": "Dorchester",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-c441ce1a",
+"domain": "watertownlib.org",
+"name": "Red Leaf Caf\u00e9",
+"city": "Watertown",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-c489d284",
+"domain": "freshon5th.com",
+"name": "fresh on fifth",
+"city": "North Wildwood",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-c4963cd1",
+"domain": "marylous.com",
+"name": "Marylou's Coffee",
+"city": "East Greenwich",
+"state": "RI",
+"stratum": "big"
+},
+{
+"id": "rc-c4c25122",
+"domain": "brentsfirehousecoffee.com",
+"name": "Brent's Firehouse Coffee Bettendorf, IA",
+"city": "Bettendorf",
+"state": "IA",
+"stratum": "multi"
+},
+{
+"id": "rc-c4ce02bf",
+"domain": "the-coffee-box.com",
+"name": "The Coffee Box",
+"city": "O'Fallon",
+"state": "IL",
+"stratum": "multi"
+},
+{
+"id": "rc-c4d6c7cf",
+"domain": "doodledoocoffee.com",
+"name": "Doodle Doo Coffee Co",
+"city": "Manchester",
+"state": "CT",
+"stratum": "single"
+},
+{
+"id": "rc-c53f23b5",
+"domain": "bravebeancoffee.com",
+"name": "Brave Bean Coffee Company - North Shore",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "multi"
+},
+{
+"id": "rc-c5b3c856",
+"domain": "t4-tea.com",
+"name": "T4 \u6e05\u8336\u9054\u4eba San Leandro California",
+"city": "San Leandro",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-c5ca96e6",
+"domain": "coffeeatdawn.coffee",
+"name": "Coffee at Dawn Cafe",
+"city": "Langley",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-c5cc0def",
+"domain": "churchofgladtidings.com",
+"name": "Glad Tidings Cafe",
+"city": "Live Oak",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-c5e5966a",
+"domain": "neontigercoffee.com",
+"name": "Neon Tiger Coffee",
+"city": "Odessa",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-c5f93262",
+"domain": "pickemupjoe.com",
+"name": "Pick\u2018em Up Joe Coffee Co",
+"city": "Orient",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-c6142497",
+"domain": "jumpstartespresso.co",
+"name": "Jump Start Espresso",
+"city": "Federal Way",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-c6176605",
+"domain": "skymanorairport.com",
+"name": "Sky Caf\u00e9",
+"city": "Pittstown",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-c621fc23",
+"domain": "teamap.com",
+"name": "Bella's Tea And Treats",
+"city": "Fillmore",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-c65d9454",
+"domain": "franciscanhealth.org",
+"name": "Heartland Cafe At Franciscan Health Lafayette East",
+"city": "Lafayette",
+"state": "IN",
+"stratum": "rest"
+},
+{
+"id": "rc-c70de4ba",
+"domain": "grindstonecoffeeology.com",
+"name": "Grindstone Coffeeology",
+"city": "Huntington",
+"state": "WV",
+"stratum": "multi"
+},
+{
+"id": "rc-c7192308",
+"domain": "goodkarmacoffeeco.com",
+"name": "Good Karma Coffee Cafe",
+"city": "St Augustine",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-c767c06a",
+"domain": "espressopartners.com",
+"name": "Espresso Partners",
+"city": "Minneapolis",
+"state": "MN",
+"stratum": "multi"
+},
+{
+"id": "rc-c7b4eda2",
+"domain": "tidewatercoffee.com",
+"name": "Tidewater Coffee",
+"city": "Portsmouth",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-c803d8a1",
+"domain": "cafe-brew.com",
+"name": "Medelco",
+"city": "Bridgeport",
+"state": "CT",
+"stratum": "multi"
+},
+{
+"id": "rc-c84d9825",
+"domain": "kickbuttcoffee.com",
+"name": "Kick Butt Coffee",
+"city": "Austin",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-c8bdf845",
+"domain": "jacksstirbrew.com",
+"name": "Jack's Stir Brew Coffee",
+"city": "New York",
+"state": "NY",
+"stratum": "big"
+},
+{
+"id": "rc-c8ce30b6",
+"domain": "riminicoffee.com",
+"name": "Rimini Coffee",
+"city": "Salt Lake City",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-c8d7e372",
+"domain": "wellhouse1900.com",
+"name": "Well House 1900",
+"city": "Delafield",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-c8d7ed8e",
+"domain": "heyroost.com",
+"name": "Roost Kitchen and Coffee",
+"city": "Greenwich",
+"state": "CT",
+"stratum": "multi"
+},
+{
+"id": "rc-c90d58d4",
+"domain": "gerhartcoffee.com",
+"name": "Gerhart Coffee Co",
+"city": "Lancaster",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-c934c18b",
+"domain": "oldmountaincoffee.com",
+"name": "Old Mountain Coffee",
+"city": "Keene Valley",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-c9b517d5",
+"domain": "utahvalleyconventioncenter.com",
+"name": "Center Street Cafe",
+"city": "Provo",
+"state": "UT",
+"stratum": "rest"
+},
+{
+"id": "rc-c9daab4f",
+"domain": "hungryghostcoffee.com",
+"name": "Hungry Ghost Coffee",
+"city": "New York",
+"state": "NY",
+"stratum": "big"
+},
+{
+"id": "rc-c9e0db05",
+"domain": "railwaycafe.net",
+"name": "Railway Cafe",
+"city": "Athens",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-ca479ff1",
+"domain": "coffeehoundjunction.com",
+"name": "Coffee Hound Junction",
+"city": "Bentonville",
+"state": "AR",
+"stratum": "single"
+},
+{
+"id": "rc-ca48f417",
+"domain": "washingtonperk.com",
+"name": "Washington Perk",
+"city": "Winston-Salem",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-ca82e2f0",
+"domain": "islandtouchcafe.com",
+"name": "Island Touch",
+"city": "Ocoee",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-ca8b707f",
+"domain": "weekdaybrewcoffee.com",
+"name": "Weekday Brew",
+"city": "Williamson",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-caa8b1b7",
+"domain": "cafeacai.com",
+"name": "Cafe Acai",
+"city": "Frisco",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-cad8200c",
+"domain": "agawamsjavastop.com",
+"name": "Agawam's Java Stop",
+"city": "Feeding Hills",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-cb5e36ee",
+"domain": "mestizacoffeehouse.com",
+"name": "Mestiza Coffeehouse",
+"city": "Ontario",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-cb9c3b23",
+"domain": "myfreshealthy.com",
+"name": "Freshealthy",
+"city": "Miami",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-cb9c88a5",
+"domain": "mesonexpress.com",
+"name": "Meson Gourmet & Cafe",
+"city": "Miami",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-cbc0167c",
+"domain": "midnightanimalcoffee.com",
+"name": "Midnight Animal Coffee",
+"city": "San Diego",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-cbc80176",
+"domain": "siphonolulu.net",
+"name": "Sip Honolulu",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "rest"
+},
+{
+"id": "rc-cbdc56d2",
+"domain": "barefootbeans.com",
+"name": "Barefoot Beans",
+"city": "Port Aransas",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-cc1c7281",
+"domain": "havenhauscafe.com",
+"name": "Haven Haus Cafe",
+"city": "Rancho Cucamonga",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-cc5ba9e9",
+"domain": "malekocoffee.com",
+"name": "Maleko Coffee And Pastries",
+"city": "Honolulu",
+"state": "HI",
+"stratum": "single"
+},
+{
+"id": "rc-cc79cb4f",
+"domain": "kofenumpang.com",
+"name": "Kofe Num Pang",
+"city": "Conroe",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-cc88be19",
+"domain": "capa.com",
+"name": "Riffe Center Coffee Shop",
+"city": "Columbus",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-ccb8f912",
+"domain": "kittybrew.com",
+"name": "Kitty Brew Cat Cafe",
+"city": "Mason",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-cce8522d",
+"domain": "cuppamorepages.com",
+"name": "Cuppa More Pages",
+"city": "Inver Grove Heights",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-cd11d25f",
+"domain": "johnjosephcoffee.com",
+"name": "John Joseph Coffee",
+"city": "Sauk City",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-cd1f83ef",
+"domain": "tekoany.com",
+"name": "Teko\u00e1",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-cda7d767",
+"domain": "siloaz.com",
+"name": "Silo",
+"city": "Tempe",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-cdb4033e",
+"domain": "signatureredirect.com",
+"name": "Ace Coffee & Water Service",
+"city": "Seneca Falls",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-ce0897aa",
+"domain": "amenityservices.com",
+"name": "Amenity Services",
+"city": "Seattle",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-ce27ecbc",
+"domain": "horsethiefcoffeemoab.com",
+"name": "Horsethief Coffee",
+"city": "Moab",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-ce31dc71",
+"domain": "storybookcafebg.com",
+"name": "Storybook Cafe",
+"city": "Bowling Green",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-ce4f12bf",
+"domain": "toastedboise.com",
+"name": "Toasted",
+"city": "Boise",
+"state": "ID",
+"stratum": "rest"
+},
+{
+"id": "rc-ce550983",
+"domain": "jumpingoatgulfcoast.com",
+"name": "JumpinGoat Coffee",
+"city": "Destin",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-ce5c9c46",
+"domain": "latierracafe.com",
+"name": "La Tierra Cafe",
+"city": "El Paso",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-ce5e7aba",
+"domain": "online-order.godaddy.com",
+"name": "First Fruits A\u00e7a\u00ed",
+"city": "Banner Elk",
+"state": "NC",
+"stratum": "multi"
+},
+{
+"id": "rc-ce70dfb8",
+"domain": "mam.org",
+"name": "Museum Caf\u00e9",
+"city": "Milwaukee",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-cea2b256",
+"domain": "internationalbusinesscafe.com",
+"name": "International Business Cafe",
+"city": "Minneapolis",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-ced72c3e",
+"domain": "pennycupcoffeeco.com",
+"name": "PennyCup Coffee Co.",
+"city": "Asheville",
+"state": "NC",
+"stratum": "multi"
+},
+{
+"id": "rc-cf0dde05",
+"domain": "destinocoffeecompany.com",
+"name": "Destino Coffee Company",
+"city": "Kimberly",
+"state": "ID",
+"stratum": "single"
+},
+{
+"id": "rc-cf62b6d6",
+"domain": "barniescoffee.com",
+"name": "Barnie's Coffee and Tea Co.",
+"city": "Fort Myers",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-cf71a41a",
+"domain": "blackcrowcoffeevt.com",
+"name": "Black Crow Coffee Worcester",
+"city": "Worcester",
+"state": "VT",
+"stratum": "single"
+},
+{
+"id": "rc-cf7e30c8",
+"domain": "metrobeanca.com",
+"name": "Metro Bean Cafe",
+"city": "Santa Ana",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-cf7e50b4",
+"domain": "mainstreetcoffeeco.com",
+"name": "Main Street Coffee Co.",
+"city": "Elkhorn",
+"state": "WI",
+"stratum": "multi"
+},
+{
+"id": "rc-cfa4243b",
+"domain": "calbaycontentstudio.pixieset.com",
+"name": "Calbay Content Studio",
+"city": "La Grange",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-cfa595c3",
+"domain": "msnewbys.com",
+"name": "Newby's Brew & Booze House",
+"city": "Panama City Beach",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-cfbf211b",
+"domain": "koffeeandtoast.com",
+"name": "Koffee & Toast",
+"city": "Boca Raton",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-cff1c3d5",
+"domain": "groundedcoffeebarn.com",
+"name": "Grounded Coffee Barn and Yoga Studio",
+"city": "Lexington",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-d0691662",
+"domain": "kyndacoffee.com",
+"name": "Kynda Coffee",
+"city": "Horseshoe Bay",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-d07c5570",
+"domain": "bourboncoffeeco.com",
+"name": "Bourbon Coffee Company",
+"city": "Palatine",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-d07c59e3",
+"domain": "farmhousecoffee.com",
+"name": "The Farmhouse Coffee & Espresso Bar",
+"city": "Downingtown",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-d0bc290b",
+"domain": "boilerroom.com",
+"name": "Boiler Room Coffee Bar",
+"city": "Sherman",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-d0f886a9",
+"domain": "blawenburgbistro.com",
+"name": "Blawenburg Bistro",
+"city": "Skillman",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-d1044779",
+"domain": "dejabrewglenwood.com",
+"name": "Deja Brew Glenwood",
+"city": "Glenwood Springs",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-d16ade70",
+"domain": "franke.com",
+"name": "Franke Coffee Systems",
+"city": "Seattle",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-d18d7be5",
+"domain": "walkscore.com",
+"name": "Olympic & Soto",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-d252181b",
+"domain": "tuscanylv.com",
+"name": "Caffe Bottega",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "multi"
+},
+{
+"id": "rc-d26e8f30",
+"domain": "deeztea.com",
+"name": "DeezCoffee",
+"city": "Colorado Springs",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-d2866d03",
+"domain": "mckelvin.myorganogold.com",
+"name": "Coffee time",
+"city": "Tampa",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-d2b10682",
+"domain": "c21amhomes.com",
+"name": "Amore Cafe",
+"city": "Jamaica",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-d2b7fa6a",
+"domain": "bluecopperslc.com",
+"name": "Blue Copper Coffee Room",
+"city": "Salt Lake City",
+"state": "UT",
+"stratum": "multi"
+},
+{
+"id": "rc-d2cc752b",
+"domain": "gardencafepgh.com",
+"name": "The Garden Cafe",
+"city": "Pittsburgh",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-d2ea74ff",
+"domain": "raritanval.edu",
+"name": "Brew Ha Ha Cafe",
+"city": "Branchburg Township",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-d308846b",
+"domain": "sevenstrongavenue.com",
+"name": "7 Strong",
+"city": "Northampton",
+"state": "MA",
+"stratum": "rest"
+},
+{
+"id": "rc-d328ff75",
+"domain": "cityperkscoffeeco.com",
+"name": "City Perks Coffee Co.",
+"city": "St. Augustine",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-d3961926",
+"domain": "foxyladycoffee.com",
+"name": "Foxy Lady Cafe",
+"city": "Olympia",
+"state": "WA",
+"stratum": "big"
+},
+{
+"id": "rc-d3b30228",
+"domain": "cubancoffeequeen.com",
+"name": "Cuban Coffee Queen",
+"city": "Key West",
+"state": "FL",
+"stratum": "multi"
+},
+{
+"id": "rc-d3da8e10",
+"domain": "mydailybrew.net",
+"name": "The Daily Brew",
+"city": "Cypress",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-d3ff9001",
+"domain": "trungnguyenlegendphilly.com",
+"name": "TRUNG NGUYEN LEGEND COFFEE WORLD- PHILLY",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "multi"
+},
+{
+"id": "rc-d4244c06",
+"domain": "plazacolombiancoffee.com",
+"name": "Plaza Colombian Coffee",
+"city": "Austin",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-d42d3914",
+"domain": "konacoffeeco.com",
+"name": "Kona Coffee Co.",
+"city": "San Diego",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-d43a1b03",
+"domain": "coffeeandflowersmtk.com",
+"name": "Coffee + Flowers",
+"city": "Montauk",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-d442be83",
+"domain": "luigisitaliancafe.com",
+"name": "Luigis Italian Cafe",
+"city": "Mount Pleasant",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-d4469402",
+"domain": "michaelscafebensalem.com",
+"name": "Michael's Cafe",
+"city": "Bensalem",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-d491e264",
+"domain": "elenisgoods.com",
+"name": "Eleni's Goods",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-d4e7232e",
+"domain": "teslacarsandcoffee.com",
+"name": "Tesla Cars and Coffee",
+"city": "Carlsbad",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-d540c5de",
+"domain": "thecornerstonebistro.com",
+"name": "The Cornerstone Bistro",
+"city": "Belleville",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-d55f5775",
+"domain": "thehauscoffeeshop.net",
+"name": "The Haus Coffee Shop",
+"city": "Largo",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-d563d3a3",
+"domain": "antigonacafe.com",
+"name": "Antigona Cafe",
+"city": "Staten Island",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-d56ba4ee",
+"domain": "stoneoakcoffeehaus.com",
+"name": "Stone Oak Coffee Haus",
+"city": "Fond du Lac",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-d58456fb",
+"domain": "cafedelish.blizzfull.com",
+"name": "Stacey's Cafe Delish",
+"city": "Valley Village",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-d58e9327",
+"domain": "packhousecoffeecompany.com",
+"name": "Packhouse Coffee Company Youngsville",
+"city": "Youngsville",
+"state": "NC",
+"stratum": "multi"
+},
+{
+"id": "rc-d5ae7857",
+"domain": "baroccocafe.com",
+"name": "Barocco Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-d5b52916",
+"domain": "goodwith.us",
+"name": "Good Coffee",
+"city": "Beaverton",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-d628563a",
+"domain": "farleygirls.com",
+"name": "Farley Girls Cafe",
+"city": "Galveston",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-d644211e",
+"domain": "blendcoffeehouse.net",
+"name": "Blend Coffee House",
+"city": "Bloomfield",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-d6519caf",
+"domain": "polarexpresso.com",
+"name": "Polar Expresso",
+"city": "North Pole",
+"state": "AK",
+"stratum": "rest"
+},
+{
+"id": "rc-d6934812",
+"domain": "wrcbvt.com",
+"name": "West River Coffee Barn",
+"city": "Londonderry",
+"state": "VT",
+"stratum": "single"
+},
+{
+"id": "rc-d6a45a9e",
+"domain": "alohacafebbq.com",
+"name": "Aloha Cafe",
+"city": "Lynnwood",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-d6add11f",
+"domain": "liftcoffeeco.co",
+"name": "Lift Coffee Co",
+"city": "Ingram",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-d7056e4f",
+"domain": "prayerboxcafe.com",
+"name": "Prayer Box Cafe",
+"city": "Shawnee",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-d76983c5",
+"domain": "cawfeebeans.com",
+"name": "Cawfee",
+"city": "Southampton Twp",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-d791c23b",
+"domain": "baristasdailygrind.com",
+"name": "Barista's Daily Grind",
+"city": "Kearney",
+"state": "NE",
+"stratum": "multi"
+},
+{
+"id": "rc-d82a0ce0",
+"domain": "monamiecoffee.com",
+"name": "Monamie Coffee",
+"city": "Nolensville",
+"state": "TN",
+"stratum": "rest"
+},
+{
+"id": "rc-d85151ec",
+"domain": "bankstreetcafe.com",
+"name": "Bank st cafe",
+"city": "New London",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-d8724fee",
+"domain": "cityowlets.com",
+"name": "City Owlets",
+"city": "Long Island City",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-d8879b4b",
+"domain": "lilycafeandmore.com",
+"name": "Lily's Cafe and more",
+"city": "New Port Richey",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-d8e5836f",
+"domain": "jokrazy.com",
+"name": "Jo krazy Kaffe",
+"city": "Bruce",
+"state": "WI",
+"stratum": "rest"
+},
+{
+"id": "rc-d9063294",
+"domain": "wildwhisk.com",
+"name": "The Wild Whisk Bistro",
+"city": "Fort Madison",
+"state": "IA",
+"stratum": "rest"
+},
+{
+"id": "rc-d9166b0e",
+"domain": "lulucoffeefullerton.com",
+"name": "LuLu Coffee",
+"city": "Fullerton",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-d9505a0b",
+"domain": "yonahroasters.com",
+"name": "Yonah Coffee Company",
+"city": "Helen",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-d95ccaed",
+"domain": "thelocalcoffee.com",
+"name": "Local Coffee & Tea",
+"city": "Oberlin",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-d96de4f9",
+"domain": "thereclaimedrelics.com",
+"name": "Rustic Roast",
+"city": "Lorena",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-d9736d56",
+"domain": "dncsmorrobay.com",
+"name": "Dark Nectar Coffee Saloon",
+"city": "Morro Bay",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-d9803bb8",
+"domain": "farmers-to-market.com",
+"name": "Farmers To Market \u2014Calvert Coffee Co.",
+"city": "Calvert",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-d9ce4466",
+"domain": "coffeeworld.com",
+"name": "Coffee World",
+"city": "Durham",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-d9e4980e",
+"domain": "wrenmissoula.com",
+"name": "Basecamp Coffee",
+"city": "Missoula",
+"state": "MT",
+"stratum": "single"
+},
+{
+"id": "rc-da1bad13",
+"domain": "marthasuescookies.com",
+"name": "Martha Sue's Cookies Coffee, Tea, and Other Things",
+"city": "Fort Lupton",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-da351383",
+"domain": "galorescoffeecakes.us",
+"name": "Coffee Cakes Galore",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-da62c54b",
+"domain": "dwpcafe.com",
+"name": "Drug Works Cafe",
+"city": "Hawaiian Gardens",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-da8327a2",
+"domain": "unionglobalcapital.com",
+"name": "Union Coffee",
+"city": "Chicago",
+"state": "IL",
+"stratum": "single"
+},
+{
+"id": "rc-dbea75ab",
+"domain": "singhsproduction.com",
+"name": "Singh Production",
+"city": "Sacramento",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-dc316e82",
+"domain": "windingcypress.org",
+"name": "Shady Palm Cafe",
+"city": "Naples",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-dc5099bb",
+"domain": "coffeeberries.com",
+"name": "Coffeeberries",
+"city": "Londonderry",
+"state": "NH",
+"stratum": "single"
+},
+{
+"id": "rc-dc710b2f",
+"domain": "coffeecupnaples.com",
+"name": "Coffee Cup Breakfast and Lunch",
+"city": "Naples",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-dca353fe",
+"domain": "savourcoffeeandcreations.com",
+"name": "Savour Coffee and Creations",
+"city": "Cleveland",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-dceb19bd",
+"domain": "masterpiece-cafe.com",
+"name": "Masterpiece Cafe",
+"city": "McAllen",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-dcf3c4ef",
+"domain": "blackvelvetcoffee.com",
+"name": "Black Velvet Coffee",
+"city": "Mammoth Lakes",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-dd0a923b",
+"domain": "leescoffeebirmingham.com",
+"name": "Lee's Coffee at Workplay",
+"city": "Birmingham",
+"state": "AL",
+"stratum": "single"
+},
+{
+"id": "rc-dd19f952",
+"domain": "wonderroomcoffee.com",
+"name": "Wonder Room Coffee",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-dd257aad",
+"domain": "thelaunchpadcafe.com",
+"name": "Launch Pad Cafe",
+"city": "Las Cruces",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-dd772210",
+"domain": "ferragamo.com",
+"name": "The Drugstore Cafe",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-dda3090f",
+"domain": "tinys.coffee",
+"name": "Tiny's Coffee North East",
+"city": "Portland",
+"state": "OR",
+"stratum": "multi"
+},
+{
+"id": "rc-ddb962cb",
+"domain": "classiccoffee-us.com",
+"name": "Classic Coffee Concepts",
+"city": "Charlotte",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-de0bb58b",
+"domain": "rustydogcoffee.com",
+"name": "Rusty Dog Coffee LLC",
+"city": "Madison",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-de3ac8be",
+"domain": "columbiarivercoffee.com",
+"name": "Columbia River Coffee Company",
+"city": "Battle Ground",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-de6de8a0",
+"domain": "cafeplaid.com",
+"name": "Cafe Plaid",
+"city": "Norman",
+"state": "OK",
+"stratum": "rest"
+},
+{
+"id": "rc-de99db58",
+"domain": "blokandco.com",
+"name": "Blok & Co Coffee",
+"city": "Meridian",
+"state": "ID",
+"stratum": "single"
+},
+{
+"id": "rc-dec36e96",
+"domain": "stouthousecoffeekitchen.com",
+"name": "Stout House Coffee",
+"city": "Eagle",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-df3339e5",
+"domain": "cobeacoffee.com",
+"name": "coBea coffee",
+"city": "New City",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-df7c0cd0",
+"domain": "dining.ucla.edu",
+"name": "Bruin Cafe",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-e08461bb",
+"domain": "fikacoffeehouse.com",
+"name": "Fika Coffee House",
+"city": "Parker",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-e084b046",
+"domain": "behindthemuseumcafe.com",
+"name": "Behind The Museum Cafe",
+"city": "Portland",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-e09b4063",
+"domain": "grasscafe.net",
+"name": "GRASS CAFE Boca Raton",
+"city": "Boca Raton",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-e10cb942",
+"domain": "urbanjungalow.com",
+"name": "Urban Jungalow",
+"city": "Tampa",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-e153ba04",
+"domain": "outboundstationconshy.com",
+"name": "Outbound Station",
+"city": "Conshohocken",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-e1a422ea",
+"domain": "villagebyaltara.com",
+"name": "The Village Coffee by Altara",
+"city": "Rowlett",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-e1eebaa3",
+"domain": "kingsmill.com",
+"name": "The Mill",
+"city": "Williamsburg",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-e1f35f35",
+"domain": "pickwicksmercantile.com",
+"name": "Fezziwig's Food & Fountain",
+"city": "Portsmouth",
+"state": "NH",
+"stratum": "rest"
+},
+{
+"id": "rc-e200ca47",
+"domain": "grumpscafe.com",
+"name": "Grump's Cafe",
+"city": "Annapolis",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-e26156c8",
+"domain": "minuticoffee.com",
+"name": "Minuti Coffee",
+"city": "Sugar Land",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-e2eac8f7",
+"domain": "theharvestcafeofnc.com",
+"name": "The Harvest Cafe",
+"city": "Jefferson",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-e3312124",
+"domain": "carlouel.net",
+"name": "Carluel Yacht Club",
+"city": "Clearwater Beach",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-e33a1bad",
+"domain": "snapdragonjc.com",
+"name": "Snapdragon Coffee & Social",
+"city": "Jersey City",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-e365c432",
+"domain": "chiveandthyme.com",
+"name": "Chive and Thyme Cafe - Catering",
+"city": "Lebanon",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-e3a9a321",
+"domain": "burundistarcoffee.com",
+"name": "Burundi Star Coffee",
+"city": "Portland",
+"state": "ME",
+"stratum": "single"
+},
+{
+"id": "rc-e3b1b840",
+"domain": "taralluccievino.net",
+"name": "Tarallucci e Vino",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-e3ccf09f",
+"domain": "theoldstorefountain.com",
+"name": "The Old Store",
+"city": "Johnson",
+"state": "KS",
+"stratum": "rest"
+},
+{
+"id": "rc-e3d9e2f1",
+"domain": "leafsandgroundscoffee.com",
+"name": "Leafs and Grounds",
+"city": "Las Vegas",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-e44633ef",
+"domain": "mountainmuddfairfield.com",
+"name": "Mountain Mudd Espresso",
+"city": "Fairfield",
+"state": "OH",
+"stratum": "single"
+},
+{
+"id": "rc-e4696931",
+"domain": "caffettocafe.com",
+"name": "Caffetto Coffee House",
+"city": "Minneapolis",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-e4d3db98",
+"domain": "letteredstreetscoffee.com",
+"name": "Lettered Streets Coffeehouse",
+"city": "Bellingham",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-e4ff8a6c",
+"domain": "grandbeachcafe.com",
+"name": "The Grand Beach Cafe",
+"city": "Wildwood",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-e541cdf1",
+"domain": "thecoffeepotter.com",
+"name": "The Coffee Potter",
+"city": "Long Valley",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-e559cff2",
+"domain": "smalltalkfamilycafe.com",
+"name": "Small Talk Family Cafe",
+"city": "Walnut Creek",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-e58163d4",
+"domain": "thenestcoffeehouse.org",
+"name": "The Nest Coffee House",
+"city": "Deep River",
+"state": "CT",
+"stratum": "single"
+},
+{
+"id": "rc-e5a125df",
+"domain": "juliasjava.net",
+"name": "Julia's Java",
+"city": "Milltown",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-e5c6cc4a",
+"domain": "gettysgear.com",
+"name": "GettysGear/Great Gettysburg Addresses",
+"city": "Gettysburg",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-e6338669",
+"domain": "rendez-vouscafe.com",
+"name": "Rendez-vous Cafe",
+"city": "Chino Hills",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-e68016ca",
+"domain": "cafemontrose.net",
+"name": "Caf\u00e9 Montrose",
+"city": "Glendale",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-e6cf6ce9",
+"domain": "cometcoffeestl.com",
+"name": "Comet Coffee, Croissanterie, & Creamery",
+"city": "Kirkwood",
+"state": "MO",
+"stratum": "multi"
+},
+{
+"id": "rc-e6eaa933",
+"domain": "sixthstreetcoffee.com",
+"name": "Sixth Street Coffee",
+"city": "Coachella",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-e6ed2e76",
+"domain": "caffe-dante.com",
+"name": "Dante",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-e72f805f",
+"domain": "thetoastedyolk.com",
+"name": "The Toasted Yolk Cafe",
+"city": "Bradenton",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-e740ddf3",
+"domain": "southeastgrind.com",
+"name": "Southeast Grind",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-e765d5b8",
+"domain": "medinarivercoffee.com",
+"name": "Medina River Coffee",
+"city": "San Antonio",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-e7864c59",
+"domain": "naturalfitfamilies.com",
+"name": "Natural Fit Families",
+"city": "Albuquerque",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-e78a8d98",
+"domain": "hermanscoffee.com",
+"name": "Herman's Coffee",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-e8128ffb",
+"domain": "debscoffeedrivethrullc.com",
+"name": "Deb's Coffee Drive-Thru",
+"city": "Navarre",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-e91d5c97",
+"domain": "tirednotdeadcoffeeco.myshopify.com",
+"name": "Tired Not Dead Coffee Co.",
+"city": "Levittown",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-e94edde5",
+"domain": "thesunspotcafe.com",
+"name": "The Sunspot Cafe",
+"city": "Rockville",
+"state": "MD",
+"stratum": "rest"
+},
+{
+"id": "rc-e9cd5824",
+"domain": "micafecitocoffee.com",
+"name": "Mi Cafecito Coffee",
+"city": "Pomona",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-e9da9c47",
+"domain": "mikosjavahouse.com",
+"name": "Mikos Java House",
+"city": "Lafayette",
+"state": "LA",
+"stratum": "single"
+},
+{
+"id": "rc-e9fe1bdd",
+"domain": "springparkcoffee.com",
+"name": "Spring Park Coffee",
+"city": "Green Cove Springs",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-ea89a68a",
+"domain": "breaktimebox.com",
+"name": "Breaktime",
+"city": "Portland",
+"state": "OR",
+"stratum": "rest"
+},
+{
+"id": "rc-eaf3991f",
+"domain": "debisdiamondstreetbakery.com",
+"name": "debi's diamond street bakery",
+"city": "Mercer",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-eb197c27",
+"domain": "sesh.house",
+"name": "Sesh House Cafe",
+"city": "Kearny",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-eb29da80",
+"domain": "when.com",
+"name": "Shamrock Cafe",
+"city": "Dillonvale",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-eba07176",
+"domain": "bluebean.studio",
+"name": "Blue Bean",
+"city": "Ankeny",
+"state": "IA",
+"stratum": "single"
+},
+{
+"id": "rc-ebe2baaa",
+"domain": "httparomascoffeeandtea.com",
+"name": "Aroma's Coffee & Tea House",
+"city": "Houston",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-ec4359e0",
+"domain": "espressogroove.com",
+"name": "Espresso Groove",
+"city": "Myrtle Beach",
+"state": "SC",
+"stratum": "single"
+},
+{
+"id": "rc-ec5f04f4",
+"domain": "woodbridgecoffeehouse.com",
+"name": "Woodbridge Cafe and Coffeehouse",
+"city": "Woodstock",
+"state": "VT",
+"stratum": "rest"
+},
+{
+"id": "rc-ecbfe4a2",
+"domain": "heartforthecityaz.org",
+"name": "Java Grounds",
+"city": "Peoria",
+"state": "AZ",
+"stratum": "single"
+},
+{
+"id": "rc-ece5636b",
+"domain": "thelmaskitchen.org",
+"name": "Thelma's Kitchen",
+"city": "Kansas City",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-ed05037d",
+"domain": "ty.coffee",
+"name": "TY Coffee",
+"city": "San Jose",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-ed1c9c9e",
+"domain": "florcoffee.com",
+"name": "Flor de Caf\u00e9 International Coffee Company",
+"city": "San Antonio",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-ed3acc23",
+"domain": "cabinroadfolk.com",
+"name": "Cabin Road coffeehouse",
+"city": "Grafton",
+"state": "ND",
+"stratum": "single"
+},
+{
+"id": "rc-ed70607e",
+"domain": "lucyluscoffeecafe.com",
+"name": "Lucy Lu's Coffee Cafe",
+"city": "Jackson",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-edb4ae56",
+"domain": "hellodaycafe.com",
+"name": "Hello Day Cafe",
+"city": "El Paso",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-edd7e738",
+"domain": "restaurantsinnashville.com",
+"name": "The Coffee House Cafe",
+"city": "Mount Juliet",
+"state": "TN",
+"stratum": "single"
+},
+{
+"id": "rc-edf0034c",
+"domain": "ourcornercoffee.com",
+"name": "Corner Coffee",
+"city": "Trenton",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-ee04dffe",
+"domain": "bluecupnj.com",
+"name": "Blue Cup Coffee",
+"city": "Seaside Park",
+"state": "NJ",
+"stratum": "multi"
+},
+{
+"id": "rc-eecca55c",
+"domain": "localnestny.com",
+"name": "Local Nest NY",
+"city": "Glen Spey",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-ef12d84e",
+"domain": "coffeewaves.com",
+"name": "Coffee Waves",
+"city": "Corpus Christi",
+"state": "TX",
+"stratum": "big"
+},
+{
+"id": "rc-ef3b0adf",
+"domain": "blisscoffeelounge.net",
+"name": "Bliss Coffee Lounge",
+"city": "Somerville",
+"state": "NJ",
+"stratum": "single"
+},
+{
+"id": "rc-ef442581",
+"domain": "lp.coffee",
+"name": "La Prudencia Coffee Estate",
+"city": "Longwood",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-ef53b142",
+"domain": "my.matterport.com",
+"name": "Giddy Up Coffee House",
+"city": "Williamston",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-ef5cd890",
+"domain": "javanirvana.com",
+"name": "Java Nirvana",
+"city": "Gulfport",
+"state": "FL",
+"stratum": "single"
+},
+{
+"id": "rc-ef730b1c",
+"domain": "pitascafe.com",
+"name": "Pita's Cafe",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-efa21528",
+"domain": "artdevivrecoffee.com",
+"name": "Making Coffee",
+"city": "Sheridan",
+"state": "WY",
+"stratum": "single"
+},
+{
+"id": "rc-efb53fa1",
+"domain": "gypsycoffee.com",
+"name": "GCH Jenks",
+"city": "Jenks",
+"state": "OK",
+"stratum": "multi"
+},
+{
+"id": "rc-efcd25af",
+"domain": "whitehorsecafe.net",
+"name": "White Horse Cafe",
+"city": "Woodland Hills",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-efd50196",
+"domain": "northcupespresso.com",
+"name": "North Cup Espresso",
+"city": "Anchorage",
+"state": "AK",
+"stratum": "single"
+},
+{
+"id": "rc-eff4341a",
+"domain": "lamars.com",
+"name": "LaMar's Donuts and Coffee",
+"city": "Overland Park",
+"state": "KS",
+"stratum": "multi"
+},
+{
+"id": "rc-f0614984",
+"domain": "oasiscoffeehouse.com",
+"name": "Oasis Coffee House",
+"city": "Bridge City",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-f09d2373",
+"domain": "waldorfastoriamonarchbeach.com",
+"name": "Part & Parcel Market",
+"city": "Dana Point",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f0a9dbcd",
+"domain": "dimarkocoffee.com",
+"name": "Di Marko All Day - Coffee Lounge",
+"city": "Park Ridge",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-f0d6a0d8",
+"domain": "hizcafe.com",
+"name": "Hizcafe",
+"city": "Hercules",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f0e88c86",
+"domain": "branchhouseredding.com",
+"name": "Branch House Riverfront Bistro",
+"city": "Redding",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f0fa53d9",
+"domain": "sagrado.cafe",
+"name": "Sagrado Cafe",
+"city": "Miami",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-f1535dd7",
+"domain": "duprescoffeeco.com",
+"name": "Dupre's Coffee & Company, LLC",
+"city": "Willow Spring",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-f157e412",
+"domain": "allyscomfortcafe.net",
+"name": "Comfort Cafe",
+"city": "Comfort",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-f1808cc7",
+"domain": "thebernibean.com",
+"name": "The Berni Bean Coffee Co",
+"city": "Dallas",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-f1890154",
+"domain": "highergrounds.cafe",
+"name": "Higher Grounds by Manolo's",
+"city": "Charlotte",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-f19f2897",
+"domain": "cupojane.biz",
+"name": "Cup O Jane",
+"city": "Raleigh",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-f1b0908b",
+"domain": "javalope.coffee",
+"name": "Javalope Coffee",
+"city": "Humble",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-f1b4b7b6",
+"domain": "nnsierra.com",
+"name": "Blue Sage Bistro",
+"city": "Reno",
+"state": "NV",
+"stratum": "rest"
+},
+{
+"id": "rc-f1b797bb",
+"domain": "bubbadutscafe.org",
+"name": "Bubbaduts Caf\u00e9",
+"city": "Delta",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-f1e76771",
+"domain": "abbotsfordroad.com",
+"name": "Abbotsford Road Coffee Specialists",
+"city": "Brooklyn",
+"state": "NY",
+"stratum": "single"
+},
+{
+"id": "rc-f22360b9",
+"domain": "lakeelmocoffee.com",
+"name": "Lake Elmo Coffee",
+"city": "Lake Elmo",
+"state": "MN",
+"stratum": "single"
+},
+{
+"id": "rc-f278471c",
+"domain": "bravamanocoffee.com",
+"name": "Bravamano Coffee",
+"city": "Brazoria",
+"state": "TX",
+"stratum": "single"
+},
+{
+"id": "rc-f2cfdae4",
+"domain": "bluesparrowcoffee.com",
+"name": "Blue Sparrow Coffee",
+"city": "Denver",
+"state": "CO",
+"stratum": "multi"
+},
+{
+"id": "rc-f2d59952",
+"domain": "bakerstreetcafe.org",
+"name": "Baker Street Cafe",
+"city": "Providence",
+"state": "RI",
+"stratum": "rest"
+},
+{
+"id": "rc-f3021946",
+"domain": "hamiltonstreetcafe.com",
+"name": "Hamilton Street Cafe",
+"city": "Albany",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-f31a88fd",
+"domain": "joemaxxcoffee.com",
+"name": "Joe Maxx Coffee Company Englewood, FL.",
+"city": "Englewood",
+"state": "FL",
+"stratum": "big"
+},
+{
+"id": "rc-f350db6c",
+"domain": "lesliecoffee.co",
+"name": "Leslie Coffee Co.",
+"city": "Wichita",
+"state": "KS",
+"stratum": "single"
+},
+{
+"id": "rc-f39fb54a",
+"domain": "recaphe.com",
+"name": "R\u1ec1 C\u00e0 Ph\u00ea",
+"city": "Fountain Valley",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f3aa7cbc",
+"domain": "havana58cafe.com",
+"name": "Havana 58 caf\u00e9",
+"city": "Jacksonville",
+"state": "NC",
+"stratum": "rest"
+},
+{
+"id": "rc-f3cf72ba",
+"domain": "carsonvalleyinn.com",
+"name": "Job's Perk",
+"city": "Minden",
+"state": "NV",
+"stratum": "single"
+},
+{
+"id": "rc-f3f1e68e",
+"domain": "kickstartkafe.com",
+"name": "Kickstart_Kafe",
+"city": "Las Vegas",
+"state": "NM",
+"stratum": "rest"
+},
+{
+"id": "rc-f401d98f",
+"domain": "adioscafe.com",
+"name": "ADios Cafe",
+"city": "Atlanta",
+"state": "GA",
+"stratum": "rest"
+},
+{
+"id": "rc-f44adfbb",
+"domain": "thegreensalmon.com",
+"name": "Green Salmon Coffee Company",
+"city": "Yachats",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-f46bdb73",
+"domain": "thebeantap.com",
+"name": "The Bean Tap Coffee House",
+"city": "Buford",
+"state": "GA",
+"stratum": "single"
+},
+{
+"id": "rc-f484e87f",
+"domain": "richardalancoffee.com",
+"name": "Richard Alan Specialty Coffees",
+"city": "Johnston",
+"state": "RI",
+"stratum": "single"
+},
+{
+"id": "rc-f4b6d380",
+"domain": "hardknoxcafe.com",
+"name": "Hard Knox Cafe",
+"city": "Galesburg",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-f544f3b2",
+"domain": "ramininyc.com",
+"name": "Ramini Espresso and Cafe",
+"city": "New York",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-f5641f85",
+"domain": "rrcoffee.com",
+"name": "River Rock Coffee & Tea",
+"city": "Mankato",
+"state": "MN",
+"stratum": "multi"
+},
+{
+"id": "rc-f57e0117",
+"domain": "metzmu.com",
+"name": "Metz Dining at Misericordia University",
+"city": "Dallas",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-f62ffb31",
+"domain": "flowercottage.com",
+"name": "Flower Cottage",
+"city": "Pompano Beach",
+"state": "FL",
+"stratum": "rest"
+},
+{
+"id": "rc-f636a598",
+"domain": "dejabrewnc.com",
+"name": "Deja Brew Coffee House",
+"city": "Raleigh",
+"state": "NC",
+"stratum": "single"
+},
+{
+"id": "rc-f64e24c5",
+"domain": "diningguide.com",
+"name": "South Side Coffee Co",
+"city": "Lompoc",
+"state": "CA",
+"stratum": "big"
+},
+{
+"id": "rc-f67dd74b",
+"domain": "grovecoffeehouse.com",
+"name": "The Grove Coffee House",
+"city": "Southaven",
+"state": "MS",
+"stratum": "single"
+},
+{
+"id": "rc-f6bd4990",
+"domain": "beanbagcoffeehouse.com",
+"name": "Bean Bag Coffee House",
+"city": "New Richmond",
+"state": "WI",
+"stratum": "single"
+},
+{
+"id": "rc-f6c26d4e",
+"domain": "mentaliteaandcoffee.com",
+"name": "Mentalitea and Coffee",
+"city": "Bethany",
+"state": "OK",
+"stratum": "single"
+},
+{
+"id": "rc-f6ef54fd",
+"domain": "southstreetministries.org",
+"name": "Front Porch Cafe",
+"city": "Akron",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-f6f595b5",
+"domain": "firehousecoffeetea.com",
+"name": "Firehouse Coffee & Tea",
+"city": "Sausalito",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-f77b0cc9",
+"domain": "cozmiccoffee.com",
+"name": "Cozmic Charlie's Espresso",
+"city": "Portland",
+"state": "OR",
+"stratum": "single"
+},
+{
+"id": "rc-f77bcab2",
+"domain": "thewiredcoffeebar.com",
+"name": "Wired Coffee Bar",
+"city": "Ooltewah",
+"state": "TN",
+"stratum": "multi"
+},
+{
+"id": "rc-f7f401f0",
+"domain": "tapiocaexpress.com",
+"name": "Tapioca Express",
+"city": "Torrance",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f818e2f3",
+"domain": "greenlinecafe.com",
+"name": "The Green Line Cafe",
+"city": "Philadelphia",
+"state": "PA",
+"stratum": "rest"
+},
+{
+"id": "rc-f8296c70",
+"domain": "thesoutherngrind.com",
+"name": "The Southern Grind Coffee House",
+"city": "Orange Beach",
+"state": "AL",
+"stratum": "multi"
+},
+{
+"id": "rc-f82f5f34",
+"domain": "mochahouse.com",
+"name": "The Mocha House",
+"city": "Warren",
+"state": "OH",
+"stratum": "rest"
+},
+{
+"id": "rc-f8962c4b",
+"domain": "loudounstreetcafe.com",
+"name": "West Loudoun Street Cafe'",
+"city": "Leesburg",
+"state": "VA",
+"stratum": "rest"
+},
+{
+"id": "rc-f8d5381f",
+"domain": "graeagleoutpost.com",
+"name": "Graeagle Outpost",
+"city": "Graeagle",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f8e7539b",
+"domain": "nauticalbeancoffee.com",
+"name": "Nautical Bean",
+"city": "San Luis Obispo",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-f8e7c56b",
+"domain": "pomh.org",
+"name": "Mars Hill Cafe",
+"city": "Mobile",
+"state": "AL",
+"stratum": "rest"
+},
+{
+"id": "rc-f8f8c4bf",
+"domain": "roadrunnercoffeeco.com",
+"name": "Roadrunner Coffee Co.",
+"city": "Tucson",
+"state": "AZ",
+"stratum": "multi"
+},
+{
+"id": "rc-f8fea152",
+"domain": "holdyourgrounds.com",
+"name": "Hold Your Grounds Espresso",
+"city": "Spokane",
+"state": "WA",
+"stratum": "single"
+},
+{
+"id": "rc-f8ff9f03",
+"domain": "aquariumofpacific.org",
+"name": "Cafe Scuba",
+"city": "Long Beach",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-f916b666",
+"domain": "hivecoffeebar.com",
+"name": "Hive Coffee Bar",
+"city": "San Francisco",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-f9675cf4",
+"domain": "fueledcoffeeutah.com",
+"name": "Fueled Coffee",
+"city": "Murray",
+"state": "UT",
+"stratum": "single"
+},
+{
+"id": "rc-f96f98d2",
+"domain": "fresh-ground.com",
+"name": "Fresh Ground Garden Cafe",
+"city": "Town of Richmond",
+"state": "RI",
+"stratum": "rest"
+},
+{
+"id": "rc-f9d57e99",
+"domain": "thebandit.com",
+"name": "Gopuff Kitchen",
+"city": "Austin",
+"state": "TX",
+"stratum": "multi"
+},
+{
+"id": "rc-f9e27b1d",
+"domain": "lawa.org",
+"name": "Illy Coffee Express",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "multi"
+},
+{
+"id": "rc-f9f20c56",
+"domain": "wrightwoodcalifornia.com",
+"name": "Evergreen Cafe",
+"city": "Wrightwood",
+"state": "CA",
+"stratum": "rest"
+},
+{
+"id": "rc-fa963045",
+"domain": "geek-coffee.com",
+"name": "Geek Coffee",
+"city": "Montrose",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-faa73181",
+"domain": "2alicescoffee.com",
+"name": "2 Alices Coffee Lounge",
+"city": "Cornwall-On-Hudson",
+"state": "NY",
+"stratum": "multi"
+},
+{
+"id": "rc-fad392d1",
+"domain": "collierscafe.com",
+"name": "Collier\u2019s Cafe",
+"city": "Pittsford",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-fb088256",
+"domain": "theoldoakcoffeehouse.com",
+"name": "The Old Oak Coffeehouse",
+"city": "Niwot",
+"state": "CO",
+"stratum": "single"
+},
+{
+"id": "rc-fb24fe0e",
+"domain": "southingtoncoffeehouse.com",
+"name": "Southington Coffee House",
+"city": "Southington",
+"state": "CT",
+"stratum": "rest"
+},
+{
+"id": "rc-fb35e589",
+"domain": "hustleandgrindcoffee.com",
+"name": "Hustle & Grind Coffee Company",
+"city": "Santa Barbara",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-fb71d9a5",
+"domain": "terraamericas.com",
+"name": "Terra Americas",
+"city": "El Lago",
+"state": "TX",
+"stratum": "rest"
+},
+{
+"id": "rc-fb767e55",
+"domain": "cafepiazzadolce.com",
+"name": "Caf\u00e9 Dolce",
+"city": "St Louis",
+"state": "MO",
+"stratum": "rest"
+},
+{
+"id": "rc-fc1e0763",
+"domain": "coffeehanover.com",
+"name": "Ikigai Coffee",
+"city": "Hanover",
+"state": "PA",
+"stratum": "single"
+},
+{
+"id": "rc-fc26bdb7",
+"domain": "gypsyjavas.com",
+"name": "Gypsy Java's",
+"city": "Pueblo",
+"state": "CO",
+"stratum": "rest"
+},
+{
+"id": "rc-fc5e0ea3",
+"domain": "sweetceces.com",
+"name": "Sweet CeCe's Benton",
+"city": "Benton",
+"state": "KY",
+"stratum": "rest"
+},
+{
+"id": "rc-fcdeb3d5",
+"domain": "paldousa.com",
+"name": "Cafe Vienna",
+"city": "Lynnwood",
+"state": "WA",
+"stratum": "rest"
+},
+{
+"id": "rc-fd2745bb",
+"domain": "blackline.cafe",
+"name": "BLACKL!NE Coffee",
+"city": "Los Angeles",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-fd7d0733",
+"domain": "autosurfcafe.com",
+"name": "Autosurf Cafe",
+"city": "Saint Louis Park",
+"state": "MN",
+"stratum": "rest"
+},
+{
+"id": "rc-fdb11ddf",
+"domain": "lapetitecafearizona.com",
+"name": "La Petite Cafe",
+"city": "Sun City West",
+"state": "AZ",
+"stratum": "rest"
+},
+{
+"id": "rc-fdc783dd",
+"domain": "labodegacafeofficial.com",
+"name": "La Bodega Caf\u00e9",
+"city": "Posen",
+"state": "IL",
+"stratum": "rest"
+},
+{
+"id": "rc-fe400f36",
+"domain": "foxdencoffeecc.com",
+"name": "Foxden Coffee",
+"city": "South Yarmouth",
+"state": "MA",
+"stratum": "single"
+},
+{
+"id": "rc-fe575af9",
+"domain": "grimesfield.com",
+"name": "Airport Cafe",
+"city": "Riverton",
+"state": "WY",
+"stratum": "rest"
+},
+{
+"id": "rc-fed3ba84",
+"domain": "eroscafenj.com",
+"name": "After Athens/Eros Cafe",
+"city": "Rutherford",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-fee27874",
+"domain": "hunter.avifoodweb.com",
+"name": "AVI Fresh at Hunter College",
+"city": "New York",
+"state": "NY",
+"stratum": "rest"
+},
+{
+"id": "rc-ff008165",
+"domain": "wang-dang.com",
+"name": "Rockn' Joe Coffeehouse and Bistro",
+"city": "Cranford",
+"state": "NJ",
+"stratum": "rest"
+},
+{
+"id": "rc-ff4ad4da",
+"domain": "localsonlyvb.com",
+"name": "Java Surf La Promenade",
+"city": "Virginia Beach",
+"state": "VA",
+"stratum": "single"
+},
+{
+"id": "rc-ff60b830",
+"domain": "harehatter.com",
+"name": "Hare & Hatter Coffee Bar",
+"city": "Sonoma",
+"state": "CA",
+"stratum": "single"
+},
+{
+"id": "rc-ff9417ba",
+"domain": "redkitecoffee.com",
+"name": "Red Kite Coffee Company",
+"city": "Fayetteville",
+"state": "AR",
+"stratum": "single"
+},
+{
+"id": "rc-ffde44b3",
+"domain": "fortthomascoffee.com",
+"name": "Fort Thomas Coffee",
+"city": "Fort Thomas",
+"state": "KY",
+"stratum": "multi"
+}
+]

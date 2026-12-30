@@ -1,10 +1,11 @@
 """Spike: what a place's own website says about roasting and selling bags. It records facts and decides nothing.
 
-    python eval/roaster_screen/site_check.py IN.jsonl OUT.jsonl
+    python eval/roast_check/site_check.py IN.jsonl OUT.jsonl [TEXT.jsonl]
 
 IN has one place per line (id, name, city, state, domain). A place already in OUT is skipped; each result is appended
 as it comes. At most four pages per place: the home page, then one same-site link from it for each of roasting, about
-and shop. No URL is guessed (only www.<domain>, when the bare host can't be reached), and no full page text is kept.
+and shop. No URL is guessed (only www.<domain>, when the bare host can't be reached). OUT holds no full page text.
+TEXT, when named, gets each page's visible text for the labelers of a test set, who don't open the sites.
 
 Every request is the screen's client's (robots.txt, pacing, user agent, address and redirect guards), with one try.
 A challenge, 401, 403, 429 or 5xx ends the place. A home page with almost no visible text is rendered in Chromium, if
@@ -45,6 +46,7 @@ MAX_HTML = 2_000_000  # characters parsed
 THIN_TEXT = 200  # fewer visible characters than this: built by JavaScript, or empty
 AROUND = 40  # characters kept on each side of a roasting phrase
 MAX_PHRASES = 10
+MAX_TEXT = 20_000  # characters of a page's text kept for labelers
 
 KINDS = (
     ("roasting", re.compile(r"\broast(?:ing|ery)\b")),
@@ -296,6 +298,7 @@ def _phrases(rec: dict, text: str, url: str) -> None:
 
 def note(rec: dict, html: str, text: str, url: str, name: str, known: screen_rules.KnownRoasters) -> None:
     """What one page's text says, added to the record."""
+    rec["texts"].append({"url": url, "text": text[:MAX_TEXT]})
     _phrases(rec, text, url)
     if not rec["serves_other"] and (said := screen_rules.home_signals(text, name, known)["serves_phrase"]):
         rec["serves_other"] = {"phrase": said, "page": url}
@@ -388,7 +391,7 @@ def check(c: screen.ScreenClient, place: dict, known: screen_rules.KnownRoasters
     """One place's record."""
     rec: dict = {"id": place["id"], "outcome": "read", "why": None, "final_host": None, "pages": [],
                  "skipped": [], "used_browser": False, "needs_browser": False, "roast_phrases": [],
-                 "serves_other": None, "closed_phrase": None, "sells_bags": None, "requests": 0}  # fmt: skip
+                 "serves_other": None, "closed_phrase": None, "sells_bags": None, "requests": 0, "texts": []}  # fmt: skip
     domain = registry.normalize_domain(place.get("domain") or "")
     c.max_requests = MAX_REQUESTS
     with c.track() as stats:
@@ -418,7 +421,7 @@ def done_ids(path: Path) -> set:
     return ids
 
 
-def run(c: screen.ScreenClient, source: Path, out: Path) -> int:
+def run(c: screen.ScreenClient, source: Path, out: Path, texts: Path | None = None) -> int:
     """Check every place in `source` not yet in `out`; the number checked."""
     known = screen_rules.KnownRoasters(r["name"] for r in registry.load_seed())
     done, n = done_ids(out), 0
@@ -432,7 +435,12 @@ def run(c: screen.ScreenClient, source: Path, out: Path) -> int:
             place = json.loads(line)
             if place["id"] in done:
                 continue
-            f.write(json.dumps(check(c, place, known)) + "\n")
+            rec = check(c, place, known)
+            pages = rec.pop("texts")
+            if texts:
+                with texts.open("a") as t:
+                    t.write(json.dumps({"id": place["id"], "pages": pages}) + "\n")
+            f.write(json.dumps(rec) + "\n")
             f.flush()
             done.add(place["id"])
             n += 1
@@ -440,10 +448,10 @@ def run(c: screen.ScreenClient, source: Path, out: Path) -> int:
 
 
 def main(argv: list[str]) -> None:
-    if len(argv) != 2:
-        sys.exit("usage: site_check.py IN.jsonl OUT.jsonl")
+    if len(argv) not in (2, 3):
+        sys.exit("usage: site_check.py IN.jsonl OUT.jsonl [TEXT.jsonl]")
     with screen.client(retries=1, max_response_bytes=MAX_BYTES) as c:
-        print(f"checked {run(c, Path(argv[0]), Path(argv[1]))} places")
+        print(f"checked {run(c, *map(Path, argv))} places")
 
 
 if __name__ == "__main__":

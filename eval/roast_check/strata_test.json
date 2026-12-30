@@ -1,0 +1,22 @@
+{
+ "multi": {
+  "population": 2450,
+  "test_partition": 485,
+  "drawn": 160
+ },
+ "single": {
+  "population": 12899,
+  "test_partition": 2530,
+  "drawn": 500
+ },
+ "big": {
+  "population": 241,
+  "test_partition": 62,
+  "drawn": 40
+ },
+ "rest": {
+  "population": 28882,
+  "test_partition": 5744,
+  "drawn": 600
+ }
+}
