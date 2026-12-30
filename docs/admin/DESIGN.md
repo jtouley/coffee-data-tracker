@@ -351,6 +351,17 @@ light and dark:
   foot. The action bar wrapped Clear to a second line at 390 px; it fits one line. On a desktop the status sat far
   from its row's ⋯; it is right-aligned beside it.
 
+### Needs review
+
+The owner asked for a place to read the shops a check couldn't settle, with their addresses, and decide each one.
+- **Its own view, not a filter on the table.** Each place carries two sentences of evidence, which a 44 px row can't
+  show. So it is one table of wrapped cells (Place, Website, What we found, Why it's unclear, Your answer), stacked
+  on a phone like Release's review list.
+- **The answers are on the row** (the rule against row buttons is for the 47,000-place table): here each row exists
+  to be answered. Both weigh the same, as neither is the likelier answer.
+- **A decided place stays on its line** with its answer and Change, so nothing jumps while you work down the list. The
+  count says how many are left.
+
 ### The owner's two decisions
 
 - **Pull now** is in the action bar for the selected places and in the ⋯ menu of a place flagged Roaster. It opens

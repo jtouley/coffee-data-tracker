@@ -1,12 +1,5 @@
-{% from "_macros.html" import write_off, page_pager %}
-{# A flag write, posted at once with Undo in the outcome line (admin.js data-now): for the selected rows (the action
-   bar, `data-picks`) or for one place (its ⋯ menu). #}
-{% macro flag(value, label, items=none, cls="text") -%}
-<form class="inline-form" data-write="/api/sources/flags" data-now{% if items is none %} data-picks{% endif %}>
-  <input type="hidden" name="key" value="{{ new_key() }}"><input type="hidden" name="flag" value="{{ value }}"><input type="hidden" name="items" value='{{ (items or []) | tojson }}' data-json>
-  <button class="btn {{ cls }} inline" type="submit" data-busy="Flagging…">{{ label }}</button>
-</form>
-{%- endmacro %}
+{% from "_macros.html" import write_off, page_pager, flag %}
+{% if data and data.review %}{% include "_sources_review.html" %}{% else %}
 {# The chain flag of one registry roaster (its ⋯ menu): over its store count, either way, or cleared. A reason is
    asked in the confirm sheet; `seen` is the flag this page showed, so another tab's change since is refused. #}
 {% macro chain_flag(r, name, value, label, title, confirm) -%}
@@ -37,7 +30,7 @@
 {%- endif -%}
 {%- endmacro %}
 {% macro many(n_, one, more) %}{{ n(n_) }} {{ one if n_ == 1 else more }}{% endmacro %}
-{% set label = {"roaster": "Roaster", "roaster (inherited)": "Roaster (inherited)", "not a roaster": "Not a roaster", "unreviewed": "Unreviewed"} %}
+{% set label = {"roaster": "Roaster", "roaster (inherited)": "Roaster (inherited)", "not a roaster": "Not a roaster", "needs review": "Needs review", "unreviewed": "Unreviewed"} %}
 <div class="sources-page" data-state="{{ 'data' if data and data.matching else 'empty' }}">
 {{ write_off(writes_off) }}
 {% if not data or not data.total %}
@@ -69,8 +62,9 @@
   </form>
   {% set chips = f.chips() %}
   {% if chips %}<ul class="chips" aria-label="Applied filters">{% for key, raw in chips %}{% set text = ("chain: " ~ chain_facet.get(f.values.chain, f.values.chain)) if key == "chain" else raw %}<li><a class="chip quiet" href="{{ qs(**{key: none}) }}" aria-label="Remove filter {{ text }}">{{ text }}<span class="x" aria-hidden="true">×</span></a></li>{% endfor %}</ul>{% endif %}
+  {% if st.get("needs review") %}<p class="notice" data-needs-review>{{ many(st["needs review"], "place needs", "places need") }} your review: a check couldn’t tell if {{ "it’s a roaster" if st["needs review"] == 1 else "they’re roasters" }}. <a class="ev" href="/sources?view=review">Review {{ "it" if st["needs review"] == 1 else "them" }}</a></p>{% endif %}
   {% if flags_read %}
-  <p class="answer" data-answer>{{ n(st.get("unreviewed", 0)) }} to review of {{ many(data.total, "place", "places") }}{% if data.meta.latest_run %} · {{ n(ch.get("new", 0)) }} new, {{ n(ch.get("gone", 0)) }} gone in the {{ data.meta.latest_run[:10] }} run{% endif %}</p>
+  <p class="answer" data-answer>{{ n(st.get("unreviewed", 0) + st.get("needs review", 0)) }} to review of {{ many(data.total, "place", "places") }}{% if data.meta.latest_run %} · {{ n(ch.get("new", 0)) }} new, {{ n(ch.get("gone", 0)) }} gone in the {{ data.meta.latest_run[:10] }} run{% endif %}</p>
   <p class="src" data-counts>{{ many(st.get("roaster (inherited)", 0), "roaster", "roasters") }} from the registry · {{ n(st.get("roaster", 0)) }} flagged as {{ "a roaster" if st.get("roaster", 0) == 1 else "roasters" }} · {{ n(st.get("not a roaster", 0)) }} flagged as not {{ "a roaster" if st.get("not a roaster", 0) == 1 else "roasters" }}{% if chains_read %}{% set cc = data.counts.chain %}{% set now_n = cc.get("chain", 0) + cc.get("to_not_chain", 0) %}{% set next_n = cc.get("to_chain", 0) + cc.get("to_not_chain", 0) %} · {{ many(now_n, "chain", "chains") }}, crawled but not public{% if next_n %} ({{ many(next_n, "chain flag changes", "chain flags change") | trim }} at the next Publish){% endif %}{% endif %}</p>
   {% else %}
   <p class="answer" data-answer>{{ many(data.total, "place", "places") }} · the flags can’t be read now, so no place’s status is shown</p>
@@ -99,7 +93,7 @@
       <td class="wide c-seen">{{ (r.first_seen | string)[:10] if r.first_seen else "—" }}</td>
       <td class="act"><details class="rowmenu" data-rowmenu><summary class="btn text inline" aria-label="Actions for {{ name }}">⋯</summary>
         <div class="menu">
-          {% if r.status and not writes_off %}{% if r.status in ("unreviewed", "not a roaster") %}{{ flag("roaster", "Roaster", [item]) }}{% endif %}{% if r.status != "not a roaster" %}{{ flag("not_roaster", "Not a roaster", [item]) }}{% endif %}{% if r.status in ("roaster", "not a roaster") %}{{ flag("unreviewed", "Clear the flag", [item]) }}{% endif %}{% if r.status == "roaster" %}<button class="btn text inline" type="button" data-pull-one="{{ r.roaster_id }}">Pull now</button>{% endif %}{% endif %}
+          {% if r.status and not writes_off %}{% if r.status in ("needs review", "unreviewed", "not a roaster") %}{{ flag("roaster", "Roaster", [item]) }}{% endif %}{% if r.status != "not a roaster" %}{{ flag("not_roaster", "Not a roaster", [item]) }}{% endif %}{% if r.status in ("roaster", "not a roaster") %}{{ flag("unreviewed", "Clear the flag", [item]) }}{% endif %}{% if r.status == "roaster" and (r.listed or r.in_registry) %}<button class="btn text inline" type="button" data-pull-one="{{ r.roaster_id }}">Pull now</button>{% endif %}{% endif %}
           {% if r.in_registry and chains_read %}
           {# The chain flag, a group of its own under a rule (the roaster flag above is another flag): where the roaster
              stands and why, the owner's reason folded, then the one way to the other status. Clear when clearing
@@ -147,3 +141,4 @@
   {% endif %}
 {% endif %}
 </div>
+{% endif %}

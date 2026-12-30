@@ -31,12 +31,12 @@ def lake(tmp_path):
     return build_lake(tmp_path / "lake")
 
 
-def make(tmp_path, lake_root, pg_url, now=THURSDAY, fake=None, control_plane=None):
+def make(tmp_path, lake_root, pg_url, now=THURSDAY, fake=None, control_plane=None, review=()):
     fake = fake or FakeJobs()
     st = Settings(origin=ORIGIN, session_secret=SECRET, enroll_token=TOKEN, lake_url=str(lake_root),
                   cache_dir=tmp_path / "cache", store=FileStore(tmp_path / "state"),
                   control=control_plane or ControlPlane(url_connect(pg_url)), jobs=fake,
-                  snapshots=FileStore(tmp_path / "snapshots")).check()  # fmt: skip
+                  snapshots=FileStore(tmp_path / "snapshots"), review_places=review).check()  # fmt: skip
     app = create_app(st, now=lambda: now)
     c = TestClient(app, base_url=ORIGIN)
     c.cookies.set("admin_session", app.state.auth.start_session("cred-abcdefgh"))

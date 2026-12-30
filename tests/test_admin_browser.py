@@ -56,6 +56,16 @@ def _serve(app, port: int):
     return server, thread
 
 
+# Places for Sources' Needs review view, made up: one discovery hasn't listed, with long words, and one short.
+TO_REVIEW = (
+    {"roaster_id": "north-harbor-coffee-and-provisions.example", "name": "North Harbor Coffee & Provisions Company",
+     "city": "Boiling Spring Lakes", "state": "NC", "found": "Sells coffee under its own name. Its site says “small-batch roasted”.",
+     "why": "The bags say “roasted in the Carolinas”, but not who roasts them."},
+    {"roaster_id": "pine-street.example", "name": "Pine Street Cafe", "city": "Bend", "state": "OR",
+     "found": "A café that sells coffee under its own name.", "why": "The site doesn’t say who roasts the coffee."},
+)  # fmt: skip
+
+
 def _settings(root: Path, origin: str, lake: Path, secret: str = SECRET) -> Settings:
     return Settings(origin=origin, session_secret=secret, enroll_token=TOKEN, lake_url=str(lake),
                     cache_dir=root / "cache", store=FileStore(root / "state")).check()  # fmt: skip
@@ -248,6 +258,7 @@ def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
             st.control = control or ControlPlane(url_connect(pg_server.database()))
             pools.append(st.control)
             st.jobs, st.snapshots, st.writes_off = fake, FileStore(tmp_path / name / "snapshots"), []
+        st.review_places = TO_REVIEW
         return create_app(st, now=now)
 
     apps = {

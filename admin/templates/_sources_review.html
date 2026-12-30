@@ -1,0 +1,27 @@
+{# Sources' Needs review view (/sources?view=review): the places a check couldn't settle, each with its web address,
+   what was found, why that wasn't enough, and the owner's answer. A decided place keeps its line. #}
+{% set answer = {"roaster": "Roaster", "not a roaster": "Not a roaster", "roaster (inherited)": "Already in the registry"} %}
+{% set total = data.rows | length %}
+<div class="sources-review" data-state="{{ 'data' if total else 'empty' }}">
+{{ write_off(writes_off) }}
+<p class="mt12"><a class="ev" href="/sources">All places</a></p>
+<h2 class="section mt16">Needs review</h2>
+{% if not total %}
+<div class="state empty"><p class="body">No place is waiting for your review.</p></div>
+{% else %}
+<p class="answer" data-answer>{% if not flags_read %}{{ n(total) }} {{ "place" if total == 1 else "places" }} · the flags can’t be read now, so your answers aren’t shown{% elif data.left %}{{ n(data.left) }} of {{ n(total) }} left to review{% else %}All {{ n(total) }} reviewed{% endif %}</p>
+<p class="body prose">A check couldn’t tell if these roast the coffee they sell. Open each site, then mark it. A place you mark Roaster joins the weekly crawl after the next draft is published{% if data.rows | rejectattr("listed") | rejectattr("in_registry") | list %} and discovery, which runs on the 1st, has listed it{% endif %}.</p>
+<table class="review places stack">
+  <caption class="vh">Places to review, by name</caption>
+  <thead><tr><th scope="col">Place</th><th scope="col">Website</th><th scope="col">What we found</th><th scope="col">Why it’s unclear</th><th scope="col">Your answer</th></tr></thead>
+  <tbody>{% for r in data.rows %}{% set item = {"roaster_id": r.roaster_id, "seen": r.batch_id} %}<tr data-review="{{ r.roaster_id }}">
+    <th scope="row">{{ r.name }}<span class="meta">{{ [r.city, r.state] | select | join(", ") }}</span></th>
+    <td class="full site">{% if r.url %}<a class="ev" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.roaster_id }}</a>{% else %}{{ r.roaster_id }}{% endif %}</td>
+    <td class="full" data-label="Found:">{{ r.found }}</td>
+    <td class="full" data-label="Unclear:">{{ r.why }}</td>
+    <td class="call full">{% if r.status in answer %}<span class="mark">{{ answer[r.status] }}</span>{% endif %}
+      {% if r.status and not writes_off %}{% if r.status == "needs review" %}{{ flag("roaster", "Roaster", [item], "secondary", r.name) }}{{ flag("not_roaster", "Not a roaster", [item], "secondary", r.name) }}{% elif r.batch_id %}{{ flag("unreviewed", "Change", [item], "text", r.name) }}{% endif %}{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+</div>
