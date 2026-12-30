@@ -28,7 +28,7 @@
   {% for c in table.rows %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url | referral }}" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}<span class="sub">{{ c.roaster_name }}{% if c.roaster_state %} · {{ c.roaster_state }}{% endif %}{% if c.catalog_status == "preorder" %} · preorder{% endif %}{% if c.is_new %} · new{% endif %}</span><span class="sub sm">{% if not process and c.process %}{{ c.process }} · {% endif %}since {{ c.since }}</span></th>
   {%- if not process %}<td class="lg">{{ c.process or "" }}</td>{% endif %}<td class="lg">{{ c.since }}</td><td class="num">{{ "%.2f" | format(c.price_per_100g) if c.price_per_100g else "" }}</td></tr>
   {% endfor %}</tbody></table>
-  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read.
+  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread.
     <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee: choose {{ origin.name }} under Origin{% if process %} and {{ process }} under Process{% endif %}. It also lists blends that name {{ origin.name }}, which this page leaves out.</p>
 </section>
 {{ f.limits(coverage) }}

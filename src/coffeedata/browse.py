@@ -15,6 +15,7 @@ import shutil
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -122,9 +123,13 @@ def coffee_table(rows: list[dict]) -> dict:
 
 def store_url(rows: list[dict]) -> str | None:
     """A roaster's store: the site most of its coffees are sold on."""
-    hosts = Counter(
-        f"{u.scheme}://{u.netloc}/" for u in (urlsplit(r["url"]) for r in rows if site.safe_url(r["url"]))
-    )
+    hosts: Counter[str] = Counter()
+    for r in rows:
+        if site.safe_url(r["url"]):
+            # A malformed host ("https://[shop.example/x") raises: that link names no store, and never stops the build.
+            with suppress(ValueError):
+                u = urlsplit(r["url"])
+                hosts[f"{u.scheme}://{u.netloc}/"] += 1
     return min(hosts, key=lambda h: (-hosts[h], h)) if hosts else None
 
 
@@ -230,7 +235,7 @@ def origin_page(pages: Pages, iso: str) -> dict:
         "group": origin,
         "facts": f,
         "h1": f"{origin.name} coffee",
-        "title": f"{origin.name} coffee: {f['in_stock']:,} in stock from {f['roasters']:,} US roasters",
+        "title": f"{origin.name} coffee from US roasters",
         "lead": f"{f['in_stock']:,} single-origin {origin.name} coffees in stock from {f['roasters']:,} US roasters",
         "crumbs": [("Origins", "origins/"), (origin.name, origin.path)],
         "about": {"@type": "Country", "name": origin.name},
@@ -258,7 +263,7 @@ def process_page(pages: Pages, iso: str, process: str) -> dict:
         "group": group,
         "facts": f,
         "h1": f"{label} coffee",
-        "title": f"{label} coffee: {f['in_stock']:,} in stock from {f['roasters']:,} US roasters",
+        "title": f"{label} coffee from US roasters",
         "lead": f"{f['in_stock']:,} single-origin {origin.name} coffees listed as {process}, in stock from"
         f" {f['roasters']:,} US roasters",
         "crumbs": [("Origins", "origins/"), (origin.name, origin.path), (process.capitalize(), group.path)],
@@ -286,7 +291,7 @@ def state_page(pages: Pages, code: str) -> dict:
         "group": state,
         "facts": f,
         "h1": f"{state.name} coffee roasters",
-        "title": f"{state.name} coffee roasters: {f['in_stock']:,} coffees in stock from {f['roasters']:,}",
+        "title": f"Coffee roasters in {state.name}",
         "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} {state.name} roasters",
         "crumbs": [("Roasters", "roasters/"), (state.name, state.path)],
         "about": {"@type": "State", "name": state.name},
@@ -312,9 +317,9 @@ def origins_hub(pages: Pages) -> dict:
         "template": "hub.html",
         "kind": "origins",
         "h1": "Coffee by origin",
-        "title": f"Coffee by origin: {f['in_stock']:,} single origins in stock at US roasters",
+        "title": "Coffee by origin, from US roasters",
         "lead": f"{f['in_stock']:,} single-origin coffees in stock from {f['roasters']:,} US roasters, in"
-        f" {len(pages.origins):,} origin countries",
+        f" {sum(bool(in_stock(g.rows)) for g in pages.origins.values()):,} origin countries",
         "crumbs": [("Origins", "origins/")],
         "table": hub_rows(pages.origin_pages),
         "children": children,
@@ -329,12 +334,12 @@ def roasters_hub(pages: Pages) -> dict:
         "template": "hub.html",
         "kind": "states",
         "h1": "Coffee roasters by state",
-        "title": f"US coffee roasters by state: {f['roasters']:,} with coffee in stock",
+        "title": "US coffee roasters by state",
         "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} US roasters",
         "crumbs": [("Roasters", "roasters/")],
         "table": hub_rows(pages.state_pages),
         "children": {},
-        "total": {"name": "All US roasters", "facts": f},
+        "total": {"name": "All roasters in the registry", "facts": f},
         "rest": [g.name for code, g in pages.states.items() if code not in pages.state_pages],
     }
 

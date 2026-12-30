@@ -3,9 +3,9 @@
 {% block body %}
 <div class="tiles">
   {{ f.tile("{:,}".format(facts.roasters), "roasters with coffee in stock, of " ~ "{:,}".format(facts.roasters_listed) ~ " with coffee listed") }}
-  {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ coverage.share_of_all(facts.in_stock) ~ " of all US roasters’") }}
+  {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ coverage.share_of_all(facts.in_stock) ~ " of all in the registry") }}
   {{ f.tile("{:,}".format(facts.new), "new since last week") }}
-  {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ coverage.sold_out ~ " across all US roasters)") }}
+  {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ coverage.sold_out ~ " across the registry)") }}
 </div>
 <section>
   <h2 class="serif">Roasters</h2>

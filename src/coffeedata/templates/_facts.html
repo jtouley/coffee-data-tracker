@@ -6,8 +6,8 @@
   <h2 class="serif">What this data can’t tell you</h2>
   <ul class="limits">
     <li>It’s a sample, not a census: the online stores of {{ "{:,}".format(coverage.roasters) }} US roasters. Coffee sold only in a café, and stores we can’t read, aren’t here.</li>
-    <li>Origin and process are counted where the roaster states them. Of the {{ "{:,}".format(coverage.in_stock) }} coffees in stock in this release, {{ "{:,}".format(coverage.single) }} are single origins that name a country. Blends and coffees with no stated origin aren’t counted under an origin.</li>
-    <li>Everything here is from the release date and may have changed since. The roaster’s own page is right.</li>
+    <li>Rules and AI read origin and process from the roaster’s own text, so some are missing or wrong: a flavored coffee named “Hawaiian Hazelnut” can count as a United States coffee. Of the {{ "{:,}".format(coverage.in_stock) }} coffees in stock in this release, {{ "{:,}".format(coverage.single) }} are single origins that name a country. Blends and coffees with no stated origin aren’t counted under an origin.</li>
+    <li>Each store is shown as we last read it, on or before the release date, and may have changed since. “New” means new since our previous read of that store. The roaster’s own page is right.</li>
   </ul>
 </section>
 {% endmacro %}

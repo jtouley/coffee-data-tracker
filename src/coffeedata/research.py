@@ -121,12 +121,12 @@ def reports(rows: list[dict]) -> dict[str, dict]:
             heading="How do Ethiopian and Kenyan coffee prices compare?",
             # The gap between the two prices as shown, so it is always their difference.
             figure=money(abs(cents(second) - cents(first))),
-            unit="median gap per 100 g",
-            summary=f"At each coffee’s cheapest bag by weight, single-origin Ethiopia coffees had a median price of {money(first)} per 100 g. For Kenya it was {money(second)}.",
+            unit="between the two medians, per 100 g",
+            summary=f"At each coffee’s cheapest bag by weight, single-origin Ethiopia coffees had a median price of {money(first)} per 100 g. For Kenya it was {money(second)}. With regular bags the gap could shrink or reverse.",
             chart="Median price per 100 g",
             bars=bars([("Ethiopia", first), ("Kenya", second)]),
             scope="Only single origins count here: blends are left out, even one that names a single country.",
-            detail="We group coffees by the origin their roaster states and compare the two medians. Different roasters, varieties, processing methods and bag sizes can all affect the gap. The comparison cannot isolate the effect of origin, and with regular bags the gap could be different.",
+            detail="We group coffees by the origin their roaster states and compare the two medians. Different roasters, varieties, processing methods and bag sizes can all affect the gap. The comparison cannot isolate the effect of origin, and with regular bags the order could change.",
             origins=[("Ethiopia coffee", "origins/ethiopia/"), ("Kenya coffee", "origins/kenya/")],
             sample=f"Ethiopia: {ethiopia.sample}. Kenya: {kenya.sample}",
         )

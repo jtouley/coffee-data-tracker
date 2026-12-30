@@ -188,7 +188,8 @@ def test_no_page_gives_a_median_or_compares_prices(built):
         assert not re.search(r"\$ ?\d|/100 g|per 100 g|median|middle half|average|cheapest", rest, re.I), path
 
 
-def test_titles_and_descriptions_lead_with_counts_and_the_date_and_give_no_price(built):
+def test_descriptions_give_counts_and_the_date_and_titles_give_neither(built):
+    """A search result keeps an old title, so a count there would read as today's stock."""
     seen = Counter()
     for path in generated(built):
         html = html_of(built, path)
@@ -196,7 +197,8 @@ def test_titles_and_descriptions_lead_with_counts_and_the_date_and_give_no_price
         (description,) = re.findall(r'<meta name="description" content="(.*?)">', html)
         (heading,) = re.findall(r"<h1[^>]*>(.*?)</h1>", html)
         seen.update([title, description, heading])
-        assert re.search(r"\d", title) and "$" not in title
+        assert not re.search(r"\d|\$", title)
+        assert re.search(r"\d+ (single-origin|coffees)", description)
         assert "as of December 14, 2026." in description and "$" not in description
         assert f'<link rel="canonical" href="{SITE}/{path}">' in html
         assert "It’s a sample, not a census" in html
@@ -234,6 +236,22 @@ def test_store_text_and_links_stay_text(built, tmp_path):
     html = html_of(evil, "origins/kenya/")
     assert jsonld(html)["about"]["name"] == EVIL
     assert "<script>alert" not in html and len(re.findall(r"<script\b", html)) == 2
+
+
+@pytest.mark.parametrize("url", ["https://[shop.example/x", "https://shop\u2100.example/x"])
+def test_a_malformed_store_link_never_stops_the_build(tmp_path, url):
+    """site.safe_url and dbt's filter let these through, and urlsplit raises on them."""
+    rows = coffees(30, 10, origin_country="Kenya")
+    rows[0]["url"] = url
+    html = html_of(build(tmp_path, rows), "roasters/michigan/")
+    assert "https://r0-mi.example/?" in html  # the roaster's other links still name its store
+
+
+def test_the_origins_hub_counts_only_countries_with_a_coffee_in_stock(tmp_path):
+    rows = coffees(30, 10, origin_country="Kenya") + coffees(
+        3, 3, origin_country="Malaysia", in_stock=False, catalog_status="sold_out"
+    )
+    assert "in 1 origin countries" in html_of(build(tmp_path, rows), "origins/")
 
 
 def test_links_out_carry_the_referral_and_links_in_reach_a_page(built):
