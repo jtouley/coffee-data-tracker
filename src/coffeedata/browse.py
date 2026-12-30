@@ -10,6 +10,7 @@ largest, which understates a regular bag (#387)."""
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import unicodedata
@@ -68,11 +69,6 @@ def long_date(day: object) -> str:
     return f"{d:%B} {d.day}, {d:%Y}"
 
 
-def short_date(day: object) -> str:
-    d = date.fromisoformat(str(day)[:10])
-    return f"{d:%b} {d.day}, {d:%Y}"
-
-
 def percent(part: int, whole: int) -> str:
     """A whole percent, half up, that never rounds something to 0% or a part to 100%."""
     if not part or not whole:
@@ -101,7 +97,6 @@ def facts(rows: list[dict]) -> dict:
         "roasters_listed": roasters(rows),
         "sold_out": len(rows) - len(stock),
         "sold_out_share": percent(len(rows) - len(stock), len(rows)),
-        "new": sum(r["is_new"] for r in stock),
     }
 
 
@@ -110,14 +105,25 @@ def has_page(rows: list[dict]) -> bool:
     return len(stock) >= MIN_COFFEES and roasters(stock) >= MIN_ROASTERS
 
 
-def coffee_table(rows: list[dict]) -> dict:
-    """The coffees in stock, the newest to the registry first, then by roaster name and title: an order no price or
-    roaster can buy. The first MAX_COFFEES of them."""
-    stock = sorted(
-        in_stock(rows), key=lambda r: (sort_key(r["roaster_name"]), sort_key(r["title"]), r["coffee_id"])
-    )
-    stock.sort(key=lambda r: str(r["first_seen"]), reverse=True)
-    shown = [r | {"since": short_date(r["first_seen"])} for r in stock[:MAX_COFFEES]]
+def pick(rows: list[dict], n: int, release: str) -> list[dict]:
+    """n of the coffees, drawn at random for this release: one from each roaster before a second from any, so the
+    start of the alphabet, a price or a long catalog can't fill the page. The draw is a hash of the release and the
+    coffee, so building a release twice gives the same page. Never by first_seen: a coffee new to the registry may
+    only be one the crawler has just learned to read."""
+    order = sorted(rows, key=lambda r: hashlib.sha256(f"{release}:{r['coffee_id']}".encode()).digest())
+    turn: Counter[str] = Counter()
+    turns = []
+    for r in order:
+        turns.append((turn[r["roaster_id"]], r))
+        turn[r["roaster_id"]] += 1
+    return [r for _, r in sorted(turns, key=lambda t: t[0])[:n]]
+
+
+def coffee_table(rows: list[dict], release: str) -> dict:
+    """The coffees in stock by roaster A to Z, then by title: all of them, or MAX_COFFEES picked at random."""
+    stock = in_stock(rows)
+    shown = pick(stock, MAX_COFFEES, release) if len(stock) > MAX_COFFEES else stock
+    shown = sorted(shown, key=lambda r: (sort_key(r["roaster_name"]), sort_key(r["title"]), r["coffee_id"]))
     return {"rows": shown, "total": len(stock)}
 
 
@@ -144,7 +150,6 @@ def roaster_table(rows: list[dict]) -> dict:
             "city": group[0]["roaster_city"],
             "url": store_url(group),
             "in_stock": len(in_stock(group)),
-            "new": sum(r["is_new"] for r in in_stock(group)),
             "id": rid,
         }
         for rid, group in by_roaster.items()
@@ -164,7 +169,8 @@ class Group(NamedTuple):
 class Pages:
     """The release's rows, grouped into the pages it supports."""
 
-    def __init__(self, rows: list[dict]):
+    def __init__(self, rows: list[dict], release: str = ""):
+        self.release = release
         self.listed = [r for r in rows if r["listed"]]
         self.single = [r for r in self.listed if r["single_origin"]]
         by_origin: dict[str, list[dict]] = defaultdict(list)
@@ -246,7 +252,7 @@ def origin_page(pages: Pages, iso: str) -> dict:
             linked.get,
         ),
         "stated": (len(stated), percent(len(stated), f["in_stock"])),
-        "table": coffee_table(origin.rows),
+        "table": coffee_table(origin.rows, pages.release),
         "origin": origin,
         "process": None,
         "near": neighbours(pages.origin_pages, iso),
@@ -268,7 +274,7 @@ def process_page(pages: Pages, iso: str, process: str) -> dict:
         f" {f['roasters']:,} US roasters",
         "crumbs": [("Origins", "origins/"), (origin.name, origin.path), (process.capitalize(), group.path)],
         "about": {"@type": "Country", "name": origin.name},
-        "table": coffee_table(group.rows),
+        "table": coffee_table(group.rows, pages.release),
         "origin": origin,
         "process": process,
         "siblings": [g for (o, p), g in pages.process_pages.items() if o == iso and p != process],
@@ -293,6 +299,7 @@ def state_page(pages: Pages, code: str) -> dict:
         "h1": f"{state.name} coffee roasters",
         "title": f"Coffee roasters in {state.name}",
         "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} {state.name} roasters",
+        "partial": f"These are the roasters whose online stores we can read so far, not every roaster in {state.name}.",
         "crumbs": [("Roasters", "roasters/"), (state.name, state.path)],
         "about": {"@type": "State", "name": state.name},
         "mix": origins[:MAX_ORIGINS],
@@ -336,6 +343,8 @@ def roasters_hub(pages: Pages) -> dict:
         "h1": "Coffee roasters by state",
         "title": "US coffee roasters by state",
         "lead": f"{f['in_stock']:,} coffees in stock from {f['roasters']:,} US roasters",
+        "partial": "These are the roasters whose online stores we can read so far, not every roaster in a state, so"
+        " the counts don’t show which state has the most.",
         "crumbs": [("Roasters", "roasters/")],
         "table": hub_rows(pages.state_pages),
         "children": {},
@@ -415,7 +424,7 @@ def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environme
     for folder in ("origins", "roasters"):
         shutil.rmtree(out / folder, ignore_errors=True)
     day = release.get("release_run_date") or ""
-    pages = Pages(rows if day and release.get("release_build_id") else [])
+    pages = Pages(rows if day and release.get("release_build_id") else [], day)
     todo = plan(pages)
     reports = research.write(out, release, rows, link, env, linked=todo)
     home = str(link["site"])

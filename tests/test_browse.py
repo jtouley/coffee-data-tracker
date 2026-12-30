@@ -23,6 +23,7 @@ VIETNAM = {"origin_country": "Viet Nam", "origin_country_display": "Vietnam"}
 
 
 def build(tmp_path: Path, rows: list[dict], **kwargs) -> Path:
+    tmp_path.mkdir(exist_ok=True)
     return site.build(sitedb.write(tmp_path / "coffee.duckdb", rows, **kwargs), tmp_path / "site").parent
 
 
@@ -70,9 +71,13 @@ def release():
         *coffees(7, 5, roaster_state="DC", price_per_100g=None),
         *coffees(9, 4, roaster_state="WY"),
     ]
-    rows[0] |= {"title": EVIL, "roaster_name": f"Evil {EVIL}", "first_seen": "2026-12-14"}
+    for r in rows[
+        0:120:40
+    ]:  # every coffee of these two roasters, so whichever is drawn for a long table shows it
+        r |= {"title": EVIL, "roaster_name": f"Evil {EVIL}"}
+    for r in rows[2:120:40]:
+        r |= {"url": "javascript:alert(1)", "title": "Unsafe link"}
     rows[1] |= {"catalog_status": "preorder"}
-    rows[2] |= {"url": "javascript:alert(1)", "title": "Unsafe link"}
     return rows
 
 
@@ -157,7 +162,7 @@ def test_each_page_counts_its_own_rows_and_agrees_with_the_home_page(built, rele
         sellers = len({r["roaster_id"] for r in stock})
         html = html_of(built, f"origins/{origin.lower()}/")
         assert tiles(html)[:2] == [str(len(stock)), str(sellers)]
-        assert tiles(html)[3] == str(len(own) - len(stock))
+        assert tiles(html)[2] == str(len(own) - len(stock))
         washed = sum(r["process"] == "washed" for r in stock)
         assert re.search(rf">Washed</a>.*?</th><td class=\"num\">{washed}</td>", html)
         assert f"{origin}: {len(stock)} coffees in stock" in home
@@ -301,19 +306,70 @@ def test_a_page_below_its_threshold_goes_with_its_links(tmp_path):
     assert not (nothing / "origins").exists() and not (nothing / "roasters").exists()
 
 
-def test_a_long_table_shows_the_newest_first_and_says_so(tmp_path):
-    n = browse.MAX_COFFEES + 5
-    old = coffees(n, 12, **KENYA, price_per_100g=1.0)
-    new = coffees(12, 12, **KENYA, price_per_100g=9.0, first_seen="2026-12-07")
-    html = html_of(build(tmp_path, [*old, *new]), "origins/kenya/")
+def test_a_long_table_is_a_fair_draw_shown_a_to_z(tmp_path):
+    """Coffees the registry has only just seen get no better place: they may be new only to the crawler."""
+    n = browse.MAX_COFFEES
+    # One roaster with a long catalog, all just seen, against many roasters with one coffee each.
+    many = [
+        r | {"coffee_id": f"m{i}"} for i, r in enumerate(coffees(n + 40, 1, **KENYA, first_seen="2026-12-14"))
+    ]
+    others = [
+        r
+        | {
+            "coffee_id": f"o{i}",
+            "url": f"https://s{i}.example/x",
+            "title": f"Lot {i}",
+            "roaster_id": f"s{i}.example",
+        }
+        for i, r in enumerate(coffees(n + 30, 1, **KENYA))
+    ]
+    many = [r | {"url": f"https://m.example/{r['coffee_id']}", "title": r["coffee_id"]} for r in many]
+    html = html_of(build(tmp_path / "a", [*many, *others]), "origins/kenya/")
 
-    assert (
-        f"{browse.MAX_COFFEES} of {n + 12}, the newest to the registry first, then by roaster A to Z." in html
+    assert f"{n} of {2 * n + 70}, picked at random for this release with as many roasters as fit" in html
+    names = re.findall(r'<span class="sub">([^·<]+) ·', html)
+    assert len(names) == n == len(set(names)) and names == sorted(names)
+    # The same release again, its rows in another order.
+    assert html == html_of(build(tmp_path / "b", [*others, *many]), "origins/kenya/")
+    later = {**sitedb.RELEASE, "release_run_date": "2026-12-21"}
+    assert names != re.findall(
+        r'<span class="sub">([^·<]+) ·',
+        html_of(build(tmp_path / "c", [*many, *others], release=later), "origins/kenya/"),
     )
-    prices = re.findall(r'<td class="num">([\d.]+)</td></tr>', html.split("Coffees in stock</h2>")[1])
-    assert prices == ["9.00"] * 12 + ["1.00"] * (browse.MAX_COFFEES - 12)
-    names = re.findall(r'<span class="sub">([^·]+) ·', html)[:12]
-    assert names == sorted(names)
+
+
+def test_no_page_calls_a_coffee_or_roaster_new(built):
+    for path in generated(built):
+        assert not re.search(
+            r"\bnew(est|ly)?\b(?! hampshire| mexico| york| jersey| guinea)",
+            html_of(built, path).split("<main>")[1],
+            re.I,
+        ), path
+
+
+def test_state_pages_say_beside_the_count_that_it_is_partial(built):
+    for path, place in (("roasters/michigan/", "Michigan"), ("roasters/", "a state")):
+        top = html_of(built, path).split('<div class="tiles">')[0].split("<section>")[0]
+        assert f"so far, not every roaster in {place}" in top
+
+
+def test_added_roasters_reach_the_pages_hub_and_sitemap_by_themselves(tmp_path):
+    """Only the release differs between these builds: one state gains roasters and another gets its first page."""
+    before = coffees(30, 10, origin_country="Kenya")
+    more = [
+        r | {"roaster_id": f"added{i}.example"} for i, r in enumerate(coffees(4, 4, origin_country="Kenya"))
+    ]
+    ohio = coffees(12, 6, origin_country="Kenya", roaster_state="OH")
+    out = build(tmp_path / "before", before)
+    assert "from 10 Michigan roasters" in html_of(out, "roasters/michigan/")
+    assert "roasters/ohio/" not in generated(out)
+    out = build(tmp_path / "after", before + more + ohio)
+    page = html_of(out, "roasters/michigan/")
+    assert "from 14 Michigan roasters" in page and "All 14 roasters" in page and "ADDED3" in page
+    hub = html_of(out, "roasters/")
+    assert "from 20 US roasters" in hub and 'href="../roasters/ohio/"' in hub
+    assert f"{SITE}/roasters/ohio/" in (out / "sitemap.xml").read_text()
+    assert "from 20 US roasters" in html_of(out, "origins/kenya/")
 
 
 def test_every_country_and_state_has_an_address_of_its_own():

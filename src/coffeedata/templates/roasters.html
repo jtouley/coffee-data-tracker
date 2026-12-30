@@ -4,14 +4,13 @@
 <div class="tiles">
   {{ f.tile("{:,}".format(facts.roasters), "roasters with coffee in stock, of " ~ "{:,}".format(facts.roasters_listed) ~ " with coffee listed") }}
   {{ f.tile("{:,}".format(facts.in_stock), "coffees in stock, " ~ coverage.share_of_all(facts.in_stock) ~ " of all in the registry") }}
-  {{ f.tile("{:,}".format(facts.new), "new since last week") }}
   {{ f.tile("{:,}".format(facts.sold_out), "sold out, " ~ facts.sold_out_share ~ " of those listed (" ~ coverage.sold_out ~ " across the registry)") }}
 </div>
 <section>
   <h2 class="serif">Roasters</h2>
   <table><caption>{% if table.rows | length < table.total %}The first {{ table.rows | length }} of {{ table.total }} roasters with coffee listed, A to Z.{% else %}All {{ table.total }} roasters with coffee listed, A to Z.{% endif %} Each links to the roaster’s own store.</caption>
-  <thead><tr><th scope="col">Roaster</th><th scope="col" class="lg">City</th><th scope="col" class="num lg">New</th><th scope="col" class="num">In stock</th></tr></thead><tbody>
-  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city or r.new %}<span class="sub sm">{{ r.city or "" }}{% if r.city and r.new %} · {% endif %}{% if r.new %}{{ r.new }} new{% endif %}</span>{% endif %}</th><td class="lg">{{ r.city or "" }}</td><td class="num lg">{{ r.new or "" }}</td><td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
+  <thead><tr><th scope="col">Roaster</th><th scope="col" class="lg">City</th><th scope="col" class="num">In stock</th></tr></thead><tbody>
+  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city %}<span class="sub sm">{{ r.city }}</span>{% endif %}</th><td class="lg">{{ r.city or "" }}</td><td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
   {% endfor %}</tbody></table>
   <p class="note"><a href="{{ root }}catalog/">Open the catalog</a> to search and sort their coffees: choose {{ group.name }} under State.</p>
 </section>
