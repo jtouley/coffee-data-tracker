@@ -9,6 +9,7 @@ import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 import httpx
@@ -23,6 +24,9 @@ from .http import (
     is_challenge,
 )
 from .text import scrub_surrogates
+
+if TYPE_CHECKING:
+    from .ratelimit import PlatformLimiter
 
 log = logging.getLogger(__name__)
 
@@ -524,6 +528,7 @@ def probe(
     batch_size: int = PROBE_BATCH,
     flush_s: float = PROBE_FLUSH_S,
     robots_copies: dict[str, dict] | None = None,
+    paced: bool = False,
 ) -> list[dict]:
     """Probe roaster homepages; returns lake rows for the `probes` table (nothing is overwritten), one per roaster
     probed, in the order they finished.
@@ -532,7 +537,9 @@ def probe(
     gets no row (it was not probed, so the next run asks it again). on_batch: called with the rows finished so far
     every `flush_s` seconds or `batch_size` rows, and with the rest at the end, even when the run stops on an error
     (the original error is the one raised), so a caller that writes each batch keeps what was probed before a crash
-    or a deadline."""
+    or a deadline. paced: every request, whatever the site's platform (unknown until it answers), goes through
+    Shopify's shared budget, as the screen's do (ratelimit: 1.5 a second, all paused and slowed by a 429). For a list
+    of new roasters, most of them on Shopify: at 16 workers' speed its edge refused 175 of 387 (2026-12-30)."""
     run_date = run_date or date.today().isoformat()
     stop = None if deadline_s is None else time.monotonic() + deadline_s
     out: list[dict] = []
@@ -554,11 +561,13 @@ def probe(
     # and honoured first, as it is for every PoliteClient request.
     with (
         PoliteClient(
-            min_interval=1.0, timeout=12, retries=2, deadline_s=deadline_s, robots_copies=robots_copies
+            min_interval=1.0, timeout=12, retries=2, deadline_s=deadline_s, robots_copies=robots_copies,
+            limiters=_shopify_budget(paced),
         ) as client,
         ThreadPoolExecutor(workers) as ex,
-    ):
-        futures = [ex.submit(one, client, d) for d in domains]
+    ):  # fmt: skip
+        view = client.for_platform("shopify")  # the client itself when it isn't paced
+        futures = [ex.submit(one, view, d) for d in domains]
         flushed = time.monotonic()
         try:
             for f in as_completed(futures):
@@ -589,6 +598,14 @@ def probe(
         if on_batch is not None and pending:
             on_batch(pending)
     return out
+
+
+def _shopify_budget(paced: bool) -> dict[str, PlatformLimiter]:
+    if not paced:
+        return {}
+    from .ratelimit import SHOPIFY_CONCURRENCY, SHOPIFY_RPS, PlatformLimiter
+
+    return {"shopify": PlatformLimiter("shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY)}
 
 
 def _safe_probe(client: PoliteClient, domain: str) -> dict | None:

@@ -25,6 +25,7 @@ import pytest
 from coffeedata import cli, connectors, control, discover, registry
 from coffeedata.http import DeadlineReached
 from coffeedata.lake import Lake
+from coffeedata.ratelimit import SHOPIFY_RPS
 
 ROOT = Path(__file__).parents[1]
 OK = {"status": "ok", "final_host": "", "platform": "shopify", "http_status": 200}
@@ -137,6 +138,16 @@ def test_probe_stops_starting_roasters_at_its_deadline(monkeypatch):
     monkeypatch.setattr(discover, "probe_one", one)
     rows = discover.probe([f"{i}.com" for i in range(6)], workers=1, deadline_s=25)
     assert [r["roaster_id"] for r in rows] == ["0.com", "1.com", "2.com"]
+
+
+def test_a_paced_probe_sends_every_request_through_shopifys_budget(monkeypatch):
+    """The form's list of 200 roasters went out in about 30 seconds (2026-12-30), and Shopify refused most of it."""
+    seen = []
+    monkeypatch.setattr(discover, "probe_one", lambda client, d: seen.append(client._limiter) or OK)
+    discover.probe(["a.com", "b.com"], paced=True)
+    assert seen[0] is seen[1] and seen[0].base_interval == 1 / SHOPIFY_RPS
+    discover.probe(["a.com"])
+    assert seen[2] is None
 
 
 def test_a_roaster_cut_off_by_the_deadline_gets_no_row():
