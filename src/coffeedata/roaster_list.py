@@ -12,7 +12,7 @@ from .lake import Lake, retry_transient
 LINE = "website, name, state, city"
 # After this long no more sites are asked. A roaster not asked is still added, and the weekly probe asks it. Short,
 # because the form's run holds the workflow's `lake` concurrency group, where GitHub keeps only one waiting run. At
-# Shopify's pace (discover.probe's `paced`) that is about 150 roasters, at three requests each.
+# Shopify's pace (discover.probe's `paced`) that is at most about 150 roasters, at three requests each.
 PROBE_BUDGET_S = 5 * 60.0
 MAX_ROASTERS = 300  # so the reply's table fits in one GitHub comment
 MAX_NAMED = 20  # the bad lines an error names, for the same reason
@@ -97,6 +97,9 @@ class Known:
         default_factory=dict
     )  # a host a roaster's site resolved to -> roaster_ids
     answered: set[str] = field(default_factory=set)  # a probe found its shop, so the crawl can read it
+    seen_at: dict[str, set[str]] = field(
+        default_factory=dict
+    )  # the hosts any probe, ok or not, was sent on to
 
     def add(self, rid: str, sources: set[str], opted_out: bool) -> None:
         self.sources.setdefault(rid, set()).update(sources - {""})
@@ -138,16 +141,18 @@ def known(lake: Lake) -> Known:
         return (
             con.execute(f"select roaster_id, coalesce(source, ''), coalesce(opted_out, false) "
                         f"from {lake.scan('registry')} where roaster_id is not null").fetchall(),
-            con.execute(f"select distinct roaster_id, final_host from {lake.scan('probes')} "
-                        "where status = 'ok' and roaster_id is not null").fetchall(),
+            con.execute(f"select distinct roaster_id, final_host, status = 'ok' from {lake.scan('probes')} "
+                        "where roaster_id is not null").fetchall(),
         )  # fmt: skip
 
     rows, probes = retry_transient(read)
     for rid, source, opted_out in rows:
         out.add(rid, {source}, opted_out)
-    for rid, host in probes:
-        out.resolves(rid, host)
-        out.answered.add(rid)
+    for rid, host, ok in probes:
+        out.seen_at.setdefault(rid, set()).add(registry.host_key(host or ""))
+        if ok:
+            out.resolves(rid, host)
+            out.answered.add(rid)
     return out
 
 
@@ -160,52 +165,63 @@ def skipped(lake: Lake, ids: list[str]) -> tuple[dict[str, str], list[str]]:
     OpenStreetMap isn't skipped: such a roaster is never published (dbt's is_publishable), and adding it gives it a
     source of its own. And, of the ones in the registry under this address, those to ask again: no probe has found
     their shop (it refused, or was down), so the crawl can't read them, and the weekly probe waits two weeks or more
-    before it asks. Raises RuntimeError if the owner's flags can't be read: adding without them could fetch a site
+    before it asks. Never one whose address leads to a roaster that opted out or is flagged. Raises RuntimeError if the owner's flags can't be read: adding without them could fetch a site
     the owner ruled out."""
     doc = registry.read_served(lake)
     if doc is False:
         raise RuntimeError("the admin's published flags couldn't be read; try again")
     flagged, not_roasters = registry.source_flags(lake, doc)
     k = known(lake)
+
+    def ruled_out(rid: str) -> str:
+        if k.has_opted_out(rid):
+            return "opted out"
+        return "" if not_roasters.isdisjoint(k.stores(rid)) else "marked not a roaster in the admin"
+
     why = {}
     for rid in ids:
         stores = k.stores(rid)
-        if k.has_opted_out(rid):
-            why[rid] = "opted out"
-        elif not not_roasters.isdisjoint(stores):
-            why[rid] = "marked not a roaster in the admin"
+        if out := ruled_out(rid):
+            why[rid] = out
         elif has := [s for s in stores if s in flagged or k.sources.get(s, set()) - {"osm"}]:
             why[rid] = KNOWN + ("" if rid in has else f" as {has[0]}")
-    return why, [rid for rid, reason in why.items() if reason == KNOWN and rid not in k.answered]
+    unanswered = (rid for rid, reason in why.items() if reason == KNOWN and rid not in k.answered)
+    return why, [rid for rid in unanswered if not any(map(ruled_out, k.seen_at.get(rid, ())))]
 
 
-def _probed(p: dict | None) -> str:
-    if p is None:
-        return "its site wasn't asked yet, so the weekly probe asks it"
-    return f"probe `{p['status']}`, platform `{p['platform'] or 'unknown'}`"
+def _result(rid: str, why: dict[str, str], again: list[str], probes: dict[str, dict] | None) -> str:
+    p = (probes or {}).get(rid)
+    answer = f"probe `{p['status']}`, platform `{p['platform'] or 'unknown'}`" if p else ""
+    if rid in again:
+        if probes is None:
+            return f"not added: {why[rid]}; its site would be asked again"
+        return f"not added: {why[rid]}; " + (
+            f"asked again: {answer}" if p else "its site wasn't asked again yet: send it again"
+        )
+    if rid in why:
+        return f"not added: {why[rid]}"
+    if probes is None:
+        return "would be added"
+    return f"added; {answer or "its site wasn't asked yet, so the weekly probe asks it"}"
 
 
-def report(entries: list[Entry], why: dict[str, str], probes: dict[str, dict] | None) -> str:
-    """What happened to each roaster, as Markdown. probes: None for a dry run."""
+def report(
+    entries: list[Entry], why: dict[str, str], again: list[str], probes: dict[str, dict] | None
+) -> str:
+    """What happened to each roaster, as Markdown. again: skipped's. probes: None for a dry run."""
     n = len(entries) - len(why)
     head = f"{'Would add' if probes is None else 'Added'} {n} of {len(entries)} roasters."
     if probes is None:
         head += " Nothing was written, and no site was asked."
     elif n:
         head += " The next weekly run reads their catalogs."
-    if again := len(why.keys() & (probes or {}).keys()):
-        head += f" Asked {again} already in the registry again, because their shops hadn't answered before."
+    if again:
+        head += f" {len(again)} already in the registry had never answered"
+        head += "." if probes is None else f": {sum(r in probes for r in again)} asked again."
     lines = [head, "", "| Roaster | Website | Place | Result |", "|---|---|---|---|"]
     for e in entries:
-        if e.roaster_id in why:
-            result = f"not added: {why[e.roaster_id]}"
-            if p := (probes or {}).get(e.roaster_id):
-                result += f"; asked again: {_probed(p)}"
-        elif probes is None:
-            result = "would be added"
-        else:
-            result = f"added; {_probed(probes.get(e.roaster_id))}"
         place = ", ".join(filter(None, [e.city, e.state]))
+        result = _result(e.roaster_id, why, again, probes)
         lines.append(f"| {_cell(e.name)} | `{e.roaster_id}` | {_cell(place)} | {result} |")
     return "\n".join(lines)
 

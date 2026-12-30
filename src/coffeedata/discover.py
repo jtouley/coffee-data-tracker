@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 import httpx
@@ -23,10 +23,8 @@ from .http import (
     asked_wait,
     is_challenge,
 )
+from .ratelimit import SHOPIFY_CONCURRENCY, SHOPIFY_RPS, PlatformLimiter, RateLimited
 from .text import scrub_surrogates
-
-if TYPE_CHECKING:
-    from .ratelimit import PlatformLimiter
 
 log = logging.getLogger(__name__)
 
@@ -537,19 +535,21 @@ def probe(
     gets no row (it was not probed, so the next run asks it again). on_batch: called with the rows finished so far
     every `flush_s` seconds or `batch_size` rows, and with the rest at the end, even when the run stops on an error
     (the original error is the one raised), so a caller that writes each batch keeps what was probed before a crash
-    or a deadline. paced: every request, whatever the site's platform (unknown until it answers), goes through
-    Shopify's shared budget, as the screen's do (ratelimit: 1.5 a second, all paused and slowed by a 429). For a list
-    of new roasters, most of them on Shopify: at 16 workers' speed its edge refused 175 of 387 (2026-12-30)."""
+    or a deadline. paced: for a list of new roasters, most of them on Shopify, whose edge refused 175 of 387 asked at
+    16 workers' speed (2026-12-30). Every request, whatever the site's platform (unknown until it answers), goes at
+    Shopify's pace (ratelimit.SHOPIFY_RPS); a site that asks us to wait holds up only itself; and after
+    REFUSED_IN_A_ROW sites in a row refused us, no more are asked (they get no row)."""
     run_date = run_date or date.today().isoformat()
-    stop = None if deadline_s is None else time.monotonic() + deadline_s
+    stop = _Stop(None if deadline_s is None else time.monotonic() + deadline_s, paced)
     out: list[dict] = []
     pending: list[dict] = []
 
     def one(client: PoliteClient, domain: str) -> dict | None:
-        if stop is not None and time.monotonic() >= stop:
+        if stop.now():
             return None
         with client.track() as stats:
             res = _safe_probe(client, domain)
+        stop.saw(res)
         if res is None:
             return None
         now = datetime.now(UTC).replace(microsecond=0)
@@ -603,9 +603,39 @@ def probe(
 def _shopify_budget(paced: bool) -> dict[str, PlatformLimiter]:
     if not paced:
         return {}
-    from .ratelimit import SHOPIFY_CONCURRENCY, SHOPIFY_RPS, PlatformLimiter
+    # per_host: the sites on a list aren't all Shopify's, so one site's 429 or 503 never pauses the others
+    return {
+        "shopify": PlatformLimiter(
+            "shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY, per_host=True
+        )
+    }
 
-    return {"shopify": PlatformLimiter("shopify", rate=SHOPIFY_RPS, max_concurrent=SHOPIFY_CONCURRENCY)}
+
+# A paced run stops after this many sites in a row refused us: then it is an edge many of them share refusing our IP.
+REFUSED_IN_A_ROW = 5
+
+
+class _Stop:
+    """When a probe run starts no more sites: its deadline, or, when `paced`, REFUSED_IN_A_ROW."""
+
+    def __init__(self, deadline: float | None, paced: bool):
+        self.deadline = float("inf") if deadline is None else deadline
+        self.limit = REFUSED_IN_A_ROW if paced else float("inf")
+        self.refused = 0
+        self._lock = threading.Lock()
+
+    def now(self) -> bool:
+        return self.refused >= self.limit or time.monotonic() >= self.deadline
+
+    def saw(self, res: dict | None) -> None:
+        """Count a site's answer: a refusal has the status it came with (robots.txt disallowing us has none)."""
+        if res is None:
+            return
+        status = res["status"]
+        refused = (status == "blocked" and res["http_status"]) or status in ("http_429", "http_430")
+        with self._lock:
+            if self.refused < self.limit:  # once stopped, a late answer doesn't start it again
+                self.refused = self.refused + 1 if refused else 0
 
 
 def _safe_probe(client: PoliteClient, domain: str) -> dict | None:
@@ -614,6 +644,8 @@ def _safe_probe(client: PoliteClient, domain: str) -> dict | None:
         return probe_one(client, domain)
     except DeadlineReached:
         return None
+    except RateLimited:  # the limiter's pause for this site is too long to wait out (_shopify_budget)
+        return {"status": "http_429", "final_host": domain, "platform": "", "http_status": 429}
     except Exception as e:  # noqa: BLE001 - one odd site must not abort the probe run
         log.warning("probe %s failed: %s", domain, e)
         return {"status": "unreachable", "final_host": "", "platform": "", "http_status": None}
