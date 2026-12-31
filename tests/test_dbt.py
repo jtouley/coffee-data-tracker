@@ -233,6 +233,7 @@ def test_history_is_derived_from_successful_runs(lake, tmp_path):
     assert coffees["A"][:2] == (True, True) and "M" not in coffees
     assert con.execute("select status from dim_roaster where roaster_id = ?", [rid]).fetchone()[0] == "active"
     assert con.execute("select count(*) from mart_new_arrivals").fetchone()[0] == 1  # C
+    con.close()
 
     # Re-running a week (another successful batch the same day) changes nothing downstream.
     run(lake, "2026-11-02", rid, [product("A", 22.0), product("C", 25.0)], hour=18)
@@ -274,6 +275,7 @@ def test_new_snapshot_column_keeps_raw_immutable_and_builds_idempotent(lake, tmp
     before = raw()
     con = build(lake, tmp_path, select=sel, tests=False)
     first, first_unobserved = marts(con), marts(con, observed=False)
+    con.close()
     lake_mod.Lake()  # refreshes the local schema file only
     second = marts(build(lake, tmp_path, select=sel, tests=False))
     assert raw() == before and first == second  # raw untouched; same lake, same tables
