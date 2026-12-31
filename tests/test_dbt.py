@@ -135,7 +135,8 @@ def run_dbt(lake, tmp_path, *args, build_id="", served="", **extra_vars):
             ["dbt", *cli_args], cwd=ROOT, env=os.environ | env, capture_output=True, text=True
         )
     res, log, out, err = _invoke_dbt(cli_args, env, manifest=copy.deepcopy(_cached_manifest()))
-    stdout = "\n".join(part for part in (log, out) if part)
+    # What the console would have shown, once: dbt prints each event and also hands it to the callback.
+    stdout = out or log
     stderr = err if not res.exception else f"{err}\n{res.exception}".strip()
     return subprocess.CompletedProcess(["dbt", *cli_args], 0 if res.success else 1, stdout, stderr)
 
