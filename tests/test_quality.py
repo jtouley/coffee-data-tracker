@@ -53,6 +53,15 @@ def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
     assert q == [(False, True)] * 2 + [(True, False)] * 5
 
 
+def _listed_after(lake, tmp_path, **kw):
+    """The listed count of a build, whose connection is closed before the next build opens the same file."""
+    con = build(lake, tmp_path, select="+dim_coffee", tests=False, **kw)
+    try:
+        return _listed(con)
+    finally:
+        con.close()
+
+
 def _listed(con, roaster=RID):
     q = "select count(*) filter (where is_listed) from dim_coffee where roaster_id = ?"
     return con.execute(q, [roaster]).fetchone()[0]
@@ -63,9 +72,7 @@ def test_a_store_not_read_for_four_weeks_lists_nothing_until_a_read_counts(lake,
     for d in ("2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"):
         run(lake, d, "other.com", [product("x1")])
         run(lake, d, RID, None) if d != "2026-10-05" else None
-    assert (
-        _listed(build(lake, tmp_path, select="+dim_coffee", tests=False)) == 40
-    )  # three weeks without a read
+    assert _listed_after(lake, tmp_path) == 40  # three weeks without a read
     run(lake, "2026-11-02", "other.com", [product("x1")])
     con = build(lake, tmp_path, select="+dim_coffee", tests=False)
     assert (_listed(con), _listed(con, "other.com")) == (0, 1)
@@ -85,7 +92,7 @@ def test_a_store_that_reads_empty_is_off_the_list_after_four_weeks_with_no_remov
     dates = ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02"]
     for d, cat in zip(dates[:4], [FULL, [], [], []], strict=True):
         run(lake, d, RID, cat)
-    assert _listed(build(lake, tmp_path, select="+dim_coffee", tests=False)) == 40
+    assert _listed_after(lake, tmp_path) == 40
     run(lake, dates[4], RID, [])
     con = build(lake, tmp_path, select=("+dim_coffee", "+fct_price_event"), tests=False)
     assert _listed(con) == 0 and _events(con) == [(date(2026, 10, 5), "new", 40)]
