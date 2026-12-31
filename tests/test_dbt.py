@@ -19,7 +19,7 @@ import pytest
 
 from coffeedata import registry
 
-from .lakehelp import at, needs_dbt, probe, product, run
+from .lakehelp import assert_guards_passed, at, needs_dbt, probe, product, run
 
 ROOT = Path(__file__).parent.parent
 FIX = Path(__file__).parent / "fixtures"
@@ -1858,9 +1858,10 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
     db = tmp_path / "coffee.duckdb"
     clean = tmp_path / "clean.duckdb"
     shutil.copy(db, clean)
+    ok = run_dbt(lake, tmp_path, "test", "--select", " ".join(GUARD_BREAKS))
+    assert ok.returncode == 0, ok.stdout[-2000:]
+    assert_guards_passed(tmp_path / "target", set(GUARD_BREAKS))
     for guard, break_it in GUARD_BREAKS.items():
-        ok = run_dbt(lake, tmp_path, "test", "--select", guard)
-        assert ok.returncode == 0 and "PASS=1 " in ok.stdout, (guard, ok.stdout[-2000:])
         with duckdb.connect(str(db)) as con:
             con.execute(break_it)
         if guard in GUARD_STEPS:

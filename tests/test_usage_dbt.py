@@ -26,7 +26,7 @@ import yaml
 from coffeedata import geo, usage_build
 
 from . import unit_chain
-from .lakehelp import needs_dbt
+from .lakehelp import assert_guards_passed, needs_dbt
 
 REPO = Path(__file__).resolve().parent.parent
 FIRST = date(2026, 9, 7)  # a Monday; the synthetic traffic runs 8 weeks from here
@@ -617,9 +617,10 @@ def test_each_threshold_and_city_rule_fails_on_a_bad_row(checkout):
     db, _ok, target, _log = _build(checkout)
     clean = checkout / "clean.duckdb"
     shutil.copy(db, clean)
-    for guard in {case.split("#")[0] for case in GUARD_BREAKS}:
-        good = _dbt_test(checkout, target, guard)
-        assert good.returncode == 0 and "ERROR=0 " in good.stdout, (guard, good.stdout[-2000:])
+    guards = {case.split("#")[0] for case in GUARD_BREAKS}
+    good = _dbt_test(checkout, target, " ".join(sorted(guards)))
+    assert good.returncode == 0, good.stdout[-2000:]
+    assert_guards_passed(target, guards)
     for case, break_it in GUARD_BREAKS.items():
         guard = case.split("#")[0]
         with duckdb.connect(str(db)) as con:

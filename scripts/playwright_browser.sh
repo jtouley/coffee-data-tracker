@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # CI's browser install for tests/browser (ci.yml: the test job and smoke (web)), run from tests/browser:
 #   bash ../../scripts/playwright_browser.sh prepare   # npm ci; writes version= and os= for the cache key
-#   bash ../../scripts/playwright_browser.sh install   # chromium and its OS packages, retried once
-# `install` always runs `playwright install --with-deps`: on a restored ~/.cache/ms-playwright it skips the download
-# and does only the apt work, and it repairs an incomplete cache. The retry covers a transient failure only: a runner
-# whose apt has no Ubuntu source fails both tries.
+#   bash ../../scripts/playwright_browser.sh install   # verify headless Chromium, repairing missing OS packages if needed
 set -Eeuo pipefail
+
+launch_chromium() {
+  node -e 'require("playwright").chromium.launch().then(browser => browser.close()).catch(error => {
+    console.error(error);
+    process.exit(1);
+  })'
+}
 
 case "${1:-}" in
   prepare)
@@ -19,11 +23,17 @@ case "${1:-}" in
     { echo "version=$version"; echo "os=$os"; } >> "$GITHUB_OUTPUT"
     ;;
   install)
-    npx playwright install --with-deps chromium || {
+    # All browser flows use chromium.launch() in headless mode. Avoid apt when the runner can already launch it.
+    if npx playwright install --only-shell chromium && launch_chromium; then
+      exit 0
+    fi
+    echo "::warning::Chromium unavailable; installing browser and system dependencies"
+    npx playwright install --only-shell --with-deps chromium || {
       echo "::warning::Playwright install failed; retrying once in 20s"
       sleep 20
-      npx playwright install --with-deps chromium
+      npx playwright install --only-shell --with-deps chromium
     }
+    launch_chromium
     ;;
   *)
     echo "usage: $0 prepare|install" >&2

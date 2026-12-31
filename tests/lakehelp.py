@@ -1,6 +1,7 @@
 """Build small synthetic lakes for tests: a few roasters, a few weekly runs, chosen failures."""
 
 import functools
+import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -22,6 +23,17 @@ needs_dbt = pytest.mark.usefixtures("dbt_installed")
 INTERNAL_CONTRACTS = Path(__file__).parent.parent / "contracts" / "internal"
 
 _n = [0]
+
+
+def assert_guards_passed(target: Path, guards: set[str]) -> None:
+    """Check every selected test by name. A successful dbt call can match fewer tests than requested."""
+    results = json.loads((target / "run_results.json").read_text())["results"]
+    actual = [
+        (row["unique_id"].split(".")[2], row["status"])
+        for row in results
+        if row["unique_id"].startswith("test.")
+    ]
+    assert sorted(actual) == sorted((name, "pass") for name in guards)
 
 
 def batch() -> str:

@@ -152,6 +152,17 @@ DBT_THIRD = {
 }
 
 
+def _start_drafts_early(items):
+    """Keep the admin browser pair together to share its lake. Give each long draft a separate initial
+    pair on the four-worker dbt-3 runner (xdist's load scheduler starts with two tests per worker here)."""
+    drafts = [item for item in items if item.path.name == "test_drafts.py"]
+    others = [item for item in items if item.path.name != "test_drafts.py"]
+    for index, draft in enumerate(drafts, start=1):
+        others.insert(2 * index, draft)
+    return others
+
+
+@pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(items):
     """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
     `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`, of one in DBT_THIRD
@@ -163,6 +174,10 @@ def pytest_collection_modifyitems(items):
             item.add_marker(pytest.mark.dbt_third)
         if "dbt_installed" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.dbt)
+
+    yield  # Let pytest apply -m before scheduling the selected tests.
+    if os.environ.get("PART") == "dbt-3":
+        items[:] = _start_drafts_early(items)
 
 
 @pytest.fixture(autouse=True)
