@@ -145,12 +145,13 @@ footer p { margin: 0 0 8px; max-width: 46em; }
 <div class="wrap">
 {% set root, page = "", "home" %}{% include "_nav.html" %}
 
+<main>
 <header class="hero">
   <div>
     <p class="eyebrow"><span class="live" aria-hidden="true"></span>Updated weekly · last run {{ generated }}</p>
-    <h1 class="serif">Every coffee on every US roaster's shelf, <em>tracked.</em></h1>
+    <h1 class="serif">US specialty coffee roasters, <em>tracked weekly.</em></h1>
     <p class="lede">An open registry of what specialty roasters sell online: origin, process, varietal, roast,
-      tasting notes and price per 100&nbsp;g, with every price change, sell-out and new arrival since tracking began.</p>
+      tasting notes and price per 100&nbsp;g, with every price change, sell-out and new listing since tracking began.</p>
     <div class="cta">
       <a class="btn primary" href="{{ links.catalog }}">Browse the catalog <span aria-hidden="true">→</span></a>
       {% if links.dataset %}<a class="btn ghost" href="{{ links.dataset }}">
@@ -167,7 +168,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
       <div class="stat"><div class="n">{{ "{:,}".format(totals.roasters) }}</div><div class="l">roasters with coffee listed</div></div>
       <div class="stat"><div class="n">{{ "{:,}".format(reach.origins) }}</div><div class="l">origin countries</div></div>
     </div>
-    <p class="weekline"><b>{{ "{:,}".format(week.new) }}</b> new arrivals · <b>{{ "{:,}".format(week.price_changes) }}</b> price changes ·
+    <p class="weekline"><b>{{ "{:,}".format(week.new) }}</b> first seen · <b>{{ "{:,}".format(week.price_changes) }}</b> price changes ·
       <b>{{ "{:,}".format(week.removed) }}</b> delisted · from <b>{{ "{:,}".format(registry) }}</b> roasters in the registry
       {% set places = [reach.states ~ (' states' if reach.states != 1 else ' state')] + (['DC'] if reach.has_dc else []) + (['Puerto Rico'] if reach.has_pr else []) %}
       across {{ places[:-1] | join(', ') ~ ' and ' ~ places[-1] if places | length > 1 else places[0] }}.</p>
@@ -182,7 +183,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
   <div class="doors">
     <a class="door" href="{{ links.catalog }}">
       <span class="k">Browse</span><span class="t">The catalog</span>
-      <span class="d">Search every listed coffee by roaster, origin, process and tasting notes. Price trends by origin, new arrivals, coverage.</span>
+      <span class="d">Search every listed coffee by roaster, origin, process and tasting notes. Price trends by origin, weekly changes, coverage.</span>
       <span class="go">Open the catalog →</span>
     </a>
     {% if links.dataset %}<a class="door" href="{{ links.dataset }}">
@@ -197,7 +198,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
     </a>
     <a class="door" href="{{ links.mcp }}">
       <span class="k">Claude</span><span class="t">MCP server</span>
-      <span class="d">Ask what's new from Ethiopia under $8 per 100 g, or log an espresso shot and get dial-in advice.</span>
+      <span class="d">Ask what's in stock from Ethiopia under $8 per 100 g, or log an espresso shot and get dial-in advice.</span>
       <span class="go">Connect it →</span>
     </a>
   </div>
@@ -217,7 +218,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
       </tbody></table></details>{% endif %}
     </div>
     <div class="panel">
-      <h4>Just arrived</h4>
+      <h4>First seen this week</h4>
       {% if new %}
       <ul class="arrivals">
         {% for c in new %}<li><div>{% if c.url %}<a href="{{ c.url | referral }}" rel="noopener" data-out data-roaster="{{ c.roaster_id or '' }}" data-coffee="{{ c.coffee_id or '' }}">{{ c.title }}</a>{% else %}<b>{{ c.title }}</b>{% endif %}
@@ -291,6 +292,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
     </div>
   </div>
 </section>
+</main>
 
 <footer>
   <div class="row">

@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: usage-inputs-staging
 name: 'Usage: what is read from the files'
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: coffee
 tags:

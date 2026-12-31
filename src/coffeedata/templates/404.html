@@ -1,0 +1,48 @@
+{# Served by GitHub Pages on any missing path, including a generated page that dropped below its weekly minimum.
+   Because it renders at whatever path was requested, every link uses root-relative `/`. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · registry.coffee</title>
+<meta name="robots" content="noindex">
+{% with root = "/" %}{% include "_icons.html" %}{% endwith %}
+<style>
+{% include "_brand.css" %}
+main { padding: 32px 0 64px; max-width: 42em; }
+h1 { font-size: clamp(32px, 5vw, 44px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.01em; font-weight: 600; }
+p { color: var(--text-secondary); font-size: 16px; margin: 0 0 14px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 24px 0 0; padding: 0; }
+.links a { display: flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-1); color: var(--accent); text-decoration: none; font-size: 14px; }
+.links a:hover { border-color: var(--accent); }
+footer { color: var(--text-muted); font-size: 13px; padding: 24px 0 48px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+{% with root = "/", page = "not_found" %}{% include "_nav.html" %}{% endwith %}
+<main>
+  <h1 class="serif">Page not found</h1>
+  <p>If you typed or pasted the web address, check that it is complete.</p>
+  <p>Pages for individual origins, flavors, and cities are built each week and removed when too few coffees or roasters remain in stock. Those coffees stay searchable in the catalog.</p>
+  <ul class="links" aria-label="Where to go next">
+    <li><a href="/">Home</a></li>
+    <li><a href="/catalog/">Browse the catalog</a></li>
+    {% if "origins/" in (pages or {}) %}<li><a href="/origins/">Coffee by origin</a></li>{% endif %}
+    {% if "roasters/" in (pages or {}) %}<li><a href="/roasters/">Roasters by state</a></li>{% endif %}
+    {% if "research/coffee-price-index/" in (pages or {}) %}<li><a href="/research/coffee-price-index/">Coffee price index</a></li>{% endif %}
+  </ul>
+</main>
+<footer>
+  <a href="/catalog/">Catalog</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/bot/">Our crawler</a>
+</footer>
+</div>
+<script>
+(() => {
+{% include "_common.js" %}
+})();
+</script>
+</body>
+</html>

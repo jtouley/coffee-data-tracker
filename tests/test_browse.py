@@ -287,6 +287,8 @@ def test_the_origins_hub_counts_only_countries_with_a_coffee_in_stock(tmp_path):
 def test_links_out_carry_the_referral_and_links_in_reach_a_page(built):
     """Every link on every page of the site goes to a file this build wrote; every coffee and roaster link is the
     store's own, tagged as the catalog tags it."""
+    from urllib.parse import urlsplit
+
     linked = set()
     for page in built.rglob("index.html"):
         here = f"{SITE}/{page.parent.relative_to(built).as_posix()}/".replace("/./", "/")
@@ -295,7 +297,7 @@ def test_links_out_carry_the_referral_and_links_in_reach_a_page(built):
             if ".example/" in href:
                 assert "utm_source=registry.coffee&utm_medium=referral" in href and 'rel="noopener"' in tag
             if href.startswith(SITE + "/"):
-                path = href.removeprefix(SITE + "/")
+                path = urlsplit(href).path.lstrip("/")
                 target = built / path
                 assert (target / "index.html").is_file() or target.is_file(), (here, href)
                 linked.add(path)
@@ -367,9 +369,10 @@ def test_a_long_table_is_a_fair_draw_shown_a_to_z(tmp_path):
 
 def test_no_page_calls_a_coffee_or_roaster_new(built):
     for path in generated(built):
+        main = html_of(built, path).split("<main>")[1].split("</main>")[0]
         assert not re.search(
             r"\bnew(est|ly)?\b(?! hampshire| mexico| york| jersey| guinea)",
-            html_of(built, path).split("<main>")[1],
+            main,
             re.I,
         ), path
 
@@ -514,8 +517,10 @@ def test_the_new_york_city_page_gives_the_search_the_catalog_reads_as_the_city(t
     rows = coffees(12, 12, roaster_state="NY")
     cities = {r["roaster_id"]: "New York" if i < 5 else "Buffalo" for i, r in enumerate(rows)}
     out = build(tmp_path, rows, cities=cities)
-    assert "search for “New York City”" in html_of(out, "roasters/new-york/new-york/")
-    assert "search for “Buffalo”" in html_of(out, "roasters/new-york/buffalo/")
+    assert 'href="../../../catalog/?state=NY&amp;q=New+York+City"' in html_of(
+        out, "roasters/new-york/new-york/"
+    )
+    assert 'href="../../../catalog/?state=NY&amp;q=Buffalo"' in html_of(out, "roasters/new-york/buffalo/")
 
 
 def test_a_city_keeps_its_page_when_a_roaster_sells_out_and_has_none_with_most_of_a_state(tmp_path):
@@ -588,3 +593,61 @@ def test_two_pages_at_one_address_fail_the_build(tmp_path):
 )
 def test_percent_never_rounds_something_to_nothing_or_a_part_to_all(part, whole, said):
     assert browse.percent(part, whole) == said
+
+
+def test_browse_pages_deep_link_into_pre_filtered_catalog(built):
+    assert 'href="../../catalog/?origin=Ethiopia"' in html_of(built, "origins/ethiopia/")
+    assert 'href="../../../catalog/?origin=Ethiopia&amp;process=natural"' in html_of(
+        built, "origins/ethiopia/natural/"
+    )
+    assert 'href="../../catalog/?process=washed"' in html_of(built, "processes/washed/")
+    assert 'href="../../catalog/?q=peach"' in html_of(built, "flavors/peach/")
+    assert 'href="../../catalog/?state=MI"' in html_of(built, "roasters/michigan/")
+    assert 'href="../../catalog/"' in html_of(built, "roasts/dark/")
+
+
+def test_nav_marks_exact_hub_vs_active_section(built):
+    assert 'href="../origins/" aria-current="page"' in html_of(built, "origins/")
+    assert 'href="../../origins/" aria-current="true"' in html_of(built, "origins/ethiopia/")
+    assert 'href="../roasters/" aria-current="page"' in html_of(built, "roasters/")
+    assert 'href="../../roasters/" aria-current="true"' in html_of(built, "roasters/michigan/")
+    assert 'href="../../research/coffee-price-index/" aria-current="true"' in html_of(
+        built, "research/coffee-price-index/"
+    )
+
+
+def test_404_page_has_root_relative_recovery_links_and_stays_out_of_sitemap(built, tmp_path):
+    html = (built / "404.html").read_text()
+    assert "<title>Page not found · registry.coffee</title>" in html
+    assert '<h1 class="serif">Page not found</h1>' in html
+    assert '<meta name="robots" content="noindex">' in html
+    assert "<main>" in html and "404" not in html.split("<main>")[1]
+    for href in ('href="/"', 'href="/catalog/"', 'href="/origins/"', 'href="/roasters/"'):
+        assert href in html
+    assert "404.html" not in (built / "sitemap.xml").read_text()
+    # A thin release omits hubs that were not built.
+    thin = build(tmp_path / "thin", coffees(3, 2, origin_country="Kenya"))
+    thin_404 = (thin / "404.html").read_text()
+    assert 'href="/catalog/"' in thin_404 and 'href="/origins/"' not in thin_404
+
+
+def test_browse_and_research_pages_emit_usage_beacons_and_click_out_markers(tmp_path, monkeypatch):
+    collector = "https://registry-coffee-usage-123456789012.us-central1.run.app"
+    monkeypatch.setattr("coffeedata.beacon.collector_url", lambda *a, **kw: collector)
+    out = build(
+        tmp_path,
+        [
+            *coffees(35, 12, origin_country="Ethiopia", process="washed", price_per_100g=5.0),
+            *coffees(35, 12, origin_country="Kenya", process="washed", price_per_100g=7.0),
+        ],
+    )
+    origin_html = html_of(out, "origins/ethiopia/")
+    roaster_html = html_of(out, "roasters/michigan/")
+    report_html = html_of(out, "research/coffee-price-index/")
+    assert '"surface": "browse"' in origin_html and f'"url": "{collector}/e"' in origin_html
+    assert f"connect-src 'self' {collector};" in origin_html
+    assert "data-out data-roaster=" in origin_html and "data-coffee=" in origin_html
+    assert "data-out data-roaster=" in roaster_html
+    assert '"surface": "research"' in report_html and f'"url": "{collector}/e"' in report_html
+    assert f"connect-src 'self' {collector};" in report_html
+    assert "<main>" in (out / "index.html").read_text()

@@ -22,7 +22,7 @@ from datetime import date
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from jinja2 import Environment
 
@@ -99,6 +99,12 @@ def origin_slug(iso_name: str) -> str:
 def sort_key(name: str | None) -> str:
     """A to Z whatever the case or accents."""
     return unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode().casefold()
+
+
+def catalog_url(**params: str | None) -> str:
+    """A link to the catalog pre-filtered to this page's slice."""
+    query = urlencode([(k, v) for k, v in params.items() if v])
+    return f"catalog/?{query}" if query else "catalog/"
 
 
 def long_date(day: object) -> str:
@@ -350,6 +356,7 @@ def origin_page(pages: Pages, iso: str) -> dict:
         ),
         "stated": (len(stated), percent(len(stated), f["in_stock"])),
         "table": coffee_table(origin.rows, pages.release),
+        "catalog_url": catalog_url(origin=origin.name),
         "origin": origin,
         "process": None,
         "near": neighbours(pages.origin_pages, iso),
@@ -374,6 +381,7 @@ def process_page(pages: Pages, iso: str, process: str) -> dict:
         "crumbs": [("Origins", "origins/"), (origin.name, origin.path), (process.capitalize(), group.path)],
         "about": {"@type": "Country", "name": origin.name},
         "table": coffee_table(group.rows, pages.release),
+        "catalog_url": catalog_url(origin=origin.name, process=process),
         "origin": origin,
         "process": process,
         "siblings": [g for (o, p), g in pages.process_pages.items() if o == iso and p != process],
@@ -437,6 +445,7 @@ def coffees_page(pages: Pages, group: Group, **page) -> dict:
         "origins": origin_mix(pages, group.rows),
         "flavors": flavor_mix(pages, group.rows, page.pop("flavor", "")),
         "table": coffee_table(group.rows, pages.release),
+        "catalog_url": catalog_url(),
         "single": False,
     } | page
 
@@ -450,6 +459,7 @@ def by_process_page(pages: Pages, process: str) -> dict:
         title=f"{group.name} process coffee from US roasters",
         what=f"single-origin coffees counted as {process},",
         partial=GROUPED.get(process),
+        catalog_url=catalog_url(process=process),
         crumbs=[("Processes", "processes/"), (group.name, group.path)],
         near=[g for p, g in pages.processes.items() if p != process],
         single=True,  # as the home page's process chart counts them
@@ -481,6 +491,7 @@ def flavor_page(pages: Pages, slug: str) -> dict:
         partial=f"These coffees have “{group.name}” as a tasting note of its own, not only as part of a longer one."
         " Some may be flavored coffees, so check the roaster’s page.",
         describe="The roasters’ own words. Some may be flavored.",
+        catalog_url=catalog_url(q=group.name),
         flavor=slug,
         crumbs=[("Flavors", "flavors/"), (group.name.capitalize(), group.path)],
         near=related_flavors(pages, slug),
@@ -524,6 +535,8 @@ def place_page(pages: Pages, place: Group, **page) -> dict:
 def city_page(pages: Pages, code: str, slug: str) -> dict:
     city, state = pages.city_pages[code, slug], pages.state_pages[code]
     name = city.name.removesuffix(f", {state.name}")
+    # The catalog's search reads a state's name as the state, and that name with "City" after it as the city.
+    search = f"{name} City" if name in site.STATE_TITLES.values() else name
     return place_page(
         pages,
         city,
@@ -532,8 +545,8 @@ def city_page(pages: Pages, code: str, slug: str) -> dict:
         crumbs=[("Roasters", "roasters/"), (state.name, state.path), (name, city.path)],
         about={"@type": "City", "name": name, "containedInPlace": {"@type": "State", "name": state.name}},
         state=state,
-        # The catalog's search reads a state's name as the state, and that name with "City" after it as the city.
-        search=f"{name} City" if name in site.STATE_TITLES.values() else name,
+        search=search,
+        catalog_url=catalog_url(state=code, q=search),
         near=[state, *(g for (c, s), g in pages.city_pages.items() if c == code and s != slug)],
     )
 
@@ -548,6 +561,7 @@ def state_page(pages: Pages, code: str) -> dict:
         crumbs=[("Roasters", "roasters/"), (state.name, state.path)],
         about={"@type": "State", "name": state.name},
         state=state,
+        catalog_url=catalog_url(state=code),
         cities=[g for (c, _), g in pages.city_pages.items() if c == code],
         near=neighbours(pages.state_pages, code),
     )
@@ -734,7 +748,14 @@ DESCRIPTIONS = {
 }
 
 
-def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environment) -> dict[str, str]:
+def write(
+    out: Path,
+    release: dict,
+    rows: list[dict],
+    link: dict,
+    env: Environment,
+    collector: str | None = None,
+) -> dict[str, str]:
     """Write every page the release supports, the price reports included, and remove the ones it no longer does.
     Returns each page's path and date, for the sitemap and the links to them."""
     for folder in FOLDERS:
@@ -742,7 +763,8 @@ def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environme
     day = release.get("release_run_date") or ""
     pages = Pages(rows if day and release.get("release_build_id") else [], day)
     todo = plan(pages)
-    reports = research.write(out, release, rows, link, env, linked=todo)
+    reports = research.write(out, release, rows, link, env, linked=todo, collector=collector)
+    all_pages = reports | dict.fromkeys(todo, day)
     home = str(link["site"])
     coverage = {
         "in_stock": len(in_stock(pages.listed)),
@@ -753,12 +775,16 @@ def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environme
         "single_sold_out": facts(pages.single)["sold_out_share"],
         "sold_out": facts(pages.listed)["sold_out_share"],
     }
+    page_usage = site.usage("browse", release, collector)
     for path, build_page in todo.items():
         page = build_page()
         page["description"] = (
             f"{page['lead']}, as of {long_date(day)}. {page.get('describe') or DESCRIPTIONS[page['template']]}"
         )
         url = f"{home}/{path}"
+        section = (
+            "origins" if path.startswith("origins/") else "roasters" if path.startswith("roasters/") else ""
+        )
         html = env.get_template(page["template"]).render(
             **page,
             url=url,
@@ -769,8 +795,12 @@ def write(out: Path, release: dict, rows: list[dict], link: dict, env: Environme
             coverage=coverage,
             reports=reports,
             written=todo,
+            pages=all_pages,
+            nav=section,
+            nav_exact=path in ("origins/", "roasters/"),
+            usage=page_usage,
             jsonld=site.jsonld_script(jsonld(page, url, day, home)),
         )
         (out / path).mkdir(parents=True, exist_ok=True)
-        (out / path / "index.html").write_text(site.with_csp(html))
-    return reports | dict.fromkeys(todo, day)
+        (out / path / "index.html").write_text(site.with_csp(html, collector))
+    return all_pages

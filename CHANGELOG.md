@@ -18,6 +18,11 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- Browse and research follow-ups: top-level `Origins`, `Roasters`, and `Research` links in the nav when present in a
+  release (with exact-page vs active-section `aria-current`), pre-filtered `/catalog/?...` deep links hydrated via
+  `URLSearchParams` and synced with `replaceState`, a plain `404.html` with root-relative recovery links, anonymous
+  usage counting (`browse` and `research` surfaces) with click-out markers on generated pages, and a `<main>` landmark
+  and sample-aligned wording on the home page.
 - Pages for a coffee origin, an origin and process, a process, a roast, a flavor, and the roasters of a state and
   a city, with a hub for each kind (`/origins/`, `/processes/`, `/roasts/`, `/flavors/`, `/roasters/`), and three price reports under `/research/` (`browse.py`, `research.py`). They are generated from the served release with
   the site's own definitions of what is in stock and what is a single origin, exist only where there are enough

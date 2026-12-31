@@ -360,7 +360,43 @@ footer { margin-top: 28px; color: var(--text-muted); font-size: 12px; }
     let text = summary(terms, byPlace);
     if (hits.length && ORDER[sort]) text += " " + ORDER[sort] + (unpriced ? " " + n(unpriced, "with no price is listed last.", "with no price are listed last.") : "");
     $("count").textContent = text;
+    syncUrl();
     clearTimeout(still); still = setTimeout(settle, 2000);
+  }
+
+  // Filter state in the address bar (?origin=Ethiopia&process=washed&state=MI&q=...&stock=all&sort=asc): browse pages
+  // link straight into a filtered view, and filter changes update the URL with replaceState so Back returns cleanly.
+  // Any unrelated query parameters (such as non-filter params kept after utm_* stripping) and location.hash stay intact.
+  function syncUrl() {
+    const p = new URLSearchParams(location.search);
+    const vals = {
+      q: $("q").value.trim(),
+      origin: $("origin").value,
+      process: $("process").value,
+      state: $("state").value,
+      stock: $("stock").checked ? "" : "all",
+      sort: $("sort").value === "roaster" ? "" : $("sort").value,
+    };
+    for (const [k, v] of Object.entries(vals)) if (v) p.set(k, v); else p.delete(k);
+    const s = p.toString();
+    const want = location.pathname + (s ? "?" + s : "") + location.hash;
+    if (want !== location.pathname + location.search + location.hash) {
+      try { history.replaceState(history.state, "", want); } catch (e) {}
+    }
+  }
+  function hydrate() {
+    const p = new URLSearchParams(location.search);
+    const pick = (id, raw) => {
+      if (!raw) return;
+      const el = $(id);
+      if ([...el.options].some(o => o.value === raw)) el.value = raw;
+    };
+    if (p.has("q")) $("q").value = p.get("q").slice(0, 100);
+    pick("origin", p.get("origin"));
+    pick("process", p.get("process"));
+    pick("state", (p.get("state") || "").toUpperCase());
+    if (p.get("stock") === "all") $("stock").checked = false;
+    pick("sort", p.get("sort"));
   }
 
   // What was searched and filtered, counted once the results settle (2 s untouched, a result clicked or the page
@@ -431,7 +467,9 @@ footer { margin-top: 28px; color: var(--text-muted); font-size: 12px; }
     fill("origin", distinct("origin_country")); fill("process", distinct("process"));
     // The roasters' states by name; render() writes each option's name and count.
     fill("state", distinct("roaster_state").filter(v => STATES[v]).sort((a, b) => STATES[a].localeCompare(STATES[b])));
+    hydrate();
     ready = true;
+    lastSearch = $("q").value.trim().slice(0, 100);
     lastFilters = JSON.stringify(filters());  // the filters as the page opens aren't a choice
     render();
     const again = $("retry"); if (document.activeElement === again) $("q").focus(); again.hidden = true;

@@ -15,7 +15,7 @@
 </section>{% endif %}
 <section>
   {{ f.coffees(table, ["origin"] if crumbs[0][1] == "processes/" else ["process"] if crumbs[0][1] == "decaf/" and single else ["origin", "process"]) }}
-  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread. <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee.</p>
+  <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread. <a href="{{ root }}{{ catalog_url }}">{{ "Open these in the catalog" if catalog_url != "catalog/" else "Open the catalog" }}</a> to search and sort every coffee.</p>
 </section>
 {{ f.limits(coverage) }}
 <section>

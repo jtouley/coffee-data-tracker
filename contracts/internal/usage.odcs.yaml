@@ -4,7 +4,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-internal-usage
-version: 1.1.0
+version: 1.2.0
 name: Coffee Data internal usage contract
 status: active
 domain: coffee
@@ -49,11 +49,13 @@ schema:
   - name: surface
     logicalType: string
     physicalType: string
-    description: 'Where it happened: a site page (landing, catalog, privacy, terms, bot) or the app (app_search: the bag
-      page''s catalog search; app_coffee: a coffee page''s Shop link).'
+    description: 'Where it happened: a site page (landing, catalog, browse, research, privacy, terms, bot) or the app
+      (app_search: the bag page''s catalog search; app_coffee: a coffee page''s Shop link).'
     enum:
     - value: landing
     - value: catalog
+    - value: browse
+    - value: research
     - value: privacy
     - value: terms
     - value: bot

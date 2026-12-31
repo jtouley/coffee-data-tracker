@@ -53,7 +53,7 @@ NEW = {"coffee_id": "northside.coffee:windy-city-espresso", "roaster_id": "north
 FIELDS = {"event", "surface", "event_id", "release", "device", "query", "cities", "states", "origin", "process", "state",
           "in_stock", "sort", "results_n", "zero_results", "roaster_id", "coffee_id", "rank", "entry", "referrer",
           "utm_source", "utm_medium", "utm_campaign", "webdriver"}  # fmt: skip
-SURFACES = {"landing", "catalog", "privacy", "terms", "bot", "app_search", "app_coffee"}
+SURFACES = {"landing", "catalog", "browse", "research", "privacy", "terms", "bot", "app_search", "app_coffee"}
 CLICK = ("roaster_id", "coffee_id", "rank")
 # contracts/internal/usage-wire.schema.json's patterns (#167)
 UUID4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"

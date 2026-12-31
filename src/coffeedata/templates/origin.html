@@ -21,7 +21,7 @@
 <section>
   {{ f.coffees(table, [] if process else ["process"]) }}
   <p class="note">A blank price: no available bag from 150 g to 2.5 kg with a weight we can read, or a price that looks misread.
-    <a href="{{ root }}catalog/">Open the catalog</a> to search and sort every coffee: choose {{ origin.name }} under Origin{% if process %} and {{ process }} under Process{% endif %}. It also lists blends that name {{ origin.name }}, which this page leaves out.</p>
+    <a href="{{ root }}{{ catalog_url }}">Open these in the catalog</a> to search and sort every {{ origin.name }}{% if process %} {{ process }}{% endif %} coffee, including blends that name {{ origin.name }}.</p>
 </section>
 {{ f.limits(coverage) }}
 <section>
