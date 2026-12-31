@@ -611,8 +611,11 @@ def test_nav_marks_exact_hub_vs_active_section(built):
     assert 'href="../../origins/" aria-current="true"' in html_of(built, "origins/ethiopia/")
     assert 'href="../roasters/" aria-current="page"' in html_of(built, "roasters/")
     assert 'href="../../roasters/" aria-current="true"' in html_of(built, "roasters/michigan/")
-    assert 'href="../../research/coffee-price-index/" aria-current="true"' in html_of(
+    assert 'href="../../research/coffee-price-index/" aria-current="page"' in html_of(
         built, "research/coffee-price-index/"
+    )
+    assert 'href="../../research/coffee-price-index/" aria-current="true"' in html_of(
+        built, "research/cost-per-espresso/"
     )
 
 
@@ -624,6 +627,9 @@ def test_404_page_has_root_relative_recovery_links_and_stays_out_of_sitemap(buil
     assert "<main>" in html and "404" not in html.split("<main>")[1]
     for href in ('href="/"', 'href="/catalog/"', 'href="/origins/"', 'href="/roasters/"'):
         assert href in html
+    for href in re.findall(r'href="(/[^"]*)"', html):
+        target = built / href.lstrip("/")
+        assert (target / "index.html").is_file() or target.is_file(), href
     assert "404.html" not in (built / "sitemap.xml").read_text()
     # A thin release omits hubs that were not built.
     thin = build(tmp_path / "thin", coffees(3, 2, origin_country="Kenya"))

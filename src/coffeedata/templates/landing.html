@@ -225,7 +225,7 @@ footer p { margin: 0 0 8px; max-width: 46em; }
           <div class="meta">{{ c.roaster_name }}{% if c.origin_country %} · {{ c.origin_country }}{% endif %}{% if c.process %} · {{ c.process }}{% endif %}</div></div>
           <span class="price">{% if c.price_per_100g %}${{ "%.2f"|format(c.price_per_100g) }}/100 g{% endif %}</span></li>{% endfor %}
       </ul>
-      {% else %}<p class="empty">Nothing new since each roaster's previous run.</p>{% endif %}
+      {% else %}<p class="empty">Nothing first seen since each roaster's previous run.</p>{% endif %}
     </div>
   </div>
   {% include "_explore.html" %}

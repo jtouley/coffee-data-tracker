@@ -27,12 +27,14 @@ footer { color: var(--text-muted); font-size: 13px; padding: 24px 0 48px; border
   <h1 class="serif">Page not found</h1>
   <p>If you typed or pasted the web address, check that it is complete.</p>
   <p>Pages for individual origins, flavors, and cities are built each week and removed when too few coffees or roasters remain in stock. Those coffees stay searchable in the catalog.</p>
+  {%- set _pages = pages or {} -%}
+  {%- set _research = "research/coffee-price-index/" if "research/coffee-price-index/" in _pages else ("research/cost-per-espresso/" if "research/cost-per-espresso/" in _pages else ("research/ethiopia-vs-kenya/" if "research/ethiopia-vs-kenya/" in _pages else "")) -%}
   <ul class="links" aria-label="Where to go next">
     <li><a href="/">Home</a></li>
     <li><a href="/catalog/">Browse the catalog</a></li>
-    {% if "origins/" in (pages or {}) %}<li><a href="/origins/">Coffee by origin</a></li>{% endif %}
-    {% if "roasters/" in (pages or {}) %}<li><a href="/roasters/">Roasters by state</a></li>{% endif %}
-    {% if "research/coffee-price-index/" in (pages or {}) %}<li><a href="/research/coffee-price-index/">Coffee price index</a></li>{% endif %}
+    {% if "origins/" in _pages %}<li><a href="/origins/">Coffee by origin</a></li>{% endif %}
+    {% if "roasters/" in _pages %}<li><a href="/roasters/">Roasters by state</a></li>{% endif %}
+    {% if _research %}<li><a href="/{{ _research }}">Research</a></li>{% endif %}
   </ul>
 </main>
 <footer>

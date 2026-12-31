@@ -165,6 +165,7 @@ def write(
     template = env.get_template("research.html")
     dates = {f"research/{slug}/": day for slug in pages}
     nav_pages = {p: day for p in ("origins/", "roasters/") if p in linked} | dates
+    nav_research = next((f"research/{s}/" for s in SLUGS if s in pages), "")
     for slug, report in pages.items():
         path = f"research/{slug}/"
         url = f"{link['site']}/{path}"
@@ -178,7 +179,7 @@ def write(
             links=link,
             pages=nav_pages,
             nav="research",
-            nav_exact=False,
+            nav_exact=path == nav_research,
             usage=site.usage("research", release, collector),
             origins=[(name, path) for name, path in report.get("origins", ()) if path in linked],
             related={k: v["title"] for k, v in pages.items() if k != slug},
