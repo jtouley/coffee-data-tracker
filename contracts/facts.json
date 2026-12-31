@@ -5542,7 +5542,7 @@
   },
   {
    "id": "coffee-data-internal-usage",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "path": "contracts/internal/usage.odcs.yaml",
    "name": "Coffee Data internal usage contract",
    "description": {
@@ -5624,7 +5624,7 @@
       {
        "name": "surface",
        "type": "VARCHAR",
-       "description": "Where it happened: a site page (landing, catalog, privacy, terms, bot) or the app (app_search: the bag page's catalog search; app_coffee: a coffee page's Shop link).",
+       "description": "Where it happened: a site page (landing, catalog, browse, research, privacy, terms, bot) or the app (app_search: the bag page's catalog search; app_coffee: a coffee page's Shop link).",
        "required": false,
        "unique": false,
        "references": [],
@@ -5634,6 +5634,12 @@
         },
         {
          "value": "catalog"
+        },
+        {
+         "value": "browse"
+        },
+        {
+         "value": "research"
         },
         {
          "value": "privacy"

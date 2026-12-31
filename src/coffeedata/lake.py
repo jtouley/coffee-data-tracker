@@ -895,7 +895,17 @@ SCHEMAS["importer_raw"] = pa.schema(
 # Surfaces: the site's pages, and the app's two (the bag page's catalog search, the coffee page's Shop link).
 USAGE_VALUES: dict[str, tuple[str, ...]] = {
     "event": ("page_view", "search", "filter_state", "click_out"),
-    "surface": ("landing", "catalog", "privacy", "terms", "bot", "app_search", "app_coffee"),
+    "surface": (
+        "landing",
+        "catalog",
+        "browse",
+        "research",
+        "privacy",
+        "terms",
+        "bot",
+        "app_search",
+        "app_coffee",
+    ),
     "device": ("phone", "desktop"),
     "sort": ("roaster", "asc", "desc"),  # the catalog's Sort select
     "source": ("utm", "referrer", "direct", "internal"),

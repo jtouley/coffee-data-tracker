@@ -9,7 +9,7 @@ models:
     materialized: ephemeral
   meta:
     contract: stg_usage_kept_copies
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: event_id
     data_type: varchar
@@ -31,8 +31,8 @@ models:
       to a roaster's or coffee's store).
   - name: surface
     data_type: varchar
-    description: 'Where it happened: a site page (landing, catalog, privacy, terms, bot) or the app (app_search:
-      the bag page''s catalog search; app_coffee: a coffee page''s Shop link).'
+    description: 'Where it happened: a site page (landing, catalog, browse, research, privacy, terms,
+      bot) or the app (app_search: the bag page''s catalog search; app_coffee: a coffee page''s Shop link).'
   - name: release
     data_type: varchar
     description: The catalog build the page was showing (its build id); null in the app.
@@ -128,7 +128,8 @@ models:
       description: Every surface is one the contract lists; another is new, to review.
       arguments:
         measure_sql: select count(*) FILTER (WHERE "surface" IS NOT NULL AND "surface" NOT IN ('landing',
-          'catalog', 'privacy', 'terms', 'bot', 'app_search', 'app_coffee')) from {object}
+          'catalog', 'browse', 'research', 'privacy', 'terms', 'bot', 'app_search', 'app_coffee')) from
+          {object}
         condition: value = 0.0
         nothing_to_judge: false
       config:

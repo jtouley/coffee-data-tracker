@@ -1,12 +1,22 @@
-{# The site's nav, shared by the launch page, the catalog and the legal pages. `root` is the path back to the site
-   root from the page ("" or "../"); `page` marks the current page. Catalog and Sign in stay visible on phones. #}
+{# The site's nav, shared by the launch page, the catalog, the generated pages, 404 and the legal pages. `root` is the
+   path back to the site root ("" or "../" or "/"); `page` marks the current page; `nav` and `nav_exact` mark an active
+   section whose hub exists in `pages`. Catalog and Sign in stay visible on phones. -#}
+{%- set _pages = pages if pages is defined and pages else {} -%}
+{%- set _research = "research/coffee-price-index/" if "research/coffee-price-index/" in _pages else ("research/cost-per-espresso/" if "research/cost-per-espresso/" in _pages else ("research/ethiopia-vs-kenya/" if "research/ethiopia-vs-kenya/" in _pages else "")) -%}
 <nav aria-label="registry.coffee">
   <a class="mark-word serif" href="{{ root or './' }}"{% if page == "home" %} aria-current="page"{% endif %}>registry<span class="dot">.</span>coffee</a>
   <div class="right">
-    <a href="{{ root }}{{ links.catalog }}"{% if page == "catalog" %} aria-current="page"{% endif %}>Catalog</a>
-    {% if links.dataset %}<a class="hide-sm" href="{{ links.dataset }}">Dataset</a>{% endif %}
-    <a class="hide-sm" href="{{ links.repo }}">GitHub</a>
-    <a href="{{ links.signin }}">Sign in</a>
-    <button class="theme" id="theme" type="button" aria-pressed="false">Dark</button>
+    <div class="nav-links">
+      <a href="{{ root }}{{ links.catalog }}"{% if page == "catalog" %} aria-current="page"{% endif %}>Catalog</a>
+      {% if "origins/" in _pages %}<a href="{{ root }}origins/"{% if nav == "origins" %} aria-current="{{ 'page' if nav_exact else 'true' }}"{% endif %}>Origins</a>{% endif %}
+      {% if "roasters/" in _pages %}<a href="{{ root }}roasters/"{% if nav == "roasters" %} aria-current="{{ 'page' if nav_exact else 'true' }}"{% endif %}>Roasters</a>{% endif %}
+      {% if _research %}<a href="{{ root }}{{ _research }}"{% if nav == "research" %} aria-current="{{ 'page' if nav_exact else 'true' }}"{% endif %}>Research</a>{% endif %}
+      {% if links.dataset %}<a class="hide-sm" href="{{ links.dataset }}">Dataset</a>{% endif %}
+      <a class="hide-sm" href="{{ links.repo }}">GitHub</a>
+    </div>
+    <div class="nav-util">
+      <a href="{{ links.signin }}">Sign in</a>
+      <button class="theme" id="theme" type="button" aria-pressed="false">Dark</button>
+    </div>
   </div>
 </nav>

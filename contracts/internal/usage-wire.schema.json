@@ -242,6 +242,8 @@
           "enum": [
             "landing",
             "catalog",
+            "browse",
+            "research",
             "privacy",
             "terms",
             "bot",

@@ -583,7 +583,7 @@ def build(db: Path, out: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     link = links()
     jsonld = jsonld_script(dataset_jsonld(release, link))
-    pages = browse.write(out, release, catalog, link, env)
+    pages = browse.write(out, release, catalog, link, env, collector=collector)
     landing = env.get_template("landing.html").render(
         totals=totals,
         registry=sum(coverage["registry"].values()),
@@ -601,6 +601,8 @@ def build(db: Path, out: Path) -> Path:
         usage=usage("landing", release, collector),
     )
     (out / "index.html").write_text(with_csp(landing, collector))
+    not_found = env.get_template("404.html").render(links=link, pages=pages)
+    (out / "404.html").write_text(with_csp(not_found, None))
     copy_static(out)
     updated = legal_updated()
     legal = {
@@ -608,6 +610,7 @@ def build(db: Path, out: Path) -> Path:
         "updated": updated,
         "contact": support_email(),
         "governing_state": os.environ.get("GOVERNING_STATE") or "Michigan",
+        "pages": pages,
     }
     for page in ("privacy", "terms"):
         (out / page).mkdir(exist_ok=True)
@@ -616,7 +619,7 @@ def build(db: Path, out: Path) -> Path:
     # The Play deletion URL must work without an account or the app. No usage collection here.
     (out / "delete-account").mkdir(exist_ok=True)
     deletion = env.get_template("delete-account.html").render(
-        links=link, updated="December 19, 2026", contact=support_email(), usage=usage("privacy")
+        links=link, updated="December 19, 2026", contact=support_email(), pages=pages, usage=usage("privacy")
     )
     (out / "delete-account" / "index.html").write_text(with_csp(deletion, None))
     # /bot: the page RegistryCoffeeBot's User-Agent links to (who we are, what we crawl, how to opt out)

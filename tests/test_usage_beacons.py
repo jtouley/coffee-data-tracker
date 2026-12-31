@@ -146,7 +146,7 @@ def test_every_site_page_counts_with_its_own_surface(tmp_path):
         # Hashed into the page's CSP like its other inline script.
         csp = re.search(r"script-src ([^;]*);", site.with_csp(html, COLLECTOR)).group(1)
         assert len(csp.split()) == 1 and csp.startswith("'sha256-")
-    for page in ("index", "landing"):
+    for page in ("index", "landing", "_page", "research"):
         assert '{% include "_usage.js" %}' in (ROOT / f"src/coffeedata/templates/{page}.html").read_text()
 
 

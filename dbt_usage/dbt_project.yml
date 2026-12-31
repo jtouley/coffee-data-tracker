@@ -27,7 +27,7 @@ vars:
   # The coded columns' values: the collector's (lake.USAGE_VALUES, contract usage 1.0.0). A new one is added there
   # first, then here; tests/test_usage_dbt.py fails while the two differ.
   usage_events: ["page_view", "search", "filter_state", "click_out"]
-  usage_surfaces: ["landing", "catalog", "privacy", "terms", "bot", "app_search", "app_coffee"]
+  usage_surfaces: ["landing", "catalog", "browse", "research", "privacy", "terms", "bot", "app_search", "app_coffee"]
   usage_devices: ["phone", "desktop"]
   usage_sorts: ["roaster", "asc", "desc"]
   usage_sources_kinds: ["utm", "referrer", "direct", "internal"]

@@ -281,6 +281,26 @@ async function open(browser, viewport, scheme, errors, slow = 0, fail = []) {
     assert.deepEqual(order, [["fbtn", "Filters"], ["sort", "Sort"], ["origin", "Origin"], ["process", "Process"], ["state", "Roaster state (number of roasters)"], ["stock", "In stock"]]);
     await context.close();
 
+    // Deep-linked URL parameters hydrate controls, sanitize invalid filter values without dropping unrelated params,
+    // keep the mobile filter panel collapsed (since #fon summarizes active filters), and sync changes via replaceState.
+    {
+      const { context, page } = await open(browser, { width: 390, height: 844 }, "light", errors);
+      await page.goto(`${site}/catalog/?origin=Ethiopia&process=natural&state=mi&q=cherry&sort=bogus&keep=1#top`);
+      await loaded(page);
+      assert.equal(await page.inputValue("#origin"), "Ethiopia");
+      assert.equal(await page.inputValue("#process"), "natural");
+      assert.equal(await page.inputValue("#state"), "MI");
+      assert.equal(await page.inputValue("#q"), "cherry");
+      assert.equal(await page.inputValue("#sort"), "roaster");
+      assert.equal(await page.getAttribute("#fbtn", "aria-expanded"), "false");
+      assert.equal(await page.textContent("#fbtn"), "Filters · Ethiopia, natural, Michigan");
+      assert.match(await page.textContent("#count"), /^10 coffees matching “cherry” from 1 Michigan roaster\./);
+      const urlAfter = await page.evaluate(() => location.search + location.hash);
+      assert.ok(urlAfter.includes("keep=1") && urlAfter.endsWith("#top") && !urlAfter.includes("bogus"), urlAfter);
+      assert.ok(urlAfter.includes("state=MI") && urlAfter.includes("process=natural"), urlAfter);
+      await context.close();
+    }
+
     // Each width and theme: the roaster's column on desktop, no sideways scroll (the charts' grid scrolled 16 px at
     // 320 px), chart text at 12 px or more, axe, a screenshot.
     for (const [tag, viewport] of [["320", { width: 320, height: 720 }], ["390", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }],
