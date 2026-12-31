@@ -1,11 +1,16 @@
 """Build the dbt project over a synthetic lake and check the derived history (the same SQL the weekly run uses)."""
 
+import copy
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Sequence
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -21,46 +26,144 @@ FIX = Path(__file__).parent / "fixtures"
 # Every model of the private importers project, which only its own database file may hold.
 PRIVATE_MODELS = {p.stem for p in (ROOT / "dbt_importers/models").rglob("*") if p.suffix in (".sql", ".py")}
 pytestmark = needs_dbt
+_IN_PROCESS_COMMANDS = frozenset({"build", "run", "test"})
+_PARSED_MANIFEST = None
 
 
-def run_dbt(lake, tmp_path, *args, build_id="", served="", **extra_vars):
-    """dbt over a lake as covenant runs it: the lake's folders are its files, and the build's id is in the
-    environment, with the folder of what is served now (lakehelp.served_now), if anything is."""
-    return subprocess.run(
-        [
-            "dbt",
-            *args,
+@contextmanager
+def _temp_env(overrides: dict[str, str]):
+    old = {k: os.environ.get(k) for k in overrides}
+    os.environ.update(overrides)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _invoke_dbt(args: list[str], env: dict[str, str], manifest=None):
+    """Run dbt in-process via dbtRunner, capturing log lines and closing DuckDB connections on exit."""
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+    from dbt.cli.main import dbtRunner
+
+    lines: list[str] = []
+
+    def _capture(event) -> None:
+        msg = getattr(event.info, "msg", "")
+        if msg:
+            lines.append(msg)
+
+    buf_out, buf_err = io.StringIO(), io.StringIO()
+    old_cwd = os.getcwd()
+    with _temp_env(env):
+        os.chdir(ROOT)
+        try:
+            with redirect_stdout(buf_out), redirect_stderr(buf_err):
+                res = dbtRunner(manifest=manifest, callbacks=[_capture]).invoke(args)
+        finally:
+            os.chdir(old_cwd)
+            DuckDBConnectionManager.close_all_connections()
+    return res, "\n".join(lines), buf_out.getvalue(), buf_err.getvalue()
+
+
+def _cached_manifest():
+    """Parse dbt/ once per pytest worker with catalog name `coffee` (matching tmp_path / 'coffee.duckdb')."""
+    global _PARSED_MANIFEST
+    if _PARSED_MANIFEST is not None:
+        return _PARSED_MANIFEST
+    with tempfile.TemporaryDirectory() as td:
+        tp = Path(td)
+        env = {
+            "COVENANT_PROJECT": str(ROOT),
+            "COVENANT_STAGED": str(tp / "lake"),
+            "COVENANT_WAREHOUSE": str(tp / "coffee.duckdb"),
+            "COVENANT_BUILD_ID": "",
+            "COVENANT_SERVED": "",
+            "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
+        }
+        args = [
+            "parse",
+            "--no-use-colors",
             "--project-dir",
             "dbt",
             "--profiles-dir",
             "dbt",
             "--vars",
-            json.dumps({"config_dir": str(FIX)} | extra_vars),
+            json.dumps({"config_dir": str(FIX)}),
             "--target-path",
-            str(tmp_path / "target"),
+            str(tp / "target"),
             "--log-path",
-            str(tmp_path / "logs"),
-        ],
-        cwd=ROOT,
-        env=os.environ
-        | {
-            "COVENANT_PROJECT": str(ROOT),
-            "COVENANT_STAGED": str(lake.root),
-            "COVENANT_WAREHOUSE": str(tmp_path / "coffee.duckdb"),
-            "COVENANT_BUILD_ID": build_id,
-            "COVENANT_SERVED": str(served),
-        },  # fmt: skip
-        capture_output=True,
-        text=True,
-    )
+            str(tp / "logs"),
+        ]
+        res, log, out, err = _invoke_dbt(args, env)
+        if not res.success or res.result is None:
+            raise RuntimeError(f"dbt parse failed: {res.exception}\n{log}\n{out}\n{err}")
+        _PARSED_MANIFEST = res.result
+    return _PARSED_MANIFEST
 
 
-def build(lake, tmp_path, check=True, **extra_vars):
+def run_dbt(lake, tmp_path, *args, build_id="", served="", **extra_vars):
+    """dbt over a lake as covenant runs it: the lake's folders are its files, and the build's id is in the
+    environment, with the folder of what is served now (lakehelp.served_now), if anything is."""
+    cli_args = [
+        *args,
+        "--no-use-colors",
+        "--project-dir",
+        "dbt",
+        "--profiles-dir",
+        "dbt",
+        "--vars",
+        json.dumps({"config_dir": str(FIX)} | extra_vars),
+        "--target-path",
+        str(tmp_path / "target"),
+        "--log-path",
+        str(tmp_path / "logs"),
+    ]
+    env = {
+        "COVENANT_PROJECT": str(ROOT),
+        "COVENANT_STAGED": str(lake.root),
+        "COVENANT_WAREHOUSE": str(tmp_path / "coffee.duckdb"),
+        "COVENANT_BUILD_ID": build_id,
+        "COVENANT_SERVED": str(served),
+        "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
+    }
+    if not args or args[0] not in _IN_PROCESS_COMMANDS:
+        return subprocess.run(
+            ["dbt", *cli_args], cwd=ROOT, env=os.environ | env, capture_output=True, text=True
+        )
+    res, log, out, err = _invoke_dbt(cli_args, env, manifest=copy.deepcopy(_cached_manifest()))
+    stdout = "\n".join(part for part in (log, out) if part)
+    stderr = err if not res.exception else f"{err}\n{res.exception}".strip()
+    return subprocess.CompletedProcess(["dbt", *cli_args], 0 if res.success else 1, stdout, stderr)
+
+
+def build(
+    lake, tmp_path, check=True, *, select: str | Sequence[str] | None = None, tests: bool = True, **extra_vars
+):
     db = tmp_path / "coffee.duckdb"
     if db.exists():
         db.unlink()
+    sel = [select] if isinstance(select, str) else list(select or ())
     # Like the weekly build, without dbt's unit tests: test_dbt_unit_tests runs those.
-    r = run_dbt(lake, tmp_path, "build", "--exclude", "resource_type:unit_test", **extra_vars)
+    # Always use `build` (never `run`) so seed dependencies (usps_states, iso_3166_1, ...) load too.
+    cmd = (
+        ["build", "--exclude", "resource_type:unit_test"]
+        if tests
+        else [
+            "build",
+            "--exclude",
+            "resource_type:test",
+            "resource_type:unit_test",
+        ]
+    )
+    if sel:
+        cmd.extend(["--select", *sel])
+        if tests:
+            cmd.extend(["--indirect-selection", "empty"])
+    r = run_dbt(lake, tmp_path, *cmd, **extra_vars)
     if not check:
         return r
     assert r.returncode == 0, r.stdout[-4000:]
@@ -81,7 +184,7 @@ def test_price_events_only_for_coffees_in_dim_coffee(lake, tmp_path):
     run(lake, "2026-10-19", rid, [product("A", 20.0), product("R", 15.0, title="Ethiopia Guji Natural")])
     # R's next version reads as not coffee (a verdict or the rules): dim_coffee drops it, with its history.
     run(lake, "2026-10-26", rid, [product("A", 21.0), product("R", 15.0, coffee=False, title="Guji Mug")])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_coffee", "+fct_price_event"), tests=False)
     assert {r[0] for r in con.execute("select product_id from dim_coffee").fetchall()} == {"A"}
     events = sorted(con.execute("select run_date, coffee_id, event from fct_price_event").fetchall())
     assert events == [
@@ -103,7 +206,8 @@ def test_history_is_derived_from_successful_runs(lake, tmp_path):
     )
     run(lake, "2026-10-26", rid, None)  # failed fetch: must not look like a delisting
     run(lake, "2026-11-02", rid, [product("A", 22.0), product("C", 25.0)])
-    con = build(lake, tmp_path)
+    sel = ("+fct_price_event", "+dim_coffee", "+dim_roaster", "+mart_new_arrivals")
+    con = build(lake, tmp_path, select=sel, tests=False)
 
     events = sorted(
         con.execute(
@@ -131,7 +235,7 @@ def test_history_is_derived_from_successful_runs(lake, tmp_path):
 
     # Re-running a week (another successful batch the same day) changes nothing downstream.
     run(lake, "2026-11-02", rid, [product("A", 22.0), product("C", 25.0)], hour=18)
-    con2 = build(lake, tmp_path)
+    con2 = build(lake, tmp_path, select="+fct_price_event", tests=False)
     assert (
         sorted(
             con2.execute(
@@ -165,14 +269,15 @@ def test_new_snapshot_column_keeps_raw_immutable_and_builds_idempotent(lake, tmp
         cols["fct_price_event"] = "*" if observed else "* exclude (fetched_at)"
         return {m: con.execute(f"select {c} from {m} order by all").fetchall() for m, c in cols.items()}
 
+    sel = ("+dim_coffee", "+public_coffee", "+fct_price_event")
     before = raw()
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=sel, tests=False)
     first, first_unobserved = marts(con), marts(con, observed=False)
     lake_mod.Lake()  # refreshes the local schema file only
-    second = marts(build(lake, tmp_path))
+    second = marts(build(lake, tmp_path, select=sel, tests=False))
     assert raw() == before and first == second  # raw untouched; same lake, same tables
 
-    got = {r[0]: r[1:] for r in build(lake, tmp_path).execute(
+    got = {r[0]: r[1:] for r in build(lake, tmp_path, select="+dim_coffee", tests=False).execute(
         "select product_id, catalog_status, published_at from dim_coffee").fetchall()}  # fmt: skip
     assert got == {"A": ("available", pub), "B": ("delisted", None), "C": ("available", pub)}
 
@@ -187,7 +292,7 @@ def test_new_snapshot_column_keeps_raw_immutable_and_builds_idempotent(lake, tmp
     assert set(before) < set(raw()) and all(raw()[k] == v for k, v in before.items())
     # The latest successful batch of a week wins (a forced re-fetch replaces bad data), so only the time its
     # events were observed moves; every coffee, status, price and event is the same.
-    assert marts(build(lake, tmp_path), observed=False) == first_unobserved
+    assert marts(build(lake, tmp_path, select=sel, tests=False), observed=False) == first_unobserved
 
 
 def test_catalog_status_separates_current_from_back_catalog(lake, tmp_path):
@@ -213,7 +318,7 @@ def test_catalog_status_separates_current_from_back_catalog(lake, tmp_path):
             tagged("SHIPPED", ["preorder-ship-date:2026-10-01"]),  # ship date before this run: a leftover tag
         ],
     )
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_coffee", "+dim_roaster"), tests=False)
     got = dict(con.execute("select product_id, catalog_status from dim_coffee").fetchall())
     assert got == {
         "GONE": "delisted",
@@ -245,7 +350,7 @@ def test_new_arrivals_are_newly_published_not_newly_fetched(lake, tmp_path):
         product("FRESH") | {"published_at": new},  # published after the previous run
         product("UNKNOWN"),  # no publish time (not Shopify): still counts
     ])  # fmt: skip
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+mart_new_arrivals", tests=False)
     assert sorted(r[0] for r in con.execute("select coffee_id from mart_new_arrivals").fetchall()) == [
         f"{rid}:FRESH", f"{rid}:UNKNOWN",
     ]  # fmt: skip
@@ -256,7 +361,7 @@ def test_relisting(lake, tmp_path):
     run(lake, "2026-10-19", rid, [product("A"), product("B")])
     run(lake, "2026-10-26", rid, [product("A")])
     run(lake, "2026-11-02", rid, [product("A"), product("B")])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+fct_price_event", tests=False)
     b = con.execute(
         "select run_date, event from fct_price_event where coffee_id like '%:B' order by 1"
     ).fetchall()
@@ -274,7 +379,9 @@ def test_repeated_variant_ids_in_raw_snapshots(lake, tmp_path):
         p["variants"][0] | {"variant_id": "SKU", "title": t} for t in ("Whole bean", "Drip", "Espresso")
     ]
     run(lake, "2026-10-26", "ikoncoffee.com", [p])
-    con = build(lake, tmp_path)  # fct_price_event's grain test would fail without the staging fix
+    con = build(
+        lake, tmp_path, select="+fct_price_event"
+    )  # fct_price_event's grain test would fail without the staging fix
     assert sorted(con.execute("select variant_id, event from fct_price_event").fetchall()) == [
         ("SKU", "new"),
         ("SKU#1", "new"),
@@ -291,7 +398,7 @@ def test_python_and_dbt_agree_on_roaster_status(lake, tmp_path):
     probe(lake, "2026-11-03", a, status="unreachable")
     probe(lake, "2026-11-04", b, status="http_430", platform="")  # a pause: not counted as probed, in either
     probe(lake, "2026-11-05", b, status="pause_503", platform="")  # a 5xx that asked us to wait: the same
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+dim_roaster", tests=False)
     dbt_status = dict(con.execute("select roaster_id, status from dim_roaster").fetchall())
     current = registry.current(lake, FIX / "roasters.csv")
     py_status = {s.roaster.roaster_id: s.status for s in current}
@@ -324,7 +431,7 @@ def test_python_and_dbt_agree_on_no_catalog_and_platformless_roasters(lake, tmp_
             }
         ],
     )  # never probed: no platform
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+dim_roaster", tests=False)
     dbt_status = dict(con.execute("select roaster_id, status from dim_roaster").fetchall())
     py_status = {s.roaster.roaster_id: s.status for s in registry.current(lake, FIX / "roasters.csv")}
     assert dbt_status == py_status
@@ -355,7 +462,12 @@ def test_one_store_is_one_roaster_in_python_dbt_and_the_public_tables(lake, tmp_
     # Crawled anyway (as before this change), the same products under the second id: still one store.
     run(lake, "2026-11-02", alias, [product("A", 20.0), product("B", 18.0)])
     run(lake, "2026-11-02", main, [product("A", 20.0), product("B", 18.0)])
-    con = build(lake, tmp_path)
+    con = build(
+        lake,
+        tmp_path,
+        select=("+dim_roaster", "+public_roaster", "+public_coffee", "+public_price_event"),
+        tests=False,
+    )
     dbt = {
         r[0]: r[1:]
         for r in con.execute("select roaster_id, status, canonical_roaster_id from dim_roaster").fetchall()
@@ -402,7 +514,11 @@ def test_a_store_keeps_its_alias_through_an_outage_a_week_without_coffee_and_an_
     probe(lake, "2026-10-13", alias, final_host="www.intelligentsia.com")
 
     def check(expected_main_status):
-        con = build(lake, tmp_path)
+        con = build(
+            lake,
+            tmp_path,
+            select=("+public_roasters_unique_by_host", "+roaster_aliases_resolve", "+dim_coffee"),
+        )
         dbt = {r[0]: r[1:] for r in con.execute("select roaster_id, status, canonical_roaster_id from dim_roaster")
                .fetchall()}  # fmt: skip
         py = {s.roaster.roaster_id: (s.status, s.canonical_roaster_id)
@@ -453,7 +569,12 @@ def test_a_stranded_store_warns_and_two_stores_on_a_parked_host_are_two(lake, tm
     for rid in ("counterculturecoffee.com", "anaheimcoffee.com"):
         run(lake, "2026-11-02", rid, [product("B", 18.0)])
         probe(lake, "2026-11-03", rid, final_host="www.hugedomains.com", platform="other")
-    r = build(lake, tmp_path, check=False)
+    r = build(
+        lake,
+        tmp_path,
+        check=False,
+        select=("+stranded_alias_stores", "+public_roasters_unique_by_host"),
+    )
     assert r.returncode == 0, r.stdout[-3000:]
     assert re.search(r"WARN 1 stranded_alias_stores", r.stdout), r.stdout[-3000:]
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
@@ -484,7 +605,7 @@ def test_roaster_status_reads_the_recorded_coffee_count_else_counts_it(lake, tmp
     run(lake, "2026-10-26", HIKER, [product("1"), product("M", coffee=False)], coffees=6)
     run(lake, "2026-11-02", ELT, [product("1"), product("M", coffee=False)], coffees=None)
     run(lake, "2026-11-02", GEAR, gear, coffees=None, adapter="woocommerce")
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_roaster", "+int_fetch_coffees"), tests=False)
     dbt_status = dict(con.execute("select roaster_id, status from dim_roaster").fetchall())
     counted = dict(con.execute("select roaster_id, coffees from int_fetch_coffees").fetchall())
     con.close()
@@ -575,7 +696,7 @@ def test_public_tables_never_carry_an_openstreetmap_value(lake, tmp_path):
     for rid in ("onyxcoffeelab.com", "overture.coffee"):
         probe(lake, "2026-10-18", rid)
         run(lake, "2026-10-19", rid, [product("A")])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+public_values_have_open_provenance", tests=False)
 
     assert con.execute(
         "select roaster_id, roaster_name, city, state from public_roaster order by roaster_id"
@@ -655,7 +776,9 @@ def test_old_and_new_shots_with_equipment_and_bags(lake, tmp_path):
         )
     assert set(SCHEMAS["shots"].names) - {"logged_at", "deleted"} <= set(Shot.model_fields) | {"logged_at"}
 
-    con = build(lake, tmp_path)
+    con = build(
+        lake, tmp_path, select=("+fct_shot", "+mart_dial_in", "+dim_equipment", "+mart_bag"), tests=False
+    )
     rows = {
         r[0]: r[1:]
         for r in con.execute(
@@ -683,7 +806,7 @@ def test_only_old_shot_files_still_build(lake, tmp_path):
     from .lakehelp import old_shot
 
     old_shot(lake, "old1", "2026-10-20", coffee_freetext="x")
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+fct_shot", tests=False)
     assert con.execute("select shot_id, user_id, grinder_id, bag_id from fct_shot").fetchall() == [
         ("old1", "owner", None, None)
     ]
@@ -699,9 +822,22 @@ def test_load_shots_and_stg_shots_keep_the_same_shots(lake, tmp_path):
     old_shot(lake, "plain", "2026-10-20", coffee_freetext="x")
     old_shot(lake, "null_deleted", "2026-10-20", coffee_freetext="x", deleted=None)
     old_shot(lake, "retracted", "2026-10-20", coffee_freetext="x", deleted=True)
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+stg_shots", tests=False)
     in_dbt = sorted(r[0] for r in con.execute("select shot_id from stg_shots").fetchall())
     assert in_dbt == sorted(s.shot_id for s in load_shots(lake)) == ["null_deleted", "plain"]
+
+
+RELEASE_SEL = (
+    "+dim_coffee",
+    "+dim_roaster",
+    "+fct_price_event",
+    "+mart_market",
+    "+mart_new_arrivals",
+    "+public_coffee",
+    "+public_roaster",
+    "+public_price_event",
+    "+public_market_weekly",
+)
 
 
 def test_site_has_no_shots(lake, tmp_path):
@@ -711,7 +847,7 @@ def test_site_has_no_shots(lake, tmp_path):
 
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
     old_shot(lake, "secretshot", "2026-10-20", coffee_freetext="Private Blend", notes="kitchen notes")
-    build(lake, tmp_path).close()
+    build(lake, tmp_path, select=(*RELEASE_SEL, "+fct_shot"), tests=False).close()
     out = site.build(tmp_path / "coffee.duckdb", tmp_path / "site")
     # Every file the site writes (landing, catalog, legal pages, icons): none carries a shot's data. (The landing
     # page does mention that shots can be logged through the MCP server.) Read as bytes: the icons are PNGs.
@@ -731,7 +867,7 @@ def test_site_has_a_launch_page_and_the_catalog_app(lake, tmp_path, monkeypatch)
     evil = product("E") | {"url": "javascript:alert(1)"}
     blend = product("H", title="House Blend Coffee")
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A", price=22.0), product("B"), evil, blend])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=RELEASE_SEL, tests=False)
     # The unsafe link is dropped in the model, so the public tables, exports and MCP server never see it.
     assert con.execute("select url from dim_coffee where title = 'Coffee E Roast'").fetchone() == (None,)
     assert con.execute(
@@ -843,7 +979,15 @@ def test_site_shows_only_the_public_roasters(lake, tmp_path):
         probe(lake, "2026-10-18", rid)
         run(lake, "2026-10-19", rid, [product("A", title=title)])
         run(lake, "2026-10-26", rid, [product("A", 22.0, title=title), product("N", title=f"{title} New")])
-    con = build(lake, tmp_path, build_id="20261027T060000-abcdef", as_of_run="2026-10-26", **ANY_RUN)
+    con = build(
+        lake,
+        tmp_path,
+        select=RELEASE_SEL,
+        tests=False,
+        build_id="20261027T060000-abcdef",
+        as_of_run="2026-10-26",
+        **ANY_RUN,
+    )
     # The OSM-only roaster's coffees are in dim_coffee (the private lake); only public_roaster leaves it out.
     assert (
         con.execute("select count(*) from dim_coffee where roaster_id = 'osmonly.coffee'").fetchone()[0] == 2
@@ -884,7 +1028,15 @@ def test_site_catalog_adds_the_roasters_city_after_mains_columns(lake, tmp_path)
 
     for rid in ("onyxcoffeelab.com", "1802roasters.com"):
         run(lake, "2026-10-19", rid, [product("A"), product("B")])
-    build(lake, tmp_path, build_id="20261020T060000-abcdef", as_of_run="2026-10-19", **ANY_RUN).close()
+    build(
+        lake,
+        tmp_path,
+        select=RELEASE_SEL,
+        tests=False,
+        build_id="20261020T060000-abcdef",
+        as_of_run="2026-10-19",
+        **ANY_RUN,
+    ).close()
     out = tmp_path / "site"
     site.build(tmp_path / "coffee.duckdb", out)
     catalog = json.loads((out / "catalog" / "catalog.json").read_text())
@@ -952,7 +1104,7 @@ def test_the_sites_single_origin_definition_selects_public_market_weeklys_coffee
             }
         ],
     )
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=RELEASE_SEL, tests=False)
     # Each way out is really in the fixture.
     got = {
         r[0]: r[1:]
@@ -998,7 +1150,15 @@ def test_public_export_describes_its_release(lake, tmp_path):
     from coffeedata import public
 
     run(lake, "2026-10-26", "onyxcoffeelab.com", [product("A"), product("B", 18.0)])
-    build(lake, tmp_path, build_id="20261027T060000-abcdef", as_of_run="2026-10-26", **ANY_RUN).close()
+    build(
+        lake,
+        tmp_path,
+        select=RELEASE_SEL,
+        tests=False,
+        build_id="20261027T060000-abcdef",
+        as_of_run="2026-10-26",
+        **ANY_RUN,
+    ).close()
     out = public.export(tmp_path / "coffee.duckdb", str(tmp_path / "public"))
     manifest = json.loads((tmp_path / "public" / "manifest.json").read_text())
     assert manifest["release_build_id"] == out["release_build_id"] == "20261027T060000-abcdef"
@@ -1151,7 +1311,7 @@ def test_a_screen_written_twice_keeps_one_row_and_the_build_passes(lake, tmp_pat
            "status": "ok", "platform": "other", "page_full": False, "page_timeout": False, "home_text": "Hello"}  # fmt: skip
     for batch in ("20261202T070000-aaaaaa", "20261202T071000-bbbbbb"):
         lake.write_partition("screens", "2026-12-02", batch, [row | {"batch_id": batch}])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+screen_scores")
     kept = con.execute("select count(*), min(batch_id) from stg_screens").fetchone()
     assert kept == (1, "20261202T070000-aaaaaa")
     assert con.execute("select count(*) from screen_scores").fetchone() == (1,)
@@ -1176,13 +1336,22 @@ def test_screen_scores_shows_claudes_decision_and_never_applies_it(lake, tmp_pat
     lake.write_partition("screen_verdicts", "2026-12-02", "v1", [
         verdict | {"model": "m", "definition": "d1"},
         verdict | {"model": "m", "definition": "d0", "label": "not_roaster", "reason": "An older prompt."}])  # fmt: skip
-    con = build(lake, tmp_path, screen_verdict_model="m", screen_verdict_definition="d1")
+    con = build(
+        lake,
+        tmp_path,
+        select="+screen_scores",
+        tests=False,
+        screen_verdict_model="m",
+        screen_verdict_definition="d1",
+    )
     row = con.execute(
         "select tier, decided_by, verdict_model, verdict, verdict_reason from screen_scores"
     ).fetchone()
     assert row == ("review", "rules", "m", "roaster_online", "Its own bags.")
     con.close()
-    con = build(lake, tmp_path)  # no model configured: no decision shown
+    con = build(
+        lake, tmp_path, select="+screen_scores", tests=False
+    )  # no model configured: no decision shown
     assert con.execute("select verdict, verdict_model from screen_scores").fetchone() == (None, None)
 
 
@@ -1194,7 +1363,7 @@ def test_dbt_unit_tests(lake, tmp_path):
     hand-written rows, but dbt reads the column types of their inputs from built tables, so a small lake is built
     first."""
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
-    build(lake, tmp_path).close()
+    build(lake, tmp_path, tests=False).close()
     r = run_dbt(lake, tmp_path, "test", "--select", "test_type:unit", "--exclude", "tag:suspected_bug")
     assert r.returncode == 0, r.stdout[-4000:]
     assert "PASS=153 " in r.stdout
@@ -1214,7 +1383,8 @@ def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_pat
     now = {"prefilter": [{"phrase": "apron", "field": "title"}, {"phrase": "linen", "field": "title"}]}
     was = {"prefilter": [{"phrase": "linen", "field": "title"}]}
     path = decisions.write_prefilter(now, was, tmp_path / "prefilter.parquet")
-    con = build(lake, tmp_path, prefilter_path=str(path))
+    sel = ("+dim_coffee", "+product_decisions", "+eval_prefilter_summary")
+    con = build(lake, tmp_path, select=sel, tests=False, prefilter_path=str(path))
     got = dict(con.execute("select title, reason from product_decisions").fetchall())
     assert got["Ethiopia Apron Roast"] == "excluded:keyword:title:apron"
     assert (
@@ -1235,14 +1405,14 @@ def test_keyword_filters_reach_the_build_through_its_snapshot_only(lake, tmp_pat
     # removing the served "linen" gives "Linen Bag Roast" back, as coffee by the rules
     path = decisions.write_prefilter({"prefilter": []}, was, tmp_path / "prefilter.parquet")
     con.close()
-    con = build(lake, tmp_path, prefilter_path=str(path))
+    con = build(lake, tmp_path, select=sel, tests=False, prefilter_path=str(path))
     assert con.execute("select direction, title, is_coffee_after from eval_prefilter").fetchall() == [
         ("restored", "Linen Bag Roast", True)]  # fmt: skip
     assert con.execute("select products, back_in_catalog from eval_prefilter_summary where direction = 'restored'"
                        ).fetchone() == (1, 1)  # fmt: skip
     con.close()
     # no file: no filters, and the summary still says so
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=sel, tests=False)
     assert con.execute(
         "select count(*) from product_decisions where reason like 'excluded:keyword:%'"
     ).fetchone() == (0,)
@@ -1256,7 +1426,7 @@ def test_public_files_are_written_in_key_order(lake, tmp_path):
     for rid in ("onyxcoffeelab.com", "counterculturecoffee.com"):
         run(lake, "2026-10-19", rid, [product("B", 18.0), product("A"), product("C")])
         run(lake, "2026-10-26", rid, [product("C", 25.0), product("A", 22.0), product("D")])
-    build(lake, tmp_path).close()
+    build(lake, tmp_path, select=RELEASE_SEL, tests=False).close()
     first = public.export(tmp_path / "coffee.duckdb", str(tmp_path / "one"))
     public.export(tmp_path / "coffee.duckdb", str(tmp_path / "two"))
     for t in public.PUBLIC_TABLES:
@@ -1311,7 +1481,7 @@ def test_classification_comes_from_the_current_rules_not_the_stored_flag(lake, t
             }
         ],
     )
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_coffee", "+fct_price_event"), tests=False)
     got = dict(con.execute("select product_id, origin_country from dim_coffee").fetchall())
     assert got == {"K": "Kenya", "M": None}
     events = {r[0] for r in con.execute("select coffee_id from fct_price_event").fetchall()}
@@ -1341,7 +1511,7 @@ def test_claudes_extraction_still_overrides_the_rules(lake, tmp_path):
             }
         ],
     )
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+dim_coffee", tests=False)
     assert con.execute("select origin_country, process, enrichment_method from dim_coffee").fetchone() == (
         "Brazil",
         "natural",
@@ -1370,7 +1540,7 @@ def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
 
     lake.write_partition("enrichments", "2026-10-19", "llm1",
                          [llm("B", "Brasil"), llm("C", "Hawaii, Usa"), llm("D", "Colombia, Honduras")])  # fmt: skip
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=RELEASE_SEL, tests=False)
     got = {r[0]: r[1:] for r in con.execute(
         "select product_id, origin_country, origin_country_code, origin_country_raw, origin_region from dim_coffee"
     ).fetchall()}  # fmt: skip
@@ -1417,7 +1587,7 @@ def test_dim_coffee_maps_origins_to_iso(lake, tmp_path):
     # An unmapped spelling warns and is published without a country: it never holds back a release.
     later = llm("A", "Narnia") | {"extracted_at": datetime(2026, 10, 19, 13, tzinfo=UTC)}
     lake.write_partition("enrichments", "2026-10-19", "llm2", [later])
-    con = build(lake, tmp_path / "unmapped")
+    con = build(lake, tmp_path / "unmapped", select=("+dim_coffee", "+origin_countries_are_mapped"))
     assert con.execute(
         "select origin_country, origin_country_code, origin_country_raw from dim_coffee where product_id = 'A'"
     ).fetchone() == (None, None, "Narnia")
@@ -1449,7 +1619,7 @@ def test_dim_coffee_shows_one_spelling_per_origin_region(lake, tmp_path):
          "origin_region": region, "process": "washed", "is_blend": False}
         for pid, (country, region) in regions.items()
     ])  # fmt: skip
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_coffee", "+public_coffee", "+stg_enrichments"), tests=False)
     got = dict(con.execute("select product_id, origin_region from dim_coffee").fetchall())
     assert got == {"S1": "Sul de Minas", "S2": "Sul de Minas", "S3": "Sul de Minas", "S4": "Sul de Minas",
                    # the accented spelling, though more coffees carry the other
@@ -1492,7 +1662,7 @@ def test_wholesale_twins_stay_in_the_data_but_out_of_what_people_browse(lake, tm
         product("GUJI", title="Ethiopia Guji"),
         product("WGUJI", title="Wholesale - 5LB Ethiopia Guji"),  # the same coffee, sold to cafes
     ])  # fmt: skip
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=RELEASE_SEL, tests=False)
     wholesale = dict(
         con.execute("select split_part(coffee_id, ':', 2), is_wholesale from public_coffee").fetchall()
     )
@@ -1559,7 +1729,7 @@ def test_wholesale_twins_count_in_no_weekly_or_roaster_number(lake, tmp_path):
         tagged("OLD", ["Archived"], available=False, title="Colombia Supremo"),
         tagged("WOLD", ["Archived"], available=False, title="Wholesale - 5LB Colombia Supremo"),
     ])  # fmt: skip
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=RELEASE_SEL, tests=False)
     [archived] = con.execute(
         "select coffees_archived from dim_roaster where roaster_id = ?", [rid]
     ).fetchone()
@@ -1581,7 +1751,9 @@ def test_tags_are_decoded_in_the_build_and_kept_raw_in_the_lake(lake, tmp_path):
     mug = product("M", title="Logo Mug", coffee=False) | {"tags": ["Parts &amp; Equipment"]}
     bean = product("K", title="Kenya Kamwangi AA Washed") | {"tags": ["Coffee &gt; Single Origin", "Kenya"]}
     run(lake, "2026-10-19", rid, [mug, bean], coffees=None)
-    con = build(lake, tmp_path)
+    con = build(
+        lake, tmp_path, select=("+dim_coffee", "+int_fetch_product_inputs", "+int_fetch_coffees"), tests=False
+    )
     tags = dict(con.execute("select product_id, tags from int_snapshots").fetchall())
     assert tags == {"M": ["Parts & Equipment"], "K": ["Coffee > Single Origin", "Kenya"]}
     assert con.execute("select product_id from dim_coffee").fetchall() == [("K",)]
@@ -1614,7 +1786,7 @@ def test_a_gear_tag_that_shows_once_decoded_is_gear_to_every_reader(lake, tmp_pa
     gift = product("G", title="Coffee G Roast") | {"tags": ["Gifts &amp; Sets"]}
     bean = product("K", title="Kenya Kamwangi AA Washed") | {"tags": ["Coffee &gt; Single Origin"]}
     run(lake, "2026-10-19", rid, [part, gift, bean], coffees=None)
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+dim_coffee", "+int_fetch_coffees"), tests=False)
     assert con.execute("select product_id from dim_coffee order by 1").fetchall() == [("G",), ("K",)]
     assert con.execute("select coffees from int_fetch_coffees").fetchall() == [(2,)]
     keys = dict(con.execute("select product_id, input_hash from int_snapshots").fetchall())
@@ -1679,7 +1851,7 @@ def test_each_pass_path_guard_fails_on_the_row_it_guards_against(lake, tmp_path)
         {"added_at": datetime(2026, 10, 1, tzinfo=UTC), "source": "osm", "roaster_id": rid, "name": "Onyx",
          "city": "Bentonville", "state": "AR", "locations": 1},
     ])  # fmt: skip
-    build(lake, tmp_path).close()
+    build(lake, tmp_path, tests=False).close()
     db = tmp_path / "coffee.duckdb"
     clean = tmp_path / "clean.duckdb"
     shutil.copy(db, clean)
@@ -1711,7 +1883,12 @@ def test_locations_are_cleaned_once_before_they_are_served(lake, tmp_path):
     for rid in ("counterculturecoffee.com", "stl.example", "onyxcoffeelab.com"):
         probe(lake, "2026-10-18", rid)
         run(lake, "2026-10-19", rid, [product("A")])
-    build(lake, tmp_path).close()
+    build(
+        lake,
+        tmp_path,
+        select=("+public_roaster", "+public_coffee", "+public_values_have_open_provenance"),
+        tests=False,
+    ).close()
     con = duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
     got = con.execute("select roaster_id, city, state from public_roaster order by 1").fetchall()
     raw = con.execute("select roaster_id, city_raw, state_raw, city_match from int_registry "
@@ -1771,7 +1948,7 @@ def test_the_grain_test_fails_on_a_duplicate_key_and_on_a_null_key_part(lake, tm
     _shot(lake, "s1")
     _shot(lake, "s2", rating=5)
     _shot(lake, "s3", coffee_freetext="House Espresso")
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=("+int_runs", "+mart_dial_in", "+mart_market"), tests=False)
     assert con.execute("select key, shots from mart_dial_in where grain = 'coffee' order by key nulls first").fetchall() == [
         (None, 2), ("freetext:house espresso", 1)]  # fmt: skip
     con.close()
@@ -1883,7 +2060,7 @@ def _build_with_a_chain(lake, tmp_path):
         probe(lake, "2026-10-18", rid)
         run(lake, "2026-10-19", rid, [product("A", title=title)])
     return build(lake, tmp_path, config_dir=str(config), build_id="20261020T060000-abcdef", as_of_run="2026-10-19",
-                 **ANY_RUN)  # fmt: skip
+                 select=RELEASE_SEL, tests=False, **ANY_RUN)  # fmt: skip
 
 
 def test_a_chains_coffees_leave_the_market_and_the_site_catalog(lake, tmp_path):
@@ -1984,7 +2161,7 @@ def test_a_chain_is_crawled_and_kept_internally_but_never_public(lake, tmp_path)
 )
 def test_suspected_bug_unit_tests(lake, tmp_path, unit_test):
     run(lake, "2026-10-19", "onyxcoffeelab.com", [product("A")])
-    build(lake, tmp_path).close()  # dbt reads the inputs' column types from built tables
+    build(lake, tmp_path, tests=False).close()  # dbt reads the inputs' column types from built tables
     r = run_dbt(lake, tmp_path, "test", "--select", unit_test)
     # Only the expected failure is an xfail; anything else raises RuntimeError, which fails the test:
     # - the named unit test must have been selected and run (renamed, deleted or disabled, dbt runs nothing and
@@ -2007,7 +2184,7 @@ def test_the_enrichment_tie_break_is_the_same_in_every_time_zone(lake, tmp_path)
         {"extracted_at": at("2026-10-19"), "roaster_id": rid, "product_id": p, "body_hash": f"b{p}", "method": "llm",
          "needs_llm": False, "origin_country": country, "process": "washed"}
         for p in pids for country in ("Ethiopia", "Kenya")])  # fmt: skip
-    build(lake, tmp_path).close()
+    build(lake, tmp_path, select="+stg_enrichments", tests=False).close()
     picks = {}
     for tz in ("UTC", "Asia/Tokyo"):
         with duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True) as con:
@@ -2067,7 +2244,7 @@ def test_bag_weights_are_read_again_from_the_stored_text(lake, tmp_path):
             }
         ],
     )
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+dim_coffee", tests=False)
     got = dict(
         (
             (pid, (p100, sizes))

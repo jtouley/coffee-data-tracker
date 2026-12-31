@@ -67,21 +67,25 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with: {python-version: "3.13"}
       - run: uv sync --locked  # fails if uv.lock is out of date
-      # Playwright and axe for the browser test (tests/test_app_browser.py), which must run here, not skip.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      # Playwright and axe for browser tests (dbt-3 has test_admin_browser.py; rest has the others), which must run, not skip.
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
       # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
-      - id: pw
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        id: pw
         working-directory: tests/browser
         run: bash ../../scripts/playwright_browser.sh prepare
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - run: bash ../../scripts/playwright_browser.sh install
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        run: bash ../../scripts/playwright_browser.sh install
         working-directory: tests/browser
       - run: make test-only PART=${{ matrix.part }}  # the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
@@ -136,14 +140,14 @@ jobs:
       - if: matrix.part != 'ingest'
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
-        name: the dbt files are what covenant writes from the contracts, in each of the three projects
+        name: generated dbt files, wire schema, facts.json and importers' word list match their sources
         run: |
           uv run covenant generate --check
           uv run covenant --config dbt_usage/covenant.yaml generate --check
           uv run covenant --config dbt_importers/covenant.yaml generate --check
-      - if: matrix.part == 'dbt'
-        name: the usage wire schema, contracts/facts.json and the importers' word list are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/ dbt_importers/lists/
+          uv run python -m app.usage_events --write
+          uv run python -m coffeedata.importer_rules --write
+          git diff --exit-code -- contracts/ dbt_importers/lists/
       # Here too, not only in the test job's own part `rest`: it would go together with that part.
       - if: matrix.part == 'dbt'
         name: the test job's parts leave no test out

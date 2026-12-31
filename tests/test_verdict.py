@@ -363,24 +363,37 @@ def test_the_verdict_gate_fails_a_build_without_a_model_or_with_too_few_verdicts
     decide = _two_coffees(lake)
     gate = {"require_verdicts": True, "verdict_definition": verdict.DEFINITION_VERSION}
 
-    r = build(lake, tmp_path / "none", check=False, **gate)  # no verdict model at all
-    assert r.returncode != 0 and "FAIL 1 verdicts_cover_catalog" in r.stdout
-    assert (
-        build(lake, tmp_path / "off", check=False, verdict_model="").returncode == 0
-    )  # gate off: dbt's default
-
-    decide("Ethiopia Guji Natural")  # 1 of 2 listed coffees: 50% < 0.85
-    r = build(lake, tmp_path / "half", check=False, verdict_model="m", **gate)
+    r = build(
+        lake, tmp_path / "none", check=False, select="+verdicts_cover_catalog", **gate
+    )  # no verdict model at all
     assert r.returncode != 0 and "FAIL 1 verdicts_cover_catalog" in r.stdout
     assert (
         build(
-            lake, tmp_path / "low", check=False, verdict_model="m", min_verdict_share=0.5, **gate
+            lake, tmp_path / "off", check=False, select="+verdicts_cover_catalog", verdict_model=""
+        ).returncode
+        == 0
+    )  # gate off: dbt's default
+
+    decide("Ethiopia Guji Natural")  # 1 of 2 listed coffees: 50% < 0.85
+    r = build(
+        lake, tmp_path / "half", check=False, select="+verdicts_cover_catalog", verdict_model="m", **gate
+    )
+    assert r.returncode != 0 and "FAIL 1 verdicts_cover_catalog" in r.stdout
+    assert (
+        build(
+            lake,
+            tmp_path / "low",
+            check=False,
+            select="+verdicts_cover_catalog",
+            verdict_model="m",
+            min_verdict_share=0.5,
+            **gate,
         ).returncode
         == 0
     )
 
     decide("Kenya AA")
-    con = build(lake, tmp_path / "all", verdict_model="m", **gate)
+    con = build(lake, tmp_path / "all", select="+verdicts_cover_catalog", verdict_model="m", **gate)
     assert sorted(con.execute("select title, classified_by, verdict_model from dim_coffee").fetchall()) == [
         ("Ethiopia Guji Natural", "claude", "m"),
         ("Kenya AA", "claude", "m"),
@@ -392,7 +405,14 @@ def test_dim_coffee_says_what_classified_each_coffee(lake, tmp_path):
     from coffeedata import quality
 
     _two_coffees(lake)("Kenya AA")
-    con = build(lake, tmp_path, verdict_model="m", verdict_definition=verdict.DEFINITION_VERSION)
+    con = build(
+        lake,
+        tmp_path,
+        select="+dim_coffee",
+        tests=False,
+        verdict_model="m",
+        verdict_definition=verdict.DEFINITION_VERSION,
+    )
     assert sorted(con.execute("select title, classified_by, verdict_model from dim_coffee").fetchall()) == [
         ("Ethiopia Guji Natural", "rules", None),
         ("Kenya AA", "claude", "m"),

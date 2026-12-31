@@ -88,7 +88,9 @@ def test_merged_partitions_build_the_same_marts_as_one_ingest(tmp_path, monkeypa
     assert len(list((merged.root / "job_manifests").glob(f"run_date={WEEK}/*.parquet"))) == 1
     # Merging again adds nothing (no duplicate rows).
     assert connectors.merge(merged, WEEK)["written"] == {}
-    a, b = _marts(build(direct, tmp_path / "a")), _marts(build(merged, tmp_path / "b"))
+    sel = ("+fct_price_event", "+dim_coffee", "+run_completeness")
+    a = _marts(build(direct, tmp_path / "a", select=sel, tests=False))
+    b = _marts(build(merged, tmp_path / "b", select=sel, tests=False))
     assert a == b and a["events"]
 
 

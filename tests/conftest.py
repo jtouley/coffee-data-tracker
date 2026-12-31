@@ -99,6 +99,7 @@ def pytest_configure(config):
     dbt build's not_null test. Installed once, before any fixture of any scope runs."""
     config.addinivalue_line("markers", "dbt_second: in a file of DBT_SECOND, CI's second dbt part")
     config.addinivalue_line("markers", "dbt_third: in a file of DBT_THIRD, CI's third dbt part")
+    os.environ.setdefault("DBT_THREADS", "1")
     Lake.write = _checked_write  # type: ignore[method-assign]
 
 
