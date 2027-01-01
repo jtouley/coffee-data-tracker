@@ -1440,7 +1440,8 @@ A new roaster is crawled only after a probe has found its platform: discover, th
    next build leaves them out of every public table (`no_opted_out_roaster_is_public` fails one that doesn't).
 2. **That build is served like any other, however large the roaster was.** Its rows don't count towards the 1% that a
    public table may lose: the contracts name the list of who opted out (`takenOut`, the table `dec_opted_out`, which has
-   every address of the store). The log says `<n> of <m> rows were taken out: <k> names in dec_opted_out`.
+   every address of the store). The build's line in `builds/serving_log.jsonl` says
+   `<n> of <m> rows were taken out: <k> names in dec_opted_out`.
 3. **If the build job fails that day, see whether the build is held, and serve it the same day** (5.1 **b**, step 3):
    until then the roaster stays published. An opt-out doesn't excuse other rows that were lost in the same build, nor
    more than 25 addresses in one build.
