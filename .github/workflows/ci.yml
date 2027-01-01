@@ -28,7 +28,7 @@ jobs:
       - id: plan
         if: github.event_name == 'pull_request' && steps.docs.outputs.code == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: HEAD^1  # the merge commit's own base: the event's can be older and not checked out
         run: python3 tests/ci_scope.py scope
       - if: steps.plan.outputs.scope == 'sql'
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
@@ -36,7 +36,7 @@ jobs:
       - id: models
         if: steps.plan.outputs.scope == 'sql'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: HEAD^1  # the merge commit's own base: the event's can be older and not checked out
         run: uv run --locked python tests/ci_scope.py models
 
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
