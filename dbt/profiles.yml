@@ -5,7 +5,8 @@ coffeedata:
       type: duckdb
       # Set by covenant for a build (coffeedata.build); by hand: the file `coffeedata build` leaves its tables in.
       path: "{{ env_var('COVENANT_WAREHOUSE', 'build/coffee.duckdb') }}"
-      threads: 4
+      # Default 4 for standalone builds; parallel pytest workers set DBT_THREADS=1 to avoid GIL/DuckDB lock contention.
+      threads: "{{ env_var('DBT_THREADS', '4') | as_number }}"
       # Every build in UTC, wherever it runs: a timestamp cast to a date, or rendered as text, would
       # otherwise depend on the machine's zone, and a rebuild elsewhere wouldn't match
       # (tests/test_reproducible.py builds a second time in Asia/Tokyo). Cloud Run and Actions already run in UTC.

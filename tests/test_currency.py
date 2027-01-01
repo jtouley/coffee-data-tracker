@@ -20,7 +20,7 @@ from coffeedata.http import PoliteClient
 from coffeedata.models import CatalogItem, Roaster, Variant, currency_code
 
 from .conftest import FIX, load
-from .lakehelp import needs_dbt, probe, product, run
+from .lakehelp import for_models, needs_dbt, probe, product, run
 
 
 def _r(host="x.com", platform="shopify", rid=None):
@@ -328,7 +328,8 @@ def _priced(pid: str, price: float, currency: str | None) -> dict:
 
 
 @dbt
-def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, monkeypatch):
+@for_models("+public_roaster", "+public_coffee", "+public_price_event")
+def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, monkeypatch, dbt_select):
     from .test_dbt import build
 
     us, za = "onyxcoffeelab.com", "aromacoffee.co.za"
@@ -360,7 +361,13 @@ def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, m
     ]
     run(lake, "2026-10-26", us, week2, adapter="woocommerce")
     run(lake, "2026-10-26", za, [_priced("Z", 169.0, "ZAR")], adapter="woocommerce")
-    con = build(lake, tmp_path, config_dir=str(config))
+    con = build(
+        lake,
+        tmp_path,
+        select=dbt_select,
+        tests=False,
+        config_dir=str(config),
+    )
 
     def q(sql):
         return con.execute(sql).fetchall()
@@ -392,7 +399,8 @@ def test_public_tables_publish_usd_prices_and_us_roasters_only(lake, tmp_path, m
 
 
 @dbt
-def test_old_rows_of_a_us_roaster_publish_as_before(lake, tmp_path):
+@for_models("+public_coffee", "+public_price_event")
+def test_old_rows_of_a_us_roaster_publish_as_before(lake, tmp_path, dbt_select):
     """A lake with no currency anywhere (every row before raw 1.6.0) builds the same public prices as before."""
     from .test_dbt import build
 
@@ -400,7 +408,7 @@ def test_old_rows_of_a_us_roaster_publish_as_before(lake, tmp_path):
     probe(lake, "2026-10-18", rid)
     run(lake, "2026-10-19", rid, [product("A", 20.0)])
     run(lake, "2026-10-26", rid, [product("A", 22.0)])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert con.execute("select min_price_usd from public_coffee").fetchall() == [(22.0,)]
     assert con.execute(
         "select event, price_usd, previous_price_usd from public_price_event where event = 'price'"
@@ -453,7 +461,8 @@ def test_the_datasets_schema_file_is_stale_when_it_lacks_a_nested_field(tmp_path
 
 
 @dbt
-def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch):
+@for_models("+public_coffee", "+public_price_event")
+def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch, dbt_select):
     """Every file, the zero-row schema file too, written before variants.currency existed: Lake() refreshes the
     schema file, so int_snapshots binds v.currency and the build passes with the old prices as before."""
     from .test_dbt import build
@@ -470,7 +479,7 @@ def test_a_lake_from_before_raw_1_6_0_builds(tmp_path, monkeypatch):
     assert "variants.currency" not in lake_mod._field_paths(lake_mod.pq.read_schema(schema_file))
     monkeypatch.setitem(lake_mod.SCHEMAS, "snapshots", current)
     lake = lake_mod.Lake()
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert con.execute("select min_price_usd from public_coffee").fetchall() == [(22.0,)]
     assert con.execute(
         "select event, price_usd, previous_price_usd from public_price_event where event = 'price'"
@@ -493,7 +502,7 @@ def test_a_us_defaulted_stores_first_stated_cad_while_a_bag_sells_out_passes_the
     sold_out = _priced("A", 32.0, "CAD")
     sold_out["variants"][0]["available"] = False
     run(lake, "2026-10-26", rid, [sold_out], adapter="woocommerce")
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select="+public_prices_are_usd")
     assert con.execute(
         "select run_date::varchar, event, price_usd, previous_price_usd, available from public_price_event"
         " order by run_date"
@@ -504,7 +513,8 @@ def test_a_us_defaulted_stores_first_stated_cad_while_a_bag_sells_out_passes_the
 
 
 @dbt
-def test_a_usd_price_change_across_a_run_in_another_currency_is_an_event(lake, tmp_path):
+@for_models("+fct_price_event")
+def test_a_usd_price_change_across_a_run_in_another_currency_is_an_event(lake, tmp_path, dbt_select):
     """20 USD, then 27 CAD, then 25 USD: run 3 is a price change from 20, the bag's previous USD price."""
     from .test_dbt import build
 
@@ -513,7 +523,7 @@ def test_a_usd_price_change_across_a_run_in_another_currency_is_an_event(lake, t
     run(lake, "2026-10-12", rid, [_priced("A", 20.0, "USD")], adapter="woocommerce")
     run(lake, "2026-10-19", rid, [_priced("A", 27.0, "CAD")], adapter="woocommerce")
     run(lake, "2026-10-26", rid, [_priced("A", 25.0, "USD")], adapter="woocommerce")
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     events = con.execute(
         "select run_date::varchar, event, price_usd, previous_price_usd from fct_price_event order by run_date"
     ).fetchall()

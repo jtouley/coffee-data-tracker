@@ -26,7 +26,7 @@ import yaml
 from coffeedata import geo, usage_build
 
 from . import unit_chain
-from .lakehelp import needs_dbt
+from .lakehelp import assert_guards_passed, needs_dbt
 
 REPO = Path(__file__).resolve().parent.parent
 FIRST = date(2026, 9, 7)  # a Monday; the synthetic traffic runs 8 weeks from here
@@ -448,13 +448,67 @@ def test_the_usage_build_on_synthetic_raw(checkout):
     assert not quiet["firing"] and {c["status"] for c in quiet["checks"]} == {"ok"}
 
 
+_USAGE_MANIFEST = None
+
+
+def _invoke_usage_dbt(checkout: Path, args: list[str], env: dict[str, str], manifest=None):
+    import io
+    import os
+    from contextlib import redirect_stderr, redirect_stdout
+
+    from dbt.adapters.duckdb.connections import DuckDBConnectionManager
+    from dbt.cli.main import dbtRunner
+
+    lines: list[str] = []
+
+    def _capture(event) -> None:
+        msg = getattr(event.info, "msg", "")
+        if msg:
+            lines.append(msg)
+
+    old_env = {k: os.environ.get(k) for k in (*env, "COFFEEDATA_DB")}
+    old_cwd = os.getcwd()
+    os.environ.update(env)
+    os.environ.pop("COFFEEDATA_DB", None)
+    buf_out, buf_err = io.StringIO(), io.StringIO()
+    try:
+        os.chdir(checkout)
+        with redirect_stdout(buf_out), redirect_stderr(buf_err):
+            res = dbtRunner(manifest=manifest, callbacks=[_capture]).invoke(args)
+    finally:
+        os.chdir(old_cwd)
+        DuckDBConnectionManager.close_all_connections()
+        for k, v in old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return res, "\n".join(part for part in ("\n".join(lines), buf_out.getvalue()) if part), buf_err.getvalue()
+
+
+def _usage_manifest(checkout: Path, target: Path, env: dict[str, str]):
+    global _USAGE_MANIFEST
+    if _USAGE_MANIFEST is not None:
+        return _USAGE_MANIFEST
+    project = str(usage_build.PROJECT)
+    args = [
+        "parse", "--no-use-colors", "--project-dir", project, "--profiles-dir", project,
+        "--target-path", str(target / "parse"), "--log-path", str(checkout / "logs"),
+        "--vars", json.dumps({"today": "2026-11-02"}),
+    ]  # fmt: skip
+    res, out, err = _invoke_usage_dbt(checkout, args, env)
+    if not res.success or res.result is None:
+        raise RuntimeError(f"dbt_usage parse failed: {res.exception}\n{out}\n{err}")
+    _USAGE_MANIFEST = res.result
+    return _USAGE_MANIFEST
+
+
 def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.CompletedProcess:
+    import copy
+
     lock = geo.read_lock(checkout / "geo.lock")
     local = geo.locate(lock, checkout / usage_build.GEO_CACHE)
     project = str(usage_build.PROJECT)
-    env = {k: v for k, v in __import__("os").environ.items() if k != "COFFEEDATA_DB"}
-    env["COVENANT_WAREHOUSE"] = usage_build.DB
-    # the raw files, laid out as covenant does for a build
     staged = checkout / "staged"
     if not staged.exists():
         staged.mkdir()
@@ -464,12 +518,17 @@ def _dbt_test(checkout: Path, target: Path, select: str) -> subprocess.Completed
             (staged / table).mkdir()
             for name, path in named.items():
                 (staged / table / name).symlink_to(path)
+    env = {"COVENANT_WAREHOUSE": usage_build.DB, "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"}
     env |= unit_chain.staged(staged, usage_build.PROJECT)
-    return subprocess.run(
-        ["dbt", "test", "--select", select, "--project-dir", project, "--profiles-dir", project,
-         "--target-path", str(target), "--vars", json.dumps({"today": "2026-11-02"})],
-        cwd=checkout, env=env, capture_output=True, text=True,
-    )  # fmt: skip
+    manifest = copy.deepcopy(_usage_manifest(checkout, target, env))
+    args = [
+        "test", "--select", select, "--no-use-colors", "--project-dir", project, "--profiles-dir", project,
+        "--target-path", str(target), "--log-path", str(checkout / "logs"),
+        "--vars", json.dumps({"today": "2026-11-02"}),
+    ]  # fmt: skip
+    res, out, err = _invoke_usage_dbt(checkout, args, env, manifest=manifest)
+    stderr = err if not res.exception else f"{err}\n{res.exception}".strip()
+    return subprocess.CompletedProcess(["dbt", *args], 0 if res.success else 1, out, stderr)
 
 
 # Each guard with the bad row it exists to stop, written into the built table it reads: a guard that stopped
@@ -558,9 +617,10 @@ def test_each_threshold_and_city_rule_fails_on_a_bad_row(checkout):
     db, _ok, target, _log = _build(checkout)
     clean = checkout / "clean.duckdb"
     shutil.copy(db, clean)
-    for guard in {case.split("#")[0] for case in GUARD_BREAKS}:
-        good = _dbt_test(checkout, target, guard)
-        assert good.returncode == 0 and "ERROR=0 " in good.stdout, (guard, good.stdout[-2000:])
+    guards = {case.split("#")[0] for case in GUARD_BREAKS}
+    good = _dbt_test(checkout, target, " ".join(sorted(guards)))
+    assert good.returncode == 0, good.stdout[-2000:]
+    assert_guards_passed(target, guards)
     for case, break_it in GUARD_BREAKS.items():
         guard = case.split("#")[0]
         with duckdb.connect(str(db)) as con:

@@ -99,6 +99,7 @@ def pytest_configure(config):
     dbt build's not_null test. Installed once, before any fixture of any scope runs."""
     config.addinivalue_line("markers", "dbt_second: in a file of DBT_SECOND, CI's second dbt part")
     config.addinivalue_line("markers", "dbt_third: in a file of DBT_THIRD, CI's third dbt part")
+    os.environ.setdefault("DBT_THREADS", "1")
     Lake.write = _checked_write  # type: ignore[method-assign]
 
 
@@ -151,7 +152,33 @@ DBT_THIRD = {
 }
 
 
-def pytest_collection_modifyitems(items):
+def _start_drafts_early(items):
+    """Keep the admin browser pair together to share its lake. Give each long draft a separate initial
+    pair on the four-worker dbt-3 runner (xdist's load scheduler starts with two tests per worker here)."""
+    drafts = [item for item in items if item.path.name == "test_drafts.py"]
+    others = [item for item in items if item.path.name != "test_drafts.py"]
+    for index, draft in enumerate(drafts, start=1):
+        others.insert(2 * index, draft)
+    return others
+
+
+def _unaffected(item, names):
+    params = getattr(getattr(item, "callspec", None), "params", {})
+    selectors = params.get("dbt_select")
+    return bool(selectors) and all(s.startswith("+") and s[1:] in names for s in selectors)
+
+
+def _filter_models(items, config, names):
+    keep, omit = [], []
+    for item in items:
+        (omit if _unaffected(item, names) else keep).append(item)
+    if keep and omit:
+        config.hook.pytest_deselected(items=omit)
+        items[:] = keep
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_collection_modifyitems(items, config):
     """A test that builds with dbt (lakehelp.needs_dbt, the dbt_installed fixture) carries the `dbt` marker, which
     `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`, of one in DBT_THIRD
     `dbt_third`."""
@@ -162,6 +189,12 @@ def pytest_collection_modifyitems(items):
             item.add_marker(pytest.mark.dbt_third)
         if "dbt_installed" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.dbt)
+
+    yield  # Let pytest apply -m before scheduling the selected tests.
+    if names := os.environ.get("CI_UNAFFECTED_MODELS"):
+        _filter_models(items, config, set(json.loads(names)))
+    if os.environ.get("PART") == "dbt-3":
+        items[:] = _start_drafts_early(items)
 
 
 @pytest.fixture(autouse=True)

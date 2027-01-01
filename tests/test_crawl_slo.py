@@ -59,6 +59,9 @@ def _profile(con):
     return dict(con.execute("select metric, value from mart_crawl_slo_profile").fetchall())
 
 
+SLO_SEL = ("+mart_crawl_slo", "+mart_crawl_slo_profile", "+run_completeness")
+
+
 @needs_dbt
 def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lake, tmp_path):
     """Three weekly runs of six roasters: all fetched; one failed; one found closed (which the gate's ok rates leave
@@ -67,7 +70,7 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26", failed=["anaheimcoffee.com"])
     _week(lake, "2026-11-02", closed=["vividcoffee.com"])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=SLO_SEL, tests=False)
     assert _slo(con) == [
         (date(2026, 10, 19), 6, 6, True, 0.0, 1, 0, 1.0),
         (date(2026, 10, 26), 6, 5, False, 16.666667, 2, 1, -7.333333),
@@ -119,8 +122,8 @@ def test_the_same_lake_builds_the_same_slo_twice(lake, tmp_path):
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26", failed=["anaheimcoffee.com", "1802roasters.com"])
     _week(lake, "2026-11-02", closed=["vividcoffee.com"])
-    first = build(lake, tmp_path / "one")
-    second = build(lake, tmp_path / "two")
+    first = build(lake, tmp_path / "one", select=SLO_SEL, tests=False)
+    second = build(lake, tmp_path / "two", select=SLO_SEL, tests=False)
     for table in SLO_TABLES:
         assert _rows(first, table) and _rows(first, table) == _rows(second, table), table
 
@@ -128,7 +131,7 @@ def test_the_same_lake_builds_the_same_slo_twice(lake, tmp_path):
 def _build_as_of(lake, tmp_path, run_date):
     """A build of an older run over a lake that holds newer ones: the gate refuses to release it
     (public_coffee_is_fresh), so dbt exits non-zero, but its models are built, and those are what is compared."""
-    build(lake, tmp_path, check=False, as_of_run=run_date)
+    build(lake, tmp_path, check=False, select=SLO_SEL, tests=False, as_of_run=run_date)
     return duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
 
 
@@ -141,13 +144,13 @@ def test_an_older_run_built_again_gives_its_numbers_again(lake, tmp_path):
     _week(
         lake, "2026-10-26", closed=["anaheimcoffee.com"]
     )  # closed, not failed: the gate (on with as_of_run) passes
-    then = build(lake, tmp_path / "then", as_of_run="2026-10-26")
+    then = build(lake, tmp_path / "then", select=SLO_SEL, tests=False, as_of_run="2026-10-26")
     before = {t: _rows(then, t) for t in SLO_TABLES}
     assert [r[0] for r in _slo(then)] == [date(2026, 10, 19), date(2026, 10, 26)]
     _week(lake, "2026-11-02", closed=["onyxcoffeelab.com", "intelligentsia.com"])
     again = _build_as_of(lake, tmp_path / "again", "2026-10-26")
     assert {t: _rows(again, t) for t in SLO_TABLES} == before
-    latest = build(lake, tmp_path / "latest", as_of_run="2026-11-02")
+    latest = build(lake, tmp_path / "latest", select=SLO_SEL, tests=False, as_of_run="2026-11-02")
     for t in ("dec_crawl_slo_roasters", "mart_crawl_slo"):
         assert _rows(latest, t, "run_date <= '2026-10-26'") == [r[:-1] + (False,) for r in before[t]], t
     assert _slo(latest)[-1][:4] == (date(2026, 11, 2), 6, 4, False)
@@ -185,13 +188,13 @@ def test_only_the_weekly_runs_are_scored(lake, tmp_path):
     _week(lake, "2026-10-26")
     run(lake, "2026-10-28", "onyxcoffeelab.com", None)
     _week(lake, "2026-11-02")
-    con = build(lake, tmp_path / "weekly")
+    con = build(lake, tmp_path / "weekly", select=SLO_SEL, tests=False)
     assert [r[0] for r in _slo(con)] == [date(2026, 10, 19), date(2026, 10, 26), date(2026, 11, 2)]
     assert _slo(con)[-1] == (date(2026, 11, 2), 6, 6, True, 0.0, 3, 0, 1.0)
     assert _profile(con)["crawl_slo_budget_remaining"] == 1.0
     manifest(lake, "2026-11-09", ["onyxcoffeelab.com"], mode="sample")
     run(lake, "2026-11-09", "onyxcoffeelab.com", [product("A")])
-    sampled = build(lake, tmp_path / "sampled")
+    sampled = build(lake, tmp_path / "sampled", select=SLO_SEL, tests=False)
     assert [r[0] for r in _slo(sampled)][-1] == date(2026, 11, 2) and _profile(sampled) == {}
 
 
