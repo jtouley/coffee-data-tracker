@@ -3,17 +3,21 @@ job runs this file as well, so that it doesn't go with the part it is in."""
 
 import json
 import re
+import shutil
+import subprocess
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
 
+import duckdb
 import pytest
 import yaml
 from _pytest.mark.expression import Expression
 
 from . import ci_scope
-from .conftest import DBT_SECOND, DBT_THIRD, _start_drafts_early, _unaffected
-from .lakehelp import assert_guards_passed
+from .conftest import DBT_SECOND, DBT_THIRD, _filter_models, _start_drafts_early, _unaffected
+from .lakehelp import assert_guards_passed, needs_dbt, run
+from .lakehelp import product as catalog_product
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKERS = ("dbt", "dbt_second", "dbt_third", "smoke")
@@ -134,3 +138,111 @@ def test_only_known_unaffected_models_can_be_omitted():
     assert not omit("+changed")
     assert not omit("unrelated+")
     assert not _unaffected(SimpleNamespace(), names)
+
+
+@pytest.mark.parametrize(
+    ("files", "written"),
+    [
+        (["app/views.py"], 'scope=app\nparts=["rest"]\n'),
+        (["admin/main.py"], 'scope=admin\nparts=["dbt-3", "rest"]\n'),
+        (["dbt/models/marts/dim_coffee.sql"], "scope=sql\n"),
+        ([], "scope=full\n"),
+    ],
+)
+def test_the_planner_names_parts_only_for_application_changes(monkeypatch, tmp_path, files, written):
+    """No `parts` output is the workflow's full matrix (_parts reads its fallback)."""
+    output = tmp_path / "output"
+    monkeypatch.setenv("BASE_SHA", "base")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(ci_scope.sys, "argv", ["ci_scope.py", "scope"])
+    monkeypatch.setattr(ci_scope, "modified", lambda base: files)
+    ci_scope.main()
+    assert output.read_text() == written
+
+
+def test_only_wholly_unaffected_tests_are_deselected_and_each_is_reported():
+    def item(*selectors):
+        return SimpleNamespace(
+            callspec=SimpleNamespace(params={"dbt_select": selectors} if selectors else {})
+        )
+
+    def narrowed(items):
+        dropped: list = []
+        config = SimpleNamespace(hook=SimpleNamespace(pytest_deselected=lambda items: dropped.extend(items)))
+        kept = list(items)
+        _filter_models(kept, config, {"unrelated"})
+        return kept, dropped
+
+    unaffected, affected, unscoped = item("+unrelated"), item("+unrelated", "+changed"), item()
+    assert narrowed([unaffected, affected, unscoped]) == ([affected, unscoped], [unaffected])
+    assert narrowed([unaffected]) == ([unaffected], [])  # never an empty run
+
+
+@needs_dbt
+def test_a_changed_models_downstream_is_never_left_out(tmp_path, monkeypatch):
+    """The planner over dbt's own graph, for a real edit in a copy of the project: the models it omits are exactly
+    those that don't depend on the edited one, so no downstream model's tests, its uniqueness check included, go."""
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / "dbt", repo / "dbt", ignore=shutil.ignore_patterns("target", "logs"))
+
+    def git(*args):
+        who = ["-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "core.hooksPath=/dev/null"]
+        return subprocess.check_output(["git", *who, *args], cwd=repo, text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    edited = "dbt/models/intermediate/int_runs.sql"
+    with (repo / edited).open("a") as f:
+        f.write("\n-- edited\n")
+    git("commit", "-qam", "edit")
+    monkeypatch.chdir(repo)
+    omitted = set(ci_scope.compare(base, ci_scope.modified(base)))
+
+    from .test_dbt import _cached_manifest  # the same graph: the edit is a comment
+
+    nodes = _cached_manifest().nodes
+    models = {uid: node for uid, node in nodes.items() if node.resource_type == "model"}
+    downstream = {uid for uid, node in models.items() if node.name == "int_runs"}
+    while more := {u for u, n in models.items() if downstream & set(n.depends_on.nodes)} - downstream:
+        downstream |= more
+    assert omitted == {node.name for uid, node in models.items() if uid not in downstream}
+    assert "fct_price_event" not in omitted and "stg_probes" in omitted
+
+
+@needs_dbt
+def test_the_in_process_runner_records_each_checks_result(lake, tmp_path):
+    """test_dbt.run_dbt runs dbt inside the test worker. What it leaves in run_results.json is this run's: a pass, a
+    failure, a check skipped behind a broken input, and nothing for a selector that matches nothing. Only a pass
+    satisfies assert_guards_passed."""
+    from .test_dbt import build, run_dbt
+
+    check = "unique_key_fct_price_event_coffee_id__variant_id__run_date__event"
+
+    def recorded() -> dict[str, str]:
+        results = json.loads((tmp_path / "target" / "run_results.json").read_text())["results"]
+        return {r["unique_id"].split(".")[2]: r["status"] for r in results}
+
+    def did_not_pass(status: str | None) -> None:
+        assert recorded().get(check) == status
+        with pytest.raises(AssertionError):
+            assert_guards_passed(tmp_path / "target", {check})
+
+    run(lake, "2026-10-19", "onyxcoffeelab.com", [catalog_product("A")])
+    build(lake, tmp_path, select="+fct_price_event", tests=False).close()
+    assert run_dbt(lake, tmp_path, "test", "--select", check).returncode == 0
+    assert_guards_passed(tmp_path / "target", {check})
+
+    run_dbt(lake, tmp_path, "test", "--select", "no_such_check")
+    did_not_pass(None)  # the pass above is not read again
+
+    with duckdb.connect(str(tmp_path / "coffee.duckdb")) as con:
+        con.execute("insert into fct_price_event select * from fct_price_event")
+    assert run_dbt(lake, tmp_path, "test", "--select", check).returncode != 0
+    did_not_pass("fail")
+
+    next((lake.root / "snapshots").rglob("*.parquet")).write_bytes(b"not parquet")
+    r = build(lake, tmp_path, check=False, select=("+fct_price_event", check))
+    assert r.returncode != 0 and recorded()["base_snapshots"] == "error"
+    did_not_pass("skipped")
