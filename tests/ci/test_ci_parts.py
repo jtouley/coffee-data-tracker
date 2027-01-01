@@ -11,11 +11,12 @@ import pytest
 import yaml
 from _pytest.mark.expression import Expression
 
-from . import ci_scope
-from .conftest import DBT_SECOND, DBT_THIRD, _start_drafts_early, _unaffected
-from .lakehelp import assert_guards_passed
+from tests import ci_scope
+from tests.ci.layout import violations
+from tests.conftest import DBT_SECOND, DBT_THIRD, _dbt_part, _start_drafts_early, _unaffected
+from tests.lakehelp import assert_guards_passed
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MARKERS = ("dbt", "dbt_second", "dbt_third", "smoke")
 
 
@@ -134,3 +135,26 @@ def test_only_known_unaffected_models_can_be_omitted():
     assert not omit("+changed")
     assert not omit("unrelated+")
     assert not _unaffected(SimpleNamespace(), names)
+
+
+def test_nested_files_use_their_own_partition(monkeypatch):
+    tests = ROOT / "tests"
+    assert not DBT_SECOND & DBT_THIRD
+    assert _dbt_part(tests / "test_quality.py") == "dbt_second"
+    assert _dbt_part(tests / "ci/test_quality.py") is None
+    monkeypatch.setattr("tests.conftest.DBT_THIRD", {"ci/test_quality.py"})
+    assert _dbt_part(tests / "ci/test_quality.py") == "dbt_third"
+    assert _dbt_part(Path(__file__)) is None
+
+
+@pytest.mark.parametrize("name", ["test_new.py", "new_test.py"])
+def test_only_existing_flat_tests_are_allowed(tmp_path, name):
+    (tmp_path / "feature").mkdir()
+    (tmp_path / "feature" / name).touch()
+    (tmp_path / "conftest.py").touch()
+    (tmp_path / "helpers.py").touch()
+    assert not violations(tmp_path, set())
+    assert violations(tmp_path, {name}) == [f"Remove {name} from tests/ci/flat_modules.txt"]
+    (tmp_path / name).touch()
+    assert violations(tmp_path, set()) == [f"Move tests/{name} into its feature directory"]
+    assert not violations(tmp_path, {name})

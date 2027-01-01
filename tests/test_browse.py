@@ -91,15 +91,15 @@ def release():
 
 
 @pytest.fixture(scope="module")
-def built(release, tmp_path_factory):
+def browse_site(release, tmp_path_factory):
     folder = tmp_path_factory.mktemp("browse")
     cities = {"r0-dc.example": f"Washington {EVIL}"}
     cities |= {f"r{i}-mi.example": f"Detroit {EVIL}" for i in range(6)}
     return build(folder, release, new=("r1-mi.example:1",), cities=cities)
 
 
-def test_the_pages_a_release_supports(built):
-    assert generated(built) == {
+def test_the_pages_a_release_supports(browse_site):
+    assert generated(browse_site) == {
         "origins/",
         "origins/ethiopia/",
         "origins/ethiopia/natural/",
@@ -120,9 +120,9 @@ def test_the_pages_a_release_supports(built):
         EVIL_CITY,
         "roasters/north-carolina/",
     }
-    hub = html_of(built, "origins/")
+    hub = html_of(browse_site, "origins/")
     assert "Vietnam" in hub and "origins/vietnam" not in hub  # named as too small for a page, not linked
-    assert "Wyoming" in html_of(built, "roasters/")
+    assert "Wyoming" in html_of(browse_site, "roasters/")
 
 
 @pytest.mark.parametrize(
@@ -170,16 +170,16 @@ def test_a_state_needs_five_roasters_with_coffee_in_stock(tmp_path):
     assert generated(out) == {"roasters/", "roasters/vermont/"}
 
 
-def test_each_page_counts_its_own_rows_and_agrees_with_the_home_page(built, release):
+def test_each_page_counts_its_own_rows_and_agrees_with_the_home_page(browse_site, release):
     """Two origins' figures come from their own coffees, computed here from the rows, and are the ones the home page's
     chart shows for the same release."""
-    home = (built / "index.html").read_text()
+    home = (browse_site / "index.html").read_text()
     shown = {}
     for origin in ("Ethiopia", "Kenya"):
         own = [r for r in release if r.get("origin_country") == origin and not r.get("is_blend")]
         stock = [r for r in own if r.get("in_stock", True)]
         sellers = len({r["roaster_id"] for r in stock})
-        html = html_of(built, f"origins/{origin.lower()}/")
+        html = html_of(browse_site, f"origins/{origin.lower()}/")
         assert tiles(html)[:2] == [str(len(stock)), str(sellers)]
         assert tiles(html)[2] == str(len(own) - len(stock))
         washed = sum(r["process"] == "washed" for r in stock)
@@ -189,34 +189,34 @@ def test_each_page_counts_its_own_rows_and_agrees_with_the_home_page(built, rele
     assert shown["Ethiopia"][0] != shown["Kenya"][0] and shown["Ethiopia"][1] != shown["Kenya"][1]
 
 
-def test_a_states_counts_are_the_catalogs_under_the_same_state_filter(built):
-    data = json.loads((built / "catalog" / "catalog.json").read_text())
+def test_a_states_counts_are_the_catalogs_under_the_same_state_filter(browse_site):
+    data = json.loads((browse_site / "catalog" / "catalog.json").read_text())
     cols = data["columns"]
     rows = [dict(zip(cols, r, strict=True)) for r in data["rows"]]
     for code in ("MI", "NC", "DC"):
         stock = [r for r in rows if r["roaster_state"] == code and r["in_stock"]]
-        html = html_of(built, f"roasters/{browse.slugify(site.STATE_TITLES[code])}/")
+        html = html_of(browse_site, f"roasters/{browse.slugify(site.STATE_TITLES[code])}/")
         assert tiles(html)[:2] == [str(len({r["roaster_id"] for r in stock})), str(len(stock))]
 
 
-def test_no_page_gives_a_median_or_compares_prices(built):
+def test_no_page_gives_a_median_or_compares_prices(browse_site):
     """The price per 100 g is each coffee's cheapest bag, often a bulk one (#387): it stays in a coffee's own row, with
     the catalog page's words for it, and no page sums it up, in its text or its structured data."""
     label = "$/100 g is each coffee’s cheapest bag by weight, often the largest bag."
-    assert label in html_of(built, "catalog/")
-    for path in generated(built):
-        html = unescape(html_of(built, path)).replace("\xa0", " ")
+    assert label in html_of(browse_site, "catalog/")
+    for path in generated(browse_site):
+        html = unescape(html_of(browse_site, path)).replace("\xa0", " ")
         rows = not path.startswith("roasters/") and path.count("/") > 1
         assert (label in html) == rows
         rest = html.replace(label, "").replace(">$/100 g</th>", "")
         assert not re.search(r"\$ ?\d|/100 g|per 100 g|median|middle half|average|cheapest", rest, re.I), path
 
 
-def test_descriptions_give_counts_and_the_date_and_titles_give_neither(built):
+def test_descriptions_give_counts_and_the_date_and_titles_give_neither(browse_site):
     """A search result keeps an old title, so a count there would read as today's stock."""
     seen = Counter()
-    for path in generated(built):
-        html = html_of(built, path)
+    for path in generated(browse_site):
+        html = html_of(browse_site, path)
         (title,) = re.findall(r"<title>(.*?)</title>", html)
         (description,) = re.findall(r'<meta name="description" content="(.*?)">', html)
         (heading,) = re.findall(r"<h1[^>]*>(.*?)</h1>", html)
@@ -231,21 +231,21 @@ def test_descriptions_give_counts_and_the_date_and_titles_give_neither(built):
     assert set(seen.values()) == {1}
 
 
-def test_structured_data_names_the_page_and_its_place(built):
-    for path in generated(built):
-        doc = jsonld(html_of(built, path))
+def test_structured_data_names_the_page_and_its_place(browse_site):
+    for path in generated(browse_site):
+        doc = jsonld(html_of(browse_site, path))
         assert doc["@type"] == "CollectionPage" and doc["url"] == f"{SITE}/{path}"
         assert doc["dateModified"] == sitedb.RELEASE["release_run_date"]
         crumbs = doc["breadcrumb"]["itemListElement"]
         assert [c["position"] for c in crumbs] == list(range(1, len(crumbs) + 1))
         assert crumbs[0]["item"] == f"{SITE}/" and crumbs[-1]["item"] == f"{SITE}/{path}"
-    listed = jsonld(html_of(built, "roasters/"))["mainEntity"]["itemListElement"]
+    listed = jsonld(html_of(browse_site, "roasters/"))["mainEntity"]["itemListElement"]
     assert [i["url"] for i in listed] == [
         f"{SITE}/roasters/{s}/" for s in ("district-of-columbia", "michigan", "north-carolina")
     ]
 
 
-def test_store_text_and_links_stay_text(built, tmp_path):
+def test_store_text_and_links_stay_text(browse_site, tmp_path):
     for path in (
         "origins/ethiopia/",
         "origins/ethiopia/natural/",
@@ -256,11 +256,11 @@ def test_store_text_and_links_stay_text(built, tmp_path):
         EVIL_FLAVOR,
         "roasts/dark/",
     ):
-        html = html_of(built, path)
+        html = html_of(browse_site, path)
         assert "alert(1)" in html  # it is there, as text
         assert "<script>alert" not in html and "<img src=x" not in html and "javascript:" not in html
         assert len(re.findall(r"<script\b", html)) == 2  # the JSON-LD and the theme button's, no other
-    assert re.search(r'<th scope="row">Unsafe link<', html_of(built, "origins/ethiopia/"))
+    assert re.search(r'<th scope="row">Unsafe link<', html_of(browse_site, "origins/ethiopia/"))
     # The structured data too: a name that closes the tag is still one JSON document, saying that name.
     evil = build(tmp_path, coffees(30, 10, origin_country="Kenya", origin_country_display=EVIL))
     html = html_of(evil, "origins/kenya/")
@@ -284,29 +284,29 @@ def test_the_origins_hub_counts_only_countries_with_a_coffee_in_stock(tmp_path):
     assert "in 1 origin countries" in html_of(build(tmp_path, rows), "origins/")
 
 
-def test_links_out_carry_the_referral_and_links_in_reach_a_page(built):
+def test_links_out_carry_the_referral_and_links_in_reach_a_page(browse_site):
     """Every link on every page of the site goes to a file this build wrote; every coffee and roaster link is the
     store's own, tagged as the catalog tags it."""
     from urllib.parse import urlsplit
 
     linked = set()
-    for page in built.rglob("index.html"):
-        here = f"{SITE}/{page.parent.relative_to(built).as_posix()}/".replace("/./", "/")
+    for page in browse_site.rglob("index.html"):
+        here = f"{SITE}/{page.parent.relative_to(browse_site).as_posix()}/".replace("/./", "/")
         for tag, href in re.findall(r'(<a\b[^>]*href="([^"]*)"[^>]*>)', page.read_text()):
             href = urldefrag(urljoin(here, unescape(href)))[0]
             if ".example/" in href:
                 assert "utm_source=registry.coffee&utm_medium=referral" in href and 'rel="noopener"' in tag
             if href.startswith(SITE + "/"):
                 path = urlsplit(href).path.lstrip("/")
-                target = built / path
+                target = browse_site / path
                 assert (target / "index.html").is_file() or target.is_file(), (here, href)
                 linked.add(path)
-    assert generated(built) - {"origins/", "roasters/"} <= linked
+    assert generated(browse_site) - {"origins/", "roasters/"} <= linked
 
 
-def test_the_sitemap_lists_exactly_the_pages_on_disk(built):
-    locs = re.findall(r"<loc>(.*?)</loc>", (built / "sitemap.xml").read_text())
-    written = {p.parent.relative_to(built).as_posix() for p in built.rglob("index.html")}
+def test_the_sitemap_lists_exactly_the_pages_on_disk(browse_site):
+    locs = re.findall(r"<loc>(.*?)</loc>", (browse_site / "sitemap.xml").read_text())
+    written = {p.parent.relative_to(browse_site).as_posix() for p in browse_site.rglob("index.html")}
 
     assert len(locs) == len(set(locs))
     assert {loc.removeprefix(SITE + "/") for loc in locs} == {"" if p == "." else f"{p}/" for p in written}
@@ -367,9 +367,9 @@ def test_a_long_table_is_a_fair_draw_shown_a_to_z(tmp_path):
     )
 
 
-def test_no_page_calls_a_coffee_or_roaster_new(built):
-    for path in generated(built):
-        main = html_of(built, path).split("<main>")[1].split("</main>")[0]
+def test_no_page_calls_a_coffee_or_roaster_new(browse_site):
+    for path in generated(browse_site):
+        main = html_of(browse_site, path).split("<main>")[1].split("</main>")[0]
         assert not re.search(
             r"\bnew(est|ly)?\b(?! hampshire| mexico| york| jersey| guinea)",
             main,
@@ -377,9 +377,9 @@ def test_no_page_calls_a_coffee_or_roaster_new(built):
         ), path
 
 
-def test_state_pages_say_beside_the_count_that_it_is_partial(built):
+def test_state_pages_say_beside_the_count_that_it_is_partial(browse_site):
     for path, place in (("roasters/michigan/", "Michigan"), ("roasters/", "a state")):
-        top = html_of(built, path).split('<div class="tiles">')[0].split("<section>")[0]
+        top = html_of(browse_site, path).split('<div class="tiles">')[0].split("<section>")[0]
         assert f"so far, not every roaster in {place}" in top
 
 
@@ -595,32 +595,32 @@ def test_percent_never_rounds_something_to_nothing_or_a_part_to_all(part, whole,
     assert browse.percent(part, whole) == said
 
 
-def test_browse_pages_deep_link_into_pre_filtered_catalog(built):
-    assert 'href="../../catalog/?origin=Ethiopia"' in html_of(built, "origins/ethiopia/")
+def test_browse_pages_deep_link_into_pre_filtered_catalog(browse_site):
+    assert 'href="../../catalog/?origin=Ethiopia"' in html_of(browse_site, "origins/ethiopia/")
     assert 'href="../../../catalog/?origin=Ethiopia&amp;process=natural"' in html_of(
-        built, "origins/ethiopia/natural/"
+        browse_site, "origins/ethiopia/natural/"
     )
-    assert 'href="../../catalog/?process=washed"' in html_of(built, "processes/washed/")
-    assert 'href="../../catalog/?q=peach"' in html_of(built, "flavors/peach/")
-    assert 'href="../../catalog/?state=MI"' in html_of(built, "roasters/michigan/")
-    assert 'href="../../catalog/"' in html_of(built, "roasts/dark/")
+    assert 'href="../../catalog/?process=washed"' in html_of(browse_site, "processes/washed/")
+    assert 'href="../../catalog/?q=peach"' in html_of(browse_site, "flavors/peach/")
+    assert 'href="../../catalog/?state=MI"' in html_of(browse_site, "roasters/michigan/")
+    assert 'href="../../catalog/"' in html_of(browse_site, "roasts/dark/")
 
 
-def test_nav_marks_exact_hub_vs_active_section(built):
-    assert 'href="../origins/" aria-current="page"' in html_of(built, "origins/")
-    assert 'href="../../origins/" aria-current="true"' in html_of(built, "origins/ethiopia/")
-    assert 'href="../roasters/" aria-current="page"' in html_of(built, "roasters/")
-    assert 'href="../../roasters/" aria-current="true"' in html_of(built, "roasters/michigan/")
+def test_nav_marks_exact_hub_vs_active_section(browse_site):
+    assert 'href="../origins/" aria-current="page"' in html_of(browse_site, "origins/")
+    assert 'href="../../origins/" aria-current="true"' in html_of(browse_site, "origins/ethiopia/")
+    assert 'href="../roasters/" aria-current="page"' in html_of(browse_site, "roasters/")
+    assert 'href="../../roasters/" aria-current="true"' in html_of(browse_site, "roasters/michigan/")
     assert 'href="../../research/coffee-price-index/" aria-current="page"' in html_of(
-        built, "research/coffee-price-index/"
+        browse_site, "research/coffee-price-index/"
     )
     assert 'href="../../research/coffee-price-index/" aria-current="true"' in html_of(
-        built, "research/cost-per-espresso/"
+        browse_site, "research/cost-per-espresso/"
     )
 
 
-def test_404_page_has_root_relative_recovery_links_and_stays_out_of_sitemap(built, tmp_path):
-    html = (built / "404.html").read_text()
+def test_404_page_has_root_relative_recovery_links_and_stays_out_of_sitemap(browse_site, tmp_path):
+    html = (browse_site / "404.html").read_text()
     assert "<title>Page not found · registry.coffee</title>" in html
     assert '<h1 class="serif">Page not found</h1>' in html
     assert '<meta name="robots" content="noindex">' in html
@@ -628,9 +628,9 @@ def test_404_page_has_root_relative_recovery_links_and_stays_out_of_sitemap(buil
     for href in ('href="/"', 'href="/catalog/"', 'href="/origins/"', 'href="/roasters/"'):
         assert href in html
     for href in re.findall(r'href="(/[^"]*)"', html):
-        target = built / href.lstrip("/")
+        target = browse_site / href.lstrip("/")
         assert (target / "index.html").is_file() or target.is_file(), href
-    assert "404.html" not in (built / "sitemap.xml").read_text()
+    assert "404.html" not in (browse_site / "sitemap.xml").read_text()
     # A thin release omits hubs that were not built.
     thin = build(tmp_path / "thin", coffees(3, 2, origin_country="Kenya"))
     thin_404 = (thin / "404.html").read_text()

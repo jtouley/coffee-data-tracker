@@ -7,7 +7,8 @@ import respx
 
 from coffeedata import control, http, ingest
 from coffeedata.models import Roaster
-from tests.test_ratelimit import FAST, fake_time
+
+from .help_ratelimit import FAST, fake_time
 
 FIELDS = {
     "status",
@@ -23,13 +24,6 @@ FIELDS = {
 
 def _r(host: str) -> Roaster:
     return Roaster(roaster_id=host, name="R", host=host, platform="shopify")
-
-
-@pytest.fixture
-def mock():
-    with respx.mock(assert_all_called=False) as m:
-        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
-        yield m
 
 
 @pytest.fixture(autouse=True)

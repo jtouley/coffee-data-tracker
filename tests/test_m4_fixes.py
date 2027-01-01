@@ -9,8 +9,8 @@ from app import labels, photos
 from app.eval import bag_read
 from coffeedata import shots
 
-from .test_app import W
-from .test_bags import LABEL, FakeClient, app_with, catalog, jpeg, upload  # noqa: F401 - catalog is a fixture
+from .help_app import W
+from .help_bags import LABEL, FakeClient, app_with, catalog, jpeg, upload  # noqa: F401 - catalog is a fixture
 
 
 def test_the_eval_finds_a_photo_in_either_place(catalog, tmp_path, monkeypatch):  # noqa: F811

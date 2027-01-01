@@ -168,7 +168,7 @@ jobs:
       # Here too, not only in the test job's own part `rest`: it would go together with that part.
       - if: matrix.part == 'dbt'
         name: the test job's parts leave no test out
-        run: uv run pytest -q tests/test_ci_parts.py
+        run: uv run pytest -q tests/ci/test_ci_parts.py
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:

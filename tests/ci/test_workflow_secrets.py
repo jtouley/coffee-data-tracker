@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 # Any read of the secrets context inside an expression: secrets.X, secrets['X'], toJSON(secrets).
 SECRET = re.compile(r"\$\{\{[^}]*\bsecrets\b")
 

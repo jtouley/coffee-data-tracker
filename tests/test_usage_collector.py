@@ -90,18 +90,18 @@ def _no_ambient_usage_settings(monkeypatch):
 
 
 @pytest.fixture
-def lake(tmp_path) -> FakeLake:
+def usage_lake(tmp_path) -> FakeLake:
     return FakeLake(tmp_path / "usage")
 
 
 @pytest.fixture
-def clock() -> Clock:
+def usage_clock() -> Clock:
     return Clock()
 
 
 @pytest.fixture
-def collector(lake, clock) -> usage.Collector:
-    return usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+def collector(usage_lake, usage_clock) -> usage.Collector:
+    return usage.Collector(lambda: usage_lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
 
 
 def headers(ip: str = IP, **extra: str) -> dict[str, str]:
@@ -444,7 +444,7 @@ def test_a_client_that_goes_away_is_counted_as_aborted(collector):
     assert sent == [] and collector.counts["aborted"] == 1 and not collector.counts.get("too_large")
 
 
-def test_rate_limits_count_per_masked_prefix(collector, clock):
+def test_rate_limits_count_per_masked_prefix(collector, usage_clock):
     """600 events a minute per /24 (two addresses in it share the count), another /24 unaffected; 10,000 a day."""
     for _ in range(30):
         collector.receive(headers(ip="203.0.113.5"), None, body(*[search()] * 20))
@@ -453,20 +453,20 @@ def test_rate_limits_count_per_masked_prefix(collector, clock):
     assert collector.counts["accepted"] == 601 and collector.counts["rate_limited"] == 1
     assert {r["ip_prefix"] for r in collector.buffer} == {"203.0.113.0/24", "192.0.2.0/24"}
     for minute in range(1, 18):  # 600 a minute for 17 minutes is 10,200: the day's limit stops it at 10,000
-        clock.t = NOW + 60 * minute
+        usage_clock.t = NOW + 60 * minute
         for _ in range(30):
             collector.receive(headers(ip="192.0.2.1"), None, body(*[search()] * 20))
     per_prefix = sum(1 for r in collector.buffer if r["ip_prefix"] == "192.0.2.0/24")
     assert per_prefix == usage.PER_DAY
 
 
-def test_the_instance_ceiling_and_daily_cap(collector, clock, monkeypatch):
+def test_the_instance_ceiling_and_daily_cap(collector, usage_clock, monkeypatch):
     monkeypatch.setattr(usage, "CEILING_PER_MINUTE", 30)
     monkeypatch.setattr(usage, "DAILY_CAP", 50)
     for i in range(3):
         collector.receive(headers(ip=prefix_ip(i)), None, body(*[search()] * 20))
     assert collector.counts["accepted"] == 30 and collector.counts["ceiling"] == 30
-    clock.t += 60
+    usage_clock.t += 60
     for i in range(3, 6):
         collector.receive(headers(ip=prefix_ip(i)), None, body(*[search()] * 20))
     assert collector.counts["accepted"] == 50 and collector.counts["daily_cap"] >= 10
@@ -532,28 +532,28 @@ def test_receive_never_raises(collector, monkeypatch, caplog):
 # --- flushing ------------------------------------------------------------------------------------------------------
 
 
-def test_flush_writes_one_file_per_day_and_retries_a_failed_publish(tmp_path, clock):
+def test_flush_writes_one_file_per_day_and_retries_a_failed_publish(tmp_path, usage_clock):
     lake = FakeLake(tmp_path / "usage", fail=1)
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     c.receive(headers(), None, body(search()))
-    clock.t = datetime(2026, 11, 14, 0, 5, tzinfo=UTC).timestamp()
+    usage_clock.t = datetime(2026, 11, 14, 0, 5, tzinfo=UTC).timestamp()
     c.receive(headers(ip="192.0.2.1"), None, body(click()))
     assert c.flush() == 2 and c.staged == 2  # written; the publish failed, so they wait in staging
     days = sorted(p.parent.name for p in (lake.root / "events").rglob("batch=2*.parquet"))
     assert days == ["day=2026-11-13", "day=2026-11-14"]
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     assert c.due()  # staged files make a flush due
     assert c.flush() == 0 and c.staged == 0 and lake.publishes == 2  # nothing new, but the staged files went
     assert [r["received_at"].hour for r in written(lake)] == [15, 0]
 
 
-def test_a_failed_write_puts_its_rows_back(tmp_path, clock, caplog):
+def test_a_failed_write_puts_its_rows_back(tmp_path, usage_clock, caplog):
     """The partial write: day one written and staged, day two's write fails and its rows go back in memory; the next
     flush writes them and publishes both. Nothing is lost, and the warning names only the error's type."""
     lake = FakeLake(tmp_path / "usage")
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     c.receive(headers(), None, body(search()))
-    clock.t = datetime(2026, 11, 14, 0, 5, tzinfo=UTC).timestamp()
+    usage_clock.t = datetime(2026, 11, 14, 0, 5, tzinfo=UTC).timestamp()
     c.receive(headers(ip="192.0.2.1"), None, body(click(), click()))
     real = lake.write
     calls = []
@@ -573,49 +573,49 @@ def test_a_failed_write_puts_its_rows_back(tmp_path, clock, caplog):
     flush_line = next(r for r in caplog.records if r.getMessage().startswith("usage flush"))
     assert flush_line.levelno == logging.WARNING and flush_line.fields["write_failed"] == 1
     assert "lost" not in flush_line.fields and IP not in caplog.text
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     assert c.flush() == 2 and len(written(lake)) == 3 and c.buffer == []
 
 
-def test_flush_is_due_at_200_events_or_15_minutes_but_never_twice_a_minute(collector, clock):
+def test_flush_is_due_at_200_events_or_15_minutes_but_never_twice_a_minute(collector, usage_clock):
     collector.receive(headers(), None, body(search()))
     assert not collector.due()  # the first minute after start, and only one event
-    clock.t += usage.FLUSH_EVERY
+    usage_clock.t += usage.FLUSH_EVERY
     assert collector.due()
     collector.flush()
     for i in range(10):  # 200 events, at once
         collector.receive(headers(ip=prefix_ip(i)), None, body(*[search()] * 20))
     assert not collector.due()  # a flush ran less than a minute ago
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     assert collector.due()
     collector.flush()
     collector.receive(headers(origin="https://evil.example"), None, b"")
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     assert not collector.due()  # only counts: they wait for 15 minutes
-    clock.t += usage.FLUSH_EVERY
+    usage_clock.t += usage.FLUSH_EVERY
     assert collector.due()
 
 
-def test_the_request_that_finds_a_flush_due_flushes_before_its_reply(collector, lake, clock):
+def test_the_request_that_finds_a_flush_due_flushes_before_its_reply(collector, usage_lake, usage_clock):
     """The flush runs while that request is open (the CPU is the instance's only then), at most once a minute: ten
     batches of 200 in one minute make one commit."""
     client = TestClient(usage.create_app(collector))
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     for i in range(20):
         r = client.post("/e", headers=headers(ip=prefix_ip(i)), content=body(*[search()] * 20))
         assert r.status_code == 204
     assert (
-        lake.publishes == 1 and len(written(lake)) == usage.FLUSH_AT
+        usage_lake.publishes == 1 and len(written(usage_lake)) == usage.FLUSH_AT
     )  # flushed by the 10th request, then gated
     assert len(collector.buffer) == 200
 
 
-def test_a_slow_publish_delays_one_reply_no_longer_than_flush_wait(tmp_path, clock, monkeypatch):
+def test_a_slow_publish_delays_one_reply_no_longer_than_flush_wait(tmp_path, usage_clock, monkeypatch):
     monkeypatch.setattr(usage, "FLUSH_WAIT", 0.2)
     lake = FakeLake(tmp_path / "usage", delay=1.0)
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     client = TestClient(usage.create_app(c))
-    clock.t += usage.PUBLISH_EVERY
+    usage_clock.t += usage.PUBLISH_EVERY
     for i in range(9):
         client.post("/e", headers=headers(ip=prefix_ip(i)), content=body(*[search()] * 20))
     started = time.perf_counter()
@@ -628,9 +628,9 @@ def test_a_slow_publish_delays_one_reply_no_longer_than_flush_wait(tmp_path, clo
     assert time.perf_counter() - started < 0.5  # the next request isn't held by the flush still running
 
 
-def test_shutdown_publishes_within_its_budget_and_counts_what_is_lost(tmp_path, clock, caplog):
+def test_shutdown_publishes_within_its_budget_and_counts_what_is_lost(tmp_path, usage_clock, caplog):
     lake = FakeLake(tmp_path / "usage", fail=5)
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     c.receive(headers(), None, body(search(), search(), search()))
     with caplog.at_level(logging.DEBUG):
         c.shutdown(budget=2.0)
@@ -665,7 +665,7 @@ def _join_shutdown_threads() -> None:
             t.join(5)
 
 
-def test_a_flush_that_stalls_before_staging_is_lost_at_error_not_zero_lost(tmp_path, clock, caplog):
+def test_a_flush_that_stalls_before_staging_is_lost_at_error_not_zero_lost(tmp_path, usage_clock, caplog):
     """The review's repro: the last flush has taken 5 events out of memory and is still inside a 3-second write when
     the 0.5-second budget ends. They are in neither the buffer nor staging, and they are lost, at ERROR."""
     lake = FakeLake(tmp_path / "usage")
@@ -677,7 +677,7 @@ def test_a_flush_that_stalls_before_staging_is_lost_at_error_not_zero_lost(tmp_p
         return real(table, rel, rows)
 
     lake.write = slow_write
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     for i in range(5):
         c.receive(headers(ip=prefix_ip(i)), None, body(search()))
     try:
@@ -698,7 +698,7 @@ def test_a_flush_that_stalls_before_staging_is_lost_at_error_not_zero_lost(tmp_p
         _join_shutdown_threads()
 
 
-def test_a_stall_opening_the_lake_is_lost_at_error_too(clock, caplog):
+def test_a_stall_opening_the_lake_is_lost_at_error_too(usage_clock, caplog):
     """A cold instance's first contact with the dataset happens in the shutdown flush."""
     release = threading.Event()
 
@@ -706,7 +706,7 @@ def test_a_stall_opening_the_lake_is_lost_at_error_too(clock, caplog):
         release.wait(3.0)
         raise OSError("no lake")
 
-    c = usage.Collector(never_opens, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(never_opens, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     c.receive(headers(), None, body(search(), search()))
     try:
         with caplog.at_level(logging.DEBUG):
@@ -721,11 +721,11 @@ def test_a_stall_opening_the_lake_is_lost_at_error_too(clock, caplog):
         _join_shutdown_threads()
 
 
-def test_every_accepted_event_is_published_or_lost_or_waiting(tmp_path, clock, caplog, monkeypatch):
+def test_every_accepted_event_is_published_or_lost_or_waiting(tmp_path, usage_clock, caplog, monkeypatch):
     """kept = sent + gone + what the flush line calls waiting, through a failed publish, a failed write with no room
     to put all its rows back, and a clean flush."""
     lake = FakeLake(tmp_path / "usage", fail=1)
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     with caplog.at_level(logging.DEBUG):
         c.receive(headers(), None, body(search(), search()))
         c.flush()  # written, the publish fails: 2 staged
@@ -749,11 +749,11 @@ def test_every_accepted_event_is_published_or_lost_or_waiting(tmp_path, clock, c
     )  # the 2 were reported by their flush line
 
 
-def test_a_clean_shutdown_logs_no_loss(collector, lake, caplog):
+def test_a_clean_shutdown_logs_no_loss(collector, usage_lake, caplog):
     collector.receive(headers(), None, body(search()))
     with caplog.at_level(logging.DEBUG):
         collector.shutdown(budget=2.0)
-    assert len(written(lake)) == 1 and lake.publishes == 1
+    assert len(written(usage_lake)) == 1 and usage_lake.publishes == 1
     [line] = [r for r in caplog.records if r.getMessage().startswith("usage shutdown")]
     assert line.levelno == logging.INFO  # the alert reads WARNING and above as dropped or lost
     assert line.getMessage() == (
@@ -763,7 +763,9 @@ def test_a_clean_shutdown_logs_no_loss(collector, lake, caplog):
     assert (line.fields["flushed"], line.fields["lost"], line.fields["finished"]) == (1, 0, True)
 
 
-def test_flush_lines_log_at_warning_when_dropped_and_error_when_lost(collector, clock, caplog, monkeypatch):
+def test_flush_lines_log_at_warning_when_dropped_and_error_when_lost(
+    collector, usage_clock, caplog, monkeypatch
+):
     monkeypatch.setattr(usage, "PER_MINUTE", 1)
     with caplog.at_level(logging.DEBUG):
         collector.receive(headers(), None, body(search(), search()))
@@ -780,7 +782,7 @@ def test_flush_lines_log_at_warning_when_dropped_and_error_when_lost(collector, 
 # --- the canary ----------------------------------------------------------------------------------------------------
 
 
-def test_canary_leaves_no_ip_or_cookie_in_the_lake_or_logs(lake, collector, caplog, capsys):
+def test_canary_leaves_no_ip_or_cookie_in_the_lake_or_logs(usage_lake, collector, caplog, capsys):
     """An email-like search, a session cookie, an Authorization header and X-Forwarded-For through the whole
     collector, to the lake and its log: the full IP, the cookie and the user agent are nowhere; the IP's /24 is only
     in ip_prefix; the email is only in raw's query (kept as typed, design section 3), never in a log."""
@@ -803,13 +805,13 @@ def test_canary_leaves_no_ip_or_cookie_in_the_lake_or_logs(lake, collector, capl
             client.post("/e", headers=sent | {"origin": "https://x.example"}, content=b"{}").status_code
             == 204
         )
-    rows = written(lake)
+    rows = written(usage_lake)
     assert len(rows) == 3
     assert {r["ip_prefix"] for r in rows} == {"203.0.113.0/24"}
     assert rows[0]["source"] == "referrer" and rows[0]["referrer_domain"] == "mail.example.com"
 
     raw_text = json.dumps(rows, default=str)
-    files = b"".join(p.read_bytes() for p in lake.root.rglob("*") if p.is_file())
+    files = b"".join(p.read_bytes() for p in usage_lake.root.rglob("*") if p.is_file())
     log_text = "\n".join([formatter.format(r) for r in caplog.records] + list(capsys.readouterr()))
     secrets = [IP, SPOOF, COOKIE, COOKIE.split("=")[1], "c4n4ry-t0k3n", UA, "iPhone"]
     for text in (raw_text, log_text):
@@ -877,14 +879,16 @@ def _site_beacon() -> dict:
     }
 
 
-def test_the_sites_own_beacon_is_accepted_and_one_visit_is_published_at_shutdown(collector, lake, caplog):
+def test_the_sites_own_beacon_is_accepted_and_one_visit_is_published_at_shutdown(
+    collector, usage_lake, caplog
+):
     """One request and then silence: nothing flushes until the instance is told to stop, and then the three lines
     say what came, what was published and that nothing was lost."""
     with caplog.at_level(logging.DEBUG), TestClient(usage.create_app(collector)) as client:
         assert client.post("/e", **_site_beacon()).status_code == 204
         assert collector.counts == {"requests": 1, "accepted": 1} and not collector.due()
         assert _lines(caplog, "flush") == []  # only a later request or the shutdown flushes
-    [row] = written(lake)
+    [row] = written(usage_lake)
     assert (row["event"], row["surface"], row["source"], row["bot"]) == (
         "page_view",
         "landing",
@@ -901,7 +905,7 @@ def test_the_sites_own_beacon_is_accepted_and_one_visit_is_published_at_shutdown
     assert all(r.levelno == logging.INFO for r in caplog.records if r.name == "app.usage")
 
 
-def test_a_window_where_everything_was_refused_says_why_in_its_message(collector, lake, caplog):
+def test_a_window_where_everything_was_refused_says_why_in_its_message(collector, usage_lake, caplog):
     """The line that used to read "usage flush: 0 events in 0 files": refused requests and rejected events are named
     in the message itself, and nobody coming at all is a different log (a start and a shutdown, no flush line)."""
     beacon = _site_beacon()
@@ -921,7 +925,7 @@ def test_a_window_where_everything_was_refused_says_why_in_its_message(collector
     )
     assert line.fields | {"refused": 3, "rejected": 2, "requests": 5, "waiting": 0} == line.fields
     caplog.clear()
-    quiet = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1)
+    quiet = usage.Collector(lambda: usage_lake, origins=frozenset({SITE}), hops=1)
     with caplog.at_level(logging.DEBUG), TestClient(usage.create_app(quiet)) as client:
         assert client.get("/healthz").status_code == 200  # the startup probe is not a request to /e
     assert _lines(caplog, "flush") == []
@@ -931,9 +935,9 @@ def test_a_window_where_everything_was_refused_says_why_in_its_message(collector
     ]
 
 
-def test_a_window_of_requests_that_all_came_to_nothing_still_logs_with_zeros(collector, clock, caplog):
+def test_a_window_of_requests_that_all_came_to_nothing_still_logs_with_zeros(collector, usage_clock, caplog):
     collector.refuse("aborted")
-    clock.t += usage.FLUSH_EVERY
+    usage_clock.t += usage.FLUSH_EVERY
     assert collector.due()  # counts alone make a flush due, once a later request asks
     with caplog.at_level(logging.DEBUG):
         collector.flush()
@@ -948,11 +952,11 @@ def test_a_window_of_requests_that_all_came_to_nothing_still_logs_with_zeros(col
     assert _lines(caplog, "flush") == []
 
 
-def test_a_failure_says_why_in_the_flush_line_itself(tmp_path, clock, caplog, monkeypatch):
+def test_a_failure_says_why_in_the_flush_line_itself(tmp_path, usage_clock, caplog, monkeypatch):
     """A failed publish, a failed write and a request the collector itself failed on: one line each window, at the
     alert's levels, naming the error's type and never its message."""
     lake = FakeLake(tmp_path / "usage", fail=1, fail_writes=0)
-    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=clock)
+    c = usage.Collector(lambda: lake, origins=frozenset({SITE}), hops=1, clock=usage_clock)
     with caplog.at_level(logging.DEBUG):
         c.receive(headers(), None, body(search()))
         c.flush()

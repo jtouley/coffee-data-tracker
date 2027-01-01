@@ -22,11 +22,6 @@ CODE = "K7QD-M2XF-9RPA-T4WE"
 PW = "correct horse battery"
 
 
-@pytest.fixture
-def users(tmp_path) -> Lake:
-    return Lake(str(tmp_path / "users"), tables=USER_TABLES)
-
-
 def accounts(users: Lake) -> Accounts:
     return Accounts(users, "pepper-" + "p" * 16, "s" * 40, CODE)
 
@@ -618,7 +613,7 @@ def test_each_dataset_publishes_only_its_own_files(tmp_path):
     # #12-3: the users dataset (password hashes) and the main lake must never publish each other's files, even if
     # their staging folders overlap. By default they don't: build/users-staging, build/photos-staging and the main
     # lake's own folder.
-    from coffeedata.lake import USER_TABLES, Lake
+    from coffeedata.lake import Lake
 
     shared = tmp_path / "staging"
     main = Lake("hf://datasets/x/main", staging=shared)

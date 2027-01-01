@@ -14,7 +14,7 @@ from app.main import create_app
 from coffeedata import lake as lake_mod
 from coffeedata.lake import USER_TABLES, Lake
 
-from .test_app import HeaderAuth
+from .help_app import HeaderAuth
 
 PROBES = [
     "/.env",

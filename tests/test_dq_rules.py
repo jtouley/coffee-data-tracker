@@ -9,10 +9,10 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from .help_dbt import build, run_dbt
+from .help_quality import _passing_builds
 from .lakehelp import ANY_SHARE, at, builds_with, for_models, manifest, needs_dbt, run, served_now
 from .lakehelp import product as _product
-from .test_dbt import build, run_dbt
-from .test_quality import _passing_builds
 
 
 def product(*args, **kwargs) -> dict:
@@ -316,7 +316,7 @@ def _seed_with(tmp_path, roaster_id: str, column: str, value: str) -> str:
     """The fixture's config folder with one value of one roaster in the seed changed (dbt's var config_dir)."""
     import csv
 
-    from .test_dbt import FIX
+    from .help_dbt import FIX
 
     d = tmp_path / f"config-{column}-{value}"
     d.mkdir(exist_ok=True)

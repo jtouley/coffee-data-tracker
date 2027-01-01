@@ -11,8 +11,8 @@ from coffeedata import verdict
 from coffeedata.build import Inputs
 from coffeedata.lake import new_batch_id
 
+from .help_dbt import build
 from .lakehelp import build_rows, for_models, needs_dbt, probe, product, run
-from .test_dbt import build
 
 RID = "onyxcoffeelab.com"
 

@@ -143,38 +143,38 @@ def test_invite_notes():
 
 
 @pytest.fixture
-def accounts(tmp_path) -> Accounts:
+def rule_accounts(tmp_path) -> Accounts:
     return Accounts(Lake(str(tmp_path / "users"), tables=USER_TABLES), "p" * 20, "s" * 40, "SETUP-1")
 
 
-def test_composed_and_decomposed_passwords_are_the_same_password(accounts):
-    accounts.create_owner("SETUP-1", "jtouley", "café crème brûlée", agree=True)
-    assert accounts.sign_in("jtouley", "café crème brûlée", "1.1.1.1")
-    assert accounts.sign_in("jtouley", "café crème brûlée", "1.1.1.1")
+def test_composed_and_decomposed_passwords_are_the_same_password(rule_accounts):
+    rule_accounts.create_owner("SETUP-1", "jtouley", "café crème brûlée", agree=True)
+    assert rule_accounts.sign_in("jtouley", "café crème brûlée", "1.1.1.1")
+    assert rule_accounts.sign_in("jtouley", "café crème brûlée", "1.1.1.1")
 
 
-def test_a_hash_made_before_nfc_still_verifies(accounts):
-    owner = accounts.create_owner("SETUP-1", "jtouley", "kettle orbit marble", agree=True)
+def test_a_hash_made_before_nfc_still_verifies(rule_accounts):
+    owner = rule_accounts.create_owner("SETUP-1", "jtouley", "kettle orbit marble", agree=True)
     raw = "café crème brûlée"
     from app.accounts import _hasher
 
-    old = _hasher.hash(accounts._peppered(raw))  # as the app hashed it before normalising
+    old = _hasher.hash(rule_accounts._peppered(raw))  # as the app hashed it before normalising
     from dataclasses import replace
 
-    accounts._write(replace(owner, password_hash=old))
-    assert accounts.sign_in("jtouley", raw, "1.1.1.1")
+    rule_accounts._write(replace(owner, password_hash=old))
+    assert rule_accounts.sign_in("jtouley", raw, "1.1.1.1")
 
 
-def test_every_failing_field_comes_back_at_once(accounts):
-    owner = accounts.create_owner("SETUP-1", "jtouley", "kettle orbit marble", agree=True)
-    _, code = accounts.invite(owner.user_id)
+def test_every_failing_field_comes_back_at_once(rule_accounts):
+    owner = rule_accounts.create_owner("SETUP-1", "jtouley", "kettle orbit marble", agree=True)
+    _, code = rule_accounts.invite(owner.user_id)
     with pytest.raises(AccountError) as e:
-        accounts.join(code, "Maya@x", "maya", "1.1.1.1")
+        rule_accounts.join(code, "Maya@x", "maya", "1.1.1.1")
     assert [(x["field"], x["rule"]) for x in e.value.errors] == [
         ("username", "u.email"), ("username", "u.chars"),
         ("password", "p.length"), ("password", "p.variety"),
         ("agree", "terms"),
     ]  # fmt: skip
     with pytest.raises(AccountError) as e:
-        accounts.join("AAAA-BBBB-CCCC-DDDD", "maya", "kettle orbit marble", "1.1.1.1", agree=True)
+        rule_accounts.join("AAAA-BBBB-CCCC-DDDD", "maya", "kettle orbit marble", "1.1.1.1", agree=True)
     assert [(x["field"], x["rule"]) for x in e.value.errors] == [("code", "c.invalid")]

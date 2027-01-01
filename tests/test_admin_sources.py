@@ -4,7 +4,6 @@ each audited in its transaction and idempotent, and carried by the next draft's 
 
 import json
 import re
-from datetime import UTC, datetime
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -13,16 +12,15 @@ import pytest
 from coffeedata import decisions
 from coffeedata.lake import Lake
 
+from .help_admin import B1, W1, build_lake, tree
+from .help_admin_actions import audit, make, post
+from .help_admin_sources import RUN1, RUN2
+from .help_sources import place
 from .lakehelp import build_rows
-from .test_admin import B1, W1, build_lake, tree
-from .test_admin_actions import audit, make, post
-from .test_sources import place
-
-RUN1, RUN2 = datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 11, 1, tzinfo=UTC)
 
 
 @pytest.fixture
-def lake(tmp_path):
+def admin_sources_lake(tmp_path):
     lake = build_lake(tmp_path / "lake")
     w = Lake(str(lake.root))
     w.write("candidates", "candidates/source=overture/r1.parquet", [
@@ -45,9 +43,9 @@ def lake(tmp_path):
     return lake
 
 
-def test_the_source_list_its_counts_changes_and_filters(tmp_path, lake, pg_url):
-    before = tree(lake.root)
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+def test_the_source_list_its_counts_changes_and_filters(tmp_path, admin_sources_lake, pg_url):
+    before = tree(admin_sources_lake.root)
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     page = c.get("/part/sources").text
     assert (
         "4 unmarked of 6 places" in page
@@ -64,11 +62,11 @@ def test_the_source_list_its_counts_changes_and_filters(tmp_path, lake, pg_url):
     assert "1 of 6 places" in c.get("/part/sources?q=tea").text
     assert "1 of 6 places" in c.get("/part/sources?q=https://www.good.example/shop").text  # a pasted address
     assert "2 of 6 places" in c.get("/part/sources?tag=coffee_shop").text
-    assert tree(lake.root) == before  # nothing written to the lake, nothing fetched
+    assert tree(admin_sources_lake.root) == before  # nothing written to the lake, nothing fetched
 
 
-def test_flags_one_click_bulk_undo_conflict_and_the_draft(tmp_path, lake, pg_url):
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_flags_one_click_bulk_undo_conflict_and_the_draft(tmp_path, admin_sources_lake, pg_url):
+    app, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     one = {"key": "k1", "flag": "roaster", "items": [{"roaster_id": "beans.example", "seen": None}]}
     r1, r2 = post(c, "/api/sources/flags", one), post(c, "/api/sources/flags", one)
     assert (
@@ -99,8 +97,8 @@ def test_flags_one_click_bulk_undo_conflict_and_the_draft(tmp_path, lake, pg_url
     assert post(c, f"/api/sources/flags/{batch}/undo", {"key": "k7"}).json()["count"] == 0  # already undone
 
 
-def test_a_registry_roaster_marked_not_a_roaster_leaves_the_next_draft(tmp_path, lake, pg_url):
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+def test_a_registry_roaster_marked_not_a_roaster_leaves_the_next_draft(tmp_path, admin_sources_lake, pg_url):
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     assert "Roaster (inherited)" in c.get("/part/sources?q=seeded").text  # nothing happens by default
     r = post(
         c,
@@ -119,30 +117,32 @@ def test_no_source_list_yet(tmp_path, pg_url):
     assert "No places yet" in c.get("/part/sources").text
 
 
-def test_a_published_place_stays_in_the_next_draft(tmp_path, lake, pg_url):
+def test_a_published_place_stays_in_the_next_draft(tmp_path, admin_sources_lake, pg_url):
     """Once a draft adding a place is published, the release's registry lists it: the flag is then already served,
     not a change, and the next draft still carries it (it would otherwise leave the registry again)."""
     doc = decisions.snapshot("s1", "2026-10-19T00:00:00Z", [], sources=["beans.example"])
-    Lake(str(lake.root)).write("builds", f"builds/run_date={W1}/build={B1}-snapshot.parquet",
+    Lake(str(admin_sources_lake.root)).write("builds", f"builds/run_date={W1}/build={B1}-snapshot.parquet",
                                build_rows(B1, W1, {"kind": "snapshot", "unique_id": doc["snapshot_id"],
                                           "checksum": decisions.digest(doc), "payload": json.dumps(doc, sort_keys=True)}))  # fmt: skip
-    rel = lake.root / "releases" / f"run_date={W1}" / f"build={B1}" / "dim_roaster.parquet"
+    rel = admin_sources_lake.root / "releases" / f"run_date={W1}" / f"build={B1}" / "dim_roaster.parquet"
     rows = pq.read_table(rel).to_pylist() + [{"roaster_id": "beans.example", "roaster_name": "Beans & Roast",
                                               "city": "Portland", "state": "OR", "sources": "overture-2026-10"}]  # fmt: skip
     pq.write_table(pa.Table.from_pylist(rows), rel)
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     post(
         c, "/api/sources/flags", {"key": "k1", "flag": "roaster", "items": [{"roaster_id": "beans.example"}]}
     )
     assert "source flag" not in c.get("/part/release").text  # served already: nothing to build
 
 
-def test_without_the_flags_no_status_is_shown(tmp_path, lake):
+def test_without_the_flags_no_status_is_shown(tmp_path, admin_sources_lake):
     """The control plane down: the list still reads, but no place says inherited or unreviewed, and no flag counts."""
     from admin.controlplane import ControlPlane, url_connect
 
     dead = ControlPlane(url_connect("postgresql://nobody@127.0.0.1:1/none"))
-    _, c, _ = make(tmp_path, lake.root, "postgresql://nobody@127.0.0.1:1/none", control_plane=dead)
+    _, c, _ = make(
+        tmp_path, admin_sources_lake.root, "postgresql://nobody@127.0.0.1:1/none", control_plane=dead
+    )
     page = re.sub(
         r'href="[^"]*"', "", c.get("/part/sources?status=unreviewed").text
     )  # the text, not its links
@@ -151,9 +151,9 @@ def test_without_the_flags_no_status_is_shown(tmp_path, lake):
         assert word not in page, word
 
 
-def test_a_draft_is_refused_while_the_served_registry_cant_be_read(tmp_path, lake, pg_url):
-    (lake.root / "releases" / f"run_date={W1}" / f"build={B1}" / "dim_roaster.parquet").unlink()
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+def test_a_draft_is_refused_while_the_served_registry_cant_be_read(tmp_path, admin_sources_lake, pg_url):
+    (admin_sources_lake.root / "releases" / f"run_date={W1}" / f"build={B1}" / "dim_roaster.parquet").unlink()
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     post(
         c,
         "/api/sources/flags",
@@ -164,8 +164,8 @@ def test_a_draft_is_refused_while_the_served_registry_cant_be_read(tmp_path, lak
     assert r.status_code == 409 and "dim_roaster" in r.text  # fails closed: never an empty registry
 
 
-def test_sort_orders_and_the_panel_count(tmp_path, lake, pg_url):
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+def test_sort_orders_and_the_panel_count(tmp_path, admin_sources_lake, pg_url):
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     page = c.get("/part/sources?sort=name&tag=coffee_shop").text
     assert "Filter / Sort (2)" in page and 'value="name" checked' in page
     names = c.get("/part/sources?sort=name").text
@@ -173,8 +173,8 @@ def test_sort_orders_and_the_panel_count(tmp_path, lake, pg_url):
     assert "Filter / Sort</button>" in c.get("/part/sources?sort=bogus").text  # an unknown order: the default
 
 
-def test_not_a_roaster_takes_its_coffees_out_and_undo_puts_them_back(tmp_path, lake, pg_url):
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_not_a_roaster_takes_its_coffees_out_and_undo_puts_them_back(tmp_path, admin_sources_lake, pg_url):
+    app, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     r = post(
         c,
         "/api/sources/flags",
@@ -203,13 +203,13 @@ def u_batch(app):
     return app.state.writes.control.source_flags(["good.example"])["good.example"]["batch_id"]
 
 
-def test_pull_now_is_one_job_and_after_the_merge_crawls_into_next_week(tmp_path, lake, pg_url):
+def test_pull_now_is_one_job_and_after_the_merge_crawls_into_next_week(tmp_path, admin_sources_lake, pg_url):
     """Pull now is one Cloud Run job: the probe, then a counted crawl of each storefront found (coffeedata pull).
     No page load starts anything. Once this week's merge is done, it crawls into next week, which the next merge and
     build keep (a merged week's partition is never read again)."""
     from coffeedata import control
 
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+    app, c, fake = make(tmp_path, admin_sources_lake.root, pg_url)
     post(
         c, "/api/sources/flags", {"key": "k1", "flag": "roaster", "items": [{"roaster_id": "beans.example"}]}
     )
@@ -224,15 +224,15 @@ def test_pull_now_is_one_job_and_after_the_merge_crawls_into_next_week(tmp_path,
     for page in ("/part/sources", "/part/jobs", "/part/release"):  # GETs only read
         c.get(page)
     assert len([x for x in fake.calls if x[0] == "run"]) == 1
-    lk = Lake(str(lake.root))
+    lk = Lake(str(admin_sources_lake.root))
     control.finish(lk, control.start(lk, "merge", "2026-11-02"), "done")  # this week is merged
     later = post(c, "/api/jobs/pull/plan", {"key": "p3", "roasters": "beans.example"}).json()
     assert later["refusals"] == [] and later["params"]["week"] == "2026-11-09"
     assert "--run-date 2026-11-09" in later["steps"][0]["args"][0]
 
 
-def test_a_header_sorts_by_its_column_both_ways(tmp_path, lake, pg_url):
-    _, c, _ = make(tmp_path, lake.root, pg_url)
+def test_a_header_sorts_by_its_column_both_ways(tmp_path, admin_sources_lake, pg_url):
+    _, c, _ = make(tmp_path, admin_sources_lake.root, pg_url)
     up = c.get("/part/sources?sort=name&dir=asc").text
     assert up.index("Beans &amp; Roast") < up.index("Tea Corner") and 'aria-sort="ascending"' in up
     down = c.get("/part/sources?sort=name&dir=desc").text
@@ -252,11 +252,13 @@ def _excluded(tmp_path, c, fake, key):
     return {x["subject"] for x in doc["decisions"] if x["action"] == "exclude"}
 
 
-def test_flagging_a_place_not_a_roaster_again_never_brings_its_coffees_back(tmp_path, lake, pg_url):
+def test_flagging_a_place_not_a_roaster_again_never_brings_its_coffees_back(
+    tmp_path, admin_sources_lake, pg_url
+):
     """Once a Not a roaster flag is published its coffees are out of the served build, so the Catalog has none of them
     to exclude again (coffees=[] below, as the served build's catalog then answers). A repeated flag, alone or in a
     bulk selection with other places, leaves the place and its exclusions as they are."""
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+    app, c, fake = make(tmp_path, admin_sources_lake.root, pg_url)
     r = post(
         c,
         "/api/sources/flags",
@@ -278,13 +280,15 @@ def test_flagging_a_place_not_a_roaster_again_never_brings_its_coffees_back(tmp_
     assert _excluded(tmp_path, c, fake, "k7") == {"c1", "c2"}
 
 
-def test_undo_of_a_repeated_not_a_roaster_flag_keeps_the_earlier_flags_coffees_out(tmp_path, lake, pg_url):
+def test_undo_of_a_repeated_not_a_roaster_flag_keeps_the_earlier_flags_coffees_out(
+    tmp_path, admin_sources_lake, pg_url
+):
     """A repeated flag recorded before repeats were skipped: it reverted the first batch's excludes and excluded the
     coffees again under its own. Its Undo puts the place back to the first batch's Not a roaster, and the coffees
     stay out: the batch's excludes are reverted before the earlier ones are made again."""
     from admin.controlplane import new_id
 
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+    app, c, fake = make(tmp_path, admin_sources_lake.root, pg_url)
     r = post(
         c,
         "/api/sources/flags",
@@ -313,8 +317,8 @@ REVIEW = (
 )  # fmt: skip
 
 
-def test_the_review_list_each_place_its_evidence_and_the_owners_answer(tmp_path, lake, pg_url):
-    app, c, _ = make(tmp_path, lake.root, pg_url, review=REVIEW)
+def test_the_review_list_each_place_its_evidence_and_the_owners_answer(tmp_path, admin_sources_lake, pg_url):
+    app, c, _ = make(tmp_path, admin_sources_lake.root, pg_url, review=REVIEW)
     page = c.get("/part/sources").text
     # a place discovery hasn't listed is on the page too; one in the registry needs no review
     assert "5 unmarked of 7 places" in page and "A check couldn’t settle 2 places" in page
@@ -352,10 +356,10 @@ def test_the_review_list_each_place_its_evidence_and_the_owners_answer(tmp_path,
     assert {a["action"] for a in audit(app)} >= {"source_flag"}
 
 
-def test_a_reviewed_place_joins_the_registry_once_discovery_lists_it(tmp_path, lake):
+def test_a_reviewed_place_joins_the_registry_once_discovery_lists_it(tmp_path, admin_sources_lake):
     from coffeedata import registry
 
-    w = Lake(str(lake.root))
+    w = Lake(str(admin_sources_lake.root))
     doc = decisions.snapshot("s1", "2026-11-02T00:00:00Z", [], sources=["later.example"])
 
     def ids():

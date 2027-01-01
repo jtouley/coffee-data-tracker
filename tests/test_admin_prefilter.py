@@ -13,9 +13,9 @@ from admin import writes as w
 from coffeedata import classify, decisions
 from coffeedata.lake import SCHEMAS, Lake
 
+from .help_admin import B1, W1, W3, _ops, build_lake, tree
+from .help_admin_actions import _draft_build, audit, chains_published, make, post
 from .lakehelp import build_rows
-from .test_admin import B1, W1, W3, _ops, build_lake, tree
-from .test_admin_actions import _draft_build, audit, chains_published, make, post
 
 # The served build B1's products. "apron" on titles newly excludes c1 (a public coffee Claude calls coffee), x2 (not
 # public; Claude calls it not coffee) and x7 (not public; no verdict yet); not x3 (the code already excludes a mug),
@@ -33,7 +33,7 @@ PRODUCTS = [
 
 
 @pytest.fixture
-def lake(tmp_path):
+def prefilter_lake(tmp_path):
     lake = build_lake(tmp_path / "lake")
     _ops(Lake(str(lake.root)), W1, B1, "product_decisions", [
         {"coffee_id": cid, "roaster_id": rid, "product_id": cid, "title": t, "product_type": pt, "tags": tags,
@@ -55,9 +55,11 @@ def _add(
     )
 
 
-def test_the_preview_counts_what_a_filter_newly_excludes_in_the_served_release(tmp_path, lake, pg_url):
-    before = tree(lake.root)
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_the_preview_counts_what_a_filter_newly_excludes_in_the_served_release(
+    tmp_path, prefilter_lake, pg_url
+):
+    before = tree(prefilter_lake.root)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     p = post(
         c, "/api/prefilter/check", {"key": "p", "event": "add", "phrase": " Apron ", "field": "title"}
     ).json()
@@ -92,7 +94,7 @@ def test_the_preview_counts_what_a_filter_newly_excludes_in_the_served_release(t
         == 400
     )
     assert not app.state.writes.control.keyword_filters()["filters"]  # a preview saves nothing
-    assert tree(lake.root) == before  # the admin never writes the lake
+    assert tree(prefilter_lake.root) == before  # the admin never writes the lake
 
 
 def test_the_preview_reads_text_as_the_build_does(tmp_path, pg_url):
@@ -121,8 +123,10 @@ def test_the_preview_reads_text_as_the_build_does(tmp_path, pg_url):
     ]  # not "Cold‐brew" (a Unicode hyphen) nor "Brew’d" (a curly apostrophe)
 
 
-def test_a_filter_is_saved_only_after_its_preview_and_is_versioned_audited_idempotent(tmp_path, lake, pg_url):
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_a_filter_is_saved_only_after_its_preview_and_is_versioned_audited_idempotent(
+    tmp_path, prefilter_lake, pg_url
+):
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     body = {
         "key": "s1",
         "event": "add",
@@ -185,10 +189,10 @@ def _undo(c, change, event, based_on, key="u1"):
     return p, post(c, f"/api/prefilter/{change}/undo", body | {"previewed": p.get("token")})
 
 
-def test_undo_goes_through_the_preview_the_version_and_the_cap(tmp_path, lake, pg_url, monkeypatch):
+def test_undo_goes_through_the_preview_the_version_and_the_cap(tmp_path, prefilter_lake, pg_url, monkeypatch):
     """H3: an undo is previewed like any change (the reverse change: an add is undone by a removal), checked against
     the version the page showed, and kept within the filters' cap."""
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     cp = app.state.writes.control
     _, r = _add(c)
     change = r.json()["filter_change"]
@@ -233,9 +237,9 @@ def _serve(lake_root, filters=(("apron", "title"),)):
                  "payload": json.dumps(doc, sort_keys=True)}, built_at=datetime(2026, 10, 20, 3, tzinfo=UTC)))  # fmt: skip
 
 
-def test_removing_an_unpublished_filter_puts_nothing_back(tmp_path, lake, pg_url):
+def test_removing_an_unpublished_filter_puts_nothing_back(tmp_path, prefilter_lake, pg_url):
     """M4: against the served release, a filter only in the control plane has taken nothing out."""
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     _add(c)
     v = str(app.state.writes.control.keyword_filters()["version"])
     p = post(c, "/api/prefilter/check", {"key": "r", "event": "remove", "phrase": "apron", "field": "title",
@@ -244,9 +248,9 @@ def test_removing_an_unpublished_filter_puts_nothing_back(tmp_path, lake, pg_url
     assert (p["count"], p["public"], p["in_all"]) == (0, 0, 0) and not p["groups"]
 
 
-def test_removing_a_filter_counts_what_comes_back_and_never_waits(tmp_path, lake, pg_url):
-    _serve(lake.root)
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_removing_a_filter_counts_what_comes_back_and_never_waits(tmp_path, prefilter_lake, pg_url):
+    _serve(prefilter_lake.root)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     assert "1 filter · " not in c.get("/part/filters").text  # the control plane has none yet
     _add(c)
     assert "1 filter · 3 products excluded" in c.get("/part/filters").text  # published: it takes them out
@@ -290,12 +294,12 @@ def test_a_removal_counts_seen_and_unseen_products_the_same_way_its_lists_do(tmp
     assert p["public"] == 2
 
 
-def test_past_the_cap_a_product_keeps_its_label(tmp_path, lake, pg_url, monkeypatch):
+def test_past_the_cap_a_product_keeps_its_label(tmp_path, prefilter_lake, pg_url, monkeypatch):
     """M3: a moved product the list's cap cuts is counted under its own group ("and 1 more"), never filed under
     "Also given back, not coffee"."""
     monkeypatch.setattr(w, "PREFILTER_LIST_MAX", 0)
-    _serve(lake.root)
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+    _serve(prefilter_lake.root)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     _add(c)
     v = str(app.state.writes.control.keyword_filters()["version"])
     p = post(c, "/api/prefilter/check", {"key": "r", "event": "remove", "phrase": "apron", "field": "title",
@@ -349,9 +353,13 @@ def _drafted(tmp_path, c, lake, fake, phrase="apron", event="add", based_on=""):
     return d, doc, _draft_build(lake.root, d["draft_id"], doc)  # its release_changes: c1 leaves public_coffee
 
 
-def test_a_draft_carries_the_filters_and_publish_takes_the_short_path_at_50_or_fewer(tmp_path, lake, pg_url):
-    chains_published(lake.root)  # the seed's chain flags are served: only this test's change is pending
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+def test_a_draft_carries_the_filters_and_publish_takes_the_short_path_at_50_or_fewer(
+    tmp_path, prefilter_lake, pg_url
+):
+    chains_published(
+        prefilter_lake.root
+    )  # the seed's chain flags are served: only this test's change is pending
+    app, c, fake = make(tmp_path, prefilter_lake.root, pg_url)
     _add(c)
     page = c.get("/part/release").text
     assert (
@@ -360,9 +368,9 @@ def test_a_draft_carries_the_filters_and_publish_takes_the_short_path_at_50_or_f
     d = post(c, "/api/drafts", {"key": "d1"}).json()
     doc = json.loads((tmp_path / "snapshots" / decisions.key(d["snapshot_id"])).read_text())
     fake.finish()
-    b3 = _draft_build(lake.root, d["draft_id"], doc)
+    b3 = _draft_build(prefilter_lake.root, d["draft_id"], doc)
     assert doc["prefilter"] == [{"phrase": "apron", "field": "title"}]  # the build gets it from the snapshot
-    _eval(lake.root, b3)
+    _eval(prefilter_lake.root, b3)
     page = c.get(f"/part/release?build={b3}").text
     assert "Keyword filters checked against Claude:" in page and "a small change (1 coffee leaves" in page
     assert (
@@ -383,17 +391,17 @@ def test_a_draft_carries_the_filters_and_publish_takes_the_short_path_at_50_or_f
 
 
 def test_over_50_publish_waits_for_a_review_of_coffee_and_unseen_products(
-    tmp_path, lake, pg_url, monkeypatch
+    tmp_path, prefilter_lake, pg_url, monkeypatch
 ):
     monkeypatch.setattr(w, "STEP9_LIMIT", 0)  # one public coffee moves in this lake: over the (lowered) bar
-    app, c, fake = make(tmp_path, lake.root, pg_url)
-    d, doc, b3 = _drafted(tmp_path, c, lake, fake)
+    app, c, fake = make(tmp_path, prefilter_lake.root, pg_url)
+    d, doc, b3 = _drafted(tmp_path, c, prefilter_lake, fake)
     did = d["draft_id"]
     no = post(c, f"/api/drafts/{did}/publish", {"key": "p1", "reason": "go"})
     assert no.status_code == 409 and any(
         "didn’t check the filters against Claude" in x for x in no.json()["reasons"]
     )
-    _eval(lake.root, b3)
+    _eval(prefilter_lake.root, b3)
     page = c.get(f"/part/release?build={b3}").text
     assert "A big change: mark each product below" in page
     assert "Claude calls these coffee (1)" in page and "Claude hasn’t decided these (1)" in page
@@ -432,12 +440,12 @@ def test_over_50_publish_waits_for_a_review_of_coffee_and_unseen_products(
     assert w.PREFILTER_UNREVIEWED_MAX == 0  # a constant in code, not a setting
 
 
-def test_a_mark_is_about_the_version_it_was_made_on(tmp_path, lake, pg_url, monkeypatch):
+def test_a_mark_is_about_the_version_it_was_made_on(tmp_path, prefilter_lake, pg_url, monkeypatch):
     """M5: a store that rewrites a listing has a new version, which needs its own mark."""
     monkeypatch.setattr(w, "STEP9_LIMIT", 0)
-    app, c, fake = make(tmp_path, lake.root, pg_url)
-    d, doc, b3 = _drafted(tmp_path, c, lake, fake)
-    _eval(lake.root, b3, rows=(("c1", "coffee", "coffee"),))
+    app, c, fake = make(tmp_path, prefilter_lake.root, pg_url)
+    d, doc, b3 = _drafted(tmp_path, c, prefilter_lake, fake)
+    _eval(prefilter_lake.root, b3, rows=(("c1", "coffee", "coffee"),))
     post(c, "/api/prefilter/reviews", {"key": "m1", "draft_id": d["draft_id"], "coffee_id": "c1", "input_hash": "h-c1",
                                        "mark": "keep_excluded"})  # fmt: skip
     assert "you checked each product" in c.get(f"/part/release?build={b3}").text
@@ -446,14 +454,14 @@ def test_a_mark_is_about_the_version_it_was_made_on(tmp_path, lake, pg_url, monk
     assert ("c1", "h-c1") in marks and ("c1", "h-c1-rewritten") not in marks
 
 
-def test_only_unseen_products_never_read_as_claude_agreeing(tmp_path, lake, pg_url, monkeypatch):
+def test_only_unseen_products_never_read_as_claude_agreeing(tmp_path, prefilter_lake, pg_url, monkeypatch):
     """H1: a census with no verdicts at all waits for a review, and Classify these starts the classify job for
     exactly those products, through the Jobs path (its plan, its confirm), from the draft's snapshot."""
     monkeypatch.setattr(w, "STEP9_LIMIT", 0)
-    app, c, fake = make(tmp_path, lake.root, pg_url)
-    d, doc, b3 = _drafted(tmp_path, c, lake, fake)
+    app, c, fake = make(tmp_path, prefilter_lake.root, pg_url)
+    d, doc, b3 = _drafted(tmp_path, c, prefilter_lake, fake)
     # two products share one version (x9 is c1's): one version to send, as the job reads it (M1)
-    _eval(lake.root, b3, rows=(("c1", None, "no_verdict"), ("x9", None, "no_verdict"), ("x7", None, "no_verdict"),
+    _eval(prefilter_lake.root, b3, rows=(("c1", None, "no_verdict"), ("x9", None, "no_verdict"), ("x7", None, "no_verdict"),
                                ("x8", "unsure", "no_verdict")), hashes={"x9": "h-c1"})  # fmt: skip
     page = c.get(f"/part/release?build={b3}").text
     assert "Claude agrees" not in page and "calls each one not coffee" not in page
@@ -470,16 +478,16 @@ def test_only_unseen_products_never_read_as_claude_agreeing(tmp_path, lake, pg_u
     assert any(x["action"] == "job_start" and x["subject"] == "classify-review" for x in audit(app))
 
 
-def test_a_removal_over_50_never_waits(tmp_path, lake, pg_url, monkeypatch):
+def test_a_removal_over_50_never_waits(tmp_path, prefilter_lake, pg_url, monkeypatch):
     monkeypatch.setattr(w, "STEP9_LIMIT", 0)
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+    app, c, fake = make(tmp_path, prefilter_lake.root, pg_url)
     # the served release already has "apron": a snapshot that removes it builds against it
     _add(c)
     d1 = post(c, "/api/drafts", {"key": "d1"}).json()
     doc1 = json.loads((tmp_path / "snapshots" / decisions.key(d1["snapshot_id"])).read_text())
     fake.finish()
-    b3 = _draft_build(lake.root, d1["draft_id"], doc1)
-    _eval(lake.root, b3, rows=(), restored=("c9",))
+    b3 = _draft_build(prefilter_lake.root, d1["draft_id"], doc1)
+    _eval(prefilter_lake.root, b3, rows=(), restored=("c9",))
     effect = __import__("asyncio").run(app.state.writes.effect(
         {"snapshot_id": d1["snapshot_id"], "baseline": B1, "draft_id": d1["draft_id"]}))  # fmt: skip
     assert effect["filters_added"] is True
@@ -489,14 +497,14 @@ def test_a_removal_over_50_never_waits(tmp_path, lake, pg_url, monkeypatch):
     assert "Gives back 1 product: 1 come back to the catalog as coffee." in gate["details"]
 
 
-def test_the_filters_page_shows_the_weekly_check(tmp_path, lake, pg_url):
+def test_the_filters_page_shows_the_weekly_check(tmp_path, prefilter_lake, pg_url):
     """M7: the weekly sample of what the published filters took out, sent to Claude anyway: per filter, how many
     Claude called coffee in the last four weeks, with a Wilson interval."""
     from datetime import UTC, datetime
 
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+    app, c, _ = make(tmp_path, prefilter_lake.root, pg_url)
     _add(c)
-    wl = Lake(str(lake.root))
+    wl = Lake(str(prefilter_lake.root))
     now = datetime.now(UTC).replace(microsecond=0)
     # one store excluded 9 versions that week, another 1: one sampled from each; the big store's answer weighs 9x
     wl.write_partition("prefilter_samples", W3, "s1", [
@@ -511,7 +519,7 @@ def test_the_filters_page_shows_the_weekly_check(tmp_path, lake, pg_url):
 
 
 def test_with_nothing_served_there_is_nothing_to_preview(tmp_path, pg_url):
-    from .test_admin import _release  # noqa: F401 - the empty lake below has no release at all
+    from .help_admin import _release  # noqa: F401 - the empty lake below has no release at all
 
     root = tmp_path / "empty"
     root.mkdir()

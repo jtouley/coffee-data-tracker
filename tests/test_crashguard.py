@@ -12,7 +12,9 @@ import pytest
 
 from coffeedata import connectors, control, crashguard, http, ingest, registry
 from coffeedata.lake import Lake
-from coffeedata.models import CatalogItem, Roaster
+from coffeedata.models import Roaster
+
+from .help_crashguard import _item
 
 WEEK = "2026-11-02"
 
@@ -26,17 +28,6 @@ def _stores(n: int = 6) -> list[Roaster]:
     return [
         Roaster(roaster_id=f"s{i}.com", name="s", host=f"s{i}.com", platform="custom") for i in range(n)
     ] + [Roaster(roaster_id="pill.com", name="p", host="pill.com", platform="custom")]
-
-
-def _item(r: Roaster) -> CatalogItem:
-    return CatalogItem(
-        roaster_id=r.roaster_id,
-        product_id="1",
-        handle="h",
-        url="u",
-        title="Ethiopia Coffee",
-        platform="generic",
-    )
 
 
 @pytest.fixture
@@ -232,7 +223,7 @@ def test_a_leftover_folder_of_a_finished_attempt_is_not_dead(tmp_path):
 
 def test_markers_need_no_metadata_calls(tmp_path, monkeypatch):
     """/mnt/staging is GCSFuse: no chmod. The guard only creates, writes and deletes files."""
-    from .test_connectors import _no_fuse_metadata_calls
+    from .help_connectors import _no_fuse_metadata_calls
 
     _no_fuse_metadata_calls(monkeypatch)
     g = crashguard.Guard(tmp_path / "_inflight", "a1")

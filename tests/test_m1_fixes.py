@@ -2,19 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
-from fastapi.testclient import TestClient
-
-from app.main import create_app
 from coffeedata import shots
 from coffeedata.lake import SCHEMA_FILES, Lake
 
-from .test_app import HeaderAuth, W, setup, shot
+from . import help_app
+from .help_app import W, setup, shot
 
-
-@pytest.fixture
-def c(lake):
-    return TestClient(create_app(lake, HeaderAuth()))
+c = help_app.header_client
 
 
 def test_publish_adds_a_missing_schema_file_once(tmp_path, monkeypatch):

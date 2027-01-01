@@ -7,6 +7,20 @@ reviews and fixes. It isn't on the web: use
 `gh api repos/jtouley/playbook/contents/<path> -H 'Accept: application/vnd.github.raw'`, or attach the repo. If you can't
 read it, say so and follow this repo's own rules, which win wherever they are stricter or state an exception.
 
+## Tests
+
+- Put new tests in `tests/<feature>/test_*.py`. When moving an existing root module, remove it from
+  `tests/ci/flat_modules.txt`. Keep browser assets under `tests/browser/`.
+- Never import another test module. Use feature-local support modules or `tests/help_<feature>.py` for
+  shared setup. Register shared assertion helpers for rewriting in `tests/conftest.py`. Put fixtures in
+  the nearest common conftest or import them explicitly where needed. Give distinct setups distinct names.
+- Keep `DBT_SECOND` and `DBT_THIRD` paths relative to `tests/`. Update explicit workflow paths and
+  `tests/ci/test_ci_parts.py` alongside moves. Other dbt tests default to part one.
+- Run `make hooks` once. Node and npm are needed for copy detection. Run `make lint` for all hooks
+  and one full-suite unused fixture check. Run `make check` for lint, offline tests and smoke.
+  Use `uv run --frozen covenant lint --fix sprawl copies dead-fixtures` to retire resolved findings.
+  Keep baselines shrinking.
+
 ## Public websites
 
 For every public-facing website in this repository, including registry.coffee,

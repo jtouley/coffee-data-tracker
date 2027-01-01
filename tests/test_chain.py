@@ -826,8 +826,8 @@ def test_a_week_merged_twice_builds_the_same_marts_as_one_merged_once(
 ):
     """dbt on the same raw gives the same output: a merge that died and was run again, then run once more, hands
     the build what one clean merge does."""
-    from .test_connectors import _marts
-    from .test_dbt import build
+    from .help_connectors import _marts
+    from .help_dbt import build
 
     clean = _crawled_week(tmp_path / "clean")
     connectors.merge(clean, WEEK)

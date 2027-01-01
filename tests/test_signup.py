@@ -20,6 +20,10 @@ from coffeedata import erase
 from coffeedata.lake import PHOTO_TABLES, USER_TABLES, Lake
 from coffeedata.site import LEGAL_UPDATED
 
+from .help_invites import accounts as accounts
+from .help_invites import app as app
+from .help_invites import owner as owner
+
 W = {"X-Requested-With": "test", "X-Expected-User": "owner"}
 SETUP, PW, MAYA_PW = "SETUP-CODE-1234", "correct horse battery", "kettle orbit marble"
 INSTAGRAM = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 390.0.0.27.105 (iPhone15,2; iOS 18_5; en_US; en; scale=3.00; 1179x2556; 739125451)"
@@ -35,26 +39,8 @@ def new_accounts(root, legal: str | None = None) -> Accounts:
     )
 
 
-@pytest.fixture
-def accounts(tmp_path) -> Accounts:
-    return new_accounts(tmp_path / "users")
-
-
-@pytest.fixture
-def app(lake, accounts):
-    return create_app(lake, Sessions(accounts))
-
-
 def client(app, **headers) -> TestClient:
     return TestClient(app, base_url="https://testserver", follow_redirects=False, headers=headers)
-
-
-@pytest.fixture
-def owner(app) -> TestClient:
-    c = client(app)
-    body = {"setup_code": SETUP, "username": "jtouley", "password": PW, "agree": True}
-    assert c.post("/api/signin", json=body, headers=W).status_code == 200
-    return c
 
 
 def invite(owner, **body) -> dict:

@@ -208,7 +208,7 @@ esac
 
 
 @pytest.fixture
-def fake(tmp_path):
+def secret_tools(tmp_path):
     import json
 
     bindir = tmp_path / "bin"
@@ -264,8 +264,8 @@ def _gate(env: dict, tmp: Path, **extra) -> subprocess.CompletedProcess:
     return _run(_steps()[GATE]["run"], {**env, **base, **extra}, tmp)
 
 
-def test_the_gate_derives_the_provider_on_main(fake):
-    tmp, env = fake
+def test_the_gate_derives_the_provider_on_main(secret_tools):
+    tmp, env = secret_tools
     r = _gate(env, tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (tmp / "out").read_text().splitlines() == [
@@ -284,8 +284,8 @@ def test_the_gate_derives_the_provider_on_main(fake):
     ],
     ids=["branch", "event", "rotate", "no-genesis"],
 )
-def test_the_gate_refuses(fake, extra):
-    tmp, env = fake
+def test_the_gate_refuses(secret_tools, extra):
+    tmp, env = secret_tools
     r = _gate(env, tmp, **extra)
     assert r.returncode == 1 and "Nothing was done" in r.stdout
     assert not (tmp / "out").exists()
@@ -295,10 +295,10 @@ def test_the_gate_refuses(fake, extra):
     "change",
     ["bypass", "no-reviewer", "self-review", "other-reviewer", "branches"],
 )
-def test_the_gate_refuses_an_environment_not_protected_as_expected(fake, change):
+def test_the_gate_refuses_an_environment_not_protected_as_expected(secret_tools, change):
     import json
 
-    tmp, env = fake
+    tmp, env = secret_tools
     doc = json.loads(json.dumps(PROTECTED))
     if change == "bypass":
         doc["can_admins_bypass"] = True
@@ -330,8 +330,8 @@ def _never_shown(r: subprocess.CompletedProcess, tmp: Path, *values: str) -> Non
     assert not modes.exists() or "shred -u" in (tmp / "args").read_text()
 
 
-def test_fills_the_three_empty_secrets_then_keeps_them(fake):
-    tmp, env = fake
+def test_fills_the_three_empty_secrets_then_keeps_them(secret_tools):
+    tmp, env = secret_tools
     r = _fill(env, tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     session, enroll, hf = (_value(tmp, s, 1) for s in SECRETS)
@@ -352,8 +352,8 @@ def test_fills_the_three_empty_secrets_then_keeps_them(fake):
     assert not any((tmp / f"{s}.2").exists() for s in SECRETS)
 
 
-def test_rotate_adds_a_version_to_that_secret_only(fake):
-    tmp, env = fake
+def test_rotate_adds_a_version_to_that_secret_only(secret_tools):
+    tmp, env = secret_tools
     for s in SECRETS:
         (tmp / f"{s}.versions").write_text("ENABLED\n")
     r = _fill(env, tmp, rotate="ADMIN_SESSION_SECRET", hf="")
@@ -366,9 +366,9 @@ def test_rotate_adds_a_version_to_that_secret_only(fake):
 @pytest.mark.parametrize(
     "states", ["DISABLED\nDESTROYED\n", "ENABLED\nDISABLED\n"], ids=["none", "newest-disabled"]
 )
-def test_a_secret_whose_newest_version_isnt_enabled_is_filled(fake, states):
+def test_a_secret_whose_newest_version_isnt_enabled_is_filled(secret_tools, states):
     """The service reads `latest`, the newest version whatever its state: an older enabled one doesn't help it."""
-    tmp, env = fake
+    tmp, env = secret_tools
     (tmp / "ADMIN_SESSION_SECRET.versions").write_text(states)
     (tmp / "ADMIN_ENROLL_TOKEN.versions").write_text("ENABLED\n")
     (tmp / "ADMIN_HF_TOKEN.versions").write_text("ENABLED\n")
@@ -388,25 +388,25 @@ def test_a_secret_whose_newest_version_isnt_enabled_is_filled(fake, states):
     ],
     ids=["hf-missing", "hf-malformed", "enroll-missing", "enroll-short", "enroll-space"],
 )
-def test_refuses_before_writing_anything(fake, hf, enroll, message):
-    tmp, env = fake
+def test_refuses_before_writing_anything(secret_tools, hf, enroll, message):
+    tmp, env = secret_tools
     r = _fill(env, tmp, hf=hf, enroll=enroll)
     assert r.returncode == 1 and message in r.stdout and "Nothing was written" in r.stdout
     assert not list(tmp.glob("ADMIN_*.1"))
     _never_shown(r, tmp, *(v for v in (hf, enroll) if len(v) > 8))
 
 
-def test_a_version_list_that_lags_behind_the_adds_fails_nothing(fake):
+def test_a_version_list_that_lags_behind_the_adds_fails_nothing(secret_tools):
     """Secret Manager's list of versions is eventually consistent: a version just added may not be in it yet."""
-    tmp, env = fake
+    tmp, env = secret_tools
     r = _fill(env, tmp, FAKE_STALE="1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert all((tmp / f"{s}.1").exists() for s in SECRETS)
     _never_shown(r, tmp, _value(tmp, "ADMIN_SESSION_SECRET", 1), ENROLL, HF)
 
 
-def test_a_refused_add_stops_the_run_and_the_next_run_finishes(fake):
-    tmp, env = fake
+def test_a_refused_add_stops_the_run_and_the_next_run_finishes(secret_tools):
+    tmp, env = secret_tools
     r = _fill(env, tmp, FAKE_403="ADMIN_ENROLL_TOKEN")
     assert r.returncode != 0
     assert "ADMIN_SESSION_SECRET: added" in r.stdout and "ADMIN_ENROLL_TOKEN: added" not in r.stdout

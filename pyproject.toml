@@ -125,3 +125,19 @@ markers = [
 paths = ["."]
 max-complexity-allowed = 15
 exclude = [".venv/**", "eval/sealed/**", "eval/*/sealed/**", "tests/fixtures/**"]
+
+# Report unreferenced callables. Python cannot see the consumers of model fields or SQL columns.
+[tool.check_sprawl]
+dead_code_kinds = ["function", "method", "class", "property", "unreachable", "redundant", "unsatisfiable"]
+
+[tool.vulture]
+paths = ["src", "app", "admin", "scripts", "eval", "dbt/models", "dbt_importers", "tests"]
+exclude = ["eval/sealed/", "eval/*/sealed/", "tests/fixtures/", ".venv/"]
+min_confidence = 60
+# Code that frameworks call by registration, not by name.
+ignore_decorators = [
+    "@app.get", "@app.post", "@app.middleware", "@app.exception_handler", "@*.route",
+    "@mcp.tool", "@field_validator", "@model_validator", "@property",
+    "@pytest.fixture", "@pytest.hookimpl",
+]
+ignore_names = ["pytest_*", "test_*", "Test*", "model_config", "do_GET", "do_POST", "log_message"]

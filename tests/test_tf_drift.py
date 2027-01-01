@@ -320,7 +320,7 @@ def _step(job: str, name: str) -> dict:
 
 
 @pytest.fixture
-def runner(tmp_path):
+def drift_runner(tmp_path):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     for name, text in (("terraform", TERRAFORM), ("gh", GH)):
@@ -386,8 +386,8 @@ def assert_no_leak(*texts: str):
     "rc,plan_json,verdict",
     [("0", None, "none"), ("2", None, "drift"), ("2", "revision-only", "revision-only"), ("1", None, None)],
 )
-def test_the_plan_step_handles_each_exit_code(runner, rc, plan_json, verdict):
-    tmp_path, env = runner
+def test_the_plan_step_handles_each_exit_code(drift_runner, rc, plan_json, verdict):
+    tmp_path, env = drift_runner
     if plan_json:
         (tmp_path / "rev.json").write_text(json.dumps(_revision_only()))
         env = {**env, "FAKE_PLAN_JSON": str(tmp_path / "rev.json")}
@@ -414,8 +414,8 @@ def test_the_plan_step_handles_each_exit_code(runner, rc, plan_json, verdict):
         assert "body" not in out and "only a deploy's revision name" in summary
 
 
-def test_the_plan_step_fails_when_the_plan_cant_be_judged(runner, tmp_path):
-    tmp, env = runner
+def test_the_plan_step_fails_when_the_plan_cant_be_judged(drift_runner, tmp_path):
+    tmp, env = drift_runner
     bad = tmp_path / "bad.json"
     bad.write_text('{"format_version": "1.2", "resource_changes": "x", "variables": {}}')
     r = run_script(_step("drift", "plan")["run"], {**env, "FAKE_RC": "2", "FAKE_PLAN_JSON": str(bad)})
@@ -454,8 +454,8 @@ ISSUE = "Open, update or close the drift issue"
         ("bogus", "", "", 1, []),
     ],
 )
-def test_the_issue_job(runner, verdict, open_, label, rc, calls):
-    tmp_path, env = runner
+def test_the_issue_job(drift_runner, verdict, open_, label, rc, calls):
+    tmp_path, env = drift_runner
     body = drift.issue_body((FIXTURES / "good.json").read_text(), RUN_URL, SHA).rstrip("\n")
     e = {**env, "VERDICT": verdict, "BODY": body if verdict == "drift" else "", "FAKE_OPEN": open_,
          "FAKE_LABEL": label, "LABEL": "terraform-drift"}  # fmt: skip
@@ -477,8 +477,8 @@ def test_the_issue_job(runner, verdict, open_, label, rc, calls):
         assert writes == []
 
 
-def test_a_dropped_body_gives_a_fixed_one(runner):
-    tmp_path, env = runner
+def test_a_dropped_body_gives_a_fixed_one(drift_runner):
+    tmp_path, env = drift_runner
     e = {
         **env,
         "VERDICT": "drift",
@@ -496,8 +496,8 @@ def test_a_dropped_body_gives_a_fixed_one(runner):
 
 
 @pytest.mark.parametrize("missing", ["PLAN_PROVIDER", "PLAN_SA"])
-def test_a_missing_plan_variable_fails_the_drift_check(runner, missing):
-    tmp_path, env = runner
+def test_a_missing_plan_variable_fails_the_drift_check(drift_runner, missing):
+    tmp_path, env = drift_runner
     e = {
         **env,
         "PLAN_PROVIDER": "projects/1/locations/global/workloadIdentityPools/p/providers/g",

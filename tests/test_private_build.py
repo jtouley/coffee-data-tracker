@@ -11,15 +11,15 @@ from covenant.lake.folder import Folder
 from coffeedata import importers, private_build, usage_build
 from coffeedata.lake import IMPORTER_TABLES, Lake
 
+from .help_importers import MON, _two_weeks
+from .help_usage_dbt import FIRST, _event, write_dataset, write_geo
 from .lakehelp import needs_dbt
-from .test_importers import MON, _two_weeks
-from .test_usage_dbt import FIRST, _event, write_dataset, write_geo
 
 DATASET = "someone/a-private-name"
 
 
 @pytest.fixture
-def hub(tmp_path, monkeypatch):
+def private_hub(tmp_path, monkeypatch):
     """A dataset of the Hub, as a folder of this machine."""
 
     class Hub(Folder):
@@ -33,15 +33,17 @@ def hub(tmp_path, monkeypatch):
 
 
 @needs_dbt
-def test_a_stored_dataset_is_read_whole_and_leaves_no_raw_file_here(hub, tmp_path, monkeypatch):
+def test_a_stored_dataset_is_read_whole_and_leaves_no_raw_file_here(private_hub, tmp_path, monkeypatch):
     """A remote dataset gives the build its event files, and of those only the ones the glob names. The masked address
     is on this machine only while the build runs."""
     monkeypatch.setattr(usage_build, "ROOT", tmp_path.resolve())
     events = [_event(n, FIRST + timedelta(days=n % 3), 9, "page_view", "198.51.100.0/24") for n in range(9)]
-    write_dataset(hub, events)
-    write_geo(hub, tmp_path / "geo.lock")
+    write_dataset(private_hub, events)
+    write_geo(private_hub, tmp_path / "geo.lock")
     monkeypatch.setattr(
-        usage_build, "fetcher", lambda root: lambda name, to: to.write_bytes((hub / name).read_bytes())
+        usage_build,
+        "fetcher",
+        lambda root: lambda name, to: to.write_bytes((private_hub / name).read_bytes()),
     )
     log = tmp_path / "dbt.log"
     assert usage_build.build(f"hf://datasets/{DATASET}", lock_path=tmp_path / "geo.lock", log=log), (
@@ -54,15 +56,15 @@ def test_a_stored_dataset_is_read_whole_and_leaves_no_raw_file_here(hub, tmp_pat
 
 
 @needs_dbt
-def test_a_week_both_staged_and_stored_is_read_once(hub, tmp_path, monkeypatch):
+def test_a_week_both_staged_and_stored_is_read_once(private_hub, tmp_path, monkeypatch):
     monkeypatch.setattr(importers, "ROOT", tmp_path.resolve())
     here = _two_weeks(tmp_path)
-    (here.root / "raw").rename(hub / "raw")
+    (here.root / "raw").rename(private_hub / "raw")
     lake = Lake(f"hf://datasets/{DATASET}", staging=tmp_path / "staging", tables=IMPORTER_TABLES)
     monkeypatch.setattr(Lake, "remote_has", lambda self, table: True)
     staged = importers.path("cafe_imports", MON)
     (lake.root / staged).parent.mkdir(parents=True)
-    (lake.root / staged).write_bytes((hub / staged).read_bytes())
+    (lake.root / staged).write_bytes((private_hub / staged).read_bytes())
     assert importers.build(lake), (tmp_path / importers.DBT_LOG).read_text()
     with duckdb.connect(str(tmp_path / importers.DB), read_only=True) as con:
         assert con.execute("select count(*) from importer_offers").fetchall() == [(16,)]

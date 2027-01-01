@@ -52,7 +52,7 @@ class Failing:
 
 
 @pytest.fixture
-def accounts(tmp_path) -> Accounts:
+def recovery_accounts(tmp_path) -> Accounts:
     return Accounts(
         Lake(str(tmp_path / "users"), tables=USER_TABLES),
         "pepper-" + "p" * 16,
@@ -102,15 +102,15 @@ INPUTS = {
 }
 
 
-def test_the_reply_takes_the_floor_and_never_waits_for_the_send(lake, accounts, monkeypatch):
+def test_the_reply_takes_the_floor_and_never_waits_for_the_send(lake, recovery_accounts, monkeypatch):
     clock = [1000.0]
     held = Held(clock)
-    app = create_app(lake, Sessions(accounts), mailer=held)
+    app = create_app(lake, Sessions(recovery_accounts), mailer=held)
     held.go.set()  # the setup's verify emails go straight through
-    people(app, accounts, held.inner)
+    people(app, recovery_accounts, held.inner)
     app.state.forgot_floor = FLOOR
     steps: list[tuple] = []
-    real_forgot = accounts.forgot
+    real_forgot = recovery_accounts.forgot
 
     def timed_forgot(who, ip):
         answer = real_forgot(who, ip)
@@ -124,7 +124,7 @@ def test_the_reply_takes_the_floor_and_never_waits_for_the_send(lake, accounts, 
 
     # One event loop for every request (the client's `with`), so a send can outlive its reply.
     with client(app) as c, monkeypatch.context() as m:
-        m.setattr(accounts, "forgot", timed_forgot)
+        m.setattr(recovery_accounts, "forgot", timed_forgot)
         m.setattr(app_main, "time", SimpleNamespace(monotonic=lambda: clock[0]))
         m.setattr(app_main, "asyncio", SimpleNamespace(sleep=sleep))
         for who, (work, status) in INPUTS.items():
@@ -146,11 +146,11 @@ def test_the_reply_takes_the_floor_and_never_waits_for_the_send(lake, accounts, 
     assert "/reset#" in held.inner.sent[0].text
 
 
-def test_a_failed_send_is_logged_and_the_reply_is_the_same(lake, accounts, caplog):
+def test_a_failed_send_is_logged_and_the_reply_is_the_same(lake, recovery_accounts, caplog):
     outbox = mail.FakeMailer()
-    people(create_app(lake, Sessions(accounts), mailer=outbox), accounts, outbox)
+    people(create_app(lake, Sessions(recovery_accounts), mailer=outbox), recovery_accounts, outbox)
     # The same accounts, and a mailer that raises.
-    failing = create_app(lake, Sessions(accounts), mailer=Failing())
+    failing = create_app(lake, Sessions(recovery_accounts), mailer=Failing())
     failing.state.forgot_floor = 0.01
     with caplog.at_level(logging.INFO), client(failing) as c:
         assert c.post("/api/forgot", json={"account": "maya"}, headers=W).json() == SAME
@@ -158,16 +158,16 @@ def test_a_failed_send_is_logged_and_the_reply_is_the_same(lake, accounts, caplo
     assert [r.getMessage() for r in caplog.records if r.name == "app.mail"] == ["email not sent"]
 
 
-def test_an_error_before_the_send_is_logged_not_lost(lake, accounts, caplog, monkeypatch):
+def test_an_error_before_the_send_is_logged_not_lost(lake, recovery_accounts, caplog, monkeypatch):
     outbox = mail.FakeMailer()
-    app = create_app(lake, Sessions(accounts), mailer=outbox)
-    people(app, accounts, outbox)
+    app = create_app(lake, Sessions(recovery_accounts), mailer=outbox)
+    people(app, recovery_accounts, outbox)
     app.state.forgot_floor = 0.01
 
     def broken(user_id):
         raise OSError("lake unavailable")
 
-    monkeypatch.setattr(accounts, "reset_link", broken)
+    monkeypatch.setattr(recovery_accounts, "reset_link", broken)
     with caplog.at_level(logging.INFO), client(app) as c:
         assert c.post("/api/forgot", json={"account": "maya"}, headers=W).json() == SAME
         wait_for_sends()
@@ -175,7 +175,11 @@ def test_an_error_before_the_send_is_logged_not_lost(lake, accounts, caplog, mon
     assert (
         record.getMessage() == "email work failed" and record.levelno >= logging.WARNING
     )  # the alert reads it
-    assert record.fields == {"kind": "reset", "user_id": accounts.by_name("maya").user_id, "error": "OSError"}
+    assert record.fields == {
+        "kind": "reset",
+        "user_id": recovery_accounts.by_name("maya").user_id,
+        "error": "OSError",
+    }
     assert outbox.sent == []
 
 
@@ -249,11 +253,11 @@ def test_a_reply_that_trickles_in_is_cut_off_at_the_deadline():
     assert time.monotonic() - started < 4.0
 
 
-def test_sends_past_the_cap_are_dropped_and_logged(lake, accounts, caplog, monkeypatch):
+def test_sends_past_the_cap_are_dropped_and_logged(lake, recovery_accounts, caplog, monkeypatch):
     held = Held([0.0])
-    app = create_app(lake, Sessions(accounts), mailer=held)
+    app = create_app(lake, Sessions(recovery_accounts), mailer=held)
     held.go.set()
-    people(app, accounts, held.inner)
+    people(app, recovery_accounts, held.inner)
     held.go.clear()
     app.state.forgot_floor = 0.01
     monkeypatch.setattr(mail, "IN_FLIGHT", 1)

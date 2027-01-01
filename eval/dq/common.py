@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections import Counter
 from pathlib import Path
 
 SALT = "coffeedata-dq-eval-2026-11-04"
@@ -62,13 +61,6 @@ def reference(labels_dir: Path, rule: str) -> dict[str, str]:
         else:
             raise SystemExit(f"{rule}: {k} is a disagreement with no settling label")
     return out
-
-
-def agreement(labels_dir: Path, rule: str) -> str:
-    a, b = (_labels(_label_file(labels_dir, rule, x)) for x in "AB")
-    same = sum(a[k] == b[k] for k in a)
-    pairs = Counter((a[k], b[k]) for k in a if a[k] != b[k])
-    return f"A/B agree on {same} of {len(a)}; disagreements {dict(pairs)}"
 
 
 def _labels(path: Path) -> dict[str, str]:
