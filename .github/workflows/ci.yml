@@ -31,7 +31,7 @@ jobs:
           BASE_SHA: HEAD^1  # the merge commit's own base: the event's can be older and not checked out
         run: python3 tests/ci_scope.py scope
       - if: steps.plan.outputs.scope == 'sql'
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {python-version: "3.13"}
       - id: models
         if: steps.plan.outputs.scope == 'sql'
@@ -49,7 +49,7 @@ jobs:
       # Full history: the complexity gate compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {python-version: "3.13"}
       - run: uv sync --locked  # ruff and mypy run from the project environment
       # The hook repos pre-commit downloads, keyed by the config that pins them and the Python they are installed for.
@@ -80,12 +80,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {python-version: "3.13"}
       - run: uv sync --locked  # fails if uv.lock is out of date
       # Playwright and axe for browser tests (dbt-3 has test_admin_browser.py; rest has the others), which must run, not skip.
       - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -113,7 +113,7 @@ jobs:
       # changes ci's result, which deploy waits on). On a pull request a failed floor fails this job, and its
       # message and annotation name the eval, the set, the measured value and the floor.
       - if: always() && github.event_name == 'push' && matrix.part == 'rest'  # every floor over inputs in git is there
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: eval-report
           path: ${{ runner.temp }}/eval-report.json
@@ -150,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: {python-version: "3.13"}
       - run: uv sync --locked
       # DuckDB's httpfs (dbt's profile loads it) is installed before the tests, which then make no outside request.
@@ -179,7 +179,7 @@ jobs:
           tests/test_roaster_list.py::test_a_second_address_of_a_known_store_is_that_store
           tests/test_roaster_list.py::test_one_whose_address_leads_to_an_opted_out_store_is_never_asked_again
       - if: matrix.part == 'web'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: "22"
           cache: npm
