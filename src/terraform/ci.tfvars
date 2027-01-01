@@ -50,7 +50,9 @@ admin_enabled = true
 # over both, for that one plan only.
 # An image built before 302b4191 (#353) has no AlreadyStarted check: pin one only with max_retries back at 0 on the four
 # crawl jobs that leave from a static IP (ingestion.tf's Retries comment), or a retry re-asks stores that refused.
-# Pinned: deploy.yml run 52431280871 on main at 8aedd003 (#374), ingest-image job's push; its attest step signed this
-# digest (attestation 88154157: deploy.yml, refs/heads/main, commit 8aedd003). To go back: the image before it, built
-# from 302b4191 (#353), is ingest@sha256:e213c009236dbaf5adc56eddca8ccceb3e594d2f841370e53618490c08218cc3.
-ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:9a0f0b9ba9172981a8ae437cd659221b19e8db0fed765e832f38f90f44d4d98d"
+# Pinned: deploy.yml run 53077303735 on main at 2f8b8b81 (#416), ingest-image job's push; its attest step signed this
+# digest (attestation 89640179: deploy.yml, refs/heads/main, commit 2f8b8b81). To go back: the image before it, the last
+# from before covenant, built from 8aedd003 (#374), is
+# ingest@sha256:9a0f0b9ba9172981a8ae437cd659221b19e8db0fed765e832f38f90f44d4d98d (RUNBOOK.md section 1: while it is
+# pinned, name the release on every rollback).
+ingest_image = "us-central1-docker.pkg.dev/coffee-data-tracker/registry-coffee/ingest@sha256:acad5c937dcae711310d73eb6dbb86f9e5aa2cbf794fb5fa3056caa99462589f"

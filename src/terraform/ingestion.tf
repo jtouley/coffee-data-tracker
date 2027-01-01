@@ -146,9 +146,11 @@ locals {
     "crawl-shopify"                = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 1 }
     "crawl-shopify-default-egress" = { command = ["coffeedata"], args = ["crawl", "--connector", "shopify"], egress = "default", claude = false, memory = "2Gi", retries = 0 }
     "crawl-retry"                  = { command = ["coffeedata"], args = ["crawl-retry", "--connector", "shopify"], egress = "shopify", claude = false, memory = "2Gi", retries = 1 }
-    # 8Gi, as crawl-generic: with no sitemap cap (#99), each of its 32 workers may hold a whole sitemap's URL list.
+    # crawl-squarespace 8Gi, as crawl-generic: with no sitemap cap (#99), each of its 32 workers may hold a whole sitemap's URL list.
+    # crawl-woocommerce 4Gi: 17,972 made-up products of 12 KB each took 2.3 GiB (2026-12-30), and a real week has about
+    # 15,000.
     "crawl-squarespace"   = { command = ["coffeedata"], args = ["crawl", "--connector", "squarespace"], egress = "default", claude = false, memory = "8Gi", retries = 1 }
-    "crawl-woocommerce"   = { command = ["coffeedata"], args = ["crawl", "--connector", "woocommerce"], egress = "woo_generic", claude = false, memory = "2Gi", retries = 1 }
+    "crawl-woocommerce"   = { command = ["coffeedata"], args = ["crawl", "--connector", "woocommerce"], egress = "woo_generic", claude = false, memory = "4Gi", retries = 1 }
     "crawl-square-online" = { command = ["coffeedata"], args = ["crawl", "--connector", "square_online"], egress = "default", claude = false, memory = "2Gi", retries = 1 }
     # SiteGround, which hosts many WooCommerce and generic sites, answers Cloud Run's default egress with a 202
     # `sg-captcha` challenge; the same image through a NAT IP got 200 (2026-11-02, sg-diag-nat-5wb2v). So both
@@ -170,10 +172,10 @@ locals {
     # Verdicts, then the build and its gate; publish either way (a failed build's record too); then the egress
     # check. Every step runs whatever the ones before it did, and any step's failure fails the execution, which
     # emails the owner (alerts.tf, ingest_job_failed): a failed classify (no model or key, an API error), a failed
-    # gate, a failed publish (the release is recorded and staged but not in the dataset, issue #83; RUNBOOK §5.1 f
-    # sends it), or the egress check's non-zero exit (an IP over 8% refusals two runs in a row). The build still
-    # runs after a failed classify, on the verdicts already stored: its own verdict gate decides whether that
-    # release is served.
+    # gate, a build that passed but is held (RUNBOOK §5.1 b), a failed publish (the release went with the machine;
+    # RUNBOOK §5.1 f builds it again), or the egress check's non-zero exit (an IP over 8% refusals two runs in a
+    # row). The build still runs after a failed classify, on the verdicts already stored: its own verdict gate decides
+    # whether that release is served.
     # classify waits up to 45 minutes for the batch it submits (it used to submit and return, so the build 16 s
     # later never saw that week's verdicts). Past 45, the build uses the verdicts stored so far and the rules for the
     # versions still awaiting one, prints and records how many (builds.verdicts_in_flight), and its verdict gate
