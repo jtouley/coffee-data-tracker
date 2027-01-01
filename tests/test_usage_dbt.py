@@ -13,7 +13,7 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
@@ -26,70 +26,21 @@ import yaml
 from coffeedata import geo, usage_build
 
 from . import unit_chain
+from .help_usage_dbt import CANARY_TOWN, FIRST, GEO_RANGES, _event, write_dataset, write_geo
 from .lakehelp import assert_guards_passed, needs_dbt
 
 REPO = Path(__file__).resolve().parent.parent
-FIRST = date(2026, 9, 7)  # a Monday; the synthetic traffic runs 8 weeks from here
 DAYS = 56
 CANARY_IP_PREFIX = "203.0.113.0/24"  # where the collector would have masked 203.0.113.77
-CANARY_TOWN = "Canary Gulch"  # an invented town in the test geo file, too small for the city table
 CANARY_EMAIL = "canary@example.com"
 # Models dbt writes into what reads them: they leave no table and have no result of their own.
 EPHEMERAL = {"stg_usage_kept_copies", "int_usage_blocks"}
 HARVEST_SEARCHES = ("gesha 2023 2024", "2022 2023 2024 2025", "kenya aa 2024", "decaf 1/2 lb 12 oz 2025")
 
 # The synthetic geo database: ranges as (first, last, country, region, city), and the city table.
-GEO_RANGES = [
-    ("192.0.2.0", "192.0.2.255", "US", "Colorado", "Boulder"),
-    ("198.51.100.0", "198.51.100.127", "US", "Colorado", "Denver (Five Points)"),
-    ("198.51.100.128", "198.51.100.255", "US", "Colorado", "Denver"),
-    # a /24 split between two cities: its events are only ever Colorado
-    ("100.64.0.0", "100.64.0.127", "US", "Colorado", "Denver"),
-    ("100.64.0.128", "100.64.0.255", "US", "Colorado", "Aurora"),
-    ("203.0.113.0", "203.0.113.255", "US", "Colorado", CANARY_TOWN),
-    ("2001:db8::", "2001:db8:ff:ffff:ffff:ffff:ffff:ffff", "US", "Oregon", "Portland"),
-]
-GEO_CITIES = [
-    ("US", "Colorado", "denver", 715_000),
-    ("US", "Colorado", "boulder", 108_000),
-    ("US", "Colorado", "aurora", 390_000),
-    ("US", "Oregon", "portland", 650_000),
-]
 
 
 # --- the synthetic dataset ------------------------------------------------------------------------------------------
-
-
-def _event(n: int, day: date, hour: int, event: str, ip: str, **kw) -> dict:
-    base = {
-        "event_id": f"e{n:06d}",
-        "received_at": datetime(day.year, day.month, day.day, hour, tzinfo=UTC),
-        "event": event,
-        "surface": "catalog",
-        "release": "r1",
-        "device": "desktop",
-        "query": None,
-        "cities": [],
-        "states": [],
-        "origin": None,
-        "process": None,
-        "state": None,
-        "in_stock": None,
-        "sort": None,
-        "results_n": None,
-        "zero_results": None,
-        "roaster_id": None,
-        "coffee_id": None,
-        "rank": None,
-        "source": None,
-        "referrer_domain": None,
-        "utm_source": None,
-        "utm_medium": None,
-        "utm_campaign": None,
-        "ip_prefix": ip,
-        "bot": False,
-    }
-    return base | kw
 
 
 _LANDING = {"surface": "landing", "source": "direct"}
@@ -186,48 +137,6 @@ def synthetic_events() -> list[dict]:
     add(FIRST + timedelta(days=6), 11, "page_view", "198.51.100.0/24", source="referrer",
         referrer_domain="once.example")  # fmt: skip
     return out + _enough_to_split(n + 1)
-
-
-def write_dataset(root: Path, events: list[dict], reverse: bool = False) -> None:
-    """Raw as the collector stores it: events/day=YYYY-MM-DD/batch=<id>.parquet, plus one retried batch (the same
-    event ids again) so dedup is exercised."""
-    by_day: dict[str, list[dict]] = {}
-    for e in events:
-        by_day.setdefault(e["received_at"].date().isoformat(), []).append(e)
-    for day, rows in sorted(by_day.items(), reverse=reverse):
-        folder = root / "events" / f"day={day}"
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = list(reversed(rows)) if reverse else rows
-        pq.write_table(pa.Table.from_pylist(rows), folder / "batch=a.parquet")
-    retry = events[:3]
-    pq.write_table(
-        pa.Table.from_pylist(retry), root / "events" / f"day={FIRST.isoformat()}" / "batch=retry.parquet"
-    )
-    # a copy of the first event received an hour earlier, in a batch of its own: dedup keeps the earliest
-    early = events[0] | {"received_at": events[0]["received_at"] - timedelta(hours=1)}
-    pq.write_table(
-        pa.Table.from_pylist([early]), root / "events" / f"day={FIRST.isoformat()}" / "batch=early.parquet"
-    )
-
-
-def write_geo(root: Path, lock_path: Path, ranges=GEO_RANGES, cities=GEO_CITIES) -> dict:
-    """A tiny geo database in the dataset's geo/ folder, prepared in the same shape as geo.py's, and its lock."""
-    (root / "geo").mkdir(parents=True, exist_ok=True)
-    rows = sorted((geo.to_hex(a), geo.to_hex(b), c, r, t) for a, b, c, r, t in ranges)
-    pq.write_table(pa.Table.from_pylist(
-        [dict(zip(geo.RANGE_SCHEMA.names, r, strict=True)) for r in rows], schema=geo.RANGE_SCHEMA),
-        root / "geo/dbip-test.parquet")  # fmt: skip
-    pq.write_table(pa.Table.from_pylist(
-        [dict(zip(geo.CITY_SCHEMA.names, r, strict=True)) for r in cities], schema=geo.CITY_SCHEMA),
-        root / "geo/cities-test.parquet")  # fmt: skip
-    entries = {
-        geo.DBIP: {"file": "geo/dbip-test.parquet", "release": "2026-11-01",
-                   "sha256": geo.sha256(root / "geo/dbip-test.parquet")},
-        geo.CITIES: {"file": "geo/cities-test.parquet", "release": "2026-11-13",
-                     "sha256": geo.sha256(root / "geo/cities-test.parquet")},
-    }  # fmt: skip
-    lock_path.write_text(geo.render_lock(entries))
-    return entries
 
 
 def write_catalog(root: Path) -> dict[str, str]:

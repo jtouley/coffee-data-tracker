@@ -7,7 +7,8 @@ import respx
 
 from coffeedata import http, ingest
 from coffeedata.models import Roaster
-from tests.test_ratelimit import FAST, fake_time
+
+from .help_ratelimit import FAST, fake_time
 
 CLOSED_PAGE = "<html><body><h1>This store is unavailable</h1><p>Are you the store owner?</p></body></html>"
 
@@ -17,7 +18,7 @@ def _r(host: str) -> Roaster:
 
 
 @pytest.fixture
-def mock(monkeypatch):
+def store_routes(monkeypatch):
     monkeypatch.setattr(http.time, "sleep", lambda s: None)
     with respx.mock(assert_all_called=False) as m:
         yield m
@@ -28,30 +29,32 @@ def _statuses(lake) -> dict[str, tuple[str, str]]:
     return {rid: (st, err or "") for rid, st, err in lake.connect().execute(q).fetchall()}
 
 
-def test_closed_password_and_disallow_all_stores_are_unavailable(lake, mock, monkeypatch):
+def test_closed_password_and_disallow_all_stores_are_unavailable(lake, store_routes, monkeypatch):
     fake_time(monkeypatch)
     for h in ("closed.com", "locked.com", "open.com", "nofeed.com"):
         robots = "User-agent: *\nDisallow: /products.json\n" if h == "nofeed.com" else ""
-        mock.get(f"https://{h}/robots.txt").mock(return_value=httpx.Response(200, text=robots))
-    mock.get("https://gone.com/robots.txt").mock(
+        store_routes.get(f"https://{h}/robots.txt").mock(return_value=httpx.Response(200, text=robots))
+    store_routes.get("https://gone.com/robots.txt").mock(
         return_value=httpx.Response(200, text="User-agent: *\nDisallow: /\n")
     )
     # robots.txt refused (403, e.g. an edge challenge): a refusal, retried later, never a closed store
-    mock.get("https://challenged.com/robots.txt").mock(
+    store_routes.get("https://challenged.com/robots.txt").mock(
         return_value=httpx.Response(403, text="Just a moment...")
     )
-    mock.get("https://closed.com/products.json").mock(
+    store_routes.get("https://closed.com/products.json").mock(
         return_value=httpx.Response(402, headers={"content-type": "text/html"}, text=CLOSED_PAGE)
     )
-    mock.get("https://locked.com/products.json").mock(
+    store_routes.get("https://locked.com/products.json").mock(
         return_value=httpx.Response(302, headers={"location": "https://locked.com/password"})
     )
-    mock.get("https://locked.com/password").mock(
+    store_routes.get("https://locked.com/password").mock(
         return_value=httpx.Response(
             200, headers={"content-type": "text/html"}, text="<form>Enter store using password"
         )
     )
-    mock.get("https://open.com/products.json").mock(return_value=httpx.Response(200, json={"products": []}))
+    store_routes.get("https://open.com/products.json").mock(
+        return_value=httpx.Response(200, json={"products": []})
+    )
     hosts = ("closed.com", "locked.com", "gone.com", "open.com", "nofeed.com", "challenged.com")
     out = ingest.run(lake, [_r(h) for h in hosts], "2026-11-02", workers=1, shopify_rps=1000, client_kw=FAST)
 
@@ -68,11 +71,11 @@ def test_closed_password_and_disallow_all_stores_are_unavailable(lake, mock, mon
     assert out["deferred"].get("round_1") is None  # never retried in a deferred round
 
 
-def test_an_unavailable_store_is_done_for_the_run(lake, mock, monkeypatch):
+def test_an_unavailable_store_is_done_for_the_run(lake, store_routes, monkeypatch):
     """A resume or retry pass doesn't ask a closed store again this week."""
     fake_time(monkeypatch)
-    mock.get("https://closed.com/robots.txt").mock(return_value=httpx.Response(404))
-    mock.get("https://closed.com/products.json").mock(
+    store_routes.get("https://closed.com/robots.txt").mock(return_value=httpx.Response(404))
+    store_routes.get("https://closed.com/products.json").mock(
         return_value=httpx.Response(404, headers={"content-type": "text/html"}, text=CLOSED_PAGE)
     )
     ingest.run(lake, [_r("closed.com")], "2026-11-02", workers=1, shopify_rps=1000, client_kw=FAST)

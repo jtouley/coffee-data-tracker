@@ -28,7 +28,7 @@ def collection(items):
 
 
 @pytest.fixture
-def mock():
+def catalog_routes():
     with respx.mock(assert_all_called=False) as m:
         m.get("https://sq.com/robots.txt").mock(return_value=httpx.Response(404))
         m.get("https://gen.com/robots.txt").mock(return_value=httpx.Response(404))
@@ -46,54 +46,54 @@ def fetch_sq():
         return squarespace.fetch(c, SQ)
 
 
-def test_S1_every_path_403_raises(mock):
-    sq_paths(mock, {}, httpx.Response(403))
+def test_S1_every_path_403_raises(catalog_routes):
+    sq_paths(catalog_routes, {}, httpx.Response(403))
     with pytest.raises(FetchError):
         fetch_sq()
 
 
-def test_S2_404_then_json_collection(mock):
-    sq_paths(mock, {"/store": collection([ITEM])}, httpx.Response(404))
+def test_S2_404_then_json_collection(catalog_routes):
+    sq_paths(catalog_routes, {"/store": collection([ITEM])}, httpx.Response(404))
     assert [i.title for i in fetch_sq()] == ["Ethiopia Guji"]
 
 
-def test_S3_empty_collections_are_an_empty_catalog(mock):
-    sq_paths(mock, {}, collection([]))
+def test_S3_empty_collections_are_an_empty_catalog(catalog_routes):
+    sq_paths(catalog_routes, {}, collection([]))
     assert fetch_sq() == []
 
 
-def test_S4_later_page_failure_raises(mock):
+def test_S4_later_page_failure_raises(catalog_routes):
     first = httpx.Response(
         200, json={"items": [ITEM], "pagination": {"nextPage": True, "nextPageOffset": 99}}
     )
-    route = mock.get("https://sq.com/shop")
+    route = catalog_routes.get("https://sq.com/shop")
     route.side_effect = [first, httpx.Response(403)]
     with pytest.raises(FetchError):
         fetch_sq()
 
 
-def test_S5_html_then_json_collection(mock):
+def test_S5_html_then_json_collection(catalog_routes):
     sq_paths(
-        mock,
+        catalog_routes,
         {"/shop": httpx.Response(200, text="<html>shop</html>"), "/store": collection([ITEM])},
         httpx.Response(404),
     )
     assert len(fetch_sq()) == 1
 
 
-def test_S6_every_path_404_is_no_shop(mock):
-    sq_paths(mock, {}, httpx.Response(404))
+def test_S6_every_path_404_is_no_shop(catalog_routes):
+    sq_paths(catalog_routes, {}, httpx.Response(404))
     assert fetch_sq() == []
 
 
-def test_squarespace_400_raises(mock):  # S7
-    sq_paths(mock, {}, httpx.Response(400))
+def test_squarespace_400_raises(catalog_routes):  # S7
+    sq_paths(catalog_routes, {}, httpx.Response(400))
     with pytest.raises(FetchError):
         fetch_sq()
 
 
-def test_S8_challenge_html_everywhere_raises(mock):
-    sq_paths(mock, {}, httpx.Response(200, text="<html>Checking your browser… challenge</html>"))
+def test_S8_challenge_html_everywhere_raises(catalog_routes):
+    sq_paths(catalog_routes, {}, httpx.Response(200, text="<html>Checking your browser… challenge</html>"))
     with pytest.raises(FetchError):
         fetch_sq()
 
@@ -134,29 +134,31 @@ def fetch_gen():
         return generic.fetch(c, GEN)
 
 
-def test_generic_one_failed_page_is_partial_not_whole(mock):  # G1: never stored as the whole catalog
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
-    mock.get("https://gen.com/products/p0").mock(return_value=page("A"))
-    mock.get("https://gen.com/products/p1").mock(return_value=httpx.Response(500))
-    mock.get("https://gen.com/products/p2").mock(return_value=page("C"))
+def test_generic_one_failed_page_is_partial_not_whole(
+    catalog_routes,
+):  # G1: never stored as the whole catalog
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
+    catalog_routes.get("https://gen.com/products/p0").mock(return_value=page("A"))
+    catalog_routes.get("https://gen.com/products/p1").mock(return_value=httpx.Response(500))
+    catalog_routes.get("https://gen.com/products/p2").mock(return_value=page("C"))
     with pytest.raises(PartialCatalog) as e:
         fetch_gen()
     assert sorted(i.title for i in e.value.items) == ["A 12oz", "C 12oz"]
     assert "1 product pages failed: https://gen.com/products/p1 (HTTP 500)" in str(e.value)
 
 
-def test_G2_all_pages_fail_raises(mock):
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
-    mock.get(url__regex=r"https://gen.com/products/p\d+").mock(return_value=httpx.Response(500))
+def test_G2_all_pages_fail_raises(catalog_routes):
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
+    catalog_routes.get(url__regex=r"https://gen.com/products/p\d+").mock(return_value=httpx.Response(500))
     with pytest.raises(FetchError):
         fetch_gen()
 
 
-def test_G3_pages_without_markup_are_an_empty_catalog_after_reading_every_one(mock):
+def test_G3_pages_without_markup_are_an_empty_catalog_after_reading_every_one(catalog_routes):
     """No giving up after the first pages without Product markup (the old GIVE_UP_AFTER = 10): every page is read."""
     assert not hasattr(generic, "GIVE_UP_AFTER")
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(12))
-    route = mock.get(url__regex=r"https://gen.com/products/p\d+").mock(
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(12))
+    route = catalog_routes.get(url__regex=r"https://gen.com/products/p\d+").mock(
         return_value=httpx.Response(200, text="<p>hi</p>")
     )
     assert fetch_gen() == []
@@ -172,29 +174,31 @@ def test_generic_blocked_sitemap_raises():
             fetch_gen()
 
 
-def test_generic_sitemap_error_raises(mock):
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=httpx.Response(503))
+def test_generic_sitemap_error_raises(catalog_routes):
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=httpx.Response(503))
     with pytest.raises(FetchError):
         fetch_gen()
 
 
-def test_generic_without_sitemap_is_empty(mock):
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=httpx.Response(404))
+def test_generic_without_sitemap_is_empty(catalog_routes):
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=httpx.Response(404))
     assert fetch_gen() == []
 
 
-def test_squarespace_403_week_is_an_error_not_an_empty_catalog(lake, mock):
+def test_squarespace_403_week_is_an_error_not_an_empty_catalog(lake, catalog_routes):
     """End to end, the reviewer's MF-1 reproduction: the fetch row is an error and no snapshot is written."""
-    sq_paths(mock, {}, httpx.Response(403))
+    sq_paths(catalog_routes, {}, httpx.Response(403))
     ingest.run(lake, [SQ], "2026-10-26", workers=1)
     con = lake.connect()
     assert con.execute(f"select status from {lake.scan('fetches')}").fetchall() == [("error",)]
     assert con.execute(f"select count(*) from {lake.scan('snapshots')}").fetchone()[0] == 0
 
 
-def test_generic_404_page_is_a_delisted_product(mock):  # G4: a stale sitemap entry isn't a failed fetch
-    mock.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
-    mock.get("https://gen.com/products/p0").mock(return_value=page("A"))
-    mock.get("https://gen.com/products/p1").mock(return_value=httpx.Response(404))
-    mock.get("https://gen.com/products/p2").mock(return_value=page("C"))
+def test_generic_404_page_is_a_delisted_product(
+    catalog_routes,
+):  # G4: a stale sitemap entry isn't a failed fetch
+    catalog_routes.get("https://gen.com/sitemap.xml").mock(return_value=sitemap(3))
+    catalog_routes.get("https://gen.com/products/p0").mock(return_value=page("A"))
+    catalog_routes.get("https://gen.com/products/p1").mock(return_value=httpx.Response(404))
+    catalog_routes.get("https://gen.com/products/p2").mock(return_value=page("C"))
     assert sorted(i.title for i in fetch_gen()) == ["A 12oz", "C 12oz"]

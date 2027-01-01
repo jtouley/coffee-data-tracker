@@ -20,7 +20,7 @@ from coffeedata.fetchhealth import JOB_LIMIT
 from coffeedata.lake import Lake
 
 from .admin_health_fixture import NOW, W1, W2, W3, build_health_lake
-from .test_admin import ORIGIN, SECRET, TOKEN
+from .help_admin import ORIGIN, SECRET, TOKEN
 
 WEEK, LAST = "2026-11-23", "2026-11-16"
 

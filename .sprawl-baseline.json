@@ -1,0 +1,20 @@
+{
+  "test-imports": [],
+  "fixture-dupes": [],
+  "dead-code": [
+    "admin/sources.py: unused method 'sheet_sort'",
+    "app/main.py: unused function '__getattr__'",
+    "src/coffeedata/importers.py: unused method 'handle_data'",
+    "src/coffeedata/importers.py: unused method 'handle_endtag'",
+    "src/coffeedata/importers.py: unused method 'handle_startendtag'",
+    "src/coffeedata/live_smoke.py: unused method 'redirect_request'",
+    "src/coffeedata/models.py: unused method 'model_post_init'",
+    "src/coffeedata/models.py: unused method 'model_post_init' #2",
+    "src/coffeedata/netguard.py: unused method 'connect_unix_socket'",
+    "tests/test_forgot_send_off_path.py: unused method 'handle_async_request'",
+    "tests/test_live_smoke.py: unused method 'send_error'",
+    "tests/test_netguard.py: unused method 'connect_unix_socket'"
+  ],
+  "_settings_sha256": "1c7c4c22e5f0c454195c3c446fa6380d57adf9c3ac60ec248b1d31b8ac721c92",
+  "dead-fixtures": []
+}

@@ -15,7 +15,7 @@ import pytest
 from coffeedata import usage_build
 
 from . import unit_chain
-from .test_usage_dbt import needs_dbt
+from .lakehelp import needs_dbt
 
 CELL, SPLIT = 3, 6  # small floors, so every table can be tried
 MONDAY = date(2000, 1, 3)

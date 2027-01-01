@@ -4,7 +4,7 @@ from coffeedata import shots
 
 
 @pytest.fixture(autouse=True)
-def catalog(monkeypatch):
+def shot_catalog(monkeypatch):
     idx = {
         "onyxcoffeelab.com:1": "Onyx Coffee Lab Geometry",
         "counterculturecoffee.com:2": "Counter Culture Coffee Hologram",

@@ -7,8 +7,8 @@ import pytest
 
 from coffeedata import decisions, registry
 
+from .help_dbt import FIX, run_dbt
 from .lakehelp import contract, needs_dbt
-from .test_dbt import FIX, run_dbt
 
 pytestmark = needs_dbt
 # Each table's contract, model and dbt variable, with what the variable names for a file at `path`.

@@ -6,10 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.accounts import AccountError
-from app.main import create_app
 
-from .test_app import HeaderAuth
-from .test_invites import SETUP, W, accounts, app, client, invite, join, owner  # noqa: F401 - fixtures
+from . import help_app
+from .help_invites import SETUP, W, accounts, app, client, invite, join, owner  # noqa: F401 - fixtures
+
+c = help_app.header_client
 
 
 def test_a_blocked_address_cant_try_the_setup_code(accounts):  # noqa: F811
@@ -24,11 +25,6 @@ def test_a_blocked_address_cant_try_the_setup_code(accounts):  # noqa: F811
     with pytest.raises(AccountError, match="isn’t valid"):
         accounts.reset("NOPE-NOPE-NOPE-NOPE", "owner new phrase", "8.8.8.8", now=6)
     assert len(accounts.limiter.fails["ip:8.8.8.8"]) == 1
-
-
-@pytest.fixture
-def c(lake):
-    return TestClient(create_app(lake, HeaderAuth()))
 
 
 def gear(c: TestClient, **body) -> None:

@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 
 from coffeedata.classify import is_coffee
-from coffeedata.models import CatalogItem, Variant
 
 from .evalfloor import floors
+from .help_classifier_accuracy import _item
 
 LABELS = Path(__file__).parent / "fixtures" / "classifier_labels.jsonl"
 # Measured on 2026-10-27; raise these when the classifier improves, never lower them to pass.
@@ -25,21 +25,6 @@ FLOOR = {"train": 0.985, "validation": 0.935}
 
 def _rows(name):
     return [r for r in map(json.loads, LABELS.read_text().splitlines()) if r["set"] == name]
-
-
-def _item(r):
-    return CatalogItem(
-        roaster_id="",
-        product_id="",
-        handle="",
-        url="",
-        title=r["title"],
-        platform="",
-        product_type=r["product_type"],
-        tags=r["tags"],
-        variants=[Variant(variant_id=str(i), grams=g) for i, g in enumerate(r["grams"] or [])],
-        body_text=r["body"],
-    )
 
 
 @pytest.mark.parametrize("name", sorted(FLOOR))

@@ -30,7 +30,7 @@ _create_connection = socket.create_connection
 
 
 @pytest.fixture(autouse=True)
-def _offline(monkeypatch):
+def _no_retry_sleep(monkeypatch):
     monkeypatch.setattr(http.time, "sleep", lambda s: None)
     monkeypatch.setattr(http, "egress_ip", lambda: "203.0.113.7")
     # every name resolves to one public address; no lookup leaves the process

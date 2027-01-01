@@ -10,7 +10,6 @@ they aren't installed, except in CI (REQUIRE_BROWSER=1). ADMIN_SCREENSHOTS=<dir>
 import json
 import os
 import shutil
-import socket
 import subprocess
 import threading
 import time
@@ -18,19 +17,14 @@ from pathlib import Path
 
 import duckdb
 import pytest
-import uvicorn
 
-from admin.config import Settings
 from admin.main import Reader, create_app
 from admin.store import FileStore
 from coffeedata.lake import Lake
 
 from .admin_fixture import build_admin_lake
-from .test_app_browser import _playwright
-
-BROWSER = Path(__file__).parent / "browser"
-TOKEN = "enroll-token-for-the-browser-test-0123456789"
-SECRET = "session-secret-for-the-browser-test-0123456789"
+from .help_admin_browser import BROWSER, TOKEN, _port, _serve, _settings
+from .help_app_browser import _playwright
 
 pytestmark = [
     pytest.mark.dbt,  # the lake is built through `coffeedata build`
@@ -41,21 +35,6 @@ pytestmark = [
 ]
 
 
-def _port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def _serve(app, port: int):
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.05)
-    return server, thread
-
-
 # Places for Sources' Needs review view, made up: one discovery hasn't listed, with long words, and one short.
 TO_REVIEW = (
     {"roaster_id": "north-harbor-coffee-and-provisions.example", "name": "North Harbor Coffee & Provisions Company",
@@ -64,11 +43,6 @@ TO_REVIEW = (
     {"roaster_id": "pine-street.example", "name": "Pine Street Cafe", "city": "Bend", "state": "OR",
      "found": "A café that sells coffee under its own name.", "why": "The site doesn’t say who roasts the coffee.", "checked": "2026-12-30"},
 )  # fmt: skip
-
-
-def _settings(root: Path, origin: str, lake: Path, secret: str = SECRET) -> Settings:
-    return Settings(origin=origin, session_secret=secret, enroll_token=TOKEN, lake_url=str(lake),
-                    cache_dir=root / "cache", store=FileStore(root / "state")).check()  # fmt: skip
 
 
 def _expired_cookie(app) -> str:
@@ -89,13 +63,13 @@ def _expired_cookie(app) -> str:
 
 
 @pytest.fixture(scope="module")
-def built(tmp_path_factory):
+def admin_release(tmp_path_factory):
     """The test lake, built once through `coffeedata build` for both browser runs."""
     return build_admin_lake(tmp_path_factory.mktemp("built"))
 
 
-def test_admin_in_a_browser(tmp_path, built):
-    lake = built["lake"]
+def test_admin_in_a_browser(tmp_path, admin_release):
+    lake = admin_release["lake"]
     before = sorted((p.relative_to(lake).as_posix(), p.stat().st_mtime_ns) for p in lake.rglob("*"))
 
     ports = {k: _port() for k in ("main", "off", "empty", "slow", "broken")}
@@ -124,7 +98,7 @@ def test_admin_in_a_browser(tmp_path, built):
                                    secret="another-secret-entirely-0123456789abcdef"))  # fmt: skip
     out = Path(os.environ.get("ADMIN_SCREENSHOTS") or tmp_path / "shots").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    w1, w2, w3 = built["weeks"]
+    w1, w2, w3 = admin_release["weeks"]
     config = {
         "out": str(out),
         "main": f"http://localhost:{ports['main']}",
@@ -134,7 +108,7 @@ def test_admin_in_a_browser(tmp_path, built):
         "broken": f"http://127.0.0.1:{ports['broken']}",
         "token": TOKEN,
         "weeks": [w1, w2, w3],
-        "builds": [built["builds"][w1], built["builds"][w2]],
+        "builds": [admin_release["builds"][w1], admin_release["builds"][w2]],
         "cookies": {
             "empty": empty.state.auth.start_session("test"),
             "slow": slow.state.auth.start_session("test"),
@@ -219,7 +193,7 @@ class _Control:
         self.server.shutdown()
 
 
-def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
+def test_admin_actions_in_a_browser(tmp_path, admin_release, pg_server):
     """The writes in a real browser over the real built lake (a copy, which only the fake pipeline writes): every
     job state (confirm, running, success, failure, cancel, a refusal, a double submit, the window override, Cloud Run
     refusing), Catalog decisions with Undo and a group, a draft built, Publish and Roll back, Discard, and writes off,
@@ -230,16 +204,16 @@ def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
 
     from .admin_fakes import FakeJobs, Pipeline
     from .admin_fixture import flag_served_build, list_sources
-    from .test_admin_actions import chains_published
+    from .help_admin_actions import chains_published
 
     lake = tmp_path / "lake"
-    shutil.copytree(built["lake"], lake)
-    w1, w2, w3 = built["weeks"]
-    flag_served_build(lake, w1, built["builds"][w1])
+    shutil.copytree(admin_release["lake"], lake)
+    w1, w2, w3 = admin_release["weeks"]
+    flag_served_build(lake, w1, admin_release["builds"][w1])
     list_sources(lake, datetime(2026, 10, 1, tzinfo=UTC))
-    chains_published(lake, w1, built["builds"][w1])  # the seed's chain flags are served
+    chains_published(lake, w1, admin_release["builds"][w1])  # the seed's chain flags are served
     _add_example_roaster(
-        lake, built["builds"][w1]
+        lake, admin_release["builds"][w1]
     )  # the chain flag's check flags a made-up roaster, never a real one
     fakes = {k: FakeJobs() for k in ("act", "window", "slow")}
     fakes["slow"].delay_s = 3
@@ -268,7 +242,7 @@ def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
         "down": app("down", FakeJobs(), ControlPlane(url_connect("postgresql://nobody@127.0.0.1:1/none"))),
         "slow": app("slow", fakes["slow"]),
     }
-    before = sorted(p.relative_to(built["lake"]).as_posix() for p in built["lake"].rglob("*"))
+    before = sorted(p.relative_to(admin_release["lake"]).as_posix() for p in admin_release["lake"].rglob("*"))
     out = Path(os.environ.get("ADMIN_SCREENSHOTS") or tmp_path / "shots").resolve() / "actions"
     out.mkdir(parents=True, exist_ok=True)
     with _Control(fakes) as ctl:
@@ -289,4 +263,7 @@ def test_admin_actions_in_a_browser(tmp_path, built, pg_server):
     print(r.stdout[-8000:])
     assert r.returncode == 0, r.stdout[-6000:] + r.stderr[-4000:]
     # the admin wrote nothing to the lake it read from; only the fake pipeline wrote its copy
-    assert sorted(p.relative_to(built["lake"]).as_posix() for p in built["lake"].rglob("*")) == before
+    assert (
+        sorted(p.relative_to(admin_release["lake"]).as_posix() for p in admin_release["lake"].rglob("*"))
+        == before
+    )

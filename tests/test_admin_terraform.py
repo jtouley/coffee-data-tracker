@@ -162,8 +162,8 @@ def test_the_plan_guard_passes_the_whole_admin_plan_with_the_switch_off_and_on(s
     plan, in each state: the first apply (both switches off), the plan that forgets the control plane's old root
     addresses, the PR that turns admin_control_plane and admin_enabled on (the module's resources with them), and
     all of it at once."""
-    from tests.test_admin import ADMIN_PLAN_OFF, ADMIN_PLAN_SWITCH, plan_guard_results
-    from tests.test_tf_plan_guard import ALLOWED_FORGETS
+    from .help_admin import ADMIN_PLAN_OFF, ADMIN_PLAN_SWITCH, plan_guard_results
+    from .help_tf_plan_guard import ALLOWED_FORGETS
 
     off, switch = ADMIN_PLAN_OFF + CONTROL_PLAN_OFF, ADMIN_PLAN_SWITCH + CONTROL_PLAN_SWITCH + MODULE_PLAN
     changes = {
@@ -319,7 +319,7 @@ def _imported(rc: dict, actions: list[str]) -> dict:
 def test_the_plan_guard_passes_the_adoption_and_refuses_a_replace_of_the_instance():
     """The plan the switch makes, once the accounts can read: the module's resources imported, unchanged or updated in
     place, and the database and its user created. A replace of the imported instance (a setting that forces a new one) is refused."""
-    from tests.test_admin import ADMIN_PLAN_OFF, plan_guard_results
+    from .help_admin import ADMIN_PLAN_OFF, plan_guard_results
 
     adopted = [
         rc if rc["address"] in CREATED else _imported(rc, ["no-op"] if i % 2 else ["update"])
@@ -369,7 +369,7 @@ def test_the_secrets_writer_adds_versions_to_the_three_admin_secrets_only():
 def test_the_deploy_account_may_deploy_the_admin_service_and_only_genesis_lets_it_act_as_the_admin():
     """deploy-admin needs two grants, each on one resource: Cloud Run Developer on the admin's service (here, which the
     plan guard allows) and acting as the admin's account (genesis; the guard refuses it in this root's plan)."""
-    from tests.test_admin import ADMIN_PLAN_OFF, plan_guard_results
+    from .help_admin import ADMIN_PLAN_OFF, plan_guard_results
 
     block = re.search(
         r'^resource "google_cloud_run_v2_service_iam_member" "admin_deploy" \{\n(.*?)^\}',
@@ -411,7 +411,7 @@ def test_the_deploy_account_may_deploy_the_admin_service_and_only_genesis_lets_i
 def test_the_old_root_addresses_are_forgotten_never_destroyed_and_the_guard_allows_exactly_those():
     """One removed block per old root address, each with destroy = false; the guard's FORGET_ALLOWED is the same
     eight; each names a resource the module declares (the same type and name)."""
-    from tests.test_tf_plan_guard import guard
+    from .help_tf_plan_guard import guard
 
     removed = _removed(_code("admin_control.tf"))
     assert set(removed) == guard.FORGET_ALLOWED

@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from coffeedata.lake import Lake
 
-from .test_app import HeaderAuth, W, setup
-from .test_bags import jpeg
+from .help_app import HeaderAuth, W, setup
+from .help_bags import jpeg
 
 
 @pytest.fixture

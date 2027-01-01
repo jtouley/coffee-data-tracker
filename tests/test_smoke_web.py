@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -22,8 +22,9 @@ from app.accounts import Accounts
 from coffeedata import cli, connectors
 from coffeedata.lake import USER_TABLES, Lake
 
+from .help_app_browser import BROWSER, _free_port, _playwright
+from .help_smoke_web import QuietFiles
 from .smoke import BLACK_HOLE, PROXY_VARS, fixture_lake, require, require_dbt
-from .test_app_browser import BROWSER, _free_port, _playwright
 
 ROOT = Path(__file__).parent.parent
 USER, PW = "smoke-owner", "kettle orbit marble"
@@ -34,13 +35,6 @@ PEPPER, SECRET, SETUP = (
 )
 
 pytestmark = pytest.mark.smoke
-
-
-class QuietFiles(SimpleHTTPRequestHandler):
-    """The built site's files, without a log line per request."""
-
-    def log_message(self, *a):
-        pass
 
 
 def test_site_and_app_in_a_browser(lake, tmp_path, monkeypatch, no_network):

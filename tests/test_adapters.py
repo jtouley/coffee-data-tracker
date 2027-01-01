@@ -90,13 +90,6 @@ def test_product_urls_rank_beans_before_merch():
 # --- failures must raise, never look like an empty catalog ------------------------------------------
 
 
-@pytest.fixture
-def mock():
-    with respx.mock(assert_all_called=False) as m:
-        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
-        yield m
-
-
 def test_shopify_403_raises(mock):
     mock.get("https://x.com/products.json").mock(return_value=httpx.Response(403, text="challenge"))
     with PoliteClient(min_interval=0, retries=1) as c, pytest.raises(FetchError, match="403"):

@@ -21,8 +21,8 @@ from admin.store import FileStore
 from coffeedata.lake import Lake
 
 from .admin_health_fixture import NOW, W0, W1, W2, W3, build_health_lake, drop_connector
-from .test_admin_browser import BROWSER, _port, _serve, _settings
-from .test_app_browser import _playwright
+from .help_admin_browser import BROWSER, _port, _serve, _settings
+from .help_app_browser import _playwright
 
 pytestmark = pytest.mark.skipif(
     not _playwright() and not os.environ.get("REQUIRE_BROWSER"), reason="Node with Playwright not installed"

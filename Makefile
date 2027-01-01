@@ -8,7 +8,7 @@ ifeq ($(findstring ://,$(COFFEEDATA_LAKE)),)
 export COFFEEDATA_ALLOW_RULES_ONLY ?= 1
 endif
 
-.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint test test-only check-dbt test-dbt smoke clean
+.PHONY: install hooks fmt init weekly ingest probe discover enrich build site publish mcp app admin contracts erd lint check test test-only check-dbt test-dbt smoke clean
 
 install:
 	uv sync
@@ -69,8 +69,11 @@ erd:  ## regenerate docs/ERD.md and docs/ERD-internal.md (about 1 min): the fixt
 	ERD_WRITE=1 REQUIRE_DBT=1 uv run pytest -q -m smoke -p no:cacheprovider \
 		tests/test_smoke_dbt.py::test_the_fixture_lake_builds_passes_the_gate_and_is_served
 
-lint:  ## the same checks as the pre-commit hooks, on every file
+lint:  ## commit checks on every file, then one whole-suite fixture check
 	uv run pre-commit run --all-files
+	uv run --frozen covenant lint dead-fixtures
+
+check: test smoke  ## lint once, then all offline tests and smoke checks
 
 UNIT_TESTS = uv run pytest -q -n auto --durations=20 -m
 

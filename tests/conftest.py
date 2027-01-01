@@ -4,10 +4,13 @@ import os
 import subprocess
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 
+from coffeedata import http
 from coffeedata.adapters import shopify, squarespace, woocommerce
-from coffeedata.lake import Lake
+from coffeedata.lake import USER_TABLES, Lake
 from coffeedata.models import Roaster
 
 # The accuracy floors' report and annotations (tests/evalfloor.py, docs/TRIAGE.md).
@@ -19,11 +22,42 @@ from .evalfloor import (  # noqa: F401
     pytest_terminal_summary,
 )
 
+# Keep the same assertion diagnostics after moving shared checks out of test modules.
+pytest.register_assert_rewrite(*(f"tests.{p.stem}" for p in Path(__file__).parent.glob("help_*.py")))
+
 FIX = Path(__file__).parent / "fixtures"
 
 
 def load(name: str):
     return json.loads((FIX / name).read_text())
+
+
+@pytest.fixture
+def users(tmp_path) -> Lake:
+    return Lake(str(tmp_path / "users"), tables=USER_TABLES)
+
+
+@pytest.fixture
+def mock():
+    """respx over every request, with robots.txt answered 404 (no rules) on any host."""
+    with respx.mock(assert_all_called=False) as m:
+        m.get(url__regex=r"https://[^/]+/robots.txt").mock(return_value=httpx.Response(404))
+        yield m
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    """Every sleep the client asks for, on a fake clock that each sleep moves on (no real sleeping)."""
+    out: list[float] = []
+    now = [1000.0]
+
+    def sleep(s: float) -> None:
+        out.append(s)
+        now[0] += s
+
+    monkeypatch.setattr(http.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(http.time, "sleep", sleep)
+    return out
 
 
 @pytest.fixture(autouse=True)
@@ -152,6 +186,16 @@ DBT_THIRD = {
 }
 
 
+def _dbt_part(path: Path) -> str | None:
+    """Partition by the full path within tests, so a nested namesake cannot inherit another file's shard."""
+    name = path.relative_to(Path(__file__).parent).as_posix()
+    if name in DBT_SECOND:
+        return "dbt_second"
+    if name in DBT_THIRD:
+        return "dbt_third"
+    return None
+
+
 def _start_drafts_early(items):
     """Keep the admin browser pair together to share its lake. Give each long draft a separate initial
     pair on the four-worker dbt-3 runner (xdist's load scheduler starts with two tests per worker here)."""
@@ -183,10 +227,8 @@ def pytest_collection_modifyitems(items, config):
     `make test-dbt` selects. Every test of a file in DBT_SECOND carries `dbt_second`, of one in DBT_THIRD
     `dbt_third`."""
     for item in items:
-        if item.path.name in DBT_SECOND:
-            item.add_marker(pytest.mark.dbt_second)
-        if item.path.name in DBT_THIRD:
-            item.add_marker(pytest.mark.dbt_third)
+        if part := _dbt_part(item.path):
+            item.add_marker(part)
         if "dbt_installed" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.dbt)
 

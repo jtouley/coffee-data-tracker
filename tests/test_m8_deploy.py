@@ -17,8 +17,8 @@ from app.auth import LocalOwner, missing_secrets
 from app.main import create_app
 from coffeedata.lake import Lake
 
-from .test_app import HeaderAuth, W, setup
-from .test_invites import accounts, app, client, owner  # noqa: F401 - fixtures
+from .help_app import HeaderAuth, W, setup
+from .help_invites import accounts, app, client, owner  # noqa: F401 - fixtures
 
 PUBLIC_WRITES = {
     "/api/signin",

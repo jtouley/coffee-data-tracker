@@ -76,7 +76,7 @@ class Hub:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
+def lake_copy(tmp_path, monkeypatch):
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setattr(lakecopy, "WAITS", (0.0, 0.0))
     source = Lake(str(tmp_path / "hub"))
@@ -93,136 +93,136 @@ def _data(got):
     return [p for p in got if "schema" not in p]
 
 
-def test_a_weeks_read_copies_that_week_once_and_names_copy_nothing(world):
-    con = world.lake.connect()
-    assert queries.weeks(world.lake, con) == [W2, W1]
-    assert world.hub.got == []
+def test_a_weeks_read_copies_that_week_once_and_names_copy_nothing(lake_copy):
+    con = lake_copy.lake.connect()
+    assert queries.weeks(lake_copy.lake, con) == [W2, W1]
+    assert lake_copy.hub.got == []
     for _ in range(2):
         rows = con.execute(
-            f"select roaster_id from {world.lake.scan_week('fetches', W2)} order by 1"
+            f"select roaster_id from {lake_copy.lake.scan_week('fetches', W2)} order by 1"
         ).fetchall()
         assert rows == [("x.com",), ("y.com",)]
-    assert _data(world.hub.got) == [f"fetches/run_date={W2}/batch=b.parquet"]
+    assert _data(lake_copy.hub.got) == [f"fetches/run_date={W2}/batch=b.parquet"]
 
 
-def test_the_pages_reads_are_the_same_through_copies_as_in_place(world):
-    con = world.lake.connect()
+def test_the_pages_reads_are_the_same_through_copies_as_in_place(lake_copy):
+    con = lake_copy.lake.connect()
     for read in (queries.weeks, queries.builds, queries.failure_trend):
-        assert read(world.lake, con) == read(world.source, con)
+        assert read(lake_copy.lake, con) == read(lake_copy.source, con)
     for read in (queries.week, queries.failures, queries.failing_streaks):
-        assert read(world.lake, con, W2) == read(world.source, con, W2)
-    assert [r["roaster_id"] for r in queries.failing_streaks(world.lake, con, W2)] == ["x.com"]
+        assert read(lake_copy.lake, con, W2) == read(lake_copy.source, con, W2)
+    assert [r["roaster_id"] for r in queries.failing_streaks(lake_copy.lake, con, W2)] == ["x.com"]
 
 
-def test_new_replaced_and_removed_files_are_seen_after_the_listing_expires(world):
-    con, table = world.lake.connect(), "fetches"
-    count = lambda: con.execute(f"select count(*) from {world.lake.scan(table)}").fetchone()[0]  # noqa: E731
+def test_new_replaced_and_removed_files_are_seen_after_the_listing_expires(lake_copy):
+    con, table = lake_copy.lake.connect(), "fetches"
+    count = lambda: con.execute(f"select count(*) from {lake_copy.lake.scan(table)}").fetchone()[0]  # noqa: E731
     assert count() == 4
-    world.source.write_partition(table, W2, "c", [_fetch(W2, "z.com", "ok")])
+    lake_copy.source.write_partition(table, W2, "c", [_fetch(W2, "z.com", "ok")])
     assert count() == 4
-    world.expire()
-    world.hub.got.clear()
+    lake_copy.expire()
+    lake_copy.hub.got.clear()
     assert count() == 5
-    assert world.hub.got == [f"fetches/run_date={W2}/batch=c.parquet"]
-    (world.source.root / f"fetches/run_date={W2}/batch=c.parquet").unlink()
+    assert lake_copy.hub.got == [f"fetches/run_date={W2}/batch=c.parquet"]
+    (lake_copy.source.root / f"fetches/run_date={W2}/batch=c.parquet").unlink()
     old, new = (
-        world.source.root / f"fetches/run_date={w}/batch={b}.parquet" for w, b in ((W1, "a"), (W2, "b"))
+        lake_copy.source.root / f"fetches/run_date={w}/batch={b}.parquet" for w, b in ((W1, "a"), (W2, "b"))
     )
     shutil.copy(old, new)  # a file whose content changed under the same name
-    world.expire()
+    lake_copy.expire()
     assert count() == 4
-    assert con.execute(f"select distinct run_date::varchar from {world.lake.scan(table)}").fetchall() == [
+    assert con.execute(f"select distinct run_date::varchar from {lake_copy.lake.scan(table)}").fetchall() == [
         (W1,)
     ]
 
 
-def test_a_week_or_table_with_no_files_reads_as_none(world):
-    con = world.lake.connect()
+def test_a_week_or_table_with_no_files_reads_as_none(lake_copy):
+    con = lake_copy.lake.connect()
     assert con.execute(
-        f"select count(*) from {world.lake.scan_week('fetches', '2020-01-06')}"
+        f"select count(*) from {lake_copy.lake.scan_week('fetches', '2020-01-06')}"
     ).fetchone() == (0,)
-    shutil.rmtree(world.source.root / "serving_log")
-    assert world.lake.sources("serving_log") == [
+    shutil.rmtree(lake_copy.source.root / "serving_log")
+    assert lake_copy.lake.sources("serving_log") == [
         "hf://datasets/o/lake/serving_log/*.parquet"
     ]  # fails as before
 
 
-def test_a_refused_file_or_listing_is_tried_again_then_named_without_an_address(world):
-    world.hub.lists = [httpx.Response(429, headers={"retry-after": "0"}), httpx.ReadTimeout("slow")]
-    world.hub.answers = [
+def test_a_refused_file_or_listing_is_tried_again_then_named_without_an_address(lake_copy):
+    lake_copy.hub.lists = [httpx.Response(429, headers={"retry-after": "0"}), httpx.ReadTimeout("slow")]
+    lake_copy.hub.answers = [
         httpx.ConnectError("reset"),
         httpx.Response(429),
     ]  # both may meet one file: it has three tries
-    assert world.lake.sources("fetches")
-    world.source.write_partition("fetches", W2, "d", [_fetch(W2, "z.com", "ok")])
-    world.expire()
+    assert lake_copy.lake.sources("fetches")
+    lake_copy.source.write_partition("fetches", W2, "d", [_fetch(W2, "z.com", "ok")])
+    lake_copy.expire()
     for answers in ([httpx.Response(503)] * 3, [httpx.Response(200, content=b"cut")], [httpx.Response(403)]):
-        world.hub.answers = list(answers)
+        lake_copy.hub.answers = list(answers)
         with pytest.raises(CopyError, match=r"couldn't read fetches/.*batch=d\.parquet") as e:
-            world.lake.sources("fetches")
-        assert "://" not in str(e.value) and world.hub.answers == []
-    assert not list(world.lake.folder.rglob("*.part"))  # no part of a cut-off file is ever read
-    assert any("batch=d" in p for p in world.lake.sources("fetches"))
-    world.expire()
-    world.hub.lists = [httpx.Response(500)] * 3
+            lake_copy.lake.sources("fetches")
+        assert "://" not in str(e.value) and lake_copy.hub.answers == []
+    assert not list(lake_copy.lake.folder.rglob("*.part"))  # no part of a cut-off file is ever read
+    assert any("batch=d" in p for p in lake_copy.lake.sources("fetches"))
+    lake_copy.expire()
+    lake_copy.hub.lists = [httpx.Response(500)] * 3
     with pytest.raises(CopyError, match="couldn't read the list of fetches: the Hub answered 500"):
-        world.lake.names("fetches", None)
+        lake_copy.lake.names("fetches", None)
 
 
-def test_a_file_removed_since_its_listing_is_an_error_not_an_empty_week(world):
-    assert queries.weeks(world.lake, None) == [W2, W1]
-    (world.source.root / f"fetches/run_date={W2}/batch=b.parquet").unlink()
+def test_a_file_removed_since_its_listing_is_an_error_not_an_empty_week(lake_copy):
+    assert queries.weeks(lake_copy.lake, None) == [W2, W1]
+    (lake_copy.source.root / f"fetches/run_date={W2}/batch=b.parquet").unlink()
     with pytest.raises(CopyError) as e:
-        queries._empty_ok(lambda: world.lake.scan_week("fetches", W2), [])
+        queries._empty_ok(lambda: lake_copy.lake.scan_week("fetches", W2), [])
     assert not no_files(e.value)
-    assert "batch=b" not in world.lake.scan_week("fetches", W2)  # listed again
+    assert "batch=b" not in lake_copy.lake.scan_week("fetches", W2)  # listed again
 
 
-def test_a_listings_next_page_off_the_hub_is_refused(world):
-    world.hub.lists = [
+def test_a_listings_next_page_off_the_hub_is_refused(lake_copy):
+    lake_copy.hub.lists = [
         httpx.Response(200, json=[], headers={"link": '<https://elsewhere.example/x>; rel="next"'})
     ]
     with pytest.raises(CopyError, match="isn't on the Hub"):
-        world.lake.names("fetches", None)
+        lake_copy.lake.names("fetches", None)
 
 
-def test_a_read_out_of_time_frees_its_thread_and_the_week_list_never_waits_for_a_copy(world, monkeypatch):
-    world.hub.hold = threading.Event()  # the Hub answers no download until it is set
+def test_a_read_out_of_time_frees_its_thread_and_the_week_list_never_waits_for_a_copy(lake_copy, monkeypatch):
+    lake_copy.hub.hold = threading.Event()  # the Hub answers no download until it is set
     started = time.monotonic()
     token = lakecopy.DEADLINE.set(started + 0.3)
     try:
         with pytest.raises(CopyError, match="still to be copied"):
-            world.lake.sources("fetches")
+            lake_copy.lake.sources("fetches")
         monkeypatch.setattr(lakecopy, "READ_S", 5.0)
         lakecopy.DEADLINE.set(None)
-        slow = threading.Thread(target=world.lake.sources, args=("fetches",))
+        slow = threading.Thread(target=lake_copy.lake.sources, args=("fetches",))
         slow.start()
-        while not world.lake._copying["fetches"].locked():
+        while not lake_copy.lake._copying["fetches"].locked():
             time.sleep(0.01)
-        assert queries.weeks(world.lake, None) == [W2, W1]  # while the copy holds its lock
+        assert queries.weeks(lake_copy.lake, None) == [W2, W1]  # while the copy holds its lock
         lakecopy.DEADLINE.set(time.monotonic() + 0.1)
         with pytest.raises(CopyError, match="still copying"):
-            world.lake.sources("fetches")
+            lake_copy.lake.sources("fetches")
         assert time.monotonic() - started < 4
     finally:
         lakecopy.DEADLINE.reset(token)
-        world.hub.hold.set()
+        lake_copy.hub.hold.set()
     slow.join(10)
-    con = world.lake.connect()  # both reads' downloads finished at once: each file is whole
-    assert con.execute(f"select count(*) from {world.lake.scan('fetches')}").fetchone() == (4,)
+    con = lake_copy.lake.connect()  # both reads' downloads finished at once: each file is whole
+    assert con.execute(f"select count(*) from {lake_copy.lake.scan('fetches')}").fetchone() == (4,)
 
 
-def test_no_request_or_wait_outlives_the_reads_deadline(world, monkeypatch):
+def test_no_request_or_wait_outlives_the_reads_deadline(lake_copy, monkeypatch):
     monkeypatch.setattr(lakecopy, "WAITS", (30.0, 30.0))
     asked = []
-    get = world.lake.http.get
-    monkeypatch.setattr(world.lake.http, "get", lambda url, timeout: asked.append(timeout) or get(url))
-    world.hub.lists = [httpx.Response(503)] * 3
+    get = lake_copy.lake.http.get
+    monkeypatch.setattr(lake_copy.lake.http, "get", lambda url, timeout: asked.append(timeout) or get(url))
+    lake_copy.hub.lists = [httpx.Response(503)] * 3
     started = time.monotonic()
     token = lakecopy.DEADLINE.set(started + 0.3)
     try:
         with pytest.raises(CopyError, match="the Hub answered 503"):
-            world.lake.names("fetches", None)
+            lake_copy.lake.names("fetches", None)
     finally:
         lakecopy.DEADLINE.reset(token)
     assert time.monotonic() - started < 2
@@ -236,23 +236,23 @@ def test_the_page_parts_deadline_reaches_the_reading_thread(tmp_path):
     assert 5 < seen[0] <= 7
 
 
-def test_other_tables_are_read_in_place(world):
-    assert world.lake.sources("prefilter_samples")[0].startswith("hf://datasets/o/lake/")
+def test_other_tables_are_read_in_place(lake_copy):
+    assert lake_copy.lake.sources("prefilter_samples")[0].startswith("hf://datasets/o/lake/")
 
 
-def test_a_local_weeks_scan_has_every_column_and_no_other_week(world):
-    con = world.lake.connect()
-    scan = world.source.scan_week("fetches", W2)
+def test_a_local_weeks_scan_has_every_column_and_no_other_week(lake_copy):
+    con = lake_copy.lake.connect()
+    scan = lake_copy.source.scan_week("fetches", W2)
     assert con.execute(f"select distinct run_date::varchar from {scan}").fetchall() == [(W2,)]
     assert (
         con.execute(f"describe select * from {scan}").fetchall()
-        == con.execute(f"describe select * from {world.source.scan('fetches')}").fetchall()
+        == con.execute(f"describe select * from {lake_copy.source.scan('fetches')}").fetchall()
     )
     with pytest.raises(Exception) as e:
-        con.execute(f"select * from {world.source.scan_week('fetches', '2020-01-06')}")
+        con.execute(f"select * from {lake_copy.source.scan_week('fetches', '2020-01-06')}")
     assert no_files(e.value)
     with pytest.raises(ValueError, match="isoformat"):
-        world.source.scan_week("fetches", "2026-12-21' --")
+        lake_copy.source.scan_week("fetches", "2026-12-21' --")
 
 
 def test_the_admin_copies_only_a_remote_lake(tmp_path):

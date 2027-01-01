@@ -12,8 +12,8 @@ import pytest
 from coffeedata import decisions, rules
 from coffeedata.lake import SCHEMAS, Lake
 
-from .test_admin import B1, W1, W3, build_lake, tree
-from .test_admin_actions import _draft_build, audit, chains_published, make, post
+from .help_admin import B1, W1, W3, build_lake, tree
+from .help_admin_actions import _draft_build, audit, chains_published, make, post
 
 
 def _flag(cid, rule, polarity, family, direction="", roaster="good.example", **kw):
@@ -52,7 +52,7 @@ def _flag(cid, rule, polarity, family, direction="", roaster="good.example", **k
 
 
 @pytest.fixture
-def lake(tmp_path):
+def rules_lake(tmp_path):
     lake = build_lake(tmp_path / "lake")
     rows = [
         # two drink mixes of one store, the same evidence: ready, a group
@@ -70,9 +70,9 @@ def lake(tmp_path):
     return lake
 
 
-def test_the_queue_groups_by_evidence_and_a_case_shows_its_evidence(tmp_path, lake, pg_url):
-    before = tree(lake.root)
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_the_queue_groups_by_evidence_and_a_case_shows_its_evidence(tmp_path, rules_lake, pg_url):
+    before = tree(rules_lake.root)
+    app, c, _ = make(tmp_path, rules_lake.root, pg_url)
     page = c.get("/part/queue").text
     assert "3 products with open flags · 2 ready to remove" in page
     assert "with the same evidence" in page and "Exclude these 2…" in page
@@ -88,15 +88,17 @@ def test_the_queue_groups_by_evidence_and_a_case_shows_its_evidence(tmp_path, la
     assert "javascript:" not in case  # only https store links
     assert "Live check (test crawl)" in case and 'name="connector" value="shopify"' in case
     assert "No open flags on nope" in c.get("/part/queue?case=nope").text
-    assert tree(lake.root) == before  # the admin never writes the lake
+    assert tree(rules_lake.root) == before  # the admin never writes the lake
 
 
-def test_a_group_decision_carries_its_evidence_and_each_store_needs_its_live_check(tmp_path, lake, pg_url):
+def test_a_group_decision_carries_its_evidence_and_each_store_needs_its_live_check(
+    tmp_path, rules_lake, pg_url
+):
     """Group approval: products decided together on the same evidence are one decision, which records the evidence;
     a live check is about one store, so the second store still needs its own."""
     from coffeedata import control
 
-    app, c, fake = make(tmp_path, lake.root, pg_url)
+    app, c, fake = make(tmp_path, rules_lake.root, pg_url)
     items = [{"coffee_id": cid, "input_hash": f"h-{cid}", "roaster_id": r, "title": cid, "evidence_hash": "e1"}
              for cid, r in (("d1", "good.example"), ("d2", "cf.example"))]  # fmt: skip
     r = post(c, "/api/decisions", {"key": "k1", "action": "exclude", "kind": "coffee_id", "reason": "drink mixes",
@@ -107,14 +109,14 @@ def test_a_group_decision_carries_its_evidence_and_each_store_needs_its_live_che
     doc = json.loads((tmp_path / "snapshots" / decisions.key(d["snapshot_id"])).read_text())
     assert {x["evidence_hash"] for x in doc["decisions"]} == {"e1"}
     fake.finish()
-    b3 = _draft_build(lake.root, d["draft_id"], doc)
+    b3 = _draft_build(rules_lake.root, d["draft_id"], doc)
     no = post(c, f"/api/drafts/{d['draft_id']}/publish", {"key": "k3", "reason": "go"})
     assert no.status_code == 409 and any(
         "cf.example" in x and "good.example" in x for x in no.json()["reasons"]
     )
     post(c, "/api/jobs/crawl-one/runs", {"key": "k4", "connector": "shopify", "roaster": "good.example"})
     test_id = app.state.writes.control.runs()[0]["test_id"]
-    w = Lake(str(lake.root))
+    w = Lake(str(rules_lake.root))
     job = control.start(w, "crawl", W3, "shopify", 1, detail={"test": test_id, "arm": "test"})
     control.finish(w, job, "done", ok=1, errors=0, detail={"test": test_id, "arm": "test"})
     fake.finish()
@@ -125,8 +127,8 @@ def test_a_group_decision_carries_its_evidence_and_each_store_needs_its_live_che
     )
 
 
-def test_settings_are_versioned_checked_audited_and_idempotent(tmp_path, lake, pg_url):
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_settings_are_versioned_checked_audited_and_idempotent(tmp_path, rules_lake, pg_url):
+    app, c, _ = make(tmp_path, rules_lake.root, pg_url)
     page = c.get("/part/queue").text
     assert "Rule settings · the defaults" in page and '"added": "doubts"' not in page
     on = rules.default()
@@ -173,7 +175,7 @@ def test_settings_are_versioned_checked_audited_and_idempotent(tmp_path, lake, p
     d = post(c, "/api/drafts", {"key": "k4"}).json()
     doc = json.loads((tmp_path / "snapshots" / decisions.key(d["snapshot_id"])).read_text())
     assert decisions.settings_of(doc) == rules.check(on) and doc["decisions"] == []
-    b3 = _draft_build(lake.root, d["draft_id"], doc)
+    b3 = _draft_build(rules_lake.root, d["draft_id"], doc)
     page = c.get(f"/part/release?build={b3}").text
     assert "Rule changes" in page and "eval/verdict_flip/" in page
     no = post(c, f"/api/drafts/{d['draft_id']}/publish", {"key": "k5", "reason": "go"})
@@ -182,9 +184,9 @@ def test_settings_are_versioned_checked_audited_and_idempotent(tmp_path, lake, p
     )
 
 
-def test_the_crawl_flag_is_a_versioned_conflict_checked_write(tmp_path, lake, pg_url):
-    chains_published(lake.root)  # the seed's chain flags are served: only this test's change is pending
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+def test_the_crawl_flag_is_a_versioned_conflict_checked_write(tmp_path, rules_lake, pg_url):
+    chains_published(rules_lake.root)  # the seed's chain flags are served: only this test's change is pending
+    app, c, _ = make(tmp_path, rules_lake.root, pg_url)
     assert (
         post(c, "/api/roasters/good.example/crawl", {"key": "k0", "crawl": "off", "reason": ""}).status_code
         == 400
@@ -214,11 +216,11 @@ def test_a_build_without_flags_says_so(tmp_path, pg_url):
     assert date.fromisoformat(W1)  # the served build is B1
 
 
-def test_the_queue_reads_on_when_the_control_plane_is_down(tmp_path, lake):
+def test_the_queue_reads_on_when_the_control_plane_is_down(tmp_path, rules_lake):
     from admin.controlplane import ControlPlane, url_connect
 
     _, c, _ = make(
-        tmp_path, lake.root, "", control_plane=ControlPlane(url_connect("postgresql://x@127.0.0.1:1/x"))
+        tmp_path, rules_lake.root, "", control_plane=ControlPlane(url_connect("postgresql://x@127.0.0.1:1/x"))
     )
     page = c.get("/part/queue").text
     assert "3 products with open flags" in page and "control plane can" in page
@@ -226,22 +228,22 @@ def test_the_queue_reads_on_when_the_control_plane_is_down(tmp_path, lake):
     assert "shared_body" in c.get("/part/queue?case=s1").text
 
 
-def test_step_9_counts_only_the_drafts_decided_coffees(tmp_path, lake):
+def test_step_9_counts_only_the_drafts_decided_coffees(tmp_path, rules_lake):
     """A draft's step 9 count: the public coffees its decisions cover, never every change its newer data brings (a
     new week, a verdict backfill). Rule settings change no public output."""
     from admin import queries
 
-    Lake(str(lake.root)).write_ops("release_changes", W3, "b-settings", pa.Table.from_pylist([
+    Lake(str(rules_lake.root)).write_ops("release_changes", W3, "b-settings", pa.Table.from_pylist([
         {"build_id": "b-settings", "table_name": "public_coffee", "item": c, "change": "removed",
          "reason": "reclassified"} for c in ("s1", "x1", "x2")], SCHEMAS["release_changes"]))  # fmt: skip
-    ro = Lake(str(lake.root), read_only=True)
+    ro = Lake(str(rules_lake.root), read_only=True)
     assert queries.leaving(ro, ro.connect(), "b-settings", ["s1"])["changed"] == 1
 
 
-def test_the_settings_editor_shows_what_the_code_reads(tmp_path, lake, pg_url, monkeypatch):
+def test_the_settings_editor_shows_what_the_code_reads(tmp_path, rules_lake, pg_url, monkeypatch):
     """A version saved before a rule was retired (here, the cut guard) is shown as the code reads it, so an edit
     made from the page's text passes the strict check."""
-    app, c, _ = make(tmp_path, lake.root, pg_url)
+    app, c, _ = make(tmp_path, rules_lake.root, pg_url)
     old = rules.default() | {"guard": {"mode": "off", "max_held": 200}}
     monkeypatch.setattr(app.state.writes.control, "settings",
                         lambda: {"version_id": "rs-old", "doc": old, "actor": "owner", "at": None, "reason": "x"})  # fmt: skip

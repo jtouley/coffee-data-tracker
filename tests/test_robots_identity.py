@@ -26,22 +26,7 @@ PAGE = "https://a.com/products.json"
 
 
 @pytest.fixture
-def sleeps(monkeypatch):
-    """Every sleep the client asks for, on a fake clock that each sleep moves on (no real sleeping)."""
-    out: list[float] = []
-    now = [1000.0]
-
-    def sleep(s: float) -> None:
-        out.append(s)
-        now[0] += s
-
-    monkeypatch.setattr(http.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(http.time, "sleep", sleep)
-    return out
-
-
-@pytest.fixture
-def mock():
+def robots_routes():
     with respx.mock(assert_all_called=False) as m:
         m.get(PAGE).mock(return_value=httpx.Response(200, json={"products": []}))
         yield m
@@ -104,17 +89,17 @@ def test_groups_that_apply_to_us(text, allowed):
     assert RobotsRules(text.splitlines()).can_fetch(PAGE) is allowed
 
 
-def test_a_group_naming_the_old_token_blocks_a_fetch(mock):
-    _robots(mock, "User-agent: coffee-data\nDisallow: /products.json\n")
+def test_a_group_naming_the_old_token_blocks_a_fetch(robots_routes):
+    _robots(robots_routes, "User-agent: coffee-data\nDisallow: /products.json\n")
     with PoliteClient(min_interval=0) as c, pytest.raises(Blocked):
         c.get(PAGE)
 
 
-def test_requests_send_the_new_user_agent(mock, sleeps):
-    _robots(mock, "")
+def test_requests_send_the_new_user_agent(robots_routes, sleeps):
+    _robots(robots_routes, "")
     with PoliteClient(min_interval=0) as c:
         c.get(PAGE)
-    assert {call.request.headers["user-agent"] for call in mock.calls} == {USER_AGENT}
+    assert {call.request.headers["user-agent"] for call in robots_routes.calls} == {USER_AGENT}
 
 
 # --- Crawl-delay ----------------------------------------------------------------------------------------------
@@ -130,8 +115,8 @@ def _spacing(mock, sleeps, robots: str, **kw) -> tuple[float, list[dict]]:
     return max(sleeps, default=0.0), stats.crawl_delays
 
 
-def test_no_crawl_delay_keeps_our_spacing(mock, sleeps):
-    wait, delays = _spacing(mock, sleeps, "User-agent: *\nAllow: /\n")
+def test_no_crawl_delay_keeps_our_spacing(robots_routes, sleeps):
+    wait, delays = _spacing(robots_routes, sleeps, "User-agent: *\nAllow: /\n")
     assert 0.9 < wait <= 1.0 and delays == []
 
 
@@ -140,8 +125,8 @@ def test_no_crawl_delay_keeps_our_spacing(mock, sleeps):
     [("10", 10.0, False), ("60", 60.0, False), ("61", 60.0, True), ("3600", 60.0, True),
      ("2.5", 2.5, False), ("0.5", 1.0, False)],
 )  # fmt: skip
-def test_crawl_delay_up_to_sixty_seconds_then_capped(mock, sleeps, asked, spacing, capped):
-    wait, delays = _spacing(mock, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
+def test_crawl_delay_up_to_sixty_seconds_then_capped(robots_routes, sleeps, asked, spacing, capped):
+    wait, delays = _spacing(robots_routes, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
     assert spacing - 0.1 < wait <= spacing
     assert delays == [{"host": "a.com", "asked": asked, "applied_s": spacing, "capped": capped}]
     assert MAX_CRAWL_DELAY == 60.0
@@ -152,16 +137,16 @@ def test_crawl_delay_up_to_sixty_seconds_then_capped(mock, sleeps, asked, spacin
     [("10s", 10.0, False), (".5", 1.0, False), ("5.", 5.0, False), ("1e3", 60.0, True), ("2 seconds", 2.0, False),
      ("1e999", 60.0, True)],
 )  # fmt: skip
-def test_a_malformed_crawl_delay_reads_its_leading_number(mock, sleeps, asked, spacing, capped):
-    wait, delays = _spacing(mock, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
+def test_a_malformed_crawl_delay_reads_its_leading_number(robots_routes, sleeps, asked, spacing, capped):
+    wait, delays = _spacing(robots_routes, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
     assert spacing - 0.1 < wait <= spacing
     assert delays == [{"host": "a.com", "asked": asked, "applied_s": spacing, "capped": capped}]
 
 
 @pytest.mark.parametrize("asked", ["ten", "-5", "", "fast"])
-def test_a_crawl_delay_with_no_number_gets_the_cap_never_ignored(mock, sleeps, asked):
+def test_a_crawl_delay_with_no_number_gets_the_cap_never_ignored(robots_routes, sleeps, asked):
     """The owner's rule: a Crawl-delay is never ignored. One we can't read is waited at the cap (60 s)."""
-    wait, delays = _spacing(mock, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
+    wait, delays = _spacing(robots_routes, sleeps, f"User-agent: *\nCrawl-delay: {asked}\n")
     assert MAX_CRAWL_DELAY - 0.1 < wait <= MAX_CRAWL_DELAY
     assert delays == [{"host": "a.com", "asked": asked, "applied_s": MAX_CRAWL_DELAY, "capped": True}]
 
@@ -186,15 +171,15 @@ def test_a_crawl_delay_with_no_number_gets_the_cap_never_ignored(mock, sleeps, a
         ("User-agent: RegistryCoffeeBot\nCrawl-delay: 5\n\nUser-agent: coffee-data\nCrawl-delay: 30\n", 30.0),
     ],
 )
-def test_crawl_delay_from_our_group_or_star(mock, sleeps, robots, spacing):
-    wait, _ = _spacing(mock, sleeps, robots)
+def test_crawl_delay_from_our_group_or_star(robots_routes, sleeps, robots, spacing):
+    wait, _ = _spacing(robots_routes, sleeps, robots)
     assert spacing - 0.1 < wait <= spacing
 
 
-def test_a_crawl_delay_is_never_waited_out_past_the_deadline(mock, sleeps):
+def test_a_crawl_delay_is_never_waited_out_past_the_deadline(robots_routes, sleeps):
     """A 60 s Crawl-delay with 90 s of the run left: robots.txt, the first page 60 s later, and the second page's
     turn falls after the deadline, so the fetch stops at once (DeadlineReached) instead of holding the worker."""
-    _robots(mock, "User-agent: *\nCrawl-delay: 60\n")
+    _robots(robots_routes, "User-agent: *\nCrawl-delay: 60\n")
     with PoliteClient(min_interval=1.0, retries=1, deadline_s=90) as c:
         c.get(PAGE)
         with pytest.raises(DeadlineReached):
@@ -202,9 +187,9 @@ def test_a_crawl_delay_is_never_waited_out_past_the_deadline(mock, sleeps):
     assert sleeps == [60.0]
 
 
-def test_a_fetch_stopped_at_the_deadline_still_records_its_crawl_delay(mock, sleeps):
+def test_a_fetch_stopped_at_the_deadline_still_records_its_crawl_delay(robots_routes, sleeps):
     """crawl_delays explains exactly this row: the fetch DeadlineReached stopped."""
-    _robots(mock, "User-agent: *\nCrawl-delay: 60\n")
+    _robots(robots_routes, "User-agent: *\nCrawl-delay: 60\n")
     # the first page's turn is 60 s after robots.txt: past the deadline
     with (
         PoliteClient(min_interval=1.0, retries=1, deadline_s=30) as c,
@@ -215,12 +200,12 @@ def test_a_fetch_stopped_at_the_deadline_still_records_its_crawl_delay(mock, sle
     assert stats.crawl_delays == [{"host": "a.com", "asked": "60", "applied_s": 60.0, "capped": False}]
 
 
-def test_the_deadline_stops_a_store_without_a_crawl_delay_too(mock, sleeps):
+def test_the_deadline_stops_a_store_without_a_crawl_delay_too(robots_routes, sleeps):
     """#99's check after the wait: with no Crawl-delay, no request is sent once the deadline has passed either."""
-    _robots(mock, "")
+    _robots(robots_routes, "")
     with PoliteClient(min_interval=1.0, retries=1, deadline_s=0) as c, pytest.raises(DeadlineReached):
         c.get(PAGE)
-    assert not mock.routes[0].called
+    assert not robots_routes.routes[0].called
 
 
 def test_ingest_passes_the_deadline_to_the_client(monkeypatch):
@@ -421,10 +406,10 @@ def test_a_hostile_wildcard_pattern_is_matched_in_linear_time():
     assert time.perf_counter() - start < 0.5
 
 
-def test_robots_txt_is_spaced_like_any_request(mock, sleeps):
+def test_robots_txt_is_spaced_like_any_request(robots_routes, sleeps):
     """The /bot page's promise, at least 1 s between requests to a store: robots.txt counts, so the first catalog
     request waits its turn after it."""
-    _robots(mock, "")
+    _robots(robots_routes, "")
     with PoliteClient(min_interval=1.0, retries=1) as c:
         c.get(PAGE)
     assert sleeps == [1.0]

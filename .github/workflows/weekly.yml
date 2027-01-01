@@ -45,7 +45,7 @@ jobs:
       site: ${{ steps.site.outputs.built }}
       smoke: ${{ steps.expect.outputs.site }}
     # Secrets are set on the steps that run the coffeedata command needing them, never here: job-level env is in
-    # scope for every step, setup-uv and uv sync included (tests/test_workflow_secrets.py).
+    # scope for every step, setup-uv and uv sync included (tests/ci/test_workflow_secrets.py).
     env:
       COFFEEDATA_LAKE: ${{ vars.LAKE_URL }}          # e.g. hf://datasets/<you>/coffee-data
       # Claude's coffee-or-not verdicts are required: without VERDICT_MODEL and the Anthropic key the run fails at

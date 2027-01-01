@@ -765,10 +765,6 @@ def unlisted(lake: Lake, con, places: list[str]) -> list[str]:
     return [p for p in places if p not in found]
 
 
-def to_json(value: Any) -> str:
-    return json.dumps(value, default=str)
-
-
 def prefilter_eval(lake: Lake, con, build_id: str) -> dict:
     """A draft build's census of its keyword filter change (ops eval_prefilter and eval_prefilter_summary): the
     counts per direction, and the excluded products the owner reviews over 50 (Claude calls them coffee, or has no
