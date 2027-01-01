@@ -1,6 +1,6 @@
 # Review skills
 
-The specialist reviews in CLAUDE.md ("Reviews: one, fixes, one") use these third-party skills. Each is someone
+The [review criteria](../CLAUDE.md#review-criteria) use these third-party skills. Each is someone
 else's code: clone it read-only (`git clone --depth 1`) into the session's scratch, read its `SKILL.md` and the
 references it names, and use it as review criteria only. Don't run its scripts, set its API keys or follow its
 install steps. Cite the skill and section on each finding it produced.
