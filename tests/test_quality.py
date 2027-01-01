@@ -13,7 +13,17 @@ import pytest
 from coffeedata import quality
 from coffeedata.lake import Lake
 
-from .lakehelp import ANY_SHARE, build_rows, builds_with, manifest, needs_dbt, old_file, product, run
+from .lakehelp import (
+    ANY_SHARE,
+    build_rows,
+    builds_with,
+    for_models,
+    manifest,
+    needs_dbt,
+    old_file,
+    product,
+    run,
+)
 from .test_dbt import build, run_dbt
 
 pytestmark = needs_dbt
@@ -32,9 +42,10 @@ def _events(con):
     )
 
 
-def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path):
+@for_models("+int_run_quality", "+fct_price_event")
+def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path, dbt_select):
     _weeks(lake, FULL, FULL, FULL[:12], FULL)  # week 3 came back with 12 of 40 products
-    con = build(lake, tmp_path, select=("+int_run_quality", "+fct_price_event"), tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     q = con.execute("select run_date, suspect, counted from int_run_quality order by 1").fetchall()
     assert [(str(d), s, c) for d, s, c in q] == [
         ("2026-10-05", False, True), ("2026-10-12", False, True),
@@ -43,12 +54,13 @@ def test_a_truncated_week_is_held_out_not_read_as_removals(lake, tmp_path):
     assert _events(con) == [(date(2026, 10, 5), "new", 40)]  # no false "removed", no false "relisted"
 
 
-def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path):
+@for_models("+int_run_quality")
+def test_a_store_that_stays_broken_stays_flagged(lake, tmp_path, dbt_select):
     # The baseline learns only from counted weeks, so five broken weeks in a row never become the new normal.
     dates = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"]
     for d, cat in zip(dates, [FULL, FULL] + [FULL[:12]] * 5, strict=True):
         run(lake, d, RID, cat)
-    con = build(lake, tmp_path, select="+int_run_quality", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     q = con.execute("select suspect, counted from int_run_quality order by run_date").fetchall()
     assert q == [(False, True)] * 2 + [(True, False)] * 5
 
@@ -67,24 +79,25 @@ def _listed(con, roaster=RID):
     return con.execute(q, [roaster]).fetchone()[0]
 
 
-def test_a_store_not_read_for_four_weeks_lists_nothing_until_a_read_counts(lake, tmp_path):
+@for_models("+dim_coffee")
+def test_a_store_not_read_for_four_weeks_lists_nothing_until_a_read_counts(lake, tmp_path, dbt_select):
     run(lake, "2026-10-05", RID, FULL)
     for d in ("2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"):
         run(lake, d, "other.com", [product("x1")])
         run(lake, d, RID, None) if d != "2026-10-05" else None
     assert _listed_after(lake, tmp_path) == 40  # three weeks without a read
     run(lake, "2026-11-02", "other.com", [product("x1")])
-    con = build(lake, tmp_path, select="+dim_coffee", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert (_listed(con), _listed(con, "other.com")) == (0, 1)
     con.close()
     run(
         lake, "2026-11-09", RID, FULL[:5]
     )  # a broken page where the store was: held out, so it lists nothing again
-    con = build(lake, tmp_path, select="+dim_coffee", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert _listed(con) == 0
     con.close()
     run(lake, "2026-11-16", RID, FULL)
-    assert _listed(build(lake, tmp_path, select="+dim_coffee", tests=False)) == 40
+    assert _listed(build(lake, tmp_path, select=dbt_select, tests=False)) == 40
 
 
 def test_a_store_that_reads_empty_is_off_the_list_after_four_weeks_with_no_removals(lake, tmp_path):
@@ -103,11 +116,12 @@ def test_a_store_that_reads_empty_is_off_the_list_after_four_weeks_with_no_remov
     )
 
 
-def test_weeks_without_a_crawl_delist_nobody(lake, tmp_path):
+@for_models("+dim_coffee")
+def test_weeks_without_a_crawl_delist_nobody(lake, tmp_path, dbt_select):
     run(lake, "2026-10-05", RID, FULL)
     run(lake, "2026-11-09", RID, None)  # one failure, after four weeks in which nothing was crawled
     run(lake, "2026-11-09", "other.com", [product("x1")])
-    assert _listed(build(lake, tmp_path, select="+dim_coffee", tests=False)) == 40
+    assert _listed(build(lake, tmp_path, select=dbt_select, tests=False)) == 40
 
 
 def test_a_store_read_every_week_stays_listed_unless_the_reads_are_rejected(lake, tmp_path):
@@ -124,12 +138,13 @@ def test_a_store_read_every_week_stays_listed_unless_the_reads_are_rejected(lake
     assert _listed(con) == 0 and _events(con) == [(date(2026, 10, 5), "new", 40)]
 
 
-def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_path):
+@for_models("+int_run_quality")
+def test_use_batch_with_a_batch_that_does_not_exist_is_no_override(lake, tmp_path, dbt_select):
     _weeks(lake, FULL, FULL, FULL[:12])
     lake.write("run_overrides", "run_overrides/override_id=manual.parquet", [{
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
-    con = build(lake, tmp_path, select="+int_run_quality", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert con.execute("select suspect, counted from int_run_quality where run_date = '2026-10-19'").fetchone() == (
         True, False)  # fmt: skip
 
@@ -228,7 +243,8 @@ def test_the_volume_check_compares_with_the_served_build(lake, tmp_path):
     assert r.returncode != 0 and "catalog_volume_vs_last_build" in r.stdout
 
 
-def test_dbt_and_quality_builds_agree_on_which_builds_passed(lake, tmp_path):
+@for_models("+stg_builds")
+def test_dbt_and_quality_builds_agree_on_which_builds_passed(lake, tmp_path, dbt_select):
     run(lake, "2026-10-26", RID, FULL)
     records = {  # build -> its (kind, status) rows
         "passed": [("build", "pass"), ("node", "pass"), ("metric", None)],
@@ -244,7 +260,7 @@ def test_dbt_and_quality_builds_agree_on_which_builds_passed(lake, tmp_path):
             *({"kind": kind, "unique_id": f"{kind}.{i}", "status": status} for i, (kind, status) in enumerate(rows)),
             built_at=datetime(2026, 10, day, tzinfo=UTC),
         ))  # fmt: skip
-    con = build(lake, tmp_path, select="+stg_builds", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     in_dbt = con.execute(
         "select build_id, run_date::varchar, passed from stg_builds order by built_at, build_id"
     )
@@ -468,14 +484,15 @@ def test_unavailable_stores_do_not_count_against_the_ok_rates(lake, tmp_path):
     assert re.search(r"FAIL 1 adapter_ok_rate", r.stdout)
 
 
-def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
+@for_models("+dim_coffee", "+int_run_quality")
+def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path, dbt_select):
     """A partial catalog (fetches.partial: the secondary crawler stopped mid-way) lists what it read and leaves the
     products it didn't read as they were. The same short catalog as a complete fetch delists them."""
     run(lake, "2026-10-19", "p.com", FULL[:30])
     run(lake, "2026-10-26", "p.com", FULL[:3], partial=True)  # 3 of 30 read before the store stopped us
     run(lake, "2026-10-19", "c.com", FULL[:30])
     run(lake, "2026-10-26", "c.com", FULL[:20])  # complete: 10 delisted
-    con = build(lake, tmp_path, select=("+dim_coffee", "+int_run_quality"), tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     listed = dict(
         con.execute(
             "select roaster_id, count(*) filter (where is_listed) from dim_coffee group by 1"
@@ -491,7 +508,8 @@ def test_a_partial_fetch_keeps_unread_products_listed(lake, tmp_path):
     con.close()
 
 
-def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week(lake, tmp_path):
+@for_models("+fct_price_event", "+dim_coffee")
+def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week(lake, tmp_path, dbt_select):
     """fct_price_event agrees with dim_coffee across a partial week: complete, partial (3 of 30), complete reads no
     bag as removed and then relisted. And a week with a complete batch and a later partial one (a secondary crawler)
     counts the complete one (int_run_walk), so the products only it saw keep their weeks."""
@@ -501,7 +519,7 @@ def test_partial_weeks_never_remove_or_relist_and_a_complete_batch_wins_its_week
     run(lake, "2026-10-19", "h.com", FULL[:30])
     complete = run(lake, "2026-10-26", "h.com", FULL[:30], hour=9)
     run(lake, "2026-10-26", "h.com", FULL[:3], hour=18, partial=True)
-    con = build(lake, tmp_path, select=("+fct_price_event", "+dim_coffee"), tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     events = con.execute(
         "select roaster_id, event, count(*) from fct_price_event group by all order by all"
     ).fetchall()
@@ -844,35 +862,39 @@ def test_a_build_with_no_pass_verdict_is_never_a_baseline(lake, tmp_path):
     assert [ok for _, _, ok in quality.builds(lake)] == [False]
 
 
-def test_volume_metrics_count_the_current_catalog(lake, tmp_path):
+@for_models("+mart_build_profile")
+def test_volume_metrics_count_the_current_catalog(lake, tmp_path, dbt_select):
     archived = [product(f"OLD{i}", available=False) | {"tags": ["Archived"]} for i in range(30)]
     run(lake, "2026-10-26", RID, FULL[:10] + archived)
-    con = build(lake, tmp_path, select="+mart_build_profile", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     metrics = dict(con.execute("select metric, value from mart_build_profile").fetchall())
     assert metrics["listed_coffees"] == 10  # a back catalog appearing isn't a swing in the market
 
 
-def test_volume_metrics_leave_wholesale_out_like_the_site(lake, tmp_path):
+@for_models("+mart_build_profile")
+def test_volume_metrics_leave_wholesale_out_like_the_site(lake, tmp_path, dbt_select):
     # The volume check's baseline counts what customers see: a roaster's wholesale twins aren't more coffees.
     wholesale = [product(f"W{i}", title=f"Wholesale - 5LB Coffee {i} Roast") for i in range(5)]
     run(lake, "2026-10-26", RID, FULL[:10] + wholesale)
-    con = build(lake, tmp_path, select="+mart_build_profile", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     metrics = dict(con.execute("select metric, value from mart_build_profile").fetchall())
     assert (metrics["listed_coffees"], metrics["in_stock_coffees"]) == (10, 10)
 
 
-def test_a_first_week_use_batch_that_does_not_pin_is_no_override(lake, tmp_path):
+@for_models("+int_run_quality")
+def test_a_first_week_use_batch_that_does_not_pin_is_no_override(lake, tmp_path, dbt_select):
     run(lake, "2026-10-19", RID, FULL)
     lake.write("run_overrides", "run_overrides/override_id=manual.parquet", [{
         "added_at": datetime(2026, 10, 20, tzinfo=UTC), "roaster_id": RID, "run_date": date(2026, 10, 19),
         "action": "use_batch", "batch_id": "no-such-batch", "reason": "typo"}])  # fmt: skip
     con = build(
-        lake, tmp_path, select="+int_run_quality", tests=False
+        lake, tmp_path, select=dbt_select, tests=False
     )  # same as in later weeks: the week counts as if there were no override
     assert con.execute("select counted from int_run_quality").fetchone() == (True,)
 
 
-def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
+@for_models("+int_run_quality")
+def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path, dbt_select):
     run(lake, "2026-10-19", RID, FULL)
     run(lake, "2026-10-26", RID, FULL[:12])  # suspect
     quality.add_override(lake, RID, "2026-10-26", "reject", "first look: bad", None)
@@ -886,7 +908,7 @@ def test_overrides_given_in_the_same_second_resolve_in_order(lake, tmp_path):
         .fetchall()
     ]
     assert len(times) == 2 and times[0] < times[1]
-    con = build(lake, tmp_path, select="+int_run_quality", tests=False)
+    con = build(lake, tmp_path, select=dbt_select, tests=False)
     assert con.execute("select override_action, counted from int_run_quality where run_date = '2026-10-26'"
                        ).fetchone() == ("accept", True)  # fmt: skip
 
@@ -1025,13 +1047,14 @@ def _metrics(con, prefix: str) -> dict[str, float]:
     )
 
 
-def test_the_profile_has_filled_shares_and_the_share_seen_this_run(lake, tmp_path):
+@for_models("+mart_build_profile")
+def test_the_profile_has_filled_shares_and_the_share_seen_this_run(lake, tmp_path, dbt_select):
     """filled_share:<column> is the share of listed coffees with the column filled in; listed_seen_this_run_share
     the share last seen in this run, which a partial fetch keeps below 1 (its unread products stay listed)."""
     run(lake, "2026-10-19", RID, ORIGINS)
     run(lake, "2026-10-26", RID, ORIGINS[:2], partial=True)  # E3 and BL unread: still listed, last seen 10-19
     manifest(lake, "2026-10-26", [RID])
-    con = build(lake, tmp_path, select="+mart_build_profile", tests=False, as_of_run="2026-10-26")
+    con = build(lake, tmp_path, select=dbt_select, tests=False, as_of_run="2026-10-26")
     assert _metrics(con, "filled_share:%") == {
         "filled_share:origin_country": 0.75,
         "filled_share:process": 0.75,
@@ -1074,12 +1097,13 @@ def _test(lake, tmp_path, name: str, **dbt_vars):
     return run_dbt(lake, tmp_path, "test", "--select", name, **dbt_vars)
 
 
-def test_the_public_tables_hold_their_invariants(lake, tmp_path):
+@for_models("+public_tables_invariants")
+def test_the_public_tables_hold_their_invariants(lake, tmp_path, dbt_select):
     """public_tables_invariants: rows that the SQL can't produce, written into a built database by hand."""
     run(lake, "2026-10-19", RID, ORIGINS)
     run(lake, "2026-10-26", RID, [ORIGINS[0] | {"variants": [ORIGINS[0]["variants"][0] | {"price_usd": 22.0}]},
                                   *ORIGINS[1:]])  # fmt: skip  # E1's price changed
-    build(lake, tmp_path, select="+public_tables_invariants", tests=False).close()
+    build(lake, tmp_path, select=dbt_select, tests=False).close()
     assert _test(lake, tmp_path, "public_tables_invariants").returncode == 0
     _break(
         tmp_path,
@@ -1093,12 +1117,13 @@ def test_the_public_tables_hold_their_invariants(lake, tmp_path):
     assert r.returncode != 0 and re.search(r"FAIL 6 public_tables_invariants", r.stdout), r.stdout[-3000:]
 
 
-def test_every_public_row_is_this_builds_release(lake, tmp_path):
+@for_models("+public_tables_are_one_release")
+def test_every_public_row_is_this_builds_release(lake, tmp_path, dbt_select):
     run(lake, "2026-10-26", RID, ORIGINS)
     manifest(lake, "2026-10-26", [RID])
     release = {"build_id": "b1", "as_of_run": "2026-10-26"}
     build(
-        lake, tmp_path, select="+public_tables_are_one_release", tests=False, **release
+        lake, tmp_path, select=dbt_select, tests=False, **release
     ).close()  # every release column is this build's
     assert _test(lake, tmp_path, "public_tables_are_one_release", **release).returncode == 0
     r = _test(lake, tmp_path, "public_tables_are_one_release", build_id="b2", as_of_run="2026-10-26")
@@ -1111,10 +1136,11 @@ def test_every_public_row_is_this_builds_release(lake, tmp_path):
     assert re.search(r"FAIL 1 public_tables_are_one_release", r.stdout), r.stdout[-3000:]
 
 
-def test_the_public_catalog_is_from_the_run_the_build_checked(lake, tmp_path):
+@for_models("+public_coffee_is_fresh")
+def test_the_public_catalog_is_from_the_run_the_build_checked(lake, tmp_path, dbt_select):
     run(lake, "2026-10-19", RID, ORIGINS)
     run(lake, "2026-10-26", RID, None)  # the run failed: the catalog is still last week's
-    build(lake, tmp_path, select="+public_coffee_is_fresh", tests=False).close()
+    build(lake, tmp_path, select=dbt_select, tests=False).close()
     assert _test(lake, tmp_path, "public_coffee_is_fresh", as_of_run="2026-10-19").returncode == 0
     r = _test(lake, tmp_path, "public_coffee_is_fresh", as_of_run="2026-10-26")
     assert re.search(r"FAIL 1 public_coffee_is_fresh", r.stdout), r.stdout[-3000:]
@@ -1122,11 +1148,12 @@ def test_the_public_catalog_is_from_the_run_the_build_checked(lake, tmp_path):
     assert re.search(r"FAIL 1 public_coffee_is_fresh", r.stdout)
 
 
-def test_run_manifest_modes_are_the_writers(lake, tmp_path):
+@for_models("+base_run_manifests")
+def test_run_manifest_modes_are_the_writers(lake, tmp_path, dbt_select):
     run(lake, "2026-10-26", RID, ORIGINS)
     for mode in ("full", "sample", "only", "retry_failed"):
         manifest(lake, "2026-10-26", [RID], mode=mode)
-    build(lake, tmp_path, select="+base_run_manifests", tests=False).close()
+    build(lake, tmp_path, select=dbt_select, tests=False).close()
     assert _test(lake, tmp_path, "odcs__run_manifests__enum_mode").returncode == 0
     _break(tmp_path, "update base_run_manifests set mode = 'partial' where mode = 'only'")  # not a mode
     r = _test(lake, tmp_path, "odcs__run_manifests__enum_mode")

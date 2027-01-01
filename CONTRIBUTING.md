@@ -49,7 +49,7 @@ make install   # uv sync
 make hooks     # once: install the pre-commit hooks
 make test      # make lint, then pytest
 make check-dbt # before pushing a dbt, contract or lake.SCHEMAS change: about 2 minutes
-make test-dbt  # every test that builds dbt over a fixture lake (the `dbt` marker); CI runs them
+make test-dbt  # every test that builds dbt over a fixture lake (the `dbt` marker); CI runs all on main
 make smoke     # the fast smoke suite CI requires on every PR that changes more than docs
 make fmt       # ruff fix and format over src, app and tests
 ```
@@ -65,12 +65,19 @@ make fmt       # ruff fix and format over src, app and tests
   complexity, the contracts with the dbt files generated from them, their versions, and dbt's SQL
   ([the convention](docs/dbt/CONVENTION.md#11-sql-style)). The first run downloads the hook repos, so it needs network
   once.
-- CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: a `lint` job runs `make lint`, and
-  the `test` job runs `uv sync --locked`, installs Playwright and Chromium, and runs `make test-only` (pytest without
-  the lint) with `REQUIRE_BROWSER=1`, in four parts at once: the tests that build with dbt, in three parts, and the
-  rest. On a pull request that changes only docs, `test` and `smoke` pass on lint alone; the rule is in
-  [jtouley/shared-ci](https://github.com/jtouley/shared-ci). Run `make lint` before every push, so CI fails only on real test failures;
-  a change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
+- CI (`.github/workflows/ci.yml`) runs lint on every PR and push to `main`. On `main` it runs all four test parts
+  and all smoke jobs. On PRs the [shared docs rule](https://github.com/jtouley/shared-ci) can skip tests and smoke
+  for docs alone. Every other PR keeps all three smoke jobs, including a full fixture build and its release gates.
+- For edits only to Python modules directly under `app/`, CI runs `rest`, including app browser tests. Edits under
+  `admin/` also run `dbt-3` for the admin browser tests. Package initializers, new or deleted files, renames, mixed
+  changes outside these modules, and shared code or configuration use the full matrix.
+- For edits only to existing SQL files under `dbt/models/` or `dbt/tests/`, `tests/ci_scope.py` parses the base commit and asks dbt
+  for `state:modified+` on the PR merge result. All four parts run. Pytest omits a model-only test only when
+  **every** model it requests is known to be outside the changed models and their descendants. Use
+  `@for_models("+dim_coffee")` with `build(..., select=dbt_select, tests=False)` only when those selectors describe
+  the entire test. Keep full builds and tests with other dependencies unannotated. Missing state or an uncertain
+  comparison keeps the full suite. Local `make test` still runs all non-smoke tests.
+- Run `make lint` before every push. A change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
 - A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
   one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or
   `lakehelp.old_file` must have the columns its contract requires (`tests/conftest.py`); `write_release`,

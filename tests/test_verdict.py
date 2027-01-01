@@ -11,7 +11,7 @@ from coffeedata import verdict
 from coffeedata.build import Inputs
 from coffeedata.lake import new_batch_id
 
-from .lakehelp import build_rows, needs_dbt, probe, product, run
+from .lakehelp import build_rows, for_models, needs_dbt, probe, product, run
 from .test_dbt import build
 
 RID = "onyxcoffeelab.com"
@@ -401,14 +401,15 @@ def test_the_verdict_gate_fails_a_build_without_a_model_or_with_too_few_verdicts
 
 
 @needs_dbt
-def test_dim_coffee_says_what_classified_each_coffee(lake, tmp_path):
+@for_models("+dim_coffee")
+def test_dim_coffee_says_what_classified_each_coffee(lake, tmp_path, dbt_select):
     from coffeedata import quality
 
     _two_coffees(lake)("Kenya AA")
     con = build(
         lake,
         tmp_path,
-        select="+dim_coffee",
+        select=dbt_select,
         tests=False,
         verdict_model="m",
         verdict_definition=verdict.DEFINITION_VERSION,

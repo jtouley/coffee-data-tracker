@@ -9,7 +9,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from .lakehelp import ANY_SHARE, at, builds_with, manifest, needs_dbt, run, served_now
+from .lakehelp import ANY_SHARE, at, builds_with, for_models, manifest, needs_dbt, run, served_now
 from .lakehelp import product as _product
 from .test_dbt import build, run_dbt
 from .test_quality import _passing_builds
@@ -49,7 +49,8 @@ def _break(tmp_path, *statements: str) -> None:
     con.close()
 
 
-def test_the_profile_has_the_per_adapter_volume_metrics(lake, tmp_path):
+@for_models("+mart_build_profile")
+def test_the_profile_has_the_per_adapter_volume_metrics(lake, tmp_path, dbt_select):
     """adapter_attempted_ok_share counts only the roasters the run tried; the same-store ratios compare each
     roaster's products, and priced products, with its previous fetch that brought products."""
     run(lake, WEEK1, "w.com", [_priced(str(i), 20.0) for i in range(4)], adapter="woocommerce")
@@ -62,7 +63,7 @@ def test_the_profile_has_the_per_adapter_volume_metrics(lake, tmp_path):
     manifest(lake, WEEK2, ["w.com", "s.com", "t.com"])
     # The run is incomplete and mostly failed, so the floors are off: only the metrics are checked.
     floors = {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}
-    con = build(lake, tmp_path, select="+mart_build_profile", tests=False, as_of_run=WEEK2, **floors)
+    con = build(lake, tmp_path, select=dbt_select, tests=False, as_of_run=WEEK2, **floors)
     assert _metrics(con, "adapter_attempted_ok_share:%") == {
         "adapter_attempted_ok_share:shopify": 0.0,  # s.com tried and failed; t.com not tried, so not counted
         "adapter_attempted_ok_share:woocommerce": 1.0,

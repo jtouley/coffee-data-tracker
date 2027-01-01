@@ -25,6 +25,11 @@ INTERNAL_CONTRACTS = Path(__file__).parent.parent / "contracts" / "internal"
 _n = [0]
 
 
+def for_models(*selectors: str):
+    """Declare a model-only test's entire dbt scope once, for collection and build(select=dbt_select)."""
+    return pytest.mark.parametrize("dbt_select", [pytest.param(selectors, id=pytest.HIDDEN_PARAM)])
+
+
 def assert_guards_passed(target: Path, guards: set[str]) -> None:
     """Check every selected test by name. A successful dbt call can match fewer tests than requested."""
     results = json.loads((target / "run_results.json").read_text())["results"]
