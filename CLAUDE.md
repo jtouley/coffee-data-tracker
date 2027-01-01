@@ -71,24 +71,10 @@ The design-skills review reads those screenshots. Why: unit tests neither render
 those gate tests are what hold a bad release back (`docs/TRIAGE.md`), so a change that passes `make test` can still
 break the site or a release.
 
-## Reviews: one, fixes, one
+## Review criteria
 
-1. **One specialist review**, with the skills the change needs (dbt and data quality, DevOps, design, security),
-   alongside `/code-review` on the full PR diff at:
-   - **low:** docs, specs, notes, copy;
-   - **medium** (the default): ordinary features and fixes;
-   - **high:** auth and security, money, anything that publishes data (dbt gates, public tables, contracts),
-     terraform.
-
-   A PR that mixes them takes the highest level that applies. When one of those skills isn't installed in the
-   session, get it first: the skills and their repositories are listed in `docs/REVIEW_SKILLS.md`, cloned read-only
-   and used as review criteria. If one can't be fetched, the review still covers that area: read the repo's own
-   rules for it (the docs, contracts and tests the change touches) and review against them, and say in the review
-   which skill was missing. It posts one full review as a PR comment, each
-   finding tagged with its severity and source.
-2. **One round of fixes.**
-3. **One final review** (`/code-review` at low or medium): the fixes landed and nothing critical remains. If so,
-   wait for CI and merge. The smoke test (`make smoke`, CI's `smoke` check) passes on every PR.
+Use the relevant criteria in `docs/REVIEW_SKILLS.md` for dbt, data quality, DevOps, design and security.
+If a skill is unavailable, use the project docs, contracts and tests and disclose the gap. CI requires `make smoke`.
 
 ### Verify the premise first
 
@@ -117,7 +103,7 @@ every change is an audited, reversible row.
 - Never change them by editing a CSV, a dbt seed, the control-plane database or the lake, and never by a code list.
   A PR that removes, hides or reclassifies a roaster or coffee that way is wrong, whatever its evidence.
 - If no route does what's needed, build one that follows the control plane and services model: a service function
-  with its guards, one audit row per change, a way to reverse it, and the API route on top. It's reviewed at high.
+  with its guards, one audit row per change, a way to reverse it, and the API route on top. Include it in the security review.
 - When no admin route can make the change from your session (the admin isn't deployed, or this session can't sign
   in to it), record what should change (ids, evidence, the reason to send) for the owner to apply; don't work
   around the missing API.
@@ -165,7 +151,7 @@ background sessions), where a quiet workaround reads as a clean result.
    and CI run, fails on any file under a `notes/`, `tmp/` or `.context/` directory.
 2. **One PR per independent change, off `main`.** Bundle tiny related changes into one PR. Stack only when a
    change truly depends on another, and at most 2 deep. Keep at most about 10 PRs open at once.
-3. **Every PR is squash-merged and its branch deleted at merge,** the same hour it's approved with CI green. Delete
+3. **Every PR is squash-merged and its branch deleted at merge,** once eligible. Delete
    a closed PR's branch when you close it. Name branches `<type>/<topic>` (`feat`, `fix`, `docs`, `eval`, `infra`,
    `deps`), and don't push a branch without opening its PR. Session branches the harness names (`ccr-...`) are
    exempt from that naming but carry no notes either (rule 1); work for `main` goes through a `<type>/<topic>` PR
