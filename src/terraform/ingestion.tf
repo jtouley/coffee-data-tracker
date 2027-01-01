@@ -182,10 +182,9 @@ locals {
     # still judges the share; the next run collects the batch. Time: up to 90 minutes waiting for the merge and the
     # enrichment (ingest_job_after), 45 for the verdicts, then the build (about 5 minutes on 2026-11-17) and the
     # publish, inside the job's 240.
-    # Retries 0: a second attempt is a second build. It takes a new build id, stamps a second release for the same
-    # week with the first as its baseline, moves the served pointer and replaces marts/, so a re-run would change
-    # what the first run stored and a rollback to "previous" would land on the same week. The alert tells the
-    # owner, and a person re-runs the step that failed (RUNBOOK §5.1, §5.5).
+    # Retries 0: a second attempt waits for verdicts and builds all over again, a failed or held build ends the same
+    # way on the same inputs, and on inputs that changed meanwhile it is a second release for the same week. The
+    # alert tells the owner, and a person does what the step that failed needs (RUNBOOK §5.1, §5.5).
     "build" = {
       command = ["sh", "-c"]
       args    = ["rc=0; coffeedata classify --wait 45 || rc=1; coffeedata build || rc=1; coffeedata publish --message \"weekly build\" || rc=1; coffeedata egress-check || rc=1; exit $rc"]
