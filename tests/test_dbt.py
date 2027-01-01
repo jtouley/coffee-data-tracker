@@ -386,9 +386,9 @@ def test_repeated_variant_ids_in_raw_snapshots(lake, tmp_path):
         p["variants"][0] | {"variant_id": "SKU", "title": t} for t in ("Whole bean", "Drip", "Espresso")
     ]
     run(lake, "2026-10-26", "ikoncoffee.com", [p])
-    con = build(
-        lake, tmp_path, select="+fct_price_event"
-    )  # fct_price_event's grain test would fail without the staging fix
+    grain = "unique_key_fct_price_event_coffee_id__variant_id__run_date__event"
+    con = build(lake, tmp_path, select=("+fct_price_event", grain))
+    assert_guards_passed(tmp_path / "target", {grain})
     assert sorted(con.execute("select variant_id, event from fct_price_event").fetchall()) == [
         ("SKU", "new"),
         ("SKU#1", "new"),
@@ -1323,7 +1323,13 @@ def test_a_screen_written_twice_keeps_one_row_and_the_build_passes(lake, tmp_pat
            "status": "ok", "platform": "other", "page_full": False, "page_timeout": False, "home_text": "Hello"}  # fmt: skip
     for batch in ("20261202T070000-aaaaaa", "20261202T071000-bbbbbb"):
         lake.write_partition("screens", "2026-12-02", batch, [row | {"batch_id": batch}])
-    con = build(lake, tmp_path, select="+screen_scores")
+    guards = (
+        "unique_key_stg_screens_screen_id",
+        "unique_key_int_screen_features_screen_id",
+        "unique_key_int_screen_home_screen_id",
+    )
+    con = build(lake, tmp_path, select=("+screen_scores", *guards))
+    assert_guards_passed(tmp_path / "target", set(guards))
     kept = con.execute("select count(*), min(batch_id) from stg_screens").fetchone()
     assert kept == (1, "20261202T070000-aaaaaa")
     assert con.execute("select count(*) from screen_scores").fetchone() == (1,)
