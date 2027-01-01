@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-decisions
 name: Coffee Data decisions
-version: 1.1.0
+version: 1.2.0
 status: active
 domain: coffee
 tags:
@@ -187,6 +187,27 @@ schema:
     - value: alias
     customProperties:
     - {property: expression, value: case when crawl_status <> 'opted_out' and is_alias then 'alias' else crawl_status end}
+- name: dec_opted_out
+  physicalName: dec_opted_out
+  physicalType: table
+  description: >-
+    One row per roaster_id whose store opted out: the id that asked, and every other id of that store
+    (canonical_roaster_id), since an opt-out covers the whole store and its rows may have been published under any of
+    them. The served tables that lose those rows name this list (takenOut), so they do not count as lost.
+  customProperties:
+  - {property: source, value: dec_roaster_state}
+  - property: joins
+    value:
+      store: {model: dec_roaster_state, 'on': {roaster_id: canonical_roaster_id}}
+  - {property: filter, value: opted_out or store.opted_out}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster (dec_roaster_state).
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
 - name: dec_chain_overrides
   physicalName: dec_chain_overrides
   physicalType: table

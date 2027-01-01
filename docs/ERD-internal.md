@@ -610,6 +610,9 @@ erDiagram
         varchar roaster_id PK
         varchar host PK
     }
+    dec_opted_out {
+        varchar roaster_id PK
+    }
     dec_origin_region_forms {
         varchar origin_country PK "nullable"
         varchar origin_region PK
@@ -750,6 +753,7 @@ erDiagram
 | `dec_market_top_notes` | decisions | 2 | One row per origin: its five commonest tasting notes. | unique_key: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_newest_runs` | decisions | 4 | One row per roaster: its newest run (int_roaster_runs). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_on_shared_hosts` | decisions | 2 | One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is. | unique_key: roaster_id, host | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_opted_out` | decisions | 1 | One row per roaster_id whose store opted out: the id that asked, and every other id of that store (canonical_roaster_id), since an opt-out covers the whole store and its rows may have been published under any of them. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_forms` | decisions | 7 | One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |

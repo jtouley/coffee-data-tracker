@@ -869,8 +869,9 @@ release. If the publish is what failed, go to **f**.
    uv run coffeedata build-diff
    ```
 
-   If it is right, serve that very build, with nothing built again. Do it the same day where a roaster opted out
-   (§5.8): they stay published until then.
+   Rows of a roaster that opted out don't count (§5.8); the message tells how many there were beside the lost ones.
+   If it is right, serve that very build, with nothing built again. Do it the same day where a roaster opted out:
+   they stay published until then.
 
    ```sh
    gh workflow run weekly -f rollback_to=<build_id>
@@ -1437,9 +1438,12 @@ A new roaster is crawled only after a probe has found its platform: discover, th
 
 1. Record it with the "Exclude this roaster" box of the "Add a roaster" form. Their site is not fetched again, and the
    next build leaves them out of every public table (`no_opted_out_roaster_is_public` fails one that doesn't).
-2. **See that this build was served, the same day.** A build that loses more than 1% of a public table's rows passes
-   and is held, and until it is served the roaster stays published. One of the few largest roasters is that much by
-   itself, and so are several in one week. The build job then fails and its email arrives: go to 5.1 **b**, step 3.
+2. **That build is served like any other, however large the roaster was.** Its rows don't count towards the 1% that a
+   public table may lose: the contracts name the list of who opted out (`takenOut`, the table `dec_opted_out`, which has
+   every address of the store). The log says `<n> of <m> rows were taken out: <k> names in dec_opted_out`.
+3. **If the build job fails that day, see whether the build is held, and serve it the same day** (5.1 **b**, step 3):
+   until then the roaster stays published. An opt-out doesn't excuse other rows that were lost in the same build, nor
+   more than 25 addresses in one build.
 
 ## 6. Alerts
 

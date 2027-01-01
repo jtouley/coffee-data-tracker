@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: dec_previous_seen
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: last_seen
     data_type: date

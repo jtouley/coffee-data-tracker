@@ -9293,7 +9293,7 @@
   },
   {
    "id": "coffee-data-decisions",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "path": "contracts/models/decisions.odcs.yaml",
    "name": "Coffee Data decisions",
    "description": {
@@ -9722,6 +9722,33 @@
          "value": "alias"
         }
        ],
+       "classification": null,
+       "only_warns": [],
+       "custom": {}
+      }
+     ]
+    },
+    {
+     "name": "dec_opted_out",
+     "model": "dec_opted_out",
+     "export_of": null,
+     "layer": "decisions",
+     "description": "One row per roaster_id whose store opted out: the id that asked, and every other id of that store (canonical_roaster_id), since an opt-out covers the whole store and its rows may have been published under any of them. The served tables that lose those rows name this list (takenOut), so they do not count as lost.",
+     "key": [
+      "roaster_id"
+     ],
+     "references": [],
+     "only_warns": [],
+     "custom": {},
+     "columns": [
+      {
+       "name": "roaster_id",
+       "type": "VARCHAR",
+       "description": "The roaster (dec_roaster_state).",
+       "required": true,
+       "unique": true,
+       "references": [],
+       "enum": [],
        "classification": null,
        "only_warns": [],
        "custom": {}
@@ -13982,7 +14009,7 @@
   },
   {
    "id": "coffee-data-marts",
-   "version": "1.6.0",
+   "version": "1.6.1",
    "path": "contracts/models/marts.odcs.yaml",
    "name": "Coffee Data marts",
    "description": {
@@ -33341,7 +33368,7 @@
   },
   {
    "id": "coffee-data-public-catalog",
-   "version": "3.9.0",
+   "version": "3.9.1",
    "path": "contracts/public-catalog.odcs.yaml",
    "name": "Coffee Data public catalog",
    "description": {
