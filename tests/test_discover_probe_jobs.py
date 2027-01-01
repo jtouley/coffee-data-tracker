@@ -455,7 +455,8 @@ def test_no_step_of_a_job_command_can_fail_without_failing_the_job(tmp_path):
     assert (
         sum("coffeedata classify" in c and "coffeedata build" not in c for c in chains) >= 2
     )  # §5.5's backfill
-    assert any(c.startswith("coffeedata publish") for c in chains)  # §5.1 f: send a staged release
+    # §5.1 f: a failed publish keeps nothing of the build to send, so the runbook has no publish-only execution
+    assert not any(c.startswith("coffeedata publish") for c in chains)
     scripts = {f"job {name}": script for name, script in jobs.items()} | {f"runbook: {c}": c for c in chains}
     assert {where: h for where, script in scripts.items() if (h := _hidden_failures(script, tmp_path))} == {}
 
@@ -915,7 +916,7 @@ def test_a_challenge_on_the_home_page_is_blocked_on_any_status():
 def test_a_5xx_asking_us_to_wait_on_the_home_page_is_a_pause():
     out = _probe({HOME: httpx.Response(503, headers={"retry-after": "120"}),
                   r"https://www\.a\.com/$": httpx.Response(200, text="x")})  # fmt: skip
-    # its own status, so the bookkeeping never mistakes it for a plain 5xx (registry.STATE_SQL leaves it out)
+    # its own status, so the bookkeeping never mistakes it for a plain 5xx (int_site_probes leaves it out)
     assert out == {"status": "pause_503", "final_host": "a.com", "platform": "", "http_status": 503}
 
 

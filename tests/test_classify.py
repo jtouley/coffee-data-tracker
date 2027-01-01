@@ -275,7 +275,7 @@ def test_naming_the_rule_changes_no_decision_on_the_labeled_sets():
 )
 @pytest.mark.parametrize("label", ["coffee", "not_coffee", "unsure", None])
 def test_decide_never_lets_a_verdict_overrule_an_exclusion(title, label):
-    """products.decide (stg_products): a product the rules exclude outright stays not coffee whatever Claude's
+    """products.decide (int_products): a product the rules exclude outright stays not coffee whatever Claude's
     stored verdict says, and the rules are recorded as what decided it."""
     from coffeedata import products
 

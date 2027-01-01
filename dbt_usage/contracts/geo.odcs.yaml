@@ -1,0 +1,70 @@
+# Written for covenant (contracts.md): the usage project's the pinned geo files.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-geo
+name: 'Usage: the pinned geo files'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The two pinned reference files as a build reads them.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Reference data of places and address ranges; nothing of a visitor.
+customProperties:
+- property: layer
+  value: staging
+schema:
+- name: stg_geo_ranges
+  physicalName: stg_geo_ranges
+  physicalType: table
+  description: One row per address range of the pinned DB-IP "IP to City Lite" file, as src/coffeedata/geo.py prepared
+    it.
+  customProperties:
+  - {property: source, value: geo_ranges}
+  properties:
+  - name: ip_start
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: ip_end
+  - name: country
+  - name: region
+  - name: city
+- name: stg_geo_cities
+  physicalName: stg_geo_cities
+  physicalType: table
+  description: 'One row per (country, region, lowercased city name) of the pinned GeoNames file: places of 50,000 people
+    or more.'
+  customProperties:
+  - {property: source, value: geo_cities}
+  properties:
+  - name: country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: region
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: city
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: population
+- name: ops_usage_build
+  physicalName: ops_usage_build
+  physicalType: table
+  description: One row per pinned geo file the build read (config/geo.lock), with its file, release and sha256.
+  customProperties:
+  - {property: source, value: geo_lock}
+  properties:
+  - name: geo_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: file
+  - name: release
+  - name: sha256

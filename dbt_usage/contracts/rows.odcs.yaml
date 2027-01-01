@@ -1,0 +1,353 @@
+# Written for covenant (contracts.md): the usage project's the rows that reports count.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-rows
+name: 'Usage: the rows that reports count'
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: The events each report counts, one question a table.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_landings
+  physicalName: int_usage_landings
+  physicalType: table
+  description: 'One row per page load''s first event that isn''t a bot''s: where the visit came from.'
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: source_kind is not null and not bot}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+  - name: source_kind
+  - name: source
+  - name: utm_medium
+    logicalType: string
+    physicalType: varchar
+    description: utm_medium, 'none' unset.
+    customProperties:
+    - {property: default, value: [{column: utm_medium}, none]}
+  - name: utm_campaign
+    logicalType: string
+    physicalType: varchar
+    description: utm_campaign, 'none' unset.
+    customProperties:
+    - {property: default, value: [{column: utm_campaign}, none]}
+- name: int_usage_searches
+  physicalName: int_usage_searches
+  physicalType: table
+  description: One row per search with text, bots left out.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: 'a_persons(event, bot, ''search'') and query_norm is not null'}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+  - name: query_norm
+  - name: query_words_known
+  - name: zero_results
+- name: int_usage_filter_views
+  physicalName: int_usage_filter_views
+  physicalType: table
+  description: 'One row per search or filter_state event, bots left out: the filters shown with.'
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: 'event in (''search'', ''filter_state'') and not bot'}
+  - property: joins
+    value:
+      label:
+        model: int_usage_event_labels
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+  - name: origin
+    customProperties:
+    - {property: from, value: label.origin}
+  - name: process
+    customProperties:
+    - {property: from, value: label.process}
+  - name: state
+    customProperties:
+    - {property: from, value: label.state}
+  - name: in_stock
+    customProperties:
+    - {property: from, value: label.in_stock}
+  - name: sort
+    customProperties:
+    - {property: from, value: label.sort}
+  - name: zero_results
+- name: int_usage_city_terms
+  physicalName: int_usage_city_terms
+  physicalType: table
+  description: One row per city the page's parser read from an event's search text.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: elements, value: {of: cities, element: term, position: position}}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: Its place in the list, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: term
+    logicalType: string
+    physicalType: varchar
+    description: The city as read.
+- name: int_usage_state_terms
+  physicalName: int_usage_state_terms
+  physicalType: table
+  description: One row per state the page's parser read from an event's search text.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: elements, value: {of: states, element: term, position: position}}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: Its place in the list, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: term
+    logicalType: string
+    physicalType: varchar
+    description: The state as read.
+- name: int_usage_terms
+  physicalName: int_usage_terms
+  physicalType: table
+  description: 'One row per (place_type, event, place in its list): each city or state read from search text.'
+  customProperties:
+  - property: source
+    value:
+    - model: int_usage_city_terms
+      values:
+        place_type: city
+        name:
+          expression: searched_name(term)
+    - model: int_usage_state_terms
+      values:
+        place_type: state
+        name:
+          expression: searched_name(term)
+  properties:
+  - name: place_type
+    logicalType: string
+    physicalType: varchar
+    description: city or state.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: The place, trimmed and lowercased; may be empty.
+- name: int_usage_searched_places
+  physicalName: int_usage_searched_places
+  physicalType: table
+  description: One row per city or state named in a search, bots left out. These are places people search for, not where
+    they are.
+  customProperties:
+  - {property: source, value: int_usage_terms}
+  - {property: filter, value: 'name <> '''' and a_persons(asked.event, asked.bot, ''search'')'}
+  - {property: joins, value: {asked: {model: int_usage_events, 'on': {event_id: event_id}}}}
+  properties:
+  - name: place_type
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: week
+    customProperties:
+    - {property: from, value: asked.week}
+  - name: received_date
+    customProperties:
+    - {property: from, value: asked.received_date}
+  - name: place
+    customProperties:
+    - {property: sourceField, value: name}
+- name: int_usage_clicks
+  physicalName: int_usage_clicks
+  physicalType: table
+  description: One row per click-out to a roaster's store, bots left out.
+  customProperties:
+  - {property: source, value: int_usage_events}
+  - {property: filter, value: 'a_persons(event, bot, ''click_out'') and roaster_id is not null'}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+  - name: roaster_id
+  - name: query_norm
+  - name: query_words_known
+- name: int_usage_click_terms
+  physicalName: int_usage_click_terms
+  physicalType: table
+  description: One row per city or state searched before a click-out to a roaster.
+  customProperties:
+  - {property: source, value: int_usage_terms}
+  - {property: filter, value: name <> ''}
+  - property: matching
+    value:
+    - model: int_usage_clicks
+      'on':
+        event_id: event_id
+      rows: keep
+  - {property: joins, value: {click: {model: int_usage_clicks, 'on': {event_id: event_id}}}}
+  properties:
+  - name: place_type
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: week
+    customProperties:
+    - {property: from, value: click.week}
+  - name: received_date
+    customProperties:
+    - {property: from, value: click.received_date}
+  - name: roaster_id
+    customProperties:
+    - {property: from, value: click.roaster_id}
+  - name: context_kind
+    logicalType: string
+    physicalType: varchar
+    description: query, searched_city, searched_state or filters.
+    customProperties:
+    - {property: expression, value: '''searched_'' || place_type'}
+  - name: context_value
+    customProperties:
+    - {property: sourceField, value: name}
+- name: int_usage_click_filters
+  physicalName: int_usage_click_filters
+  physicalType: table
+  description: 'One row per click-out to a roaster: the filters behind it, as text.'
+  customProperties:
+  - {property: source, value: int_usage_clicks}
+  - property: joins
+    value:
+      label:
+        model: int_usage_event_labels
+        'on':
+          event_id: event_id
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: received_date
+  - name: roaster_id
+  - name: context_value
+    logicalType: string
+    physicalType: varchar
+    description: The filter combination.
+    customProperties:
+    - property: expression
+      value: concat('origin=', label.origin, '; process=', label.process, '; state=', label.state, '; in_stock=', label.in_stock,
+        '; sort=', label.sort)
+- name: int_usage_click_contexts
+  physicalName: int_usage_click_contexts
+  physicalType: table
+  description: 'One row per (context_kind, click-out, place in its list): what led to a click-out, from the search and
+    filter state the click carried. Never the visitor''s place (design section 5).'
+  customProperties:
+  - property: source
+    value:
+    - model: int_usage_clicks
+      columns:
+        context_value: query_norm
+        known: query_words_known
+      values:
+        context_kind: query
+        position: 1
+      filter: query_norm <> ''
+    - model: int_usage_click_terms
+      values:
+        known: true
+    - model: int_usage_click_filters
+      values:
+        context_kind: filters
+        position: 1
+        known: true
+  properties:
+  - name: context_kind
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    enum:
+    - value: query
+    - value: searched_city
+    - value: searched_state
+    - value: filters
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    description: The place in the list, 1 where there is none.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: week
+  - name: received_date
+  - name: roaster_id
+  - name: context_value
+    description: The query, place or filter combination.
+  - name: known
+    description: Every word is in the vocabulary (a query), else true.

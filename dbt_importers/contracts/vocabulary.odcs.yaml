@@ -1,0 +1,51 @@
+# The list is written from the package (`make contracts`: python -m coffeedata.importer_rules --write), never by hand;
+# tests/test_importers.py fails while it is behind.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-vocabulary
+name: 'Importers: the rules'' words and patterns'
+version: 1.1.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: One copy of each vocabulary.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Written from importer_rules.vocabulary(), so a change is made there. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+schema:
+- name: stg_importer_vocab
+  physicalName: stg_importer_vocab
+  physicalType: table
+  description: The rules' words and patterns, from importer_rules.vocabulary() and the catalog's extract.py and origins.py
+    (kind, term, value, value2, ord). One copy of each vocabulary, read by every rule here.
+  customProperties:
+  - {property: seed, value: importer_vocab.csv}
+  properties:
+  - name: kind
+    logicalType: string
+    physicalType: VARCHAR
+    description: What the row is a word or a pattern of.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: term
+    logicalType: string
+    physicalType: VARCHAR
+    description: The word, or the pattern's name.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: value
+    logicalType: string
+    physicalType: VARCHAR
+    description: What it stands for.
+  - name: value2
+    logicalType: string
+    physicalType: VARCHAR
+    description: A second value, where the kind has one.
+  - name: ord
+    logicalType: integer
+    physicalType: BIGINT
+    description: The order, where it matters.

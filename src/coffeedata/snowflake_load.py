@@ -9,7 +9,7 @@ overwritten, so the stage keeps every export, and re-exporting the same week loa
 against the export manifest.
 
 After the load, every table and share view gets its description and column descriptions from the public contract
-(contracts/public-catalog.odcs.yaml, read at load time), so the listing's data dictionary is the contract's.
+(public.contract, read at load time), so the listing's data dictionary is the contract's.
 
 The tables keep the export's lower-case column names (infer_schema keeps the file's case, so they're quoted
 identifiers). The share views, which are what Marketplace consumers query, rename them to upper case, so
@@ -24,7 +24,8 @@ import re
 import sys
 from pathlib import Path
 
-from .public import PUBLIC_TABLES
+from . import public
+from .public import CONTRACT_ID, PUBLIC_TABLES
 
 SCHEMA = "MARKET"
 STAGE = "PUBLIC_EXPORT"
@@ -35,23 +36,17 @@ SHARE_VIEWS = {
     "public_market_weekly": "market_weekly",
     "public_roaster": "roaster",
 }
-# The public ODCS contract, the source of every table, view and column description (the repository's copy, which
-# the ingestion image also carries; from the working directory when the package is installed elsewhere).
-CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "public-catalog.odcs.yaml"
 
 
-def contract_descriptions(path: Path | None = None) -> dict[str, tuple[str, dict[str, str]]]:
-    """Each public table's description and its columns' descriptions (by lower-case name), from the contract."""
-    import yaml
-
-    path = path or (CONTRACT if CONTRACT.exists() else Path("contracts/public-catalog.odcs.yaml"))
-    contract = yaml.safe_load(path.read_text())
+def contract_descriptions() -> dict[str, tuple[str, dict[str, str]]]:
+    """Each public table's description and its columns' descriptions (by lower-case name), from the public contract:
+    the source of every table, view and column description."""
     return {
-        obj["name"]: (
-            str(obj.get("description") or ""),
-            {p["name"].lower(): str(p.get("description") or "") for p in obj.get("properties") or []},
+        table["name"]: (
+            table["description"],
+            {c["name"].lower(): c["description"] for c in table["columns"]},
         )
-        for obj in contract["schema"]
+        for table in public.contract()["tables"]
     }
 
 
@@ -85,7 +80,7 @@ def view_column(name: str) -> str:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name) or upper in RESERVED:
         raise RuntimeError(
             f"{name} can't be a share view column that consumers write without quotes (Snowflake would need "
-            f'"{upper if upper in RESERVED else name}" quoted): rename it in the public contract ({CONTRACT.name})'
+            f'"{upper if upper in RESERVED else name}" quoted): rename it in the public contract ({CONTRACT_ID})'
         )
     return upper
 
@@ -99,11 +94,11 @@ def undescribed(columns: list[str], table: str, contract: dict) -> list[str]:
 def _described(columns: list[str], table: str, contract: dict) -> list[tuple[str, str]]:
     """(column, its description) for each column; raises if the contract doesn't describe one."""
     if table not in contract or not contract[table][0]:
-        raise RuntimeError(f"{table} has no description in the public contract ({CONTRACT.name})")
+        raise RuntimeError(f"{table} has no description in the public contract ({CONTRACT_ID})")
     if missing := undescribed(columns, table, contract):
         raise RuntimeError(
             f"{table} has columns the public contract doesn't describe: {', '.join(missing)}. Describe them in "
-            f"{CONTRACT.name} (the listing's data dictionary comes from it)."
+            f"{CONTRACT_ID} (the listing's data dictionary comes from it)."
         )
     return [(c, contract[table][1][c.lower()]) for c in columns]
 
@@ -357,7 +352,7 @@ def _load(cur, export_dir: Path, run_path: str, share: str, migrate: bool) -> di
         if dup := sorted({n for n in names if names.count(n) > 1}):
             raise RuntimeError(
                 f"{t} has columns that differ only in case ({', '.join(dup)}): a share view can't name them "
-                f"apart without quotes. Rename them in the public contract ({CONTRACT.name})"
+                f"apart without quotes. Rename them in the public contract ({CONTRACT_ID})"
             )
 
     cur.execute(f"create schema if not exists {SCHEMA}")

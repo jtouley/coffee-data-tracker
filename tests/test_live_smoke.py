@@ -486,14 +486,18 @@ def test_fetch_reports_a_redirect_instead_of_following_it_unless_asked(monkeypat
 
 
 def pages(folder: Path):
-    """A static server like GitHub Pages: the folder's files, a query ignored, and Pages' own 404 page."""
+    """A static server like GitHub Pages: the folder's files, a query ignored, and the site's 404.html or Pages' own."""
     import threading
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(SimpleHTTPRequestHandler):
         def send_error(self, code, message=None, explain=None):
-            body = b"<title>Page not found &middot; GitHub Pages</title>" if code == 404 else b""
+            custom = folder / "404.html"
+            if code == 404 and custom.is_file():
+                body = custom.read_bytes()
+            else:
+                body = b"<title>Page not found &middot; GitHub Pages</title>" if code == 404 else b""
             self.send_response(code)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -533,7 +537,7 @@ def test_the_site_checks_pass_on_the_deployed_build_and_catch_an_old_or_broken_o
         expect["data_key"]
         and expect["coffee_id"]
         and "build_id" in expect
-        and expect["not_found_title"] is None
+        and expect["not_found_title"] == "Page not found · registry.coffee"
     )
     assert json.loads(json.dumps(expect)) == expect  # what the build job passes the smoke job, as one line
     live = tmp_path / "live"

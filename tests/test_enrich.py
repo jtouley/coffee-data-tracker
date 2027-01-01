@@ -116,7 +116,7 @@ def test_batches_in_flight_are_not_resubmitted_and_collect(lake, monkeypatch):
 
 
 def test_the_dbt_and_python_product_version_hashes_are_the_same_expression():
-    """stg_products.input_hash (dbt's product_input_hash macro) and products.INPUT_HASH_SQL (enrichment candidates,
+    """int_products.input_hash (dbt's product_input_hash macro) and products.INPUT_HASH_SQL (enrichment candidates,
     stored verdicts) must agree, or verdicts would silently stop applying. Same text, and the same value on a row."""
     import re
     from pathlib import Path
@@ -126,8 +126,11 @@ def test_the_dbt_and_python_product_version_hashes_are_the_same_expression():
     from coffeedata import products
 
     src = (Path(__file__).parents[1] / "dbt/macros/products.sql").read_text()
-    body = re.search(r"{% macro product_input_hash\(s\) -%}(.*?){%- endmacro %}", src, re.S).group(1)
-    dbt_sql = body.replace("{{ s }}", "s")
+    body = re.search(r"{% macro product_input_hash\(.*?\) -%}(.*?){%- endmacro %}", src, re.S).group(1)
+    dbt_sql = body.replace("{{ grams }}", "list_transform(s.variants, lambda v: v.grams)")
+    dbt_sql = re.sub(
+        r"(\w+) := {{ \1 }}", r"s.\1", dbt_sql
+    )  # a field takes its column's name, which names it too
     py_sql = products.input_hash_sql("s")
 
     def norm(sql: str) -> str:

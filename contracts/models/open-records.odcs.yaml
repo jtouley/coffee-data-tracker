@@ -1,0 +1,98 @@
+# What the open sources gave of each roaster, for the gate test public_values_have_open_provenance. From the records
+# themselves, not int_registry's pick, so a change to the pick can't pass by agreeing with itself.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-open-records
+name: Coffee Data open records
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: The names, cities and states that open sources gave for each roaster.
+  usage: 'Internal: read by the gate test public_values_have_open_provenance. No table here is served or public.'
+  limitations: A step of a check; its rows are made anew by each build.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_open_registry
+  physicalName: int_open_registry
+  physicalType: table
+  description: >-
+    One row per roaster id, name, city and state that a lake registry record of an open source gave together
+    (stg_registry_records.is_open_source).
+  customProperties:
+  - {property: source, value: stg_registry_records}
+  - {property: filter, value: is_open_source}
+  - {property: grain, value: [roaster_id, name, city, state]}
+  properties:
+  - name: roaster_id
+    description: The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: name
+    description: The name it gave.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}
+  - name: city
+    description: The city it gave.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}
+  - name: state
+    description: The state it gave.
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}
+- name: int_open_records
+  physicalName: int_open_records
+  physicalType: table
+  description: >-
+    One row per roaster id, name, city and state that an open source gave together, and where it stands: the lake's
+    registry records (int_open_registry) or the seed list when its sources are open.
+  customProperties:
+  - property: source
+    value:
+    - model: int_open_registry
+      values:
+        given_by: registry
+    - model: stg_roaster_seed
+      filter: is_open_source
+      values:
+        given_by: seed
+  properties:
+  - name: given_by
+    logicalType: string
+    physicalType: varchar
+    description: registry or seed.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: name
+    description: The name it gave.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}
+  - name: city
+    description: The city it gave.
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}
+  - name: state
+    description: The state it gave.
+    primaryKey: true
+    primaryKeyPosition: 5
+    customProperties:
+    - {property: keyMayBeEmpty, value: a record may lack it}

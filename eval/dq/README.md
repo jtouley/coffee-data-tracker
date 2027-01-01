@@ -5,10 +5,10 @@ The rules are the dbt tests:
 
 | # | Rule | dbt | Severity |
 |---|---|---|---|
-| 11 | per-adapter volume bands | `tests/adapter_volume_in_band.sql` (metrics in `mart_build_profile`, bands from `macros/metrics_out_of_band.sql`) | warn |
+| 11 | per-adapter volume bands | `tests/adapter_volume_in_band.sql` (metrics in `mart_build_profile`, bands from `int_metric_bands` and `macros/metrics_out_of_band.sql`) | warn |
 | 12 | near-duplicate roasters | `tests/near_duplicate_roasters.sql` | warn |
 | 7 | price per 100 g outliers within origin and process | `tests/price_per_100g_outliers.sql` | warn |
-| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `models/marts/release_changes.sql` + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (`tests/public_price_event_roaster_is_its_coffees.sql`): error |
+| 4 | cross-table reconciliation | `tests/public_tables_reconcile.sql`; release against release: `release_changes` (`contracts/models/ops.odcs.yaml`) + `tests/release_changes_explained.sql` | warn; a price event's roaster against its coffee's (public_price_event's composite foreign key to public_coffee (`contracts/public-catalog.odcs.yaml`)): error |
 
 Results are in "Results" below; how each rule was chosen is under its own heading.
 
@@ -160,7 +160,7 @@ What can and can't be measured yet:
   - **0 unexplained.** The 18 events "on still-public coffees" of the owner's read-only reconciliation came from
     reading the release files with DuckDB's default hive partitioning: the path's `run_date=2026-11-02` replaces
     public_price_event's own run_date, so events of different runs collide. Read with `hive_partitioning = false`
-    (as `macros/previous_release.sql` does), 272 events (133 removed, 139 added) sit on 15 still-public coffees,
+    (as the build does), 272 events (133 removed, 139 added) sit on 15 still-public coffees,
     and every one of those coffees has a moved history (first_seen or weeks_listed changed): an earlier version is
     now classified as coffee, so its 'new' event moves to the earlier run and a 'price' event appears (e.g.
     caje.coffee "Venus Espresso Blend": first_seen 11-02 -> 10-26, new 124.50 on 10-26, price 124.50 -> 128.50 on
@@ -186,9 +186,9 @@ What can and can't be measured yet:
     82 changed. 0 unexplained. (The counts differ from 5060ad's by the 5 non-US roasters, which 5060ad still had.)
   - fixtures: an ordinary W1 -> W2 week reports no coffee change, and the same week with one served W1 price +1
     reports one removed and one added event `unexplained` (`tests/test_dq_rules.py`).
-- It never fails a build (finding 2): `coffeedata build` copies the served files locally first (3 tries), a read
-  that still fails is reported as `release not_reconciled unreadable: ...`, a compared column the served file
-  lacks reads as null and is reported as `schema missing_column:<col>`, and the model and its tests run after the
+- It never fails a build (finding 2): a served table whose copy is gone is reported as `not_reconciled
+  served_copy_gone` (covenant hands the build what is served, `source: {served: ...}`), a compared column the served
+  file lacks reads as null and is reported as `schema missing_column:<col>`, and the model and its tests run after the
   gate in a step of their own, whose failure is logged and recorded as `not_reconciled release_changes_missing`.
 
 ## Results
@@ -206,7 +206,7 @@ predictions frozen there, `sealed/SHA256SUMS` checked first).
 
 Stratum-weighted recall is 1.000 on every set: no S3 (random) pair was a duplicate.
 
-**#7 price per 100 g outliers** (main: `price_per_100g_in_range` only re-checks dim_coffee's filter, so it flags
+**#7 price per 100 g outliers** (main: the bounds on `dim_coffee.price_per_100g` only re-check dim_coffee's filter, so they flag
 nothing). Labelled sample, then stratum-weighted:
 
 | Set | Flags in set | Precision (sample) | Confidently wrong (sample) | Weighted precision | Weighted false-flag share | Weighted recall of wrong prices |

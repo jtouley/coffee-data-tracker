@@ -1,0 +1,50 @@
+# The private usage project as covenant (github.com/jtouley/covenant) sees it: a project of its own, whose build
+# `coffeedata usage-build` starts (src/coffeedata/private_build.py). Paths are the checkout's:
+# `covenant --root . --config dbt_usage/covenant.yaml check`.
+version: 1
+name: coffeedata_usage
+contracts: ["contracts/internal/usage.odcs.yaml", "dbt_usage/contracts/*.odcs.yaml"]
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+dbt: dbt_usage
+raw: {dir: null, prefix: raw_, read: typed}  # checked, with no table of its own: it would hold the masked address
+handwritten: allow
+enum_severity: error
+custom_properties: [audience, consumers, lakeGlob, producer]
+layers:
+  # Never stored: dbt writes these into what reads them, so the masked address stays in the files alone (design section 4).
+  passing: {dir: passing, materialized: ephemeral, reads_lake: true}
+  staging: {dir: staging, reads_lake: true}
+  intermediate: {dir: intermediate}
+  marts: {dir: marts, constraints: true}
+contracted_layers: []
+layer_exceptions:
+  int_usage_roaster_weeks: "the roaster volume band judges the click-outs a report shows, so it reads the mart"
+build:
+  only_into: [build/usage.duckdb, build/usage-build]  # never a public database, by hand or by covenant
+  private: true  # what dbt says can quote a search, so it stays in a file
+  tests: after  # a failed check, the detector's above all, never stops a report from being built
+  command: coffeedata usage-build
+# The thresholds of the reports (design sections 3 and 5); their values stand under vars: in dbt_project.yml.
+settings:
+  usage_window_days: {type: INTEGER}
+  usage_min_days: {type: INTEGER}
+  usage_min_days_unknown_word: {type: INTEGER}
+  city_min_population: {type: INTEGER}
+  city_min_days: {type: INTEGER}
+  city_min_week_events: {type: INTEGER}
+  city_cell_min_events: {type: INTEGER}
+  city_split_min_events: {type: INTEGER}
+  geo_filler_slash32s: {type: INTEGER}
+  band_weeks: {type: INTEGER}
+rules:
+  words_of: {arguments: [VARCHAR], returns: "VARCHAR[]", macro: words_of, description: "The words of a text: what stands between what is no letter or digit"}
+  searched_name: {arguments: [VARCHAR], returns: VARCHAR, macro: searched_name, description: A searched city or state as it is compared}
+  counted_key: {arguments: ["VARCHAR[]"], returns: VARCHAR, macro: counted_key, description: A counted thing and its parts as one text}
+  passes_for: {arguments: [BOOLEAN, BOOLEAN, BOOLEAN], returns: BOOLEAN, macro: passes_for, description: "Whether a text was seen on enough days, more of them for one with an unknown word"}
+  a_persons: {arguments: [VARCHAR, BOOLEAN, VARCHAR], returns: BOOLEAN, macro: a_persons, description: "An event of one kind that is no bot's"}
+  small_split: {arguments: [BIGINT, BIGINT, INTEGER], returns: BOOLEAN, macro: small_split, description: "Whether page views beside the other events would show a small cell"}
+  is_filler_range: {arguments: [VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, INTEGER], returns: BOOLEAN, macro: is_filler_range, description: "Whether a DB-IP row is filler, which names no network's place"}
+  block_start: {arguments: [VARCHAR], returns: VARCHAR, macro: block_start, description: "The first address of a masked prefix's block, 32 hex digits"}
+  block_end: {arguments: [VARCHAR], returns: VARCHAR, macro: block_end, description: "The last address of a masked prefix's block, 32 hex digits"}
+  city_name: {arguments: [VARCHAR], returns: VARCHAR, macro: city_name, description: A city's name without its neighbourhood}
+sql_functions: [concat_ws, strip_accents, to_json, concat, regexp_split_to_array, array_to_string, list_bool_and, string_split, list_concat, range, to_hex, repeat]

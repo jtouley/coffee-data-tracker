@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient
 from app.auth import COOKIE, Sessions
 from app.main import create_app
 from coffeedata import site
+from coffeedata.lake import BUILD_ID
 
 from .test_app_browser import BROWSER, PW, _accounts, _playwright, _serve
 from .test_catalog_browser import BUILD
@@ -52,7 +53,7 @@ NEW = {"coffee_id": "northside.coffee:windy-city-espresso", "roaster_id": "north
 FIELDS = {"event", "surface", "event_id", "release", "device", "query", "cities", "states", "origin", "process", "state",
           "in_stock", "sort", "results_n", "zero_results", "roaster_id", "coffee_id", "rank", "entry", "referrer",
           "utm_source", "utm_medium", "utm_campaign", "webdriver"}  # fmt: skip
-SURFACES = {"landing", "catalog", "privacy", "terms", "bot", "app_search", "app_coffee"}
+SURFACES = {"landing", "catalog", "browse", "research", "privacy", "terms", "bot", "app_search", "app_coffee"}
 CLICK = ("roaster_id", "coffee_id", "rank")
 # contracts/internal/usage-wire.schema.json's patterns (#167)
 UUID4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
@@ -70,7 +71,7 @@ def problems(e: dict) -> list[str]:
         or e.get("surface") not in SURFACES
     ):
         out.append(f"event {e.get('event')} on {e.get('surface')}")
-    if e.get("release") is not None and not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{6}", e["release"]):
+    if e.get("release") is not None and not re.fullmatch(BUILD_ID, e["release"]):
         out.append(f"release {e['release']}")
     if e.get("event") == "click_out" and not e.get("roaster_id"):
         out.append("a click_out without its roaster")

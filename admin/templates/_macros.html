@@ -2,7 +2,7 @@
    A refused write is a warn (the guards stopped it, nothing ran); a failed one is a failure. #}
 {% macro status(word) -%}
 {%- set w = (word or "missing") | string -%}
-{%- set kind = "ok" if w in ("done", "passed", "pass", "success", "succeeded", "ok", "landed", "served", "published", "built") else "run" if w in ("running", "pending", "building", "publishing") else "warn" if w in ("deadline", "warn", "partial", "skipped", "stale", "cancelled", "needs review", "refused", "not published") else "bad" if w in ("failed", "fail", "error", "crashed", "died", "didn't run") else "none" -%}
+{%- set kind = "ok" if w in ("done", "passed", "pass", "success", "succeeded", "ok", "landed", "served", "published", "built") else "run" if w in ("running", "pending", "building", "publishing") else "warn" if w in ("deadline", "warn", "partial", "skipped", "stale", "cancelled", "needs review", "refused", "not published", "held") else "bad" if w in ("failed", "fail", "error", "crashed", "died", "didn't run") else "none" -%}
 <span class="st st-{{ kind }}"><i aria-hidden="true"></i>{{ w }}</span>
 {%- endmacro %}
 
@@ -47,7 +47,7 @@
 {% macro build_picker(builds, build, action, extra={}) -%}
 <form class="picker" method="get" action="{{ action }}">
   <label class="label" for="build">Build</label>
-  <select id="build" name="build" class="select">{% for b in builds %}<option value="{{ b.build_id }}"{% if b.build_id == build %} selected{% endif %}>{{ b.build_id }} · week {{ b.run_date }} · {{ "passed" if b.passed else "failed" }}</option>{% endfor %}</select>
+  <select id="build" name="build" class="select">{% for b in builds %}<option value="{{ b.build_id }}"{% if b.build_id == build %} selected{% endif %}>{{ b.build_id | short }} · week {{ b.run_date }} · {{ "failed" if not b.passed else "held" if b.held and not b.ever_served else "passed" }}</option>{% endfor %}</select>
   {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <button class="btn secondary inline" type="submit">Show</button>
 </form>

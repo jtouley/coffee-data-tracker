@@ -112,7 +112,7 @@ def test_thin_samples_and_missing_release_do_not_leave_stale_pages(tmp_path):
 
 
 def test_the_home_page_and_catalog_link_what_this_release_has(tmp_path):
-    """The hubs and the reports, only the ones the build wrote; the nav and the legal pages link none of them."""
+    """The hubs and the reports, only the ones the build wrote; the nav links them only when present in the build."""
     enough = [r for c in ("Ethiopia", "Kenya") for r in sitedb.coffees(30, 10, origin_country=c)]
     paths = ["origins/", "roasters/", *(f"research/{slug}/" for slug in SLUGS)]
 
@@ -122,7 +122,13 @@ def test_the_home_page_and_catalog_link_what_this_release_has(tmp_path):
             html = (out / page / "index.html").read_text()
             found = re.findall(rf'<li><a href="{root}((?:origins|roasters|research)/[^"]*)"', html)
             assert found == linked, page
-    for template in ("_nav.html", "_common.js", "bot.html", "privacy.html", "terms.html"):
+            nav = html.split("<nav")[1].split("</nav>")[0]
+            assert (f'href="{root}origins/"' in nav) == ("origins/" in linked)
+            assert (f'href="{root}roasters/"' in nav) == ("roasters/" in linked)
+            assert (f'href="{root}research/coffee-price-index/"' in nav) == (
+                "research/coffee-price-index/" in linked
+            )
+    for template in ("_common.js", "bot.html", "privacy.html", "terms.html"):
         source = site.environment().loader.get_source(site.environment(), template)[0]
         assert not re.search("research/|origins/|roasters/", source), template
 

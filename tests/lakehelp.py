@@ -1,9 +1,18 @@
 """Build small synthetic lakes for tests: a few roasters, a few weekly runs, chosen failures."""
 
+import functools
+import json
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
+import yaml
+from covenant.build import earlier
+from covenant.build.adopt import adopt
+from covenant.contracts import load_tables
+from covenant.project import Project
 
+from coffeedata import build, quality
 from coffeedata.lake import Lake
 
 # Tests that build with dbt skip where it isn't installed, except under REQUIRE_DBT=1 (CI's test and smoke jobs):
@@ -11,7 +20,25 @@ from coffeedata.lake import Lake
 # dbt_installed fixture), so CI never passes green having built nothing.
 needs_dbt = pytest.mark.usefixtures("dbt_installed")
 
+INTERNAL_CONTRACTS = Path(__file__).parent.parent / "contracts" / "internal"
+
 _n = [0]
+
+
+def for_models(*selectors: str):
+    """Declare a model-only test's entire dbt scope once, for collection and build(select=dbt_select)."""
+    return pytest.mark.parametrize("dbt_select", [pytest.param(selectors, id=pytest.HIDDEN_PARAM)])
+
+
+def assert_guards_passed(target: Path, guards: set[str]) -> None:
+    """Check every selected test by name. A successful dbt call can match fewer tests than requested."""
+    results = json.loads((target / "run_results.json").read_text())["results"]
+    actual = [
+        (row["unique_id"].split(".")[2], row["status"])
+        for row in results
+        if row["unique_id"].startswith("test.")
+    ]
+    assert sorted(actual) == sorted((name, "pass") for name in guards)
 
 
 def batch() -> str:
@@ -218,15 +245,76 @@ def build_rows(build_id: str, run_date: str, *rows: dict, **base) -> list[dict]:
     return [common | r for r in rows]
 
 
-def required_columns(table: str) -> frozenset[str]:
-    """The columns a lake table's contract marks required: not nullable in lake.SCHEMAS, or listed in
-    contract_docs.REQUIRED: what the generated contracts mark `required` (raw_contracts._table)."""
-    from coffeedata import contract_docs
-    from coffeedata.lake import SCHEMAS
+# The real seed list has ~2,700 roasters that a small lake never fetches; completeness has its own tests.
+ANY_SHARE = {"min_attempted_share": 0, "min_ok_share": 0, "min_adapter_ok_share": 0}
 
-    return frozenset(f.name for f in SCHEMAS[table] if not f.nullable) | frozenset(
-        contract_docs.REQUIRED.get(table, ())
-    )
+
+def serve_held(lake: Lake, reason: str) -> str:
+    """The build just made took more from customers than a release may by itself, so it is held: serve it by its id, as
+    the owner does (docs/ingestion/RUNBOOK.md). Its id."""
+    before, (held, _, passed) = quality.served(lake), quality.builds(lake)[-1]
+    assert passed and before["build_id"] != held
+    build.rollback(lake, held, reason, rules_only=True)
+    build.push(lake)  # writes the lake's own files of it, which quality reads
+    assert quality.served(lake)["build_id"] == held
+    return held
+
+
+def served_now(folder: Path, tables: dict[str, Path], *, built_at: datetime) -> Path:
+    """What dbt reads of the release customers get now (COVENANT_SERVED), written as a build writes it: `tables` are
+    that release's public tables, a file each."""
+    found = Project.load(quality.ROOT)
+    contracts, builds = load_tables(found), folder / "covenant"
+    adopt(found, f"{built_at:%Y%m%dT%H%M%S}-5e12ed", built_at=built_at, tables={f"main.{t}": p for t, p in tables.items()}, in_use=True,
+          reason="a test's release", lake=builds)  # fmt: skip
+    laid = folder / "served-now"
+    earlier.lay(contracts, builds, earlier.pin(contracts, builds, {}), laid, "1GB")
+    return laid
+
+
+def builds_with(monkeypatch, **over) -> list[dict]:
+    """Have every `coffeedata build` of this test give dbt `over` over its own variables. Returns the variables of
+    each build so far, as given."""
+    from coffeedata import build
+
+    real, seen = build.variables, []
+
+    def variables(lake, extra=None):
+        seen.append(real(lake, dict(extra or {}) | over))
+        return seen[-1]
+
+    monkeypatch.setattr(build, "variables", variables)
+    return seen
+
+
+def contract(name: str) -> dict:
+    """An internal contract (contracts/internal/<name>.odcs.yaml), parsed."""
+    return yaml.safe_load((INTERNAL_CONTRACTS / f"{name}.odcs.yaml").read_text())
+
+
+def contracted(name: str, table: str) -> dict[str, dict]:
+    """The columns of one table of an internal contract, by name and in its order."""
+    (found,) = [t for t in contract(name)["schema"] if t["name"] == table]
+    return {c["name"]: c for c in found["properties"]}
+
+
+def contracted_values(name: str, table: str, column: str) -> list[str]:
+    """The values a contract allows in a column (its enum)."""
+    return [e["value"] for e in contracted(name, table)[column]["enum"]]
+
+
+@functools.cache
+def _required() -> dict[str, frozenset[str]]:
+    return {
+        t["name"]: frozenset(c["name"] for c in t["properties"] if c.get("required"))
+        for f in INTERNAL_CONTRACTS.glob("*.odcs.yaml")
+        for t in contract(f.name.partition(".")[0])["schema"]
+    }
+
+
+def required_columns(table: str) -> frozenset[str]:
+    """The columns a lake table's contract marks required; none for a table without a contract."""
+    return _required().get(table, frozenset())
 
 
 class MissingRequired(AssertionError):
@@ -257,7 +345,6 @@ def importer_offers(lake: Lake, tmp, unit_tests: bool = False) -> list[dict]:
     (importers.ROOT, so into tmp/build/importers.duckdb, its one place), and read its importer_offers, ordered by
     week, importer and row."""
     import contextlib
-    from pathlib import Path
     from unittest import mock
 
     import duckdb

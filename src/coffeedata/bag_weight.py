@@ -4,7 +4,7 @@ The crawler reads a variant's weight from its own title only (models.parse_grams
 in the product title ("Bolivian - 1 lb"), in a slug-style option ("1-lb-custom-whole-bean"), in a size tag or in
 its description ("12 oz bag") stores no weight, and its coffee gets no price per 100 g; and a weight it did store
 can be a misread ("1/2 lb" as 907 g) or not stated anywhere in the listing (Shopify's variant grams, often the
-shipping weight). dbt's stg_variant_grams runs `product_grams` over each coffee's latest product version;
+shipping weight). dbt's int_variant_grams runs `product_grams` over each coffee's latest product version;
 dim_coffee prices bags with its grams instead of the stored ones.
 
 The grams are what the option's price buys: a pack with an explicit count is its total ("4 x 12 oz", "12oz - 3
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from .models import parse_grams
 
@@ -552,6 +552,13 @@ def product_grams(
             can = _CAN.search(variants[i][0] or "") or _CAN.search(title or "")
             out[i] = g if keep and not blocked and not (can and not supported) else None
     return out
+
+
+def variant_grams(r: dict[str, Any]) -> dict[str, Any]:
+    """dbt's int_variant_grams: product_grams over a version's options, in the snapshot's order."""
+    options = [(v["title"], v["price"], v["grams"]) for v in r["variants"] or []]
+    grams = product_grams(r["title"], r["body_text"], options, tags=r["tags"], handle=r["handle"])
+    return {"options": len(options), "grams": grams}
 
 
 def _count_bag(

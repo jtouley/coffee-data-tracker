@@ -1,4 +1,5 @@
-"""Write dbt/seeds/us_places.csv from the Census Bureau's Gazetteer places file (public domain, a US Government work).
+"""Write config/seeds/us_places.csv from the Census Bureau's Gazetteer places file (public domain, a US
+Government work).
 
     curl -O https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip
     unzip 2024_Gaz_place_national.zip
@@ -7,7 +8,7 @@
 Each place's name without its legal/statistical area description (LSAD: "Abbeville city" is Abbeville), one row per
 (state, name): an alternate name in parentheses ("San Buenaventura (Ventura) city") is a row of its own, and so is
 the city of a consolidated government ("Nashville-Davidson metropolitan government (balance)": Nashville). Only the
-state and the name are kept: dbt's macro clean_city matches a roaster's city against them within its state.
+state and the name are kept: dbt's int_city_exact matches a roaster's city against them within its state.
 """
 
 import csv
@@ -15,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "dbt" / "seeds" / "us_places.csv"
+OUT = Path(__file__).resolve().parents[1] / "config" / "seeds" / "us_places.csv"
 # The Gazetteer's LSAD codes and the words each adds to a place's name.
 LSAD = {"57": "CDP", "25": "city", "43": "town", "47": "village", "21": "borough", "55": "comunidad",
         "62": "zona urbana", "35": "metro township", "37": "municipality", "53": "city and borough",

@@ -97,7 +97,13 @@ echo "pin: ${PINNED:?not verified. STOP: pin nothing}"
 - everything skipped: ci was red on that commit, or main moved on while ci ran (then the newer commit's run builds
   the image: pull again).
 
-Don't pin an older commit's image to get past this without meaning to run that older code.
+Don't pin an older commit's image to get past this without meaning to run that older code. One from before covenant
+builds and serves as it did then; once a newer image is pinned again, its first job goes on from the release that the
+older one served last (`build.ready`), and of the others the older one served, `rollback` finds one only by `--to`.
+While the older image is pinned, always name the release with `--to`: the old code knows nothing of a build that was
+held, so without it it can take one for the release before.
+An app or admin image from before covenant doesn't take covenant's build ids, which are longer: its admin can't open or
+roll back to such a build, and usage events that name one are turned away, until the older code has served a build.
 
 "No valid provenance": the image was pushed but signing failed, or it wasn't built by `deploy.yml` on main from
 that commit. **Re-run failed jobs** on the run builds, pushes and signs it again. Until the script prints an image,
@@ -779,7 +785,7 @@ says "the last two that passed"; the code does the former). Read `new_passed`, `
 | `run_is_complete`, `run_ok_rate`, `adapter_ok_rate` | **c** |
 | `verdicts_cover_catalog` | §5.5: the build had no verdict model, or the verdicts backfill isn't collected yet |
 | `latest_run_is_fresh` | only possible if last week's run is missing too (on Tuesday last week's Monday still counts as fresh, §5.2). Fix **this** week's merge (§5.2, or **c** for `$WEEK`): once `$WEEK` is merged, this test passes. **Never crawl a past week** (c) |
-| `public_price_event_roaster_is_its_coffees` | a code bug: a price event's roaster_id and its coffee's disagree, so one was remapped without the other. Leave last week served and fix it in code |
+| `odcs__public_price_event__coffee_id_roaster_id_in_public_coffee` | a code bug: a price event's roaster_id and its coffee's disagree, so one was remapped without the other. Leave last week served and fix it in code |
 | anything else (prices, uniqueness, relationships, facts-only, coverage claims) | a code or data bug: leave last week served and fix it in code |
 
 `suspect_runs_need_review`, `build_metrics_in_band`, `adapter_volume_in_band`, `near_duplicate_roasters`,
@@ -789,20 +795,35 @@ build's database (`store_failures`, schema `main_dbt_test__audit`); the build's 
 release changes against the served one, per reason. A `near_duplicate_roasters` row is a pair the host can't link (a
 rebrand whose old domain doesn't redirect): once checked by hand, set the old id's `alias_of` in
 `config/roasters.csv` to the id that stays. If unrelated roasters resolve to one host (a new parking, for-sale,
-shortener or directory site makes them aliases of each other), add the host to `dbt/seeds/shared_hosts.csv`: such a
+shortener or directory site makes them aliases of each other), add the host to `config/seeds/shared_hosts.csv`: such a
 host never groups (dbt and the crawl read the same file). A `stranded_alias_stores` row (warn) is a store whose
 canonical id is unreachable while an alias still answers: if the canonical's domain is gone for good, set its
 `alias_of` in `config/roasters.csv` to that alias, so the store is crawled under the alias again. Settle `suspect_runs_need_review`'s rows with `override` (b.1).
 
 `release_changes` and `release_changes_explained` are report only (tag `report_only`): `coffeedata build` runs them
-after the gate, in a dbt step of its own, so even an error there can't fail a build. What to do when they say
-something:
+after the gate, in a dbt step of its own, so even an error there can't fail a build. Each row it lists has the reason
+the build can show for it, else `unexplained`:
+
+| Table | Change | Reasons |
+|---|---|---|
+| `public_coffee` | removed | `roaster_left` (its roaster left the public tables); `reclassified` (its product's latest record is no longer classified as coffee) |
+| | added | `new` (first seen after the served release's run); `roaster_joined`; `reclassified` (seen by then, and now classified as coffee) |
+| | changed | `delisted`; `relisted`; `history_changed` (`first_seen` moved, or `weeks_listed` by other than the runs since then that saw the coffee: an earlier version's classification flipped); `attributes_changed`. `weeks_listed` and `last_seen` alone move every week, and are no change |
+| `public_price_event` | removed, added | `coffee_left`; `coffee_joined`; `new_run` (of a run after the served release's); `history_changed` (its coffee's history changed, so its events are worked out again). Any other, such as a past price rewritten, is `unexplained` |
+| `public_roaster` | removed | `no_coffee_left`; `opted_out`; `source` (no open source knows it any more); `outside_us`; `alias` (another roaster_id serves the same store); `chain` (more than `chain_store_threshold` stores, or an override) |
+| | added | `first_coffee` (also of a roaster that stops being a chain) |
+| | changed | `values_changed` (`last_ok_run`, which moves every week, isn't compared) |
+| `public_market_weekly` | removed, added, changed | `no_coffees_left`; `new_cell`; `coffees_changed` (its qualifying coffees changed) |
+| any | schema | `missing_column:<col>` (read as null); `missing_table` |
+| any | not_reconciled | `served_copy_gone` |
+
+What to do when they say something:
 
 | Build output | Meaning | Do |
 |---|---|---|
 | `release notes: ... unexplained N` | a row changed against the served release and the build can't show why | read `main_dbt_test__audit.release_changes_explained` in the build's database; a past price rewritten is a code or data bug |
 | `release notes: not compared in full: <table> schema missing_column:<col>` | the served release predates a compared column; the rest was reconciled | nothing: the next release is compared in full |
-| `release <id> not reconciled: its files couldn't be read` and `release not_reconciled unreadable: ...` | the served release's files couldn't be copied (after 3 tries) | nothing for this release; if it repeats, check the lake's `releases/` folder |
+| `release notes: not compared in full: <table> not_reconciled served_copy_gone` | the lake no longer has the served release's file of that table, so nothing was compared with it | find out what took the file away; the release was gated without the comparison, and the next one is compared with this one |
 | `the report-only step (release_changes) failed` / `release_changes is missing or failed` | the reconciliation itself errored; its record says `not_reconciled release_changes_missing` | open an issue with the dbt log; the release was gated without it |
 
 **b. The data is right, the gate is wrong.** Minutes, no re-crawl. The build job is never retried (`retries = 0` in
@@ -810,12 +831,14 @@ something:
 `max_retries = 1`, and any failed step ran the whole chain again: a failed gate left two failed records, and a
 failed classify or egress-check after a build that passed stamped a second passing release for the same week (the
 served pointer moved to it, `marts/` was replaced, and `rollback` to the previous release landed on the same week).
+Since covenant makes the builds, a build whose inputs are the same as an earlier one's has that one's id, so a second
+run on the same day with no new verdicts is that build again and no second release.
 
 In the rebuild chains below every step runs, and any step's failure fails the execution: `--wait` returns a
 failure and the `ingest job build failed` email arrives. A failed classify (an Anthropic outage, a missing key) is
 one of them, which the old form of these commands let through: the build after it still ran on the verdicts already
 stored, so **read the log before running anything again**. If the build passed, the release is served and
-published, and only the classify needs another run (§5.5, step 2's command); a second rebuild would stamp a second
+published, and only the classify needs another run (§5.5, step 2's command); a rebuild with new verdicts is a second
 release. If the publish is what failed, go to **f**.
 
 1. One roaster-week at a time: `accept` (a suspect catalog change is real), `reject` (drop that fetch: the week
@@ -830,12 +853,31 @@ release. If the publish is what failed, go to **f**.
    ```
 
 2. A real catalog-wide change (a `catalog_volume_vs_last_build` failure): rebuild with `--accept-volume-change`. The
-   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone.
+   fixed floors still apply, and this build becomes the next baseline. Leave the flag out after overrides alone. Where
+   coffees were lost, the build passes and is held: look at the rows and serve it as step 3 says.
 
    ```sh
    gcloud run jobs execute build --region $REGION --wait \
      --args="rc=0; coffeedata classify --wait 45 || rc=1; coffeedata build --run-date $WEEK --accept-volume-change || rc=1; coffeedata publish --message rebuild || rc=1; exit \$rc"
    ```
+
+3. A build that **passed and is held**: the log says `<build> passed its tests, but LATEST stays on <served>`, with the
+   table and how many of its rows went or changed. Each served table's limit is in its contract (`mayLose`,
+   `mayChange`, with the reason). See which rows:
+
+   ```sh
+   uv run coffeedata build-diff
+   ```
+
+   If it is right, serve that very build, with nothing built again. Do it the same day where a roaster opted out
+   (§5.8): they stay published until then.
+
+   ```sh
+   gh workflow run weekly -f rollback_to=<build_id>
+   ```
+
+   A log that says `it is not served before these tests pass` names a check that had nothing to look at, such as
+   `coverage_claims_match_build` when no claim was read from `marketplace/LISTING.md`. Mend that and build again.
 
 **c. The crawl was bad** (an outage, blocks, roasters not attempted). Up to 4 h per crawl, plus merge and build.
 
@@ -949,24 +991,33 @@ gets one day worse each day until this week's release is served.
 | nothing fixed | red | broken from Wednesday |
 
 **f. The build ran but its publish failed.** The `ingest job build failed` email arrives, and the execution's log
-shows the build's result followed by an error from `coffeedata publish` (it tries five times before it fails).
-Nothing is lost: the release, its `builds` row and the served pointer are recorded in the staging bucket, and only
-the upload to the dataset is missing. Until it is sent, readers of the dataset (Tuesday's `site` run, the public
-export) still see last week's release.
+shows the build's result followed by an error from `coffeedata publish` (it tries for about two minutes before it
+fails). Nothing of the build reached the dataset, so its readers (Tuesday's `site` run, the public export) still get
+last week's release. The build itself went with the machine it was made on: a publish-only execution has nothing to
+send, and says `no build on this machine, so no release is sent`.
 
-**Don't rebuild.** A rebuild takes a new build id and stamps a second release for the same week. Send what is
-staged, with a publish-only execution, once the cause (the dataset unreachable, a rejected or missing token) is
-fixed:
+**Run the build again**, once the cause (the dataset unreachable, a rejected or missing token) is fixed. It takes about
+as long as the first time, uses the verdicts already stored, and stamps no second release, since the first never
+arrived:
 
 ```sh
-gcloud run jobs execute build --region $REGION --wait --args='coffeedata publish --message republish'
+gcloud run jobs execute build --region $REGION --wait
 ```
 
-Its log ends `published N files to hf://...`; then confirm with **e**. A publish sends everything staged, whichever
-job staged it, so a later job's publish from the same staging bucket also sends the release: `fetch-health`
-publishes after a check (it is polled again on Tuesday from 10:07 UTC), and so does the next run of any other job.
-The release can therefore appear without anyone acting on the alert; **e** tells you whether it has. If it was served after 11:17,
-`gh workflow run weekly -f rollback_to=served` exports it (above).
+Then confirm with **e**. If it was served after 11:17, `gh workflow run weekly -f rollback_to=served` exports it (above).
+
+**Where the log says `nothing was sent, since … holds what looks like …`,** building again ends the same way. It names
+the table, the column and the kind, never the value. Look at that column in the store's own page or in the week's
+`snapshots/`:
+
+- It is a store's own text: add the line that the log gives to `not_secret` in `covenant.yaml`, with `*` in place of the
+  week and the build id (`releases/*.parquet.title`), get it merged, pin the new image (§1) and run the build again.
+- It is a real key of ours: withdraw it now, take it out where it comes from, and build again. Never excuse it.
+
+The same goes for a publish that says `another machine served or took back a build; nothing was sent`: a draft, a
+publish or a rollback was sent while this one was being built. The newer one stays, and a new build is compared with it.
+The admin starts none of them while the build or publish job runs. The other way round, look whether one is running
+before you start the build by hand.
 
 ### 5.2 A Tuesday job failed its precondition (the chain: merge, enrich-week, build)
 
@@ -1142,7 +1193,7 @@ Now three things stop that from happening silently:
   uses the verdicts already stored, and its gate decides whether the release is served. The execution still fails,
   so the `ingest job build failed` email arrives. Every step of that chain is the same: it runs whatever the steps
   before it did, and its own failure fails the execution. That includes the publish (#83): a publish that fails
-  leaves the release recorded and staged but not in the dataset (§5.1 f sends it), and before this it exited 0 and
+  leaves last week's release in the dataset (§5.1 f says to build again), and before this it exited 0 and
   the first sign was Tuesday's red `site` run. The rebuild and backfill commands in §5 use the same chain
   (`tests/test_discover_probe_jobs.py` runs them all with each step failing in turn). A batch submit that Claude
   rejects (a revoked key, an outage) fails the same way; a finished batch whose results can't be read yet stays
@@ -1156,8 +1207,9 @@ Now three things stop that from happening silently:
 - **A release whose verdicts weren't checked is never served.** The 2026-11-09 build ran an outdated image without
   the model: its dbt vars had `verdict_model = ''`, `verdicts_cover_catalog` never ran, every test it had passed,
   and it was served for a week. Now `record_build` fails a build with no verdict model, with the gate off, or without
-  a passing `verdicts_cover_catalog`, and `serve`, `rollback` and `coffeedata site --served` refuse such a release
-  (`quality.servable`, which also reads records written before this from their dbt vars). The only way through is a
+  a passing `verdicts_cover_catalog`, covenant doesn't serve or go back to a build in which that test didn't pass
+  (`servable_if` in `covenant.yaml`), and `coffeedata site --served` refuses such a release (`quality.servable`, which
+  also reads records written before this from their dbt vars). The only way through is a
   named override, which the build record (`builds.rules_only_override`) or the serving log's reason carries:
   `--allow-rules-only` or `COFFEEDATA_ALLOW_RULES_ONLY=1` on the build, or `coffeedata rollback --to <build>
   --allow-rules-only --reason "<why>"`, and only on a local lake: on a remote one every form is refused. Every build record also carries
@@ -1221,7 +1273,7 @@ and last week's release stays served. That is the gate working: don't opt out ar
 
 **Rules only on purpose** (a local lake, tests): `--allow-rules-only` on `classify`, `build` and `weekly`, or
 `COFFEEDATA_ALLOW_RULES_ONLY=1`. `make` sets it for a local lake. On a remote lake (any `://` URL: `hf://`, `s3://`)
-it is refused: `classify`, `build`, `weekly`, `serve`, `rollback` and `site --served` exit naming the override, and a
+it is refused: `classify`, `build`, `weekly`, `rollback` and `site --served` exit naming the override, and a
 build record that carries one is never served from there (`verdict.refuse_on_remote`). No job, workflow or Terraform
 sets it; `weekly.yml` no longer passes an `ALLOW_RULES_ONLY` variable. A rules-only release keeps about four times
 the non-coffee.
@@ -1380,6 +1432,14 @@ re-probe is 2026-11-30 (about 3,200 roasters; at the rate of a 20-roaster sample
 and the deadline covers a slower week).
 
 A new roaster is crawled only after a probe has found its platform: discover, then probe, then the next crawl.
+
+### 5.8 A roaster opts out
+
+1. Record it with the "Exclude this roaster" box of the "Add a roaster" form. Their site is not fetched again, and the
+   next build leaves them out of every public table (`no_opted_out_roaster_is_public` fails one that doesn't).
+2. **See that this build was served, the same day.** A build that loses more than 1% of a public table's rows passes
+   and is held, and until it is served the roaster stays published. One of the few largest roasters is that much by
+   itself, and so are several in one week. The build job then fails and its email arrives: go to 5.1 **b**, step 3.
 
 ## 6. Alerts
 
@@ -1609,12 +1669,12 @@ Nothing else depends on it: with re-fetch off the crawl passes never read its ro
 
 ## 9. Chain flags (admin Sources): deploy the pipeline image first
 
-The admin's chain flags reach the build through the draft's snapshot (`chains`, dbt var `chain_flags`, #146 and
+The admin's chain flags reach the build through the draft's snapshot (`chains`, dbt var `chains_path`, #146 and
 #149). A snapshot that carries them is **version 2**, which only a pipeline image with #149's `decisions.check`
 reads; an older image refuses it ("not a decisions snapshot (version 1)") and the draft build fails, so a flag is
 never recorded as applied when it wasn't. Ship in this order:
 1. The pipeline: rebuild and push the ingest image from a commit with #146 and #149 (the `build` job reads the
-   snapshot and passes `chain_flags`; dbt's `int_roaster_state` reads it), and pin its digest in `ingest_image`
+   snapshot and hands its chain flags over as a file; dbt's `dec_chain_overrides` reads it), and pin its digest in `ingest_image`
    (section 1). Apply. Builds without a chain-flag snapshot are unchanged: dbt reads its seed.
 2. Then the admin image (docs/admin/README.md, Deploying). Its first start applies migration `0006_chains.sql`.
 3. Check: Release on the admin lists the chain flags that differ from the seed (none, at first). Build a draft with

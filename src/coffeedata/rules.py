@@ -1,7 +1,7 @@
 """Rule settings: code defines the rule types, the admin's settings configure them (docs/design/admin-registry.md
 §2.3-2.4).
 
-A rule raises **flags** about a product in the build (dbt `flag_<id>`, collected in the ops table `mart_flags`). Each
+A rule raises **flags** about a product in the build (dbt `flag_<id>`, together in `dec_flags`). Each
 flag has a **polarity**: `supports` a removal, `doubts` one, or argues to `restore` a product. Polarity is never
 implied: a doubt is never counted as a vote to remove (the review's M1).
 
@@ -11,12 +11,12 @@ implied: a doubt is never counted as a vote to remove (the review's M1).
 Flags change nothing public by themselves: a removal is the owner's decision, published by a draft. (A guard that
 kept doubted classifier removals public was evaluated and cut: eval/guard/RESULTS.md.)
 
-Adding a rule type touches four places: its `RuleType` entry here; its model,
-`dbt/models/intermediate/flags/flag_<id>.sql`, which returns one row per flag (coffee_id, roaster_id, direction ('' for
-a rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
-identity, so equal evidence groups)); its `schema.yml` entry; and its default in `dbt_project.yml`'s `rules` var
-(tests/test_flags.py checks it matches DEFAULTS). The settings schema, the defaults, the Queue and the Case come from
-the entry.
+Adding a rule type touches four places: its `RuleType` entry here; its model `flag_<id>`, a table in
+`contracts/models/decisions.odcs.yaml`, which returns one row per flag (coffee_id, roaster_id, direction ('' for a
+rule with one), evidence (JSON text, shown on the Case page) and evidence_key (the evidence without the product's
+identity, so equal evidence groups)); its part of `dec_flags`' source, with its settings in `covenant.yaml`; and its
+default in `dbt_project.yml`'s `rules` var (tests/test_flags.py checks it matches DEFAULTS). The settings schema,
+the defaults, the Queue and the Case come from the entry.
 
 Settings travel in the admin's snapshot (coffeedata.decisions), so a build reads them without the database; a build
 without a snapshot uses DEFAULTS.
@@ -283,11 +283,11 @@ def _by_id(doc: dict) -> dict:
 
 def dbt_var(doc: dict | None) -> dict:
     """The settings as dbt's var `rules`: {rules: {id: {family, polarity: {direction: polarity}, params}},
-    readiness}."""
+    readiness}; a rule whose flags have no direction has one polarity, for `all` of them."""
     s = check(doc if doc is not None else DEFAULTS, strict=False)
     return {
         "rules": {r["id"]: {"family": r["family"], "params": r.get("params", {}),
-                            "polarity": r["polarity"] if isinstance(r["polarity"], dict) else {"": r["polarity"]}}
+                            "polarity": r["polarity"] if isinstance(r["polarity"], dict) else {"all": r["polarity"]}}
                   for r in s["rules"]},
         "readiness": s["readiness"]["removal"],
     }  # fmt: skip

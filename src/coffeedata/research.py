@@ -148,7 +148,13 @@ def article(report: dict, url: str, day: str, home: str) -> dict:
 
 
 def write(
-    out: Path, release: dict, rows: list[dict], link: dict, env: Environment, linked: Container[str] = ()
+    out: Path,
+    release: dict,
+    rows: list[dict],
+    link: dict,
+    env: Environment,
+    linked: Container[str] = (),
+    collector: str | None = None,
 ) -> dict[str, str]:
     """Write the reports this release supports, and nothing else under research/: a report that no longer has enough
     prices goes, with the links to it. `linked`: the origin pages this build writes (browse.py), so a report links only
@@ -157,7 +163,9 @@ def write(
     day = release.get("release_run_date") or ""
     pages = reports(rows) if day and release.get("release_build_id") else {}
     template = env.get_template("research.html")
-    dates = {}
+    dates = {f"research/{slug}/": day for slug in pages}
+    nav_pages = {p: day for p in ("origins/", "roasters/") if p in linked} | dates
+    nav_research = next((f"research/{s}/" for s in SLUGS if s in pages), "")
     for slug, report in pages.items():
         path = f"research/{slug}/"
         url = f"{link['site']}/{path}"
@@ -169,11 +177,14 @@ def write(
             site=link["site"],
             root="../../",
             links=link,
+            pages=nav_pages,
+            nav="research",
+            nav_exact=path == nav_research,
+            usage=site.usage("research", release, collector),
             origins=[(name, path) for name, path in report.get("origins", ()) if path in linked],
             related={k: v["title"] for k, v in pages.items() if k != slug},
             jsonld=site.jsonld_script(article(report, url, day, link["site"])),
         )
         (out / path).mkdir(parents=True)
-        (out / path / "index.html").write_text(site.with_csp(html))
-        dates[path] = day
+        (out / path / "index.html").write_text(site.with_csp(html, collector))
     return dates

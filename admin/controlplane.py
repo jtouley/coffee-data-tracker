@@ -485,8 +485,8 @@ class ControlPlane:
                 for r in cur.fetchall()}  # fmt: skip
 
     def seed_chains(self) -> dict[str, bool]:
-        """The chain flags migration 0006 started with: dbt/seeds/chain_overrides.csv, which dbt reads while the served
-        snapshot carries no chain flags (the baseline Release compares against until one does)."""
+        """The chain flags migration 0006 started with: config/seeds/chain_overrides.csv, which dbt reads while the
+        served snapshot carries no chain flags (the baseline Release compares against until one does)."""
         with self.tx() as cur:
             cur.execute("select roaster_id, flag from control.chain_flags where actor = 'seed' and client = 'migration' "
                         "order by id")  # fmt: skip

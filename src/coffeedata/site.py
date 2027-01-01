@@ -24,6 +24,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from markupsafe import Markup
 
 from . import beacon, public
+from .catalog import with_current
 from .discover import STATE_NAMES, US_STATES
 from .http import USER_AGENT
 
@@ -65,7 +66,7 @@ def origin_display_column(con) -> str:
 
 
 # Which roasters the site shows: the public roasters (public_roaster: not opted out, not a chain, not known only
-# from OpenStreetMap). Chains are still crawled but left out of what's published: public_roaster decides that for
+# from OpenStreetMap). Chains are still crawled but left out of what's published: dec_roaster_state decides that for
 # every public table (public_market_weekly included) and so for the site; the is_chain filter below repeats it, so
 # INCLUDE_CHAINS can no longer bring chains back on its own. Every count, chart, list and the catalog read
 # site_roaster or site_coffee. Temporary views: the database itself stays read-only.
@@ -77,21 +78,29 @@ SITE_VIEWS = (
         if INCLUDE_CHAINS
         else " where roaster_id not in (select roaster_id from dim_roaster where is_chain)"
     ),
-    "create temp view site_coffee as select * from dim_coffee where roaster_id in (select roaster_id from site_roaster)",
+    "create temp view site_coffee as select * from {dim_coffee} "
+    "where roaster_id in (select roaster_id from site_roaster)",
 )
 # Every count and chart on the site uses one of two definitions over site_coffee, computed from this build's data
-# (never written into a template or a page by hand; tests/test_stated_counts.py fails if one comes back):
+# (never written into a template or a page by hand; tests/test_stated_counts.py fails if one comes back). Both are
+# columns dbt writes on every coffee (dim_coffee; the rules are in dbt/macros/catalog_rules.sql), which the marts, the
+# public market table and the volume checks read too:
 # - LISTED, the current retail catalog: listed, not the roaster's archived back catalog, not wholesale. The headline
-#   coffees, in stock and roasters, and the states. The same filter as int_current_catalog less wholesale, which
-#   mart_build_profile's listed_coffees and roasters_with_coffee count.
+#   coffees, in stock and roasters, and the states.
 # - SINGLE_ORIGIN: LISTED, not a blend, origin known. The origin count and all three charts (in stock by origin, by
 #   process, and the median price by origin). Over the same roasters it selects public_market_weekly's coffees
 #   (tests/test_dbt.py checks the two cell for cell).
 # The pages generated from the release (browse.py, research.py) read both as flags on the catalog's rows, never as rules of their own.
-# dbt states the same two rules once, as macros (dbt/macros/catalog_rules.sql: is_current, is_single_origin), which
-# int_current_catalog, public_market_weekly and release_changes use; the site reads its views with these strings.
-LISTED = "is_listed and catalog_status <> 'archived' and not is_wholesale"
-SINGLE_ORIGIN = f"{LISTED} and not is_blend and origin_country is not null"
+LISTED = "is_retail_current"
+SINGLE_ORIGIN = "is_single_origin"
+
+
+def open_views(con) -> None:
+    """SITE_VIEWS on `con`. A release from before dim_coffee's is_current columns (a rollback) has them worked out."""
+    cols = {r[0] for r in con.execute("describe dim_coffee").fetchall()}
+    for view in SITE_VIEWS:
+        con.execute(view.format(dim_coffee=with_current("dim_coffee", cols)))
+
 
 # --- inline SVG charts (single series, role-based colors from CSS variables) -------------------------
 
@@ -276,20 +285,18 @@ def dataset_jsonld(release: dict, link: dict[str, str | None], contract: dict | 
     the data (the site's catalog JSON; the Hugging Face dataset when the public export goes there). The release
     gives dateModified (its run date) and version (its build id); both are left out for a build with no release."""
     c = contract or public.contract()
-    desc = c.get("description") or {}
+    desc = c["description"]
     site = str(link["site"])
     variables: dict[str, dict] = {}
-    for table in c["schema"]:
-        for prop in table.get("properties") or []:
-            if prop["name"] in variables:
-                continue
-            v = {"@type": "PropertyValue", "name": prop["name"]}
-            if prop.get("description"):
-                v["description"] = " ".join(str(prop["description"]).split())
-            unit = {p.get("property"): p.get("value") for p in prop.get("customProperties") or []}.get("unit")
-            if unit:
-                v["unitText"] = str(unit)
-            variables[prop["name"]] = v
+    for column in (column for table in c["tables"] for column in table["columns"]):
+        if column["name"] in variables:
+            continue
+        v = {"@type": "PropertyValue", "name": column["name"]}
+        if column["description"]:
+            v["description"] = " ".join(column["description"].split())
+        if unit := column["custom"].get("unit"):
+            v["unitText"] = str(unit)
+        variables[column["name"]] = v
     distribution = [
         {
             "@type": "DataDownload",
@@ -319,14 +326,14 @@ def dataset_jsonld(release: dict, link: dict[str, str | None], contract: dict | 
         "name": c["name"],
         "alternateName": "registry.coffee",
         "description": " ".join(
-            " ".join(str(desc.get(k) or "") for k in ("purpose", "usage", "limitations")).split()
+            " ".join(desc.get(k) or "" for k in ("purpose", "usage", "limitations")).split()
         ),
         "url": f"{site}/",
         "sameAs": same_as,
         "license": public.DATA_LICENSE["url"],
         "isAccessibleForFree": True,
         "creator": CREATOR,
-        "keywords": [str(t) for t in c.get("tags") or []]
+        "keywords": c["tags"]
         or ["coffee", "specialty coffee", "coffee prices", "coffee roasters", "United States", "market data"],
         "temporalCoverage": f"{FIRST_RUN}/..",
         "spatialCoverage": {"@type": "Place", "name": "United States"},
@@ -429,8 +436,7 @@ def build(db: Path, out: Path) -> Path:
     from . import browse, research  # they read this module, so it can't import them as it loads
 
     con = duckdb.connect(str(db), read_only=True)
-    for view in SITE_VIEWS:
-        con.execute(view)
+    open_views(con)
     shown = origin_display_column(con)
     origin_price = _q(
         con,
@@ -577,7 +583,7 @@ def build(db: Path, out: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     link = links()
     jsonld = jsonld_script(dataset_jsonld(release, link))
-    pages = browse.write(out, release, catalog, link, env)
+    pages = browse.write(out, release, catalog, link, env, collector=collector)
     landing = env.get_template("landing.html").render(
         totals=totals,
         registry=sum(coverage["registry"].values()),
@@ -595,6 +601,8 @@ def build(db: Path, out: Path) -> Path:
         usage=usage("landing", release, collector),
     )
     (out / "index.html").write_text(with_csp(landing, collector))
+    not_found = env.get_template("404.html").render(links=link, pages=pages)
+    (out / "404.html").write_text(with_csp(not_found, None))
     copy_static(out)
     updated = legal_updated()
     legal = {
@@ -602,6 +610,7 @@ def build(db: Path, out: Path) -> Path:
         "updated": updated,
         "contact": support_email(),
         "governing_state": os.environ.get("GOVERNING_STATE") or "Michigan",
+        "pages": pages,
     }
     for page in ("privacy", "terms"):
         (out / page).mkdir(exist_ok=True)
@@ -610,7 +619,7 @@ def build(db: Path, out: Path) -> Path:
     # The Play deletion URL must work without an account or the app. No usage collection here.
     (out / "delete-account").mkdir(exist_ok=True)
     deletion = env.get_template("delete-account.html").render(
-        links=link, updated="December 19, 2026", contact=support_email(), usage=usage("privacy")
+        links=link, updated="December 19, 2026", contact=support_email(), pages=pages, usage=usage("privacy")
     )
     (out / "delete-account" / "index.html").write_text(with_csp(deletion, None))
     # /bot: the page RegistryCoffeeBot's User-Agent links to (who we are, what we crawl, how to opt out)

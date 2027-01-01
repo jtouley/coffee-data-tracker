@@ -10,9 +10,9 @@
   <h2 class="serif">Roasters</h2>
   <table><caption>{% if table.rows | length < table.total %}The first {{ table.rows | length }} of {{ table.total }} roasters with coffee listed, A to Z.{% else %}All {{ table.total }} roasters with coffee listed, A to Z.{% endif %} Each links to the roaster’s own store.</caption>
   <thead><tr><th scope="col">Roaster</th>{% if group.path == state.path %}<th scope="col" class="lg">City</th>{% endif %}<th scope="col" class="num">In stock</th></tr></thead><tbody>
-  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city and group.path == state.path %}<span class="sub sm">{{ r.city }}</span>{% endif %}</th>{% if group.path == state.path %}<td class="lg">{{ r.city or "" }}</td>{% endif %}<td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
+  {% for r in table.rows %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url | referral }}" rel="noopener" data-out data-roaster="{{ r.id }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if r.city and group.path == state.path %}<span class="sub sm">{{ r.city }}</span>{% endif %}</th>{% if group.path == state.path %}<td class="lg">{{ r.city or "" }}</td>{% endif %}<td class="num">{{ "{:,}".format(r.in_stock) }}</td></tr>
   {% endfor %}</tbody></table>
-  <p class="note"><a href="{{ root }}catalog/">Open the catalog</a> to search and sort their coffees: choose {{ state.name }} under State{% if group.path != state.path %} and search for “{{ search }}”{% endif %}.</p>{% if search == "New York City" %}
+  <p class="note"><a href="{{ root }}{{ catalog_url }}">Open their coffees in the catalog</a> to search and sort every listing in {{ group.name }}.</p>{% if search == "New York City" %}
   <p class="note">A roaster that gives its borough as its city, such as Brooklyn, is listed under that name instead.</p>{% endif %}
 </section>
 {% if cities %}<section>

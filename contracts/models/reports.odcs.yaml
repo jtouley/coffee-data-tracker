@@ -1,0 +1,1147 @@
+# The steps of the ops reports.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-reports
+name: Coffee Data report steps
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    What a new build changes against the served release, one step at a time, for release_changes.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: reports}
+schema:
+- name: rpt_served_tables
+  physicalName: rpt_served_tables
+  physicalType: table
+  description: >-
+    One row per public table that release_changes compares: what was found of it in the release customers get now.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: covenant_served}
+  - {property: filter, value: column_name is null}
+  properties:
+  - name: table_name
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: state
+  - name: is_there
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      The served release has it, so its rows can be compared.
+    customProperties:
+    - property: expression
+      value: >-
+        state = 'there'
+  - name: compared_columns
+    logicalType: array
+    physicalType: varchar[]
+    description: >-
+      Its columns that release_changes compares, or needs to say why a row changed.
+    items: {logicalType: string}
+    customProperties:
+    - {property: sourceField, value: table_name}
+    - {property: mapped, value: {map: {public_coffee: $compared_coffee_columns, public_price_event: $compared_event_columns, public_roaster: $compared_roaster_columns, public_market_weekly: $compared_cell_columns}, otherwise: null}}
+- name: rpt_schema_gaps
+  physicalName: rpt_schema_gaps
+  physicalType: table
+  description: >-
+    One row per compared table the served release lacks, or whose copy is gone, and per compared column a table of it
+    lacks (the release was written before the column was added). None when nothing is served.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: covenant_served}
+  - {property: joins, value: {whole: {model: rpt_served_tables, 'on': {table_name: table_name}}}}
+  - property: filter
+    value: >-
+      case when whole.is_there then state = 'missing' and list_contains(whole.compared_columns, column_name)
+      else column_name is null and state in ('missing', 'gone') end
+  properties:
+  - name: table_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The public table.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: item
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The missing column, or the table itself.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - {property: sourceField, value: column_name}
+    - {property: default, value: {column: table_name}}
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      missing_table, missing_column with the column's name, or served_copy_gone.
+    customProperties:
+    - property: expression
+      value: >-
+        case when state = 'gone' then 'served_copy_gone' else coalesce('missing_column:' || column_name, 'missing_table') end
+- name: rpt_previous_coffees
+  physicalName: rpt_previous_coffees
+  physicalType: table
+  description: >-
+    One row per coffee in the public_coffee customers get now, with the columns release_changes compares.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: {served: public_coffee, mayBeGone: a copy that is gone must never fail a build}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+  - name: is_listed
+  - name: catalog_status
+  - name: is_wholesale
+  - name: is_blend
+  - name: origin_country
+  - name: process
+  - name: in_stock
+  - name: price_per_100g
+    description: >-
+      Cheapest available retail bag (150 g to 2.5 kg) per 100 g, USD.
+  - name: first_seen
+  - name: coffee_name
+  - name: roast_level
+  - name: min_price_usd
+  - name: weeks_listed
+  - name: last_seen
+- name: rpt_previous_events
+  physicalName: rpt_previous_events
+  physicalType: table
+  description: >-
+    One row per price event in the public_price_event customers get now, with the columns release_changes compares.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: {served: public_price_event, mayBeGone: a copy that is gone must never fail a build}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: variant_id
+    description: >-
+      The bag.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    description: >-
+      The run it was seen in.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: event
+    description: >-
+      What happened (public_price_event.event).
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: price_usd
+  - name: previous_price_usd
+  - name: available
+- name: rpt_previous_roasters
+  physicalName: rpt_previous_roasters
+  physicalType: table
+  description: >-
+    One row per roaster in the public_roaster customers get now, with the columns release_changes compares.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: {served: public_roaster, mayBeGone: a copy that is gone must never fail a build}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_name
+  - name: city
+  - name: state
+  - name: platform
+  - name: status
+  - name: coffees_listed
+  - name: coffees_in_stock
+- name: rpt_previous_cells
+  physicalName: rpt_previous_cells
+  physicalType: table
+  description: >-
+    One row per cell of the public_market_weekly customers get now, with the columns release_changes compares.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: {served: public_market_weekly, mayBeGone: a copy that is gone must never fail a build}}
+  properties:
+  - name: origin_country
+    description: >-
+      The cell's origin.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    description: >-
+      The cell's process.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: coffees
+  - name: roasters
+  - name: in_stock
+  - name: median_price_per_100g
+    description: >-
+      Median price per 100 g, USD.
+  - name: p10_price_per_100g
+    description: >-
+      10th percentile price per 100 g, USD.
+  - name: p90_price_per_100g
+    description: >-
+      90th percentile price per 100 g, USD.
+- name: rpt_market_coffees
+  physicalName: rpt_market_coffees
+  physicalType: table
+  description: >-
+    One row per release (side: previous, current) and coffee that public_market_weekly counts, with what it contributes.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - model: rpt_previous_coffees
+      values: {side: previous, market_process: {expression: "coalesce(process, 'unknown')"}}
+      filter: is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)
+    - model: public_coffee
+      values: {side: current, market_process: {expression: "coalesce(process, 'unknown')"}}
+      filter: is_single_origin(is_listed, catalog_status, is_wholesale, is_blend, origin_country)
+  properties:
+  - name: side
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      previous (the release customers get now) or current (this build).
+  - name: coffee_id
+    description: The coffee.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: roaster_id
+  - name: origin_country
+  - name: market_process
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The cell's process: the coffee's, or unknown.
+  - name: in_stock
+  - name: price_per_100g
+    description: What it costs per 100 g, in US dollars.
+- name: rpt_cell_coffees
+  physicalName: rpt_cell_coffees
+  physicalType: table
+  description: >-
+    One row per release and market cell, with a hash of the coffees that make it up.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_market_coffees}
+  - {property: grain, value: [side, origin_country, market_process]}
+  properties:
+  - name: side
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: origin_country
+    description: >-
+      The cell's origin.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: market_process
+    description: >-
+      The cell's process.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: contents
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The md5 of its qualifying coffees and what each contributes.
+    customProperties:
+    - property: expression
+      value: >-
+        md5(string_agg(concat_ws('|', coffee_id, roaster_id, in_stock, price_per_100g), ',' order by coffee_id))
+- name: rpt_latest_coffees
+  physicalName: rpt_latest_coffees
+  physicalType: table
+  description: >-
+    One row per product (coffee_id), as of its latest record: whether this build counts it as coffee, by whose decision, and
+    since when it is known.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: int_latest_records}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: is_coffee
+    customProperties:
+    - {property: from, value: dec_product_versions.is_coffee}
+  - name: decision
+    customProperties:
+    - {property: from, value: dec_product_versions.decision}
+  - name: first_record
+- name: rpt_coffees_removed
+  physicalName: rpt_coffees_removed
+  physicalType: table
+  description: >-
+    One row per coffee of the release customers get now that this build's public_coffee lacks, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_previous_coffees}
+  - {property: matching, value: [{model: public_coffee, 'on': {coffee_id: coffee_id}, rows: drop}]}
+  - property: joins
+    value:
+      roaster: {model: public_roaster, 'on': {roaster_id: roaster_id}}
+      latest: {model: rpt_latest_coffees, 'on': {coffee_id: coffee_id}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case
+        when roaster.roaster_id is null then 'roaster_left'
+        when latest.decision = 'exclude' then 'decision:exclude'
+        when not latest.is_coffee then 'reclassified'
+        else 'unexplained'
+        end
+- name: rpt_coffees_added
+  physicalName: rpt_coffees_added
+  physicalType: table
+  description: >-
+    One row per coffee of this build's public_coffee that the release customers get now lacks, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_coffee}
+  - {property: matching, value: [{model: rpt_previous_coffees, 'on': {coffee_id: coffee_id}, rows: drop}]}
+  - property: joins
+    value:
+      release: {model: dec_previous_release, 'on': {}}
+      roaster: {model: rpt_previous_roasters, 'on': {roaster_id: roaster_id}}
+      latest: {model: rpt_latest_coffees, 'on': {coffee_id: coffee_id}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case
+        when first_seen > release.run_date then 'new'
+        when roaster.roaster_id is null then 'roaster_joined'
+        when latest.decision = 'include' then 'decision:include'
+        when latest.first_record <= release.run_date then 'reclassified'
+        else 'unexplained'
+        end
+- name: rpt_coffees_changed
+  physicalName: rpt_coffees_changed
+  physicalType: table
+  description: >-
+    One row per coffee of both releases that differs, or whose history moved, with the reason. weeks_listed and last_seen
+    advance every week by design: rpt_history_moves reads them, the comparison doesn't.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_coffee}
+  - {property: matching, value: [{model: rpt_previous_coffees, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      was: {model: rpt_previous_coffees, 'on': {coffee_id: coffee_id}}
+      moved: {model: rpt_history_moves, 'on': {coffee_id: coffee_id}}
+  - property: filter
+    value: >-
+      moved.coffee_id is not null or
+      { 'roaster_id': roaster_id, 'is_listed': is_listed, 'catalog_status': catalog_status, 'is_wholesale':
+      is_wholesale, 'is_blend': is_blend, 'origin_country': origin_country, 'process': process, 'in_stock':
+      in_stock, 'price_per_100g': price_per_100g, 'first_seen': first_seen, 'coffee_name': coffee_name,
+      'roast_level': roast_level, 'min_price_usd': min_price_usd } is distinct from { 'roaster_id':
+      was.roaster_id, 'is_listed': was.is_listed, 'catalog_status': was.catalog_status, 'is_wholesale':
+      was.is_wholesale, 'is_blend': was.is_blend, 'origin_country': was.origin_country, 'process':
+      was.process, 'in_stock': was.in_stock, 'price_per_100g': was.price_per_100g, 'first_seen':
+      was.first_seen, 'coffee_name': was.coffee_name, 'roast_level': was.roast_level, 'min_price_usd':
+      was.min_price_usd }
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case
+        when was.is_listed and not is_listed then 'delisted'
+        when not was.is_listed and is_listed then 'relisted'
+        when moved.coffee_id is not null then 'history_changed'
+        else 'attributes_changed'
+        end
+- name: rpt_coffee_changes
+  physicalName: rpt_coffee_changes
+  physicalType: table
+  description: >-
+    One row per coffee this build's public_coffee adds, removes or changes, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - {model: rpt_coffees_removed, values: {change: removed}}
+    - {model: rpt_coffees_added, values: {change: added}}
+    - {model: rpt_coffees_changed, values: {change: changed}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: change
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What happened to it.
+    enum:
+    - value: added
+    - value: removed
+    - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
+  - name: reason
+- name: rpt_event_changes
+  physicalName: rpt_event_changes
+  physicalType: table
+  description: >-
+    One row per price event this build's public_price_event adds or removes (rpt_event_moves), with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_event_moves}
+  - property: joins
+    value:
+      release: {model: dec_previous_release, 'on': {}}
+      now: {model: public_coffee, 'on': {coffee_id: coffee_id}}
+      was: {model: rpt_previous_coffees, 'on': {coffee_id: coffee_id}}
+      moved: {model: rpt_history_moves, 'on': {coffee_id: coffee_id}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: variant_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: event
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: change
+    description: >-
+      added or removed.
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case
+        when change = 'removed' and now.coffee_id is null then 'coffee_left'
+        when change = 'added' and was.coffee_id is null then 'coffee_joined'
+        when change = 'added' and run_date > release.run_date then 'new_run'
+        when moved.coffee_id is not null then 'history_changed'
+        else 'unexplained'
+        end
+- name: rpt_events_removed
+  physicalName: rpt_events_removed
+  physicalType: table
+  description: >-
+    One row per price event of the release customers get now that this build's public_price_event lacks, or holds with other
+    values.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_previous_events}
+  - {property: joins, value: {other: {model: public_price_event, 'on': {coffee_id: coffee_id, variant_id: variant_id, run_date: run_date, event: event}}}}
+  - property: filter
+    value: >-
+      other.coffee_id is null or
+      { 'roaster_id': roaster_id, 'price_usd': price_usd, 'previous_price_usd': previous_price_usd,
+      'available': available } is distinct from { 'roaster_id': other.roaster_id, 'price_usd': other.price_usd,
+      'previous_price_usd': other.previous_price_usd, 'available': other.available }
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: variant_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: event
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: price_usd
+  - name: previous_price_usd
+  - name: available
+- name: rpt_events_added
+  physicalName: rpt_events_added
+  physicalType: table
+  description: >-
+    One row per price event of this build's public_price_event that the release customers get now lacks, or holds with other
+    values.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_price_event}
+  - {property: joins, value: {other: {model: rpt_previous_events, 'on': {coffee_id: coffee_id, variant_id: variant_id, run_date: run_date, event: event}}}}
+  - property: filter
+    value: >-
+      other.coffee_id is null or
+      { 'roaster_id': roaster_id, 'price_usd': price_usd, 'previous_price_usd': previous_price_usd,
+      'available': available } is distinct from { 'roaster_id': other.roaster_id, 'price_usd': other.price_usd,
+      'previous_price_usd': other.previous_price_usd, 'available': other.available }
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: variant_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: event
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: price_usd
+  - name: previous_price_usd
+  - name: available
+- name: rpt_event_moves
+  physicalName: rpt_event_moves
+  physicalType: table
+  description: >-
+    One row per price event that only one of the two releases has, every compared column taken into account. An event
+    rewritten in place is two rows.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - {model: rpt_events_removed, values: {change: removed}}
+    - {model: rpt_events_added, values: {change: added}}
+  properties:
+  - name: coffee_id
+    description: >-
+      The coffee.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+  - name: variant_id
+    description: >-
+      The bag.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: run_date
+    description: >-
+      The run it was seen in.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: event
+    description: >-
+      What happened (public_price_event.event).
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: price_usd
+  - name: previous_price_usd
+  - name: available
+  - name: change
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      removed: the previous release's; added: this build's.
+    primaryKey: true
+    primaryKeyPosition: 5
+    required: true
+- name: rpt_coffee_advance
+  physicalName: rpt_coffee_advance
+  physicalType: table
+  description: >-
+    One row per coffee that the runs after the release customers get now saw as coffee, with their number: how far
+    weeks_listed advances by itself (dim_coffee counts the same records).
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: int_snapshots}
+  - property: joins
+    value:
+      release: {model: dec_previous_release, 'on': {}}
+      decided: {model: dec_product_versions, 'on': {coffee_id: coffee_id, input_hash: input_hash}}
+  - {property: filter, value: decided.is_coffee and run_date > release.run_date}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: runs
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those runs.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: rpt_history_moves
+  physicalName: rpt_history_moves
+  physicalType: table
+  description: >-
+    One row per coffee both releases have whose history moved other than by the weeks since the previous release.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_previous_coffees}
+  - {property: matching, value: [{model: public_coffee, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      now: {model: public_coffee, 'on': {coffee_id: coffee_id}}
+      advance: {model: rpt_coffee_advance, 'on': {coffee_id: coffee_id}}
+  # first_seen, or weeks_listed by other than its weekly advance: an earlier version's classification flipping.
+  - property: filter
+    value: >-
+      first_seen <> now.first_seen or now.weeks_listed - weeks_listed <> coalesce(advance.runs, 0)
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+- name: rpt_roasters_removed
+  physicalName: rpt_roasters_removed
+  physicalType: table
+  description: >-
+    One row per roaster of the release customers get now that this build's public_roaster lacks, with the reason. An alias
+    comes first: dim_coffee leaves an alias's coffees out, so no_coffee_left would hide a merge.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_previous_roasters}
+  - {property: matching, value: [{model: public_roaster, 'on': {roaster_id: roaster_id}, rows: drop}]}
+  - {property: joins, value: {known: {model: dim_roaster, 'on': {roaster_id: roaster_id}}}}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: has_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      A coffee of it is left in dim_coffee.
+    customProperties:
+    - {property: matching, value: {model: dim_coffee, 'on': {roaster_id: roaster_id}}}
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case
+        when roaster_id <> known.canonical_roaster_id then 'alias'
+        when not has_coffee then 'no_coffee_left'
+        when known.opted_out then 'opted_out'
+        when not is_open_source(known.sources) then 'source'
+        when known.country is distinct from 'US' then 'outside_us'
+        when known.is_chain then 'chain'
+        else 'unexplained'
+        end
+- name: rpt_roasters_added
+  physicalName: rpt_roasters_added
+  physicalType: table
+  description: >-
+    One row per roaster of this build's public_roaster that the release customers get now lacks, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_roaster}
+  - {property: matching, value: [{model: rpt_previous_roasters, 'on': {roaster_id: roaster_id}, rows: drop}]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: has_new_coffee
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      This build adds a coffee of it to public_coffee.
+    customProperties:
+    - {property: matching, value: {model: rpt_coffees_added, 'on': {roaster_id: roaster_id}}}
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case when has_new_coffee then 'first_coffee' else 'unexplained' end
+- name: rpt_roasters_changed
+  physicalName: rpt_roasters_changed
+  physicalType: table
+  description: >-
+    One row per roaster of both releases that differs. last_ok_run moves every week, so it isn't compared.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_roaster}
+  - {property: matching, value: [{model: rpt_previous_roasters, 'on': {roaster_id: roaster_id}, rows: keep}]}
+  - {property: joins, value: {was: {model: rpt_previous_roasters, 'on': {roaster_id: roaster_id}}}}
+  - property: filter
+    value: >-
+      { 'roaster_name': roaster_name, 'city': city, 'state': state, 'platform': platform, 'status': status,
+      'coffees_listed': coffees_listed, 'coffees_in_stock': coffees_in_stock } is distinct from
+      { 'roaster_name': was.roaster_name, 'city': was.city, 'state': was.state, 'platform': was.platform,
+      'status': was.status, 'coffees_listed': was.coffees_listed, 'coffees_in_stock': was.coffees_in_stock }
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        'values_changed'
+- name: rpt_roaster_changes
+  physicalName: rpt_roaster_changes
+  physicalType: table
+  description: >-
+    One row per roaster this build's public_roaster adds, removes or changes, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - {model: rpt_roasters_removed, values: {change: removed}}
+    - {model: rpt_roasters_added, values: {change: added}}
+    - {model: rpt_roasters_changed, values: {change: changed}}
+  properties:
+  - name: roaster_id
+    description: >-
+      The roaster.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: change
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What happened to it.
+    enum:
+    - value: added
+    - value: removed
+    - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
+  - name: reason
+- name: rpt_cells_removed
+  physicalName: rpt_cells_removed
+  physicalType: table
+  description: >-
+    One row per market cell of the release customers get now that this build's public_market_weekly lacks, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: rpt_previous_cells}
+  - {property: matching, value: [{model: public_market_weekly, 'on': {origin_country: origin_country, process: process}, rows: drop}]}
+  - property: joins
+    value:
+      now: {model: rpt_cell_coffees, 'on': {side: {value: current}, origin_country: origin_country, market_process: process}}
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case when now.contents is null then 'no_coffees_left' else 'unexplained' end
+- name: rpt_cells_added
+  physicalName: rpt_cells_added
+  physicalType: table
+  description: >-
+    One row per market cell of this build's public_market_weekly that the release customers get now lacks, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_market_weekly}
+  - {property: matching, value: [{model: rpt_previous_cells, 'on': {origin_country: origin_country, process: process}, rows: drop}]}
+  - property: joins
+    value:
+      before: {model: rpt_cell_coffees, 'on': {side: {value: previous}, origin_country: origin_country, market_process: process}}
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case when before.contents is null then 'new_cell' else 'unexplained' end
+- name: rpt_cells_changed
+  physicalName: rpt_cells_changed
+  physicalType: table
+  description: >-
+    One row per market cell of both releases that differs, with the reason: its qualifying coffees changed, or nothing shows why.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - {property: source, value: public_market_weekly}
+  - {property: matching, value: [{model: rpt_previous_cells, 'on': {origin_country: origin_country, process: process}, rows: keep}]}
+  - property: joins
+    value:
+      was: {model: rpt_previous_cells, 'on': {origin_country: origin_country, process: process}}
+      before: {model: rpt_cell_coffees, 'on': {side: {value: previous}, origin_country: origin_country, market_process: process}}
+      now: {model: rpt_cell_coffees, 'on': {side: {value: current}, origin_country: origin_country, market_process: process}}
+  - property: filter
+    value: >-
+      { 'coffees': coffees, 'roasters': roasters, 'in_stock': in_stock, 'median_price_per_100g':
+      median_price_per_100g, 'p10_price_per_100g': p10_price_per_100g, 'p90_price_per_100g':
+      p90_price_per_100g } is distinct from { 'coffees': was.coffees, 'roasters': was.roasters, 'in_stock':
+      was.in_stock, 'median_price_per_100g': was.median_price_per_100g, 'p10_price_per_100g':
+      was.p10_price_per_100g, 'p90_price_per_100g': was.p90_price_per_100g }
+  properties:
+  - name: origin_country
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: reason
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why, as far as the build can show (release_changes); unexplained otherwise.
+    customProperties:
+    - property: expression
+      value: >-
+        case when before.contents is distinct from now.contents then 'coffees_changed' else 'unexplained' end
+- name: rpt_cell_changes
+  physicalName: rpt_cell_changes
+  physicalType: table
+  description: >-
+    One row per market cell this build's public_market_weekly adds, removes or changes, with the reason.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - {model: rpt_cells_removed, values: {change: removed}}
+    - {model: rpt_cells_added, values: {change: added}}
+    - {model: rpt_cells_changed, values: {change: changed}}
+  properties:
+  - name: origin_country
+    description: >-
+      The cell's origin.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: process
+    description: >-
+      The cell's process.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: change
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What happened to it.
+    enum:
+    - value: added
+    - value: removed
+    - value: changed
+    quality:
+    - name: known_change
+      description: The value is one listed here. Only a warning, as this is a step of a report.
+      metric: invalidValues
+      mustBe: 0
+      dimension: conformity
+      severity: warning
+  - name: reason
+- name: rpt_row_changes
+  physicalName: rpt_row_changes
+  physicalType: table
+  description: >-
+    One row per row that this build's public tables add, remove or change, of all four together.
+  customProperties:
+  - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
+  - property: source
+    value:
+    - model: rpt_coffee_changes
+      values:
+        table_name: public_coffee
+      columns: {item: coffee_id}
+    - model: rpt_event_changes
+      values:
+        table_name: public_price_event
+        item: {expression: "concat_ws('|', coffee_id, variant_id, run_date, event)"}
+    - model: rpt_roaster_changes
+      values:
+        table_name: public_roaster
+      columns: {item: roaster_id}
+    - model: rpt_cell_changes
+      values:
+        table_name: public_market_weekly
+        item: {expression: "origin_country || '|' || process"}
+  properties:
+  - name: table_name
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The public table.
+  - name: item
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    description: >-
+      The row's key: coffee_id; coffee_id|variant_id|run_date|event; roaster_id; origin|process.
+  - name: change
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    description: >-
+      added, removed or changed.
+    enum:
+    - value: added
+    - value: removed
+    - value: changed
+  - name: reason
+- name: rpt_coffee_events
+  physicalName: rpt_coffee_events
+  physicalType: table
+  description: >-
+    One row per coffee with price events in this build's public_price_event, and how many.
+  customProperties:
+  - {property: reportOnly, value: 'a step of what the owner reads of a flag, and no served table reads it'}
+  - {property: source, value: public_price_event}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those events.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: rpt_previous_coffee_events
+  physicalName: rpt_previous_coffee_events
+  physicalType: table
+  description: >-
+    One row per coffee with price events in the public_price_event customers get now, and how many.
+  customProperties:
+  - {property: reportOnly, value: 'a step of what the owner reads of a flag, and no served table reads it'}
+  - {property: source, value: rpt_previous_events}
+  - {property: grain, value: [coffee_id]}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: events
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      Those events.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: rpt_flagged_products
+  physicalName: rpt_flagged_products
+  physicalType: table
+  description: >-
+    One row per flagged product: what the owner needs to decide about it on one page (mart_flags hands it on to each
+    flag of the product).
+  customProperties:
+  - {property: reportOnly, value: 'a step of what the owner reads of a flag, and no served table reads it'}
+  - {property: source, value: dec_catalog_candidates}
+  - {property: matching, value: [{model: dec_catalog_decided, 'on': {coffee_id: coffee_id}, rows: keep}]}
+  - property: joins
+    value:
+      decided: {model: dec_catalog_decided, 'on': {coffee_id: coffee_id}}
+      version: {model: int_product_inputs, 'on': {input_hash: input_hash}}
+      now: {model: public_coffee, 'on': {coffee_id: coffee_id}}
+      events_now: {model: rpt_coffee_events, 'on': {coffee_id: coffee_id}}
+      events_before: {model: rpt_previous_coffee_events, 'on': {coffee_id: coffee_id}}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: input_hash
+  - name: title
+  - name: product_type
+  - {name: evidence_hash, customProperties: [{property: from, value: decided.evidence_hash}]}
+  - {name: decision, customProperties: [{property: from, value: decided.decision}]}
+  - {name: classifier_is_coffee, customProperties: [{property: from, value: decided.classifier_is_coffee}]}
+  - {name: was_public, customProperties: [{property: from, value: decided.was_public}]}
+  - {name: ready_flags, customProperties: [{property: from, value: decided.ready_flags}]}
+  - {name: coverage_problem, customProperties: [{property: from, value: decided.coverage_problem}]}
+  - {name: supports_families, customProperties: [{property: from, value: decided.supports_families}]}
+  - {name: doubts, customProperties: [{property: from, value: decided.doubts}]}
+  - {name: restores, customProperties: [{property: from, value: decided.restores}]}
+  # This build's public row and events, else those of the release customers get now; one public in neither touches none.
+  - name: public_rows
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The public rows that its removal touches: its row in public_coffee and those in public_price_event.
+    customProperties:
+    - property: expression
+      value: >-
+        case when now.coffee_id is not null then 1 + coalesce(events_now.events, 0) when decided.was_public then
+        1 + coalesce(events_before.events, 0) else 0 end
+  - name: verdict_label
+  - name: classified_by
+  - name: reason
+  - name: url
+  - name: tags
+  - name: bag_sizes_g
+    logicalType: array
+    physicalType: integer[]
+    description: >-
+      Each variant's weight in grams, as sent.
+    items: {logicalType: integer}
+    customProperties:
+    - {property: expression, value: 'list_transform(variants, lambda v: v.grams)'}
+  - name: prices_usd
+    logicalType: array
+    physicalType: double[]
+    description: >-
+      Each variant's price in USD (null when the store states another currency).
+    items: {logicalType: number}
+    customProperties:
+    - {property: expression, value: 'list_transform(variants, lambda v: v.price_usd)'}
+  - name: description
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The description's text, first 2,000 characters.
+    customProperties:
+    - {property: expression, value: 'left(version.body_text, 2000)'}

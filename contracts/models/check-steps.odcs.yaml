@@ -1,0 +1,440 @@
+# The steps of the gate tests that compare rows with other rows: near_duplicate_roasters, price_per_100g_outliers and
+# public_values_have_open_provenance (dbt/tests). Each test reads these tables and holds no more than one query of its
+# own. They read marts and public tables, so they are ops tables: never served, never public.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-check-steps
+name: Coffee Data check steps
+version: 1.0.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: What three gate tests work out before they judge a build.
+  usage: 'Internal: read by those tests and by the steps after each other. No table here is served or public.'
+  limitations: A step of a check; its rows are made anew by each build. The columns may change with the tests that read them.
+customProperties:
+- {property: layer, value: ops}
+schema:
+- name: ops_title_keys
+  physicalName: ops_title_keys
+  physicalType: table
+  description: >-
+    One row per listed, non-wholesale coffee (dim_coffee.is_retail_current) with a title: the title in lower case with
+    anything but a-z0-9 as one space.
+  customProperties:
+  - {property: source, value: dim_coffee}
+  - {property: filter, value: is_retail_current and title is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+  - name: title_key
+    logicalType: string
+    physicalType: varchar
+    description: The title in the form two roasters' titles are compared in.
+    required: true
+    customProperties:
+    - {property: expression, value: "trim(regexp_replace(lower(title), '[^a-z0-9]+', ' ', 'g'))"}
+- name: ops_listed_titles
+  physicalName: ops_listed_titles
+  physicalType: table
+  description: >-
+    One row per roaster and title among the listed, non-wholesale coffees (ops_title_keys); a title with nothing left
+    is left out.
+  customProperties:
+  - {property: source, value: ops_title_keys}
+  - {property: filter, value: title_key <> ''}
+  - {property: grain, value: [roaster_id, title_key]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    customProperties:
+    - {property: keyMayBeEmpty, value: "every listed title counts, whatever names its roaster"}
+  - name: title_key
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+- name: ops_title_listings
+  physicalName: ops_title_listings
+  physicalType: table
+  description: >-
+    One row per title of ops_listed_titles: how many roasters list it.
+  customProperties:
+  - {property: source, value: ops_listed_titles}
+  - {property: grain, value: [title_key]}
+  properties:
+  - name: title_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roasters
+    logicalType: integer
+    physicalType: bigint
+    description: Roasters that list it.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: ops_roaster_titles
+  physicalName: ops_roaster_titles
+  physicalType: table
+  description: >-
+    One row per roaster of ops_listed_titles: how many titles it lists.
+  customProperties:
+  - {property: source, value: ops_listed_titles}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: keyMayBeEmpty, value: "every listed title counts, whatever names its roaster"}
+  - name: titles
+    logicalType: integer
+    physicalType: bigint
+    description: Titles it lists.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+- name: ops_shared_titles
+  physicalName: ops_shared_titles
+  physicalType: table
+  description: >-
+    One row per title and pair of roasters that both list it, roaster_a before roaster_b.
+  customProperties:
+  - {property: source, value: ops_listed_titles}
+  - {property: pairs, value: {other: {model: ops_listed_titles, 'on': {title_key: title_key}}}}
+  - {property: joins, value: {listed: {model: ops_title_listings, 'on': {title_key: title_key}}}}
+  - {property: filter, value: roaster_id < other.roaster_id}
+  properties:
+  - name: title_key
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_a
+    description: The one of the two whose id sorts first.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+    customProperties:
+    - {property: sourceField, value: roaster_id}
+  - name: roaster_b
+    description: The other one.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+    customProperties:
+    - {property: from, value: other.roaster_id}
+  - name: roasters
+    description: Roasters that list the title (ops_title_listings).
+    required: true
+    customProperties:
+    - {property: from, value: listed.roasters}
+- name: ops_priced_coffees
+  physicalName: ops_priced_coffees
+  physicalType: table
+  description: >-
+    One row per listed, non-wholesale coffee with a price per 100 g.
+  customProperties:
+  - {property: source, value: dim_coffee}
+  - {property: filter, value: is_retail_current and price_per_100g is not null}
+  properties:
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: roaster_id
+  - name: origin_country
+  - name: process
+  - name: price_per_100g
+  - name: lp
+    logicalType: number
+    physicalType: double
+    description: ln(price_per_100g), what is compared.
+    customProperties:
+    - {property: expression, value: ln(price_per_100g)}
+- name: ops_price_peers
+  physicalName: ops_price_peers
+  physicalType: table
+  description: >-
+    One row per priced coffee and group of coffees it can be compared with: its origin and process, its origin (any
+    process), and all of them. A coffee without an origin, or without a process, is in no group of that kind.
+  customProperties:
+  - property: source
+    value:
+    - model: ops_priced_coffees
+      filter: origin_country is not null and process is not null
+      columns: {peer_country: origin_country, peer_process: process}
+      values:
+        level: origin_process
+    - model: ops_priced_coffees
+      filter: origin_country is not null
+      columns: {peer_country: origin_country}
+      values:
+        level: origin
+        peer_process: null
+    - model: ops_priced_coffees
+      values:
+        level: all
+        peer_country: null
+        peer_process: null
+  properties:
+  - name: level
+    logicalType: string
+    physicalType: varchar
+    description: 'The kind of group: origin_process, origin or all.'
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: peer_country
+    description: The group's origin country; empty for all coffees.
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: the group of all coffees has none}
+  - name: peer_process
+    description: The group's process; empty unless the group is of one.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only a group of an origin and process has one}
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: lp
+- name: ops_price_centres
+  physicalName: ops_price_centres
+  physicalType: table
+  description: >-
+    One row per group of ops_price_peers: the median of ln(price per 100 g) over its coffees.
+  customProperties:
+  - {property: source, value: ops_price_peers}
+  - {property: grain, value: [level, peer_country, peer_process]}
+  properties:
+  - name: level
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: peer_country
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: the group of all coffees has none}
+  - name: peer_process
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only a group of an origin and process has one}
+  - name: m
+    logicalType: number
+    physicalType: double
+    description: The median.
+    customProperties:
+    - {property: measure, value: {median: lp}}
+- name: ops_price_deviations
+  physicalName: ops_price_deviations
+  physicalType: table
+  description: >-
+    One row per row of ops_price_peers: how far the coffee is from its group's median.
+  customProperties:
+  - {property: source, value: ops_price_peers}
+  - property: joins
+    value:
+      centre: {model: ops_price_centres, 'on': {level: level, peer_country: peer_country, peer_process: peer_process}}
+  properties:
+  - name: level
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: peer_country
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: the group of all coffees has none}
+  - name: peer_process
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only a group of an origin and process has one}
+  - name: coffee_id
+    primaryKey: true
+    primaryKeyPosition: 4
+    required: true
+  - name: m
+    customProperties:
+    - {property: from, value: centre.m}
+  - name: deviation
+    logicalType: number
+    physicalType: double
+    description: The distance of ln(price per 100 g) from the group's median.
+    customProperties:
+    - {property: expression, value: abs(lp - centre.m)}
+- name: ops_price_spreads
+  physicalName: ops_price_spreads
+  physicalType: table
+  description: >-
+    One row per group of ops_price_peers: its coffees, their median and their median absolute deviation from it.
+  customProperties:
+  - {property: source, value: ops_price_deviations}
+  - {property: grain, value: [level, peer_country, peer_process]}
+  properties:
+  - name: level
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: peer_country
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: the group of all coffees has none}
+  - name: peer_process
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: only a group of an origin and process has one}
+  - name: n
+    logicalType: integer
+    physicalType: bigint
+    description: Coffees in the group.
+    required: true
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: m
+    logicalType: number
+    physicalType: double
+    description: The group's median of ln(price per 100 g).
+    customProperties:
+    - {property: measure, value: {max: m}}
+  - name: mad
+    logicalType: number
+    physicalType: double
+    description: The median of the coffees' distances from that median.
+    customProperties:
+    - {property: measure, value: {median: deviation}}
+- name: ops_coffee_roasters
+  physicalName: ops_coffee_roasters
+  physicalType: table
+  description: >-
+    One row per roaster id, name and state that public_coffee publishes together.
+  customProperties:
+  - {property: source, value: public_coffee}
+  - {property: grain, value: [roaster_id, roaster_name, roaster_state]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_name
+    primaryKey: true
+    primaryKeyPosition: 2
+    customProperties:
+    - {property: keyMayBeEmpty, value: what is published is checked as it is}
+  - name: roaster_state
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: a state may be unknown}
+- name: ops_published_values
+  physicalName: ops_published_values
+  physicalType: table
+  description: >-
+    One row per public table and roaster id, name, city and state it publishes, as published.
+  customProperties:
+  - property: source
+    value:
+    - model: public_roaster
+      columns: {name: roaster_name, published_city: city, published_state: state}
+      values:
+        public_table: public_roaster
+    - model: ops_coffee_roasters
+      columns: {name: roaster_name, published_state: roaster_state}
+      values:
+        public_table: public_coffee
+        published_city: null
+  properties:
+  - name: public_table
+    logicalType: string
+    physicalType: varchar
+    description: The table that publishes it.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: name
+    description: The published name.
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: what is published is checked as it is}
+  - name: published_city
+    description: The published city; public_coffee publishes none.
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: a city may be unknown}
+  - name: published_state
+    description: The published state.
+    primaryKey: true
+    primaryKeyPosition: 5
+    customProperties:
+    - {property: keyMayBeEmpty, value: a state may be unknown}
+- name: ops_published_roasters
+  physicalName: ops_published_roasters
+  physicalType: table
+  description: >-
+    One row per public table and roaster id, name, city and state it publishes. name, city and state are what an open
+    source has to have given: a published city or state that is int_registry's cleaned one is the value it was cleaned
+    from (city_raw, state_raw).
+  customProperties:
+  - {property: source, value: ops_published_values}
+  - {property: joins, value: {cleaned: {model: int_registry, 'on': {roaster_id: roaster_id}}}}
+  properties:
+  - name: public_table
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: name
+    primaryKey: true
+    primaryKeyPosition: 3
+    customProperties:
+    - {property: keyMayBeEmpty, value: what is published is checked as it is}
+  - name: published_city
+    primaryKey: true
+    primaryKeyPosition: 4
+    customProperties:
+    - {property: keyMayBeEmpty, value: a city may be unknown}
+  - name: published_state
+    primaryKey: true
+    primaryKeyPosition: 5
+    customProperties:
+    - {property: keyMayBeEmpty, value: a state may be unknown}
+  - name: city
+    logicalType: string
+    physicalType: varchar
+    description: The city an open source has to have given.
+    customProperties:
+    - property: expression
+      value: case when published_city is not distinct from cleaned.city then cleaned.city_raw else published_city end
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: The state an open source has to have given.
+    customProperties:
+    - property: expression
+      value: case when published_state is not distinct from cleaned.state then cleaned.state_raw else published_state end

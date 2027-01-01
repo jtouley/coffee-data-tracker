@@ -1,33 +1,29 @@
 """Smoke, dbt (`make smoke`; CI's smoke job, part dbt). The recorded storefronts as a weekly run, through the path
 `coffeedata build` takes: every model, then every gate test, the build's record and release, then serving it. Every
-public_* table has rows, the public export records each file's sha256, and the contracts are what
-`make contracts` writes and valid ODCS/ODPS."""
+public_* table has rows, and the public export records each file's sha256."""
 
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import duckdb
 import pytest
-import yaml
 
-from coffeedata import cli, connectors, public, quality, raw_contracts
+from coffeedata import build as builds
+from coffeedata import cli, connectors, public, quality
 
 from .smoke import fixture_lake, require_dbt
-from .test_contracts import CONTRACTS, ROOT, _validator
 
-pytestmark = pytest.mark.smoke  # no module-wide dbt skip: the contracts test needs no dbt
+ROOT = Path(__file__).parent.parent
+pytestmark = pytest.mark.smoke  # no module-wide dbt skip: the last test here is about a missing dbt
 
 
 def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, monkeypatch, no_network):
     require_dbt()
-    target = tmp_path / "dbt-target"  # this test's own dbt artifacts, not the checkout's dbt/target
-    monkeypatch.setenv("DBT_TARGET_PATH", str(target))
-    monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path / "dbt-logs"))
-    monkeypatch.setattr(cli, "DBT_TARGET", target)
     monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
     week = connectors.week_of(cli._today())  # this week's run: fresh for latest_run_is_fresh
     counts = fixture_lake(lake, week)
@@ -35,6 +31,10 @@ def test_the_fixture_lake_builds_passes_the_gate_and_is_served(lake, tmp_path, m
 
     db = tmp_path / "coffee.duckdb"
     cli.main(["build", "--db", str(db), "--run-date", week])  # exits 1 if any gate test fails
+    target = tmp_path / "dbt-target"
+    target.mkdir()
+    made = builds.home(lake) / "builds" / quality.served(lake)["build_id"]
+    shutil.copyfile(made / "dbt" / "manifest.json", target / "manifest.json")
     _erd_is_this_build(target, db)
 
     # The build's record: it passed, and every gate test ran (none skipped by a crash between the two dbt steps).
@@ -113,10 +113,13 @@ def _erd_is_this_build(target: Path, db: Path) -> None:
     """docs/ERD*.md are dbterd's drawing of this build (scripts/erd.py): `dbt docs generate` writes the catalog of the
     relations just built beside the build's manifest, and the committed files must be what the generator makes from
     the two, twice over (deterministic). ERD_WRITE=1 (`make erd`) rewrites them instead."""
+    # dbt opens the file to write, and a build that is done can't be written.
+    own = target.parent / "catalog.duckdb"
+    shutil.copyfile(db, own)
     r = subprocess.run(
         ["dbt", "docs", "generate", "--no-compile", "--project-dir", "dbt", "--profiles-dir", "dbt",
          "--target-path", str(target)],
-        cwd=ROOT, env=os.environ | {"COFFEEDATA_DB": str(db)}, capture_output=True, text=True,
+        cwd=ROOT, env=os.environ | {"COVENANT_WAREHOUSE": str(own)}, capture_output=True, text=True,
     )  # fmt: skip
     assert r.returncode == 0, r.stdout[-3000:]
     spec = importlib.util.spec_from_file_location("erd", ROOT / "scripts" / "erd.py")
@@ -127,23 +130,6 @@ def _erd_is_this_build(target: Path, db: Path) -> None:
     assert erd.generate(ROOT, target) == erd.generate(ROOT, target)
     stale = erd.stale(ROOT, target, write=os.environ.get("ERD_WRITE") == "1")
     assert stale == [], f"{', '.join(stale)} stale: run `make erd`"
-
-
-def test_the_contracts_are_what_make_contracts_writes_and_valid():
-    for name in sorted(raw_contracts.CONTRACTS):
-        text = raw_contracts.path(name).read_text()
-        assert raw_contracts.render(raw_contracts.generate(name, yaml.safe_load(text)["version"])) == text, (
-            f"contracts/internal/{name}.odcs.yaml is stale: run make contracts"
-        )
-    odcs, odps = _validator("odcs-json-schema-v3.2.0.json"), _validator("odps-json-schema-v1.1.0.json")
-    for path in [
-        CONTRACTS / "public-catalog.odcs.yaml",
-        *sorted((CONTRACTS / "internal").glob("*.odcs.yaml")),
-    ]:
-        assert [e.message for e in odcs.iter_errors(yaml.safe_load(path.read_text()))] == [], path.name
-    assert [
-        e.message for e in odps.iter_errors(yaml.safe_load((CONTRACTS / "coffee-data.odps.yaml").read_text()))
-    ] == []
 
 
 def test_a_missing_dbt_fails_the_smoke_job_instead_of_skipping(tmp_path):

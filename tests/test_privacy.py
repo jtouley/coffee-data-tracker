@@ -262,12 +262,16 @@ def test_the_public_exports_and_the_site_never_name_ratings_or_answers():
 def test_every_exported_mart_built_from_personal_data_is_erased():
     # Review S5: a rec mart PR 3 exports to marts/ must be rewritten by delete-user too. (The facts-only guardrail's
     # new columns, slate_id, interest and picked, and a manifest-based descendant check come with those models.)
-    from coffeedata import cli
+    import yaml
 
     personal = ("shots", "bags", "equipment", "photos", *RECS_TABLES)
     built = recs_descendants(dbt_models(), personal)
     assert {"fct_shot", "mart_bag"} <= built  # the check sees the marts it already knows
-    assert {m for m in cli.MARTS if m in built} <= set(erase.MARTS)
+    # Every table covenant.yaml writes under marts/, whatever it is written with.
+    copies = yaml.safe_load(Path("covenant.yaml").read_text())["remote"]["datasets"]["coffee-data"]["exports"]
+    exported = {t.removeprefix("main.") for c in copies for t in c.get("tables", [])}
+    assert {"fct_shot", "dim_coffee"} <= exported
+    assert {m for m in exported if m in built} <= set(erase.MARTS)
     assert set(erase.RECS_MARTS) <= set(erase.MARTS)
 
 

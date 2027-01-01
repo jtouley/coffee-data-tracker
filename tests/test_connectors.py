@@ -88,7 +88,9 @@ def test_merged_partitions_build_the_same_marts_as_one_ingest(tmp_path, monkeypa
     assert len(list((merged.root / "job_manifests").glob(f"run_date={WEEK}/*.parquet"))) == 1
     # Merging again adds nothing (no duplicate rows).
     assert connectors.merge(merged, WEEK)["written"] == {}
-    a, b = _marts(build(direct, tmp_path / "a")), _marts(build(merged, tmp_path / "b"))
+    sel = ("+fct_price_event", "+dim_coffee", "+run_completeness")
+    a = _marts(build(direct, tmp_path / "a", select=sel, tests=False))
+    b = _marts(build(merged, tmp_path / "b", select=sel, tests=False))
     assert a == b and a["events"]
 
 
@@ -159,7 +161,7 @@ def test_past_the_deadline_roasters_are_left_unattempted(lake):
 
 def test_enrichment_candidates_come_from_raw_with_the_builds_rules(tmp_path, monkeypatch):
     """ELT: the crawl writes no enrichment rows; the post-load job decides from raw snapshots and bodies as
-    stg_products does (a coffee whose rule attributes are incomplete), and waits for the week's merge."""
+    int_products does (a coffee whose rule attributes are incomplete), and waits for the week's merge."""
     from coffeedata import enrich, extract
 
     monkeypatch.setattr(extract, "llm_enabled", lambda: False)

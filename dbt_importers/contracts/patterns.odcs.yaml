@@ -1,0 +1,353 @@
+# Written for covenant (contracts.md): the vocabulary's named patterns and lists, one row.
+apiVersion: v3.2.0
+kind: DataContract
+id: importers-patterns
+name: 'Importers: the named patterns'
+version: 1.1.0
+status: active
+domain: coffee
+tags:
+- internal
+- importers
+description:
+  purpose: the vocabulary's named patterns and lists, one row.
+  usage: 'Private: the importers project''s own database (build/importers.duckdb); never published.'
+  limitations: Derived anew from raw by each build. The rules' values are not evaluated yet (CLAUDE.md, evaluation).
+customProperties:
+- property: layer
+  value: intermediate
+schema:
+- name: int_importer_patterns
+  physicalName: int_importer_patterns
+  physicalType: table
+  description: 'One row: each named pattern and list of the vocabulary (stg_importer_vocab), looked up here alone.'
+  customProperties:
+  - property: source
+    value: stg_importer_vocab
+  - property: grain
+    value: []
+  properties:
+  - name: decaf_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern decaf (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: decaf}}}
+  - name: honey_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern honey (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: honey}}}
+  - name: varietal_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern varietal (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: varietal}}}
+  - name: altitude_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern altitude (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: altitude}}}
+  - name: harvest_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern harvest (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: harvest}}}
+  - name: packaging_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern packaging (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: packaging}}}
+  - name: placeholder_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern placeholder (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: placeholder}}}
+  - name: other_certs_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern other_certs (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: other_certs}}}
+  - name: country_lead_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern country_lead (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: country_lead}}}
+  - name: country_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern country (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: country}}}
+  - name: region_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern region (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: region}}}
+  - name: blend_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern blend (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: blend}}}
+  - name: farm_word_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern farm_word (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: farm_word}}}
+  - name: grade_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern grade (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: grade}}}
+  - name: screen_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern screen (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: screen}}}
+  - name: royal_part_break_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_part_break (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_part_break}}}
+  - name: royal_title_parts_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_title_parts (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_title_parts}}}
+  - name: royal_lot_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_lot (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_lot}}}
+  - name: royal_year_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_year (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_year}}}
+  - name: royal_warehouse_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_warehouse (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_warehouse}}}
+  - name: royal_not_a_name_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_not_a_name (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_not_a_name}}}
+  - name: royal_negated_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_negated (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_negated}}}
+  - name: royal_decaf_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_decaf (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_decaf}}}
+  - name: royal_honey_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_honey (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_honey}}}
+  - name: royal_variety_filler_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_variety_filler (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_variety_filler}}}
+  - name: royal_altitude_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_altitude (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_altitude}}}
+  - name: royal_harvest_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_harvest (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_harvest}}}
+  - name: royal_cert_negated_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_cert_negated (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_cert_negated}}}
+  - name: royal_fto_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_fto (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_fto}}}
+  - name: royal_cert_filler_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's pattern royal_cert_filler (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: pattern, term: royal_cert_filler}}}
+  - name: anaerobic_process_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's process anaerobic (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: process, term: anaerobic}}}
+  - name: honey_process_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's process honey (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: process, term: honey}}}
+  - name: natural_process_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's process natural (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: process, term: natural}}}
+  - name: washed_process_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's process washed (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: process, term: washed}}}
+  - name: micromill_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's grower_type micromill (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: grower_type, term: micromill}}}
+  - name: washing_station_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's grower_type washing_station (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: grower_type, term: washing_station}}}
+  - name: cooperative_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's grower_type cooperative (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: grower_type, term: cooperative}}}
+  - name: farm_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's grower_type farm (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: grower_type, term: farm}}}
+  - name: organic_yes_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification organic (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: certification, term: organic}}}
+  - name: fair_trade_yes_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification fair_trade (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: certification, term: fair_trade}}}
+  - name: rainforest_alliance_yes_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification rainforest_alliance (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: certification, term: rainforest_alliance}}}
+  - name: organic_no_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification organic (value2).
+    customProperties:
+    - {property: measure, value: {max: value2, where: {kind: certification, term: organic}}}
+  - name: fair_trade_no_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification fair_trade (value2).
+    customProperties:
+    - {property: measure, value: {max: value2, where: {kind: certification, term: fair_trade}}}
+  - name: rainforest_alliance_no_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's certification rainforest_alliance (value2).
+    customProperties:
+    - {property: measure, value: {max: value2, where: {kind: certification, term: rainforest_alliance}}}
+  - name: royal_organic_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's royal_certification organic (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: royal_certification, term: organic}}}
+  - name: royal_fair_trade_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's royal_certification fair_trade (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: royal_certification, term: fair_trade}}}
+  - name: royal_rainforest_alliance_re
+    logicalType: string
+    physicalType: VARCHAR
+    description: The vocabulary's royal_certification rainforest_alliance (value).
+    customProperties:
+    - {property: measure, value: {max: value, where: {kind: royal_certification, term: rainforest_alliance}}}
+  - name: country_of
+    logicalType: object
+    physicalType: MAP(VARCHAR, VARCHAR)
+    description: The country of each country name and alias.
+    customProperties:
+    - property: expression
+      value: 'map_from_entries(list({ ''key'': term, ''value'': value } order by kind, term) filter (where kind = ''country''))'
+  - name: region_of
+    logicalType: object
+    physicalType: MAP(VARCHAR, VARCHAR)
+    description: The country of each region of one country.
+    customProperties:
+    - property: expression
+      value: 'map_from_entries(list({ ''key'': term, ''value'': value } order by kind, term) filter (where kind = ''region''))'
+  - name: variety_of
+    logicalType: object
+    physicalType: MAP(VARCHAR, VARCHAR)
+    description: The catalog's spelling of each variety, by its key.
+    customProperties:
+    - property: expression
+      value: 'map_from_entries(list({ ''key'': term, ''value'': value } order by kind, term) filter (where kind = ''varietal''))'
+  - name: country_names
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The catalog's countries and aliases.
+    customProperties:
+    - property: expression
+      value: list(term order by kind, term) filter (where kind = 'country_name')
+  - name: alias_names
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: Those that are aliases, in lower case.
+    customProperties:
+    - property: expression
+      value: list(lower(term) order by kind, term) filter (where kind = 'country_name' and value2 = 'alias')
+  - name: title_place_ok
+    logicalType: array
+    physicalType: VARCHAR[]
+    description: The aliases that mean one place in a title or a name.
+    customProperties:
+    - property: expression
+      value: list(term order by kind, term) filter (where kind = 'title_place_ok')

@@ -8,6 +8,7 @@
     {%- if not loop.last %} union all{% endif %}
     {%- endfor %}
     {%- if not claims %}
+    {{ covenant_judges_if('false', 'no claim of the listing was read (coverage_claims)') }}
     select null::varchar as source, null::varchar as metric, null::double as claimed, null::varchar as text
     where false
     {%- endif %}

@@ -1,8 +1,8 @@
 # Roaster locations: state and city
 
-A roaster's `state` and `city` are cleaned once, in `stg_registry`, before anything serves them (dim_roaster,
+A roaster's `state` and `city` are cleaned once, in `int_registry`, before anything serves them (dim_roaster,
 public_roaster, public_coffee.roaster_state, the site's State filter, city labels and search, the app). The picks
-stay in `stg_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
+stay in `int_registry` as `state_raw` and `city_raw`, with `city_match` saying how each city was cleaned.
 
 ## The rule
 
@@ -11,12 +11,13 @@ stay in `stg_registry` as `state_raw` and `city_raw`, with `city_match` saying h
   now writes the code itself (`discover.usps_state`); the lake's older records keep Overture's form and the macro
   reads them. A roaster outside the US keeps its value as written (the seven in the 2026-12-14 lake all carry a US
   place's `US-XX` under a hand-checked seed country); the public tables leave them out.
-- **city** (macro `clean_cities`, dbt/macros/clean_city.sql):
+- **city** (`int_city_tidied`, `int_city_exact`, `int_city_candidates` and `int_city_fuzzy`, then `int_registry`; key:
+  macro `city_key`):
   1. tidy, always: trim, collapse inner whitespace, strip a trailing `, USA` and a trailing state (the roaster's own
      state's code or name: `Detroit, MI`, `Detroit MI`, `Detroit, Michigan`), title-case a value written all in
      capitals or all in lower case, read `St ` as `St. `; empty text is null;
   2. exact: the key (lower case, accents and punctuation dropped, Saint/Mount/Fort as St/Mt/Ft, spaces dropped)
-     equals exactly one place in the roaster's state in the Census Gazetteer (seeds/us_places.csv): that place's
+     equals exactly one place in the roaster's state in the Census Gazetteer (config/seeds/us_places.csv): that place's
      spelling, unless the tidied value carries letters the Gazetteer's lacks (Kapaʻa stays Kapaʻa);
   3. otherwise the tidied value (abstain). Never matched against another state; no state, no match.
 
@@ -28,9 +29,9 @@ the repo) and `us_places` (Census Bureau 2024 Gazetteer places, public domain; s
 
 ## Gates (error severity)
 
-- `tests/public_states_are_usps.sql`: a US roaster's `public_roaster.state` and `public_coffee.roaster_state` are null
-  or a USPS code (`^[A-Z]{2}$` and in `usps_states`).
-- `tests/roaster_countries_are_iso.sql`: every `dim_roaster.country` is an ISO 3166-1 alpha-2 code.
+- `public_roaster.state` and `public_coffee.roaster_state`'s reference to `usps_states`: every published state is null
+  or a USPS code.
+- `dim_roaster.country`'s reference to `iso_3166_1`: every `dim_roaster.country` is an ISO 3166-1 alpha-2 code.
 - `tests/public_cities_are_clean.sql`: a published city has no leading or trailing whitespace, no double space and
   no trailing state code.
 

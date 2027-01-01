@@ -58,6 +58,7 @@ current state is computed:
 | `releases/run_date=…/build=…/ops/<table>.parquet` | build | the build's ops tables, for the owner: `run_completeness` (each roaster the run should have tried), `release_changes` (each row the public tables changed, and why) and `product_decisions` (every product, coffee or not, with the build's decision, what decided and why). Every row carries its `build_id`. Never served, exported or public; contract `contracts/internal/ops.odcs.yaml` |
 | `serving_log/serve_id=….parquet` | build, rollback | one row per serve, rollback or re-export (`action` `serve`, `rollback` or `reexport`: `rollback --to served`, the served release again): build, run, time, reason, actor and the release it replaced (`marts/release.parquet` holds only the current one) |
 | `marts/*.parquet` | build | derived, and replaced each run |
+| `builds/LATEST`, `builds/serving_log.jsonl`, `builds/runs.jsonl`, `builds/build-…/` | build, rollback | [covenant](https://github.com/jtouley/covenant)'s own record: the build in use, every move, every run, and each served build's manifest and tables. A job brings the build in use from here before it builds |
 
 The diagnostics, manifests, payload hashes, build environment and serving log are operational metadata: they
 stay in the lake and the build records and never reach a served mart or a public table. Files written before a
@@ -77,9 +78,11 @@ week, each lot word for word (every cell of its row and its URL), as the roaster
 text. No prices, page HTML or images. The stated fields and our normalized values are derived from raw by a private
 dbt project of its own, `dbt_importers/` (`coffeedata importer-build`): staging unnests each lot's cells, and
 intermediate models apply the rules (SQL over the vocabulary in `importer_rules.py`, `extract.py` and `origins.py`,
-handed to dbt by a Python model; dbt unit tests in `dbt_importers/models/unit_tests.yml`) into `importer_offers`. It
+handed to dbt as a list that `make contracts` writes from them; unit cases in `tests/importer_rules.yml`) into `importer_offers`. It
 builds into its own database file, only ever the checkout's `build/importers.duckdb`, which the main build, the release, the site, the
-exports, the contracts and the MCP server never open (`tests/test_importers.py`). Each build re-derives the whole
+exports, the contracts and the MCP server never open (`tests/test_importers.py`). covenant makes the build, as a
+project of its own (`dbt_importers/covenant.yaml`, `src/coffeedata/private_build.py`), as it does the usage reports'
+([`docs/usage/README.md`](usage/README.md)). Each build re-derives the whole
 history from raw, so a better rule applies to every week. After each weekly snapshot that passes, the workflow's `build` job runs
 `coffeedata importer-build --publish` and keeps the latest build's `importer_offers` in the same private dataset, as
 one file replaced at each build (`derived/importer_offers.parquet`), never read back by the build. dbt's output stays
@@ -104,13 +107,13 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
 `YYYY-MM-DD`); the next weekly run stores the thinned listing, and the value expires by itself a week later.
 
 - **Re-running a week is safe.** Only roasters without a successful fetch that week are fetched again, and
-  `stg_runs` keeps only the latest successful batch per roaster and week (checked in `tests/test_dbt.py`).
+  `int_runs` keeps only the latest successful batch per roaster and week (checked in `tests/test_dbt.py`).
 - **A site being down never looks like a delisting.** A failed fetch is recorded with no products, and price events
   compare consecutive *successful* fetches. A store with no product read for 4 crawled weeks (`unread_delist_weeks`)
   has nothing listed or in stock any more, with no removal events: nobody saw them removed. It is listed again by its
   next week that counts.
 - **Neither does a broken catalog.** A fetch can succeed and still be wrong (a store that cut its listing short, an
-  adapter bug). `stg_run_quality` holds a roaster-week out of history, like an outage, when its product count falls
+  adapter bug). `int_run_quality` holds a roaster-week out of history, like an outage, when its product count falls
   below half the median of its previous 4 weeks. The build warns (`suspect_runs_need_review`); review it, then
   `coffeedata override --roaster … --run-date … --action accept|reject --reason …`. `--action use_batch --batch …`
   pins which of a week's batches counts. Overrides are appended, so the history of every call is kept.
@@ -150,7 +153,7 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
     `release_changes_explained` (all warn only, measured in `eval/dq`): one catalog listed under two roaster_ids; a
     price per 100 g far from coffees of the same origin and process (robust z of its log, below −3 or above 6);
     totals that two public tables state separately (roaster counts and the listed total; a price event's roaster
-    against its coffee's is an error of its own, `public_price_event_roaster_is_its_coffees`); and every row this build adds, removes or
+    against its coffee's is an error of its own, the foreign key (`coffee_id`, `roaster_id`) to `public_coffee`); and every row this build adds, removes or
     changes against the served release with a reason (`release_changes`, run after the gate as a report so it
     can never fail a build; the build prints the counts per reason as `release notes:` and records them in
     `builds` as `kind = 'release_change'`);
@@ -168,19 +171,28 @@ set the repository variable `ROYAL_ACCEPT_DROP_WEEK` to the value the failure na
   - `public_tables_invariants`: rules the public tables hold by construction (in `public_market_weekly` p10 ≤
     median ≤ p90, `in_stock` ≤ `coffees` and `roasters` ≤ `coffees`; `first_seen` ≤ `last_seen`; a `price` event's
     prices differ; a `new` event has no previous price), so a row breaking one is a bug in the SQL;
-  - `run_manifest_mode_values`: every run manifest's `mode` is `full`, `sample`, `only` or `retry_failed`
+  - the contract's `enum` on `run_manifests.mode`: every run manifest's `mode` is `full`, `sample`, `only` or `retry_failed`
     (`run_completeness` takes the expected set from the full ones);
   - `coverage_claims_match_build`: the coverage numbers we publish (`marketplace/LISTING.md`'s coverage-claims
     comment, one `metric: text` line per number) are within 15% (`claim_tolerance`) of this build's
     `mart_build_profile`. It only warns, and `coffeedata build` prints the file and line to update, with the
     build's number rounded for the copy;
-    `coverage_claims_name_metrics` fails the build if a claim names a metric the profile doesn't have;
+    `coverage_claims_name_metrics` fails the build if a claim names a metric the profile doesn't have, and holds one
+    for which no claim could be read;
   - the facts-only guardrail and the enforced dbt contracts on the public tables.
 
+  [covenant](https://github.com/jtouley/covenant) makes the build (`src/coffeedata/build.py`, `covenant.yaml`). It
+  lays out the lake's files as they are at one revision, runs dbt over them, and holds the result to the tests and to
+  the contracts' rules, which it checks itself in the finished tables. A build's id is made from what went into it
+  (`build-` and a hash of the files, the code, the packages and dbt's variables), so the same inputs are the same
+  build and never a second release.
+
   Every build appends its record to `builds/` (each dbt node's checksum and test result, metrics, manifest and
-  run results) and writes its release to `releases/`, passing or not. A passing release replaces `marts/`, the
-  public export and the site. A failing one leaves the served release in place (the automatic rollback) and the
-  weekly job ends red. `coffeedata rollback [--to BUILD]`, or the weekly workflow's `rollback_to` input, serves an
+  run results) and writes its release to `releases/`, passing or not (`src/coffeedata/releases.py`). A passing release
+  replaces `marts/`, the public export and the site. A failing one leaves the served release in place (the automatic
+  rollback) and the weekly job ends red. So does one that passed and is **held**: more rows of a served table went or
+  changed than its contract allows (`mayLose`, `mayChange`). The log names the rows and the command that serves it
+  after all (RUNBOOK §5.1 b.3). `coffeedata rollback [--to BUILD]`, or the weekly workflow's `rollback_to` input, serves an
   earlier passing release. `coffeedata build-diff [--old ID --new ID]` compares two builds: changed models, test
   results, row counts, metrics and the coffees added, delisted or out of stock; by default the latest build
   against the last passing one before it. `coffeedata build-hashes [ID] [--against ID] [--verify]` prints a
@@ -229,30 +241,37 @@ export of a build without release ids (a plain `dbt build`) is not tagged.
 The tables are a data product with a contract, in the Bitol open standards:
 [`contracts/coffee-data.odps.yaml`](../contracts/coffee-data.odps.yaml) (ODPS v1.1.0) describes the product and its
 output port, and [`contracts/public-catalog.odcs.yaml`](../contracts/public-catalog.odcs.yaml) (ODCS v3.2.0) defines
-the four tables: columns and types, keys, required columns, allowed values, quality rules and SLAs (weekly, at most
-8 days old, a 4-week rollback window). The contract is the definition and dbt enforces it: `tests/test_contracts.py`
-validates both files against Bitol's JSON schemas and fails if dbt's enforced contracts, tests or thresholds
-disagree with the contract. So a change to a public table starts in the contract. The contract also carries
-context for AI agents (instructions, constraints, canonical questions and synonyms), so an assistant reading the
-tables knows they are weekly, not live, and what not to claim.
+the four tables: columns and types, keys, required columns, allowed values, quality rules and SLAs (weekly, at most 8
+days old, a 4-week rollback window). The contract is the definition and dbt enforces it:
+[covenant](https://github.com/jtouley/covenant) validates both files against Bitol's JSON schemas and writes dbt's
+contracts and tests of these tables, and `tests/test_contracts.py` holds dbt's thresholds to the contract's. So a
+change to a public table starts in the contract. The contract also carries context for AI agents (instructions,
+constraints, canonical questions and synonyms), so an assistant reading the tables knows they are weekly, not live,
+and what not to claim.
 
-The pipeline's internal contracts (raw, manifest, enrichment and ops) are ODCS too, in
-[`contracts/internal/`](../contracts/internal/), generated by `make contracts`: columns and types from `lake.SCHEMAS`,
-descriptions and quality rules from `src/coffeedata/contract_docs.py`. They are not published;
-`tests/test_raw_contracts.py` fails when they drift from the code. A change to names, types, required or enums needs
-a new version (`python -m coffeedata.raw_contracts --write <name> <version>`); `make contracts` refuses it at the
-old one, and writes a description-only change at the same version.
+The other tables a build makes have contracts too, in [`contracts/models/`](../contracts/models/): the marts a
+release holds beside the public tables, a person's own rows, and the owner's reports about a build.
+[`contracts/coffee-data-internal.odps.yaml`](../contracts/coffee-data-internal.odps.yaml) is the product the site and
+the app read. None of these is published ([dbt/CONVENTION.md](dbt/CONVENTION.md#6-contracts)).
 
-The data model as an entity-relationship diagram is [ERD.md](ERD.md) (the public tables, the marts they come from
-and the snapshots' nested variants) and [ERD-internal.md](ERD-internal.md) (every other model, by layer).
-[dbterd](https://github.com/datnguye/dbterd) (a pinned dev dependency) draws both from the manifest and catalog of
-the fixture build: each column and its type is the relation dbt built, and an edge is a `relationships` test, so a
-join without one isn't drawn and is listed instead. `scripts/erd.py` adds the keys (grain tests, contract primary
-keys, unique columns), each edge's severity, the nested structs and the prose (grains, derived keys, invariants).
-Contracts are enforced at the public edge (the public tables, under the ODCS contract) and on the base models; the
-marts have none, so the types the diagram shows for them are the build's, read again on every check, not a
-contract's promise. `make erd` rewrites the files; the smoke dbt test (`make smoke`, `make check-dbt`, CI's smoke
-(dbt) part) runs `dbt docs generate` after its build and fails while they are stale.
+The pipeline's internal contracts (raw, manifest, enrichment, ops and the others in
+[`contracts/internal/`](../contracts/internal/)) are ODCS too: the tables one service writes and another reads.
+They are not published. `covenant check` holds their columns and types to `lake.SCHEMAS`, and
+`tests/test_raw_contracts.py` holds the writers to them.
+
+A change to any contract needs a new version (`covenant lint versions` says which), then `make contracts`, which
+rewrites dbt's files and `contracts/facts.json`. That file says what every contract says, for code that runs without
+covenant: the site's dataset description, the Snowflake listing's dictionary and the diagrams.
+
+The data model as an entity-relationship diagram is [ERD.md](ERD.md) (the public tables, the marts they come from and
+the snapshots' nested variants) and [ERD-internal.md](ERD-internal.md) (every other model, by layer).
+[dbterd](https://github.com/datnguye/dbterd) (a pinned dev dependency) draws both from the manifest and catalog of the
+fixture build: each column and its type is the relation dbt built, and an edge is a `relationships` test, so a join
+without one isn't drawn and is listed instead. `scripts/erd.py` adds the keys (from the contracts, grain tests and
+unique columns), each edge's severity, the nested structs and the prose (grains, derived keys, invariants). dbt
+enforces a contract on the base models and on every table it draws from the marts on. `make erd` rewrites the files;
+the smoke dbt test (`make smoke`, `make check-dbt`, CI's smoke (dbt) part) runs `dbt docs generate` after its build
+and fails while they are stale.
 
 ## Scraping etiquette
 
@@ -275,6 +294,7 @@ contract's promise. `make erd` rewrites the files; the smoke dbt test (`make smo
   60 seconds (`10s` reads as 10), and the cap is recorded in `fetches.crawl_delays`. A host's Crawl-delay is never waited out past the crawl's deadline.
 - Only what a shopper can see is stored, and every coffee links back to its roaster.
 - Roasters who want to be left out can open an issue. The owner records the opt-out with the "Exclude this
-  roaster" box on the "Add a roaster" form, and the site is never fetched again.
+  roaster" box on the "Add a roaster" form, and the site is never fetched again
+  ([the steps](ingestion/RUNBOOK.md#58-a-roaster-opts-out)).
 - By design, the project doesn't use directories whose terms forbid scraping, sources whose terms forbid storing
   their data, or sites that block bots.

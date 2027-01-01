@@ -9,15 +9,20 @@ from __future__ import annotations
 
 import argparse
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
+import duckdb
 import httpx
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import respx
 
-from coffeedata import cli, control, quality, raw_contracts, screen, screen_rules
+from coffeedata import cli, control, quality, screen, screen_rules
 from coffeedata.http import USER_AGENT, DeadlineReached
 from coffeedata.lake import SCHEMAS, Lake
+
+from .lakehelp import contracted
 
 ROBOTS_OK = httpx.Response(200, text="User-agent: *\nAllow: /\n")
 SHOPIFY_HOME = (
@@ -63,6 +68,27 @@ class Web:
         if isinstance(got, Exception):
             raise got
         return got
+
+
+AT = datetime(2026, 12, 2, 7, 30, tzinfo=UTC)
+
+
+def dues(*screens: tuple[str, datetime, str, str | None], ids: list[str] | None = None) -> dict[str, date]:
+    """Each place's next_due as the job asks for it (screen.next_due), after these screens of (place, time, status,
+    refusal); `ids` names them where one is written twice."""
+    con = duckdb.connect()
+    made = [
+        {"run_date": at.date(), "batch_id": "b", "screen_id": ids[i] if ids else f"s{i}", "screened_at": at,
+         "roaster_id": rid, "status": status, "refusal": refusal}
+        for i, (rid, at, status, refusal) in enumerate(screens)
+    ]  # fmt: skip
+    con.register("made", pa.Table.from_pylist(made, schema=SCHEMAS["screens"]))
+    return screen.next_due(SimpleNamespace(scan=lambda table: "made"), con)
+
+
+def waits(status: str, refusal: str | None) -> int:
+    """How many days a place's first screen, with this answer, is left alone."""
+    return (dues(("a.com", AT, status, refusal))["a.com"] - AT.date()).days
 
 
 def fast_client(**kw) -> screen.ScreenClient:
@@ -327,7 +353,7 @@ def test_a_plain_5xx_on_the_catalog_api_is_not_a_refusal(code):
     assert (row["status"], row["platform"], row["refusal"], len(products)) == ("ok", "woocommerce", None, 1)
     (row, products), _ = one(routes)  # the Store API answers 404: nothing read
     assert (row["status"], row["refusal"], row["http_status"], products) == (f"http_{code}", None, code, [])
-    assert screen_rules.transient(row["status"], row["refusal"])
+    assert waits(row["status"], row["refusal"]) == 28
 
 
 def test_a_plain_5xx_on_the_home_page_still_asks_www_and_is_never_a_dead_site():
@@ -340,7 +366,7 @@ def test_a_plain_5xx_on_the_home_page_still_asks_www_and_is_never_a_dead_site():
     (row, _), _ = one(routes | {"a.com/": httpx.Response(502), "www.a.com/": httpx.Response(502)})
     # transient, not dropped
     assert (row["status"], row["refusal"], row["http_status"]) == ("http_502", None, 502)
-    assert screen_rules.transient(row["status"], row["refusal"])
+    assert waits(row["status"], row["refusal"]) == 28
 
 
 def test_a_5xx_asking_us_to_wait_on_the_home_page_is_a_pause():
@@ -350,7 +376,7 @@ def test_a_5xx_asking_us_to_wait_on_the_home_page_is_a_pause():
     (row, _), asked = one(routes)
     assert asked == ["a.com/robots.txt", "a.com/"]  # never www after it
     assert (row["status"], row["http_status"]) == ("pause_503", 503)
-    assert screen_rules.transient(row["status"], row["refusal"])  # asked again after 28 days
+    assert waits(row["status"], row["refusal"]) == 28  # asked again after 28 days
 
 
 def test_a_pause_on_the_home_page_is_never_asked_again_at_www():
@@ -400,7 +426,7 @@ def test_a_screen_never_sends_a_seventh_request():
     assert len(asked) == screen.MAX_REQUESTS == 6
     # no answer about the site, not a dead one: not screened, and asked again after the transient wait
     assert (row["requests"], row["status"], products) == (6, "budget_spent", [])
-    assert screen_rules.transient(row["status"], row["refusal"])
+    assert waits(row["status"], row["refusal"]) == 28
 
 
 def test_the_cap_counts_retries_and_keeps_what_was_read(monkeypatch):
@@ -455,7 +481,7 @@ def test_an_odd_site_is_its_own_row_never_the_runs_error():
     )
     # our own failure is no answer about the site: transient, never `unreachable` (a dead site, dropped for 180 days)
     assert (row["status"], products) == ("error", [])
-    assert screen_rules.transient(row["status"], row["refusal"])
+    assert waits(row["status"], row["refusal"]) == 28
 
 
 def test_a_home_page_that_times_out_is_not_a_dead_site():
@@ -464,9 +490,7 @@ def test_a_home_page_that_times_out_is_not_a_dead_site():
     routes |= {"a.com/": slow, "www.a.com/": slow}
     (row, _), _ = one(routes)
     assert (row["status"], row["refusal"]) == ("timeout", None)
-    assert screen_rules.transient(row["status"], row["refusal"])
-    at = datetime(2026, 12, 2, 7, tzinfo=UTC)
-    assert screen_rules.next_due(at, row["status"], row["refusal"]) == date(2026, 12, 30)  # 28 days, not 180
+    assert waits(row["status"], row["refusal"]) == 28
     home = screen_rules.home_signals("", "a.com", screen_rules.KnownRoasters([]))
     assert screen_rules.tier(screen_rules.features(row, [], home))[0] == "not_screened"  # never dropped
 
@@ -479,8 +503,6 @@ def test_a_product_that_does_not_parse_is_left_out_not_the_screen():
 
 
 # --- re-screen windows (section 3.5) --------------------------------------------------------------------------------
-
-AT = datetime(2026, 12, 2, 7, 30, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -502,21 +524,22 @@ AT = datetime(2026, 12, 2, 7, 30, tzinfo=UTC)
     ],
 )
 def test_next_due_holds_the_design_table(status, refusal, tries, days):
-    for tier in (None, "suggested", "review", "dropped", "not_screened"):
-        assert screen_rules.next_due(AT, status, refusal, tier, tries) == AT.date() + timedelta(days=days)
+    before = [("a.com", AT - timedelta(days=30 * n), "http_503", None) for n in range(tries - 1, 0, -1)]
+    assert dues(*before, ("a.com", AT, status, refusal)) == {"a.com": AT.date() + timedelta(days=days)}
 
 
-def test_last_screens_counts_transient_screens_in_a_row():
+def test_only_tries_in_a_row_count_and_a_screen_written_twice_is_one():
     d = lambda n: AT + timedelta(days=n)  # noqa: E731
-    rows = [("a.com", d(0), "http_503", None), ("a.com", d(28), "robots_unavailable", None),
-            ("b.com", d(0), "http_503", None), ("b.com", d(28), "ok", None),
-            ("c.com", d(0), "ok", None), ("c.com", d(180), "http_503", None)]  # fmt: skip
-    last = screen.last_screens(rows)
-    assert {k: (v["status"], v["tries"]) for k, v in last.items()} == {
-        "a.com": ("robots_unavailable", 2), "b.com": ("ok", 1), "c.com": ("http_503", 1)}  # fmt: skip
-
-
-# --- selection (section 2.3) ----------------------------------------------------------------------------------------
+    late = lambda n: d(n).date()  # noqa: E731
+    assert dues(("a.com", d(0), "http_503", None), ("a.com", d(28), "robots_unavailable", None),
+                ("b.com", d(0), "http_503", None), ("b.com", d(28), "ok", None),
+                ("c.com", d(0), "http_503", None), ("c.com", d(28), "ok", None), ("c.com", d(208), "http_503", None),
+    ) == {"a.com": late(208), "b.com": late(208), "c.com": late(236)}  # fmt: skip
+    # the last by time, whatever the order of the rows
+    assert dues(("a.com", d(28), "ok", None), ("a.com", d(0), "http_503", None)) == {"a.com": late(208)}
+    # a job that writes its screens again after a lost answer has asked once, not twice
+    twice = ("a.com", d(0), "http_503", None)
+    assert dues(twice, twice, ids=["s", "s"]) == {"a.com": late(28)}
 
 
 def _candidate(rid: str, state: str = "MI") -> dict:
@@ -598,11 +621,9 @@ def test_a_run_writes_exactly_the_contracts_columns(lake):
     assert (out["screened"], out["products"], out["left"], out["stopped"], out["files"]) == (2, 2, 0, None, 1)
     assert out["by_status"] == {"ok": 1, "blocked": 1}
     screens, products = _rows(lake, "screens"), _rows(lake, "screen_products")
-    assert list(screens[0]) == SCHEMAS["screens"].names == raw_contracts.columns("screen", "screens")
+    assert list(screens[0]) == SCHEMAS["screens"].names == list(contracted("screen", "screens"))
     assert (
-        list(products[0])
-        == SCHEMAS["screen_products"].names
-        == raw_contracts.columns("screen", "screen_products")
+        list(products[0]) == SCHEMAS["screen_products"].names == list(contracted("screen", "screen_products"))
     )
     by = {r["roaster_id"]: r for r in screens}
     assert by["a.com"]["state"] == "MI" and by["a.com"]["run_date"] == date(2026, 12, 2)

@@ -19,9 +19,25 @@ jobs:
     continue-on-error: true
     outputs:
       code: ${{ github.event_name != 'pull_request' || steps.docs.outputs.code }}
+      parts: ${{ steps.plan.outputs.parts }}
+      unaffected: ${{ steps.models.outputs.unaffected }}
     steps:
       - id: docs
         uses: jtouley/shared-ci/docs-only@main
+      # docs-only already checked out the merge commit and both parents. No checkout or plan means full CI.
+      - id: plan
+        if: github.event_name == 'pull_request' && steps.docs.outputs.code == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tests/ci_scope.py scope
+      - if: steps.plan.outputs.scope == 'sql'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with: {python-version: "3.13"}
+      - id: models
+        if: steps.plan.outputs.scope == 'sql'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --locked python tests/ci_scope.py models
 
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
   # never hides the test results: the test job runs pytest alone, in parallel. A red lint job still fails ci, which
@@ -30,17 +46,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Full history: the complexipy hook compares each function with the merge base of the base branch.
+      # Full history: the complexity gate compares each function with the merge base of the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-        with: {python-version: "3.12"}
+        with: {python-version: "3.13"}
       - run: uv sync --locked  # ruff and mypy run from the project environment
-      # The hook repos pre-commit downloads, keyed by the config that pins them.
+      # The hook repos pre-commit downloads, keyed by the config that pins them and the Python they are installed for.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/pre-commit
-          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml', '.python-version') }}
       - run: make lint
       # These two read every file, docs too, for names that must stay private, so they run even when only docs changed.
       - run: >-
@@ -48,48 +64,76 @@ jobs:
           tests/test_eval_labels_dev.py::test_nothing_outside_eval_names_the_dev_labels_dataset
           tests/test_importer_royal.py::test_royals_address_is_only_in_the_scheduled_step_of_the_importers_workflow
 
-  tests:
+  # The full matrix has four parts: those that build with dbt (the `dbt` marker) in three
+  # (DBT_SECOND and DBT_THIRD in tests/conftest.py), and the rest. Branch protection requires `test`, the job below
+  # that waits for every selected part.
+  test-part:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.parts || '["dbt-1","dbt-2","dbt-3","rest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-        with: {python-version: "3.12"}
+        with: {python-version: "3.13"}
       - run: uv sync --locked  # fails if uv.lock is out of date
-      # Playwright and axe for the browser test (tests/test_app_browser.py), which must run here, not skip.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      # Playwright and axe for browser tests (dbt-3 has test_admin_browser.py; rest has the others), which must run, not skip.
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tests/browser/package-lock.json
       # The browser is cached per Playwright version and OS; scripts/playwright_browser.sh has the install and retry.
-      - id: pw
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        id: pw
         working-directory: tests/browser
         run: bash ../../scripts/playwright_browser.sh prepare
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
-      - run: bash ../../scripts/playwright_browser.sh install
+      - if: matrix.part == 'rest' || matrix.part == 'dbt-3'
+        run: bash ../../scripts/playwright_browser.sh install
         working-directory: tests/browser
-      - run: make test-only      # every test but the smoke job's; the lint job runs the hooks
+      - run: make test-only PART=${{ matrix.part }}  # the lint job runs the hooks
         env:  # a missing dbt or browser fails the tests that need it instead of skipping them
           REQUIRE_DBT: "1"
           REQUIRE_BROWSER: "1"
+          CI_UNAFFECTED_MODELS: ${{ needs.changes.outputs.unaffected }}
           EVAL_REPORT: ${{ runner.temp }}/eval-report.json  # every accuracy floor's outcome (tests/evalfloor.py)
       # On main, the floors' report is kept for eval-alerts.yml, which runs once ci completes (so alerting never
       # changes ci's result, which deploy waits on). On a pull request a failed floor fails this job, and its
       # message and annotation name the eval, the set, the measured value and the floor.
-      - if: always() && github.event_name == 'push'
+      - if: always() && github.event_name == 'push' && matrix.part == 'rest'  # every floor over inputs in git is there
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: eval-report
           path: ${{ runner.temp }}/eval-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+  # A run cancelled by a newer push or by hand leaves this job cancelled, not failed. A part that failed, was skipped or
+  # timed out fails it, or at worst leaves it cancelled: either way `test` never passes.
+  test:
+    needs: [changes, lint, test-part]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # When only docs changed there are no tests, so lint has to pass.
+      - run: if [ "$CODE" = false ]; then test "$LINT" = success; else test "$RESULT" = success; fi
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          LINT: ${{ needs.lint.result }}
+          RESULT: ${{ needs.test-part.result }}
 
   # The fast check on every PR and push (`make smoke`): three parts in parallel, over the recorded fixtures, with no
   # network. Branch protection requires `smoke`, the job below that waits for all three.
@@ -107,14 +151,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-        with: {python-version: "3.12"}
+        with: {python-version: "3.13"}
       - run: uv sync --locked
       # DuckDB's httpfs (dbt's profile loads it) is installed before the tests, which then make no outside request.
       - if: matrix.part != 'ingest'
         run: uv run python -c "import duckdb; duckdb.connect().install_extension('httpfs')"
       - if: matrix.part == 'dbt'
-        name: the contracts and the dbt files generated from them are what make contracts writes
-        run: make contracts && git diff --exit-code -- contracts/ dbt/models/base/ dbt/models/staging/generated/
+        name: generated dbt files, wire schema, facts.json and importers' word list match their sources
+        run: |
+          uv run covenant generate --check
+          uv run covenant --config dbt_usage/covenant.yaml generate --check
+          uv run covenant --config dbt_importers/covenant.yaml generate --check
+          uv run python -m app.usage_events --write
+          uv run python -m coffeedata.importer_rules --write
+          git diff --exit-code -- contracts/ dbt_importers/lists/
+      # Here too, not only in the test job's own part `rest`: it would go together with that part.
+      - if: matrix.part == 'dbt'
+        name: the test job's parts leave no test out
+        run: uv run pytest -q tests/test_ci_parts.py
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
@@ -153,17 +207,3 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           LINT: ${{ needs.lint.result }}
           RESULT: ${{ needs.smoke-part.result }}
-
-  # The other required check: it says how the tests above ended.
-  test:
-    needs: [changes, lint, tests]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      # When only docs changed there are no tests, so lint has to pass.
-      - run: if [ "$CODE" = false ]; then test "$LINT" = success; else test "$RESULT" = success; fi
-        env:
-          CODE: ${{ needs.changes.outputs.code }}
-          LINT: ${{ needs.lint.result }}
-          RESULT: ${{ needs.tests.result }}

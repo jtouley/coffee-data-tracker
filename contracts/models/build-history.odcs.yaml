@@ -1,0 +1,302 @@
+# What the anomaly bands (mart_build_profile) and the owner's report read of earlier builds.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-build-history
+name: Coffee Data build history
+version: 1.1.0
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    What past builds measured, and the range a new build's figures should fall in.
+  usage: >-
+    Internal: read by the models after them. No table here is served or public.
+  limitations: >-
+    A step of the build: its rows are made anew by each one. The columns may change with the models that read them.
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+# One row per build a later one is compared with (the volume baseline, the anomaly bands' history): it passed, and if it
+# is a draft (`build --draft`) or was held for the owner, it has been served. quality.unpublished_drafts holds the same back from rollback.
+- name: int_past_builds
+  physicalName: int_past_builds
+  physicalType: table
+  description: >-
+    One row per build a later one is compared with; it passed, and a draft or a held one among them has been served.
+  customProperties:
+  - property: source
+    value:
+      - {model: stg_builds, filter: passed and not is_draft and not is_held}
+      - model: stg_builds
+        filter: passed and (is_draft or is_held)
+        matching:
+        - model: serving_log
+          'on': {build_id: build_id}
+          rows: keep
+  properties:
+  - name: build_id
+    description: >-
+      The build's id.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+  - name: built_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+- name: int_last_reset
+  physicalName: int_last_reset
+  physicalType: table
+  description: >-
+    One row: the run the anomaly bands' history starts again at (int_build_marks).
+  customProperties:
+  - {property: source, value: int_build_marks}
+  - {property: filter, value: is_reset}
+  - {property: grain, value: []}
+  properties:
+  - name: run_date
+    logicalType: date
+    physicalType: date
+    description: >-
+      That run; null when it never did.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    customProperties:
+    - {property: measure, value: {max: run_date}}
+    - {property: keyMayBeEmpty, value: the history may never have started again}
+- name: int_run_builds
+  physicalName: int_run_builds
+  physicalType: table
+  description: >-
+    One row per run before the one being built, from the last reset on: its latest build.
+  customProperties:
+  - {property: source, value: int_build_marks}
+  - property: joins
+    value:
+      run: {model: int_build_run, 'on': {}}
+      reset: {model: int_last_reset, 'on': {}}
+  - {property: filter, value: "run_date < run.run_date and run_date >= coalesce(reset.run_date, run_date)"}
+  - {property: latest, value: {key: [run_date], order: [built_at desc, build_id desc]}}
+  properties:
+  - name: run_date
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: build_id
+    required: true
+  - name: runs_back
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      1 for the newest such run, 2 for the one before.
+    required: true
+    customProperties:
+    - property: expression
+      value: >-
+        dense_rank() over (order by run_date desc)
+- name: int_band_builds
+  physicalName: int_band_builds
+  physicalType: table
+  description: >-
+    One row per build the anomaly bands take as history: the latest of each run since the last reset, at most
+    band_window runs.
+  customProperties:
+  - {property: source, value: int_run_builds}
+  - {property: filter, value: runs_back <= $band_window}
+  properties:
+  - name: build_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    description: >-
+      The run it was of; one build per run.
+    unique: true
+    required: true
+- name: int_build_accepts
+  physicalName: int_build_accepts
+  physicalType: table
+  description: >-
+    One row per build with a metric of what its owner had let through (base_builds).
+  customProperties:
+  - {property: source, value: builds}
+  - {property: filter, value: kind = 'metric' and build_id is not null}
+  - {property: grain, value: [build_id]}
+  properties:
+  - name: build_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: accepted_overrides
+    logicalType: number
+    physicalType: double
+    description: >-
+      How many accept overrides the lake held.
+    customProperties:
+    - {property: measure, value: {max: value, where: {unique_id: accepted_overrides}}}
+  - name: accepted_volume_change
+    logicalType: number
+    physicalType: double
+    description: >-
+      Above 0 when it was let through with --accept-volume-change.
+    customProperties:
+    - {property: measure, value: {max: value, where: {unique_id: accepted_volume_change}}}
+- name: int_earlier_runs
+  physicalName: int_earlier_runs
+  physicalType: table
+  description: >-
+    One row per roaster with a fetch before the run this build is of: what those runs showed of it.
+  customProperties:
+  - {property: source, value: int_roaster_runs}
+  - property: joins
+    value:
+      run: {model: int_build_run, 'on': {}}
+  - {property: filter, value: run_date < run.run_date}
+  - {property: grain, value: [roaster_id]}
+  properties:
+  - name: roaster_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: adapter
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The adapter of the latest of them that names one.
+    customProperties:
+    - {property: measure, value: {last: adapter, by: [run_date], where: [has adapter]}}
+  - name: any_ok
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of them was ok.
+    customProperties:
+    - {property: measure, value: {any: ok}}
+  - name: any_products
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      One of them brought products.
+    customProperties:
+    - {property: measure, value: {any: catalog_ok}}
+- name: int_build_marks
+  physicalName: int_build_marks
+  physicalType: table
+  description: >-
+    One row per earlier build this one can be compared with, and whether the anomaly bands' history starts again at
+    it. A reset is a build let through with --accept-volume-change, or the first to see one more accept override.
+    Overrides are only ever appended, so the most seen before is the one just before.
+  customProperties:
+  - {property: source, value: int_past_builds}
+  - property: joins
+    value:
+      run: {model: int_build_run, 'on': {}}
+      accepts: {model: int_build_accepts, 'on': {build_id: build_id}}
+  - {property: filter, value: run_date <= run.run_date}
+  properties:
+  - name: build_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: run_date
+    description: >-
+      The run it was of.
+    required: true
+  - name: built_at
+    logicalType: timestamp
+    logicalTypeOptions: {timezone: true, defaultTimezone: UTC}
+    physicalType: timestamp with time zone
+  - name: accepted_overrides
+    description: >-
+      The accept overrides in the lake when it was built.
+    customProperties:
+    - {property: from, value: accepts.accepted_overrides}
+  - name: is_reset
+    logicalType: boolean
+    physicalType: boolean
+    description: >-
+      It was let through as a real change, or was the first to see a new accept override.
+    customProperties:
+    - property: expression
+      value: >-
+        coalesce(accepts.accepted_volume_change > 0, false) or coalesce(accepts.accepted_overrides >
+        max(accepts.accepted_overrides) over (order by built_at, build_id rows between unbounded preceding and 1 preceding),
+        false)
+- name: int_band_metrics
+  physicalName: int_band_metrics
+  physicalType: table
+  description: >-
+    One row per metric and build of the bands' history (int_band_builds).
+  customProperties:
+  - {property: source, value: builds}
+  - {property: filter, value: kind = 'metric'}
+  - {property: matching, value: [{model: int_band_builds, 'on': {build_id: build_id}, rows: keep}]}
+  properties:
+  - name: metric
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    customProperties:
+    - {property: sourceField, value: unique_id}
+  - name: build_id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: value
+  - name: median_value
+    logicalType: number
+    physicalType: double
+    description: >-
+      The median of the metric over these builds.
+    customProperties:
+    - property: expression
+      value: >-
+        median(value) over (partition by unique_id)
+- name: int_metric_bands
+  physicalName: int_metric_bands
+  physicalType: table
+  description: >-
+    One row per metric the bands' history recorded, with its middle and its spread there.
+  customProperties:
+  - {property: source, value: int_band_metrics}
+  - {property: grain, value: [metric]}
+  properties:
+  - name: metric
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The metric, as mart_build_profile names it.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: builds
+    logicalType: integer
+    physicalType: bigint
+    description: >-
+      The builds of the history that recorded it.
+    customProperties:
+    - {property: measure, value: {count: rows}}
+  - name: median_value
+    logicalType: number
+    physicalType: double
+    description: >-
+      Its median over them.
+    customProperties:
+    - {property: measure, value: {min: median_value}}
+  - name: mad
+    logicalType: number
+    physicalType: double
+    description: >-
+      The median absolute deviation from that median.
+    customProperties:
+    - property: expression
+      value: >-
+        median(abs(value - median_value))

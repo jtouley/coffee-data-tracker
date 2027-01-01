@@ -16,6 +16,8 @@ strip_accents(lower(regexp_replace(trim({{ col }}), '[\s\-]+', ' ', 'g')))
 -#}
 {% macro origin_region_miscapitalised(col) -%}
 length(list_filter(list_transform(regexp_extract_all({{ col }}, '\p{L}+'), lambda w, i:
-    if(i > 1 and lower(w) in ('de', 'del', 'da', 'do', 'la', 'las', 'los'),
-       w <> lower(w), left(w, 1) <> upper(left(w, 1)))), lambda x: x))
+    case
+        when i > 1 and lower(w) in ('de', 'del', 'da', 'do', 'la', 'las', 'los') then w <> lower(w)
+        else left(w, 1) <> upper(left(w, 1))
+    end), lambda x: x))
 {%- endmacro %}

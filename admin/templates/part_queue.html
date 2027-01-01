@@ -1,7 +1,7 @@
 {% from "_macros.html" import status, ev, write_off, write_button, help, pager %}
 <template data-title>{% call help("queue", "About the Queue") %}
   <p class="body">The served build's open flags, one row per product, products with the same evidence together; a product's case shows each flag's evidence, the listing and the store. A removal is ready with supports from two families and no doubt.</p>
-  <p class="meta">From build {{ build }}’s <code>mart_flags</code> and <code>fetches</code>, and the control plane · read {{ read_at.strftime("%H:%M:%S") }} UTC</p>
+  <p class="meta">From build {{ build | short }}’s <code>mart_flags</code> and <code>fetches</code>, and the control plane · read {{ read_at.strftime("%H:%M:%S") }} UTC</p>
 {% endcall %}</template>
 {% macro summary(r) -%}
 {{ ([(r.supports ~ (" supports" if r.supports > 1 else " support")) if r.supports] + [(r.doubts ~ (" doubts" if r.doubts > 1 else " doubt")) if r.doubts] + [(r.restores ~ " restore") if r.restores] + (["ready"] if r.ready else []) + (["coverage"] if r.coverage else [])) | select | join(" · ") }}
@@ -26,7 +26,7 @@
 {# --- one product's case ------------------------------------------------------------------------------------- #}
   <p class="mt12"><a class="ev" href="/queue">← Queue</a></p>
   {% if not case %}
-  <div class="state empty mt16"><h2 class="section">No open flags on {{ f.case }}</h2><p class="body">Build {{ build }}’s <code>mart_flags</code> has no row for it: no rule flags it, or the build has no flags (written from this change on). <a class="ev" href="/catalog?{{ {"q": f.case} | urlencode }}">Find it in the Catalog</a>.</p></div>
+  <div class="state empty mt16"><h2 class="section">No open flags on {{ f.case }}</h2><p class="body">Build {{ build | short }}’s <code>mart_flags</code> has no row for it: no rule flags it, or the build has no flags (written from this change on). <a class="ev" href="/catalog?{{ {"q": f.case} | urlencode }}">Find it in the Catalog</a>.</p></div>
   {% else %}
   {% set pr, r = case.product, case.summary %}
   <h2 class="serif title-s">{{ ev(pr.url, pr.title or pr.coffee_id) }}</h2>
@@ -93,7 +93,7 @@
 {% else %}
 {# --- the queue ----------------------------------------------------------------------------------------------- #}
   {% if not q.recorded %}
-  <div class="state empty mt16"><h2 class="section">Build {{ build }} has no flags</h2><p class="body">Its ops tables have no <code>mart_flags</code>: builds write it from this change on.</p></div>
+  <div class="state empty mt16"><h2 class="section">Build {{ build | short }} has no flags</h2><p class="body">Its ops tables have no <code>mart_flags</code>: builds write it from this change on.</p></div>
   {% else %}
   <p class="answer" data-answer>{{ n(q.matching) }} product{{ "s" if q.matching != 1 }} with open flags · {{ n(q.ready) }} ready to remove · {{ n(q.public_rows) }} public rows</p>
   <form class="picker" method="get" action="/queue">
@@ -103,7 +103,7 @@
     <button class="btn secondary inline" type="submit">Show</button>
   </form>
   {% if not q.rows %}
-  <div class="state empty mt16"><h2 class="section">Nothing to review</h2><p class="body">No open flag matches, as of build {{ build }}.{% if f.roaster or f.rule or f.state %} <a class="ev" href="/queue">Show every open flag</a>.{% endif %}</p></div>
+  <div class="state empty mt16"><h2 class="section">Nothing to review</h2><p class="body">No open flag matches, as of build {{ build | short }}.{% if f.roaster or f.rule or f.state %} <a class="ev" href="/queue">Show every open flag</a>.{% endif %}</p></div>
   {% else %}
   <div class="frame mt12" tabindex="0" role="region" aria-label="Flagged products"><table class="dense flagged">
     <caption>Products {{ q.offset + 1 }}–{{ q.offset + q.rows | length }} of {{ n(q.matching) }}, by the public rows a removal touches; products with the same evidence together</caption>

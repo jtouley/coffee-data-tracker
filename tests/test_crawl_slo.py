@@ -1,8 +1,9 @@
-"""The crawl success SLO (#96): dbt's int_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile over
+"""The crawl success SLO (#96): dbt's dec_crawl_slo_roasters, mart_crawl_slo and mart_crawl_slo_profile over
 synthetic lakes (the definition's edge cases are dbt unit tests in dbt/models/crawl_slo.yml), how they stay out of
 the gate, and the production health check's warnings on them (coffeedata.prod_health, config/prod_health.toml). A
 benchmark: it warns, and never fails a build."""
 
+import argparse
 import json
 import tomllib
 from datetime import date
@@ -15,7 +16,7 @@ import yaml
 from coffeedata import cli, triage
 from coffeedata import prod_health as ph
 
-from .lakehelp import manifest, needs_dbt, product, run
+from .lakehelp import builds_with, manifest, needs_dbt, product, run
 from .test_dbt import FIX, build
 from .test_triage import FakeGitHub
 
@@ -29,7 +30,7 @@ STORES = {
     "vividcoffee.com": "squarespace",
     "1802roasters.com": "generic",
 }
-SLO_TABLES = ("int_crawl_slo_roasters", "mart_crawl_slo", "mart_crawl_slo_profile")
+SLO_TABLES = ("dec_crawl_slo_roasters", "mart_crawl_slo", "mart_crawl_slo_profile")
 # 2026-10-19, 10-26 and 11-02 are Mondays: the dates the weekly run takes (connectors.week_of).
 
 
@@ -58,6 +59,9 @@ def _profile(con):
     return dict(con.execute("select metric, value from mart_crawl_slo_profile").fetchall())
 
 
+SLO_SEL = ("+mart_crawl_slo", "+mart_crawl_slo_profile", "+run_completeness")
+
+
 @needs_dbt
 def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lake, tmp_path):
     """Three weekly runs of six roasters: all fetched; one failed; one found closed (which the gate's ok rates leave
@@ -66,7 +70,7 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26", failed=["anaheimcoffee.com"])
     _week(lake, "2026-11-02", closed=["vividcoffee.com"])
-    con = build(lake, tmp_path)
+    con = build(lake, tmp_path, select=SLO_SEL, tests=False)
     assert _slo(con) == [
         (date(2026, 10, 19), 6, 6, True, 0.0, 1, 0, 1.0),
         (date(2026, 10, 26), 6, 5, False, 16.666667, 2, 1, -7.333333),
@@ -78,7 +82,7 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
         (date(2026, 11, 2), 1, 1, True, 0.0, 3, 1, -32.333333),
     ]
     assert con.execute(
-        "select outcome from int_crawl_slo_roasters where run_date = '2026-11-02' and roaster_id = 'vividcoffee.com'"
+        "select outcome from dec_crawl_slo_roasters where run_date = '2026-11-02' and roaster_id = 'vividcoffee.com'"
     ).fetchone() == ("unavailable",)
     assert _profile(con) == {
         "crawl_slo_roasters": 6.0, "crawl_slo_ok": 5.0, "crawl_slo_share": 0.833333, "crawl_slo_met": 0.0,
@@ -96,16 +100,18 @@ def test_each_run_has_its_share_and_the_budget_of_the_window_that_ends_at_it(lak
         "crawl_slo_not_fetched:challenged": 0.0, "crawl_slo_not_fetched:quarantined": 0.0,
         "crawl_slo_not_fetched:not_attempted": 0.0,
     }  # fmt: skip
-    # the outcomes the profile counts are the model's own, and the ones the health check reads
-    for name in ("int_crawl_slo_roasters", "mart_crawl_slo_profile"):
-        sql = (ph.ROOT / "dbt" / "models" / ("intermediate" if name.startswith("int_") else "marts")
-               / f"{name}.sql").read_text()  # fmt: skip
-        assert all(f"'{o}'" in sql for o in ph.SLO_OUTCOMES), name
+    # the outcomes the profile counts are the ones dec_slo_listed gives, and the ones the health check reads
+    for name, text in (
+        ("decisions/dec_slo_listed", "'{}'"),
+        ("ops/mart_crawl_slo_profile", "'crawl_slo_not_fetched:{}'"),
+    ):
+        sql = (ph.ROOT / "dbt" / "models" / f"{name}.sql").read_text()
+        assert all(text.format(o) in sql for o in ph.SLO_OUTCOMES), name
     # One meaning of "crawled": every roaster run_completeness expects in the run is in the SLO's population for
     # it, with the same ok, the same connector and the same attempt.
     assert con.execute(
         "select count(*), count(s.roaster_id), bool_and(s.ok = c.ok and s.platform = c.adapter and s.attempted = "
-        "c.attempted) from run_completeness c left join int_crawl_slo_roasters s using (run_date, roaster_id)"
+        "c.attempted) from run_completeness c left join dec_crawl_slo_roasters s using (run_date, roaster_id)"
     ).fetchone() == (6, 6, True)
 
 
@@ -116,8 +122,8 @@ def test_the_same_lake_builds_the_same_slo_twice(lake, tmp_path):
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26", failed=["anaheimcoffee.com", "1802roasters.com"])
     _week(lake, "2026-11-02", closed=["vividcoffee.com"])
-    first = build(lake, tmp_path / "one")
-    second = build(lake, tmp_path / "two")
+    first = build(lake, tmp_path / "one", select=SLO_SEL, tests=False)
+    second = build(lake, tmp_path / "two", select=SLO_SEL, tests=False)
     for table in SLO_TABLES:
         assert _rows(first, table) and _rows(first, table) == _rows(second, table), table
 
@@ -125,7 +131,7 @@ def test_the_same_lake_builds_the_same_slo_twice(lake, tmp_path):
 def _build_as_of(lake, tmp_path, run_date):
     """A build of an older run over a lake that holds newer ones: the gate refuses to release it
     (public_coffee_is_fresh), so dbt exits non-zero, but its models are built, and those are what is compared."""
-    build(lake, tmp_path, check=False, as_of_run=run_date)
+    build(lake, tmp_path, check=False, select=SLO_SEL, tests=False, as_of_run=run_date)
     return duckdb.connect(str(tmp_path / "coffee.duckdb"), read_only=True)
 
 
@@ -138,14 +144,14 @@ def test_an_older_run_built_again_gives_its_numbers_again(lake, tmp_path):
     _week(
         lake, "2026-10-26", closed=["anaheimcoffee.com"]
     )  # closed, not failed: the gate (on with as_of_run) passes
-    then = build(lake, tmp_path / "then", as_of_run="2026-10-26")
+    then = build(lake, tmp_path / "then", select=SLO_SEL, tests=False, as_of_run="2026-10-26")
     before = {t: _rows(then, t) for t in SLO_TABLES}
     assert [r[0] for r in _slo(then)] == [date(2026, 10, 19), date(2026, 10, 26)]
     _week(lake, "2026-11-02", closed=["onyxcoffeelab.com", "intelligentsia.com"])
     again = _build_as_of(lake, tmp_path / "again", "2026-10-26")
     assert {t: _rows(again, t) for t in SLO_TABLES} == before
-    latest = build(lake, tmp_path / "latest", as_of_run="2026-11-02")
-    for t in ("int_crawl_slo_roasters", "mart_crawl_slo"):
+    latest = build(lake, tmp_path / "latest", select=SLO_SEL, tests=False, as_of_run="2026-11-02")
+    for t in ("dec_crawl_slo_roasters", "mart_crawl_slo"):
         assert _rows(latest, t, "run_date <= '2026-10-26'") == [r[:-1] + (False,) for r in before[t]], t
     assert _slo(latest)[-1][:4] == (date(2026, 11, 2), 6, 4, False)
 
@@ -182,13 +188,13 @@ def test_only_the_weekly_runs_are_scored(lake, tmp_path):
     _week(lake, "2026-10-26")
     run(lake, "2026-10-28", "onyxcoffeelab.com", None)
     _week(lake, "2026-11-02")
-    con = build(lake, tmp_path / "weekly")
+    con = build(lake, tmp_path / "weekly", select=SLO_SEL, tests=False)
     assert [r[0] for r in _slo(con)] == [date(2026, 10, 19), date(2026, 10, 26), date(2026, 11, 2)]
     assert _slo(con)[-1] == (date(2026, 11, 2), 6, 6, True, 0.0, 3, 0, 1.0)
     assert _profile(con)["crawl_slo_budget_remaining"] == 1.0
     manifest(lake, "2026-11-09", ["onyxcoffeelab.com"], mode="sample")
     run(lake, "2026-11-09", "onyxcoffeelab.com", [product("A")])
-    sampled = build(lake, tmp_path / "sampled")
+    sampled = build(lake, tmp_path / "sampled", select=SLO_SEL, tests=False)
     assert [r[0] for r in _slo(sampled)][-1] == date(2026, 11, 2) and _profile(sampled) == {}
 
 
@@ -208,25 +214,24 @@ def test_a_run_under_the_target_still_builds(lake, tmp_path):
 @needs_dbt
 def test_a_broken_measurement_never_fails_the_gate(lake, tmp_path, monkeypatch):
     """The SLO's models and tests are tagged report_only: `coffeedata build`'s gate steps leave them out, and the step
-    after the gate that builds them never decides the verdict (cli.dbt_build). Proved by breaking the measurement
+    after the gate that builds them never decides the verdict. Proved by breaking the measurement
     (a target that isn't a number fails mart_crawl_slo at run time): the gate passes, mart_build_profile is built,
     the SLO isn't, and record_build records the build without it. Every data test on the SLO's models is a warning."""
     from coffeedata import quality
+    from coffeedata.build import home
 
     _week(lake, "2026-10-19")
     _week(lake, "2026-10-26")
-    monkeypatch.chdir(ROOT)
-    monkeypatch.setenv("COFFEEDATA_ALLOW_RULES_ONLY", "1")
-    db, target = tmp_path / "coffee.duckdb", tmp_path / "target"
-    extra = {"config_dir": str(FIX), "as_of_run": "2026-10-26", "crawl_slo_target": "not_a_number"}
-    passed, results = cli.dbt_build(
-        lake, db, extra, target=target, flags=("--log-path", str(tmp_path / "logs"))
-    )
-    assert passed, [
-        r.get("status") for step in results for r in step.get("results") or [] if r.get("status") != "success"
-    ]
-    gate = {r["unique_id"] for step in results for r in step.get("results") or []}
-    assert not [u for u in gate if "crawl_slo" in u], "an SLO node ran in a gate step"
+    builds_with(monkeypatch, config_dir=str(FIX), crawl_slo_target="not_a_number")
+    monkeypatch.setattr(cli, "SERVED_DB", tmp_path / "served.duckdb")
+    monkeypatch.setattr(cli, "_today", lambda: "2026-10-27")
+    db = tmp_path / "coffee.duckdb"
+    assert cli.cmd_build(argparse.Namespace(db=str(db), run_date="2026-10-26")) is True
+    [(build_id, _, _)] = quality.builds(lake)
+    kept = home(lake) / "builds" / build_id
+    gate = {r["unique_id"] for step in ("dbt_models", "dbt")
+            for r in json.loads((kept / step / "run_results.json").read_text())["results"]}  # fmt: skip
+    assert gate and not [u for u in gate if "crawl_slo" in u], "an SLO node ran in a gate step"
     con = duckdb.connect(str(db), read_only=True)
     tables = {t for (t,) in con.execute("select table_name from information_schema.tables").fetchall()}
     con.close()
@@ -235,8 +240,7 @@ def test_a_broken_measurement_never_fails_the_gate(lake, tmp_path, monkeypatch):
         and "mart_crawl_slo" not in tables
         and "mart_crawl_slo_profile" not in tables
     )
-    assert quality.record_build(lake, db, "2026-10-26", target / "manifest.json", results, passed, "b1")
-    nodes = json.loads((target / "manifest.json").read_text())["nodes"].values()
+    nodes = json.loads((kept / "dbt_models" / "manifest.json").read_text())["nodes"].values()
     slo_tests = [
         n for n in nodes
         if n["resource_type"] == "test" and any("crawl_slo" in d for d in n["depends_on"]["nodes"])

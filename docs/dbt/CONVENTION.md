@@ -33,7 +33,7 @@ a week changes nothing, and a difference between two builds always has a cause i
 **Raw is append-only.** dbt never writes raw. A correction, an override or a deletion is a new record, and staging
 picks the latest per key (`stg_bags`, `stg_shots`, `stg_run_overrides`). Nothing rewrites or deletes a stored raw
 file: not a job, not a migration, not a fix for bad data. Bad data is superseded by a later record or held out by
-a flag (`stg_run_quality.counted`).
+a flag (`int_run_quality.counted`).
 
 **What a model must not do:**
 
@@ -45,26 +45,26 @@ a flag (`stg_run_quality.counted`).
 | `any_value()` over values that can differ within the group | The same | `max()`, or `arg_max()` with a total order. `any_value()` is fine only where the group key decides the value (`body_text` by `body_hash`) |
 | `list()` or `string_agg()` without `order by` | The list's order is the read order | `list(x order by x)` |
 | The session's time zone: a timestamp cast to a date or to text without a zone | A rebuild on a laptop differs from CI's | State the zone (`at time zone 'UTC'`); `profiles.yml` also pins the session to UTC |
-| Reading an earlier build's tables: the database file, `marts/`, a release, the lake's `builds` records | The output then depends on which builds ran before | Derive from raw. Two exceptions, below |
-| Incremental models, snapshots | Their output depends on the state the last run left | Rebuild everything from raw on every build ([section 9](#9-materializations)) |
-| A Python model that reads a file, the network or the clock, or iterates a `set` or an unsorted `dict` into its output | The same | A pure `row()` over a SQL `*_inputs` model ([section 8](#8-python-models)) |
+| Reading an earlier build's tables: the database file, `marts/`, a release, the lake's `builds` records | The output then depends on which builds ran before | Derive from raw. Two exceptions, below. covenant's `incremental` is no third: a row it keeps is the one a rebuild gives ([section 9](#9-materializations)) |
+| dbt's own incremental models (`is_incremental()`) and snapshots | Their output depends on the state the last run left | A rebuild from raw, or covenant's `incremental`, which gives what a rebuild gives ([section 9](#9-materializations)) |
+| A Python model that reads a file, the network or the clock, or iterates a `set` or an unsorted `dict` into its output | The same | A pure function over a SQL `*_inputs` model ([section 8](#8-python-models)) |
 
 **The two exceptions**, both outside the release tables. A gate test may compare this build with earlier ones,
 because that is what the gate is for: the volume check (`catalog_volume_vs_last_build`) and the anomaly bands
-(`macros/metrics_out_of_band.sql`) find the earlier builds through `stg_builds`, and read their metrics from the
-lake's raw `builds` records directly (`base_builds`). And `release_changes`, a report-only model run after the gate, compares this build's public tables
-with the served release. No model that feeds a release table reads either.
+(`macros/metrics_out_of_band.sql`) find the earlier builds through `int_past_builds`, and read their metrics (`int_build_accepts`, `int_band_metrics`)
+from the lake's raw `builds` records directly (`base_builds`). And what is about a change reads the served release: `release_changes`, a report-only model run after the gate, which
+compares this build's public tables with it, and `flag_verdict_flip`. No model that feeds a release table reads either.
 
 **The per-build columns.** `release_build_id` names the build a row came from, so it differs between two builds by
-design (`quality.PER_BUILD_COLUMNS`). It comes from a var, not from the clock, and nothing else may differ.
+design (`quality.PER_BUILD_COLUMNS`). It comes from covenant (`COVENANT_BUILD_ID`, a hash of the code,
+the settings and the lake files a build reads), not from the clock, and nothing else may differ.
 
 **The test.** `tests/test_reproducible.py` builds one synthetic lake twice through `coffeedata build`. The second
 build reads a copy with every file's rows, and every folder's files, in reverse order, in another time zone. Every
 model must have the same rows in both, per-build columns aside. A view is evaluated when it is read, in the
 reader's session, so each build's views are read in a session of its own time zone (UTC, then Asia/Tokyo) before
-the two are compared. Two models are left out: `stg_builds`, which is about the builds themselves, and
-`stg_enrichments`, whose tie-break depends on the session's time zone (a known bug, pinned as a strict xfail in
-`tests/test_dbt.py`; [section 12](#12-where-the-projects-stand)). The lake holds a tie for every "latest" pick on
+the two are compared. Only the models about the builds themselves are left out (`stg_builds` and what reads it for the
+anomaly bands). The lake holds a tie for every "latest" pick on
 purpose. A new pick gets a tie in that fixture.
 
 ## 3. Layers, folders and prefixes
@@ -72,12 +72,15 @@ purpose. A new pick gets a tie in that fixture.
 | Layer (folder) | Prefix | Holds | Reads | Materialization |
 |---|---|---|---|---|
 | raw (the lake, outside dbt) | none | Append-only files from jobs | n/a | n/a |
-| base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()`: the only layer that does | View |
-| staging (`staging/`; `staging/generated/` from `dbt/staging.yml`) | `stg_<table>` | One model per raw table or config file: select, rename, cast, decode, null-key handling, dedupe to the table's natural grain (the latest record per id) | Base models, and config files | View; a table when two or more models read it or the read is remote, with the reason as a comment in `dbt_project.yml` (a generated model: `materialized_why` in `dbt/staging.yml`) |
-| intermediate (`intermediate/`) | `int_<entity>_<what>` | Business rules: the classifier, extraction, the run walk, suspect runs, state, joins across entities | Staging, intermediate, seeds | Table |
-| marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | Dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Intermediate, staging, other marts | Table |
-| ops (`marts/ops/`) | `ops_<what>` | Pipeline and gate tables: run completeness, the build profile, release changes, parity checks | Anything, published models included (to reconcile) | Table |
+| base (`base/`, generated) | `base_<table>` | One model per raw lake table dbt reads: the internal contract's columns, as read, with an enforced dbt contract and the contract's tests. No filter, no dedupe, no grain claimed | Raw, through `lake()`: the only layer that does | Table: a build reads each lake file once |
+| staging (`staging/`) | `stg_<table>` | One model per raw table or config file: select, rename, cast, decode, null-key handling, dedupe to the table's natural grain (the latest record per id) | Base models, and config files | View; a table when two or more models read it or the read is remote, with the reason as a comment in `dbt_project.yml` |
+| intermediate (`intermediate/`) | `int_<entity>_<what>` | What is true of the data, worked out by a rule: the classifier, extraction, bag weights, the run walk, suspect runs, the registry's picks, joins across entities | Staging, intermediate, seeds | Table; a view when one model reads it, named in `dbt_project.yml` |
+| decisions (`decisions/`) | `dec_<entity>_<what>`; `flag_<rule>` for a rule's flags | What the owner, or a setting of the owner's, decides about that data: a roaster's status, its one store, what a chain is, the owner's include and exclude, the flags on a product, which roasters the crawl SLO counts | Decisions and every layer above, never a mart | Table |
+| marts (`marts/`) | `dim_<entity>`, `fct_<event>`, `mart_<use>` | What a release holds beside the public tables: dimensions (one row per entity, ever), facts (one row per event), aggregates for one consumer | Decisions, intermediate, staging, other marts | Table |
+| personal (`personal/`) | as marts | A person's own rows (shots, bags, equipment): never in a release, never public | Marts and earlier layers | Table |
 | published (`public/`) | `public_<entity>` | Projections of dimensions and facts filtered by flags; no new logic | Marts only | Table |
+| reports (`reports/`) | `rpt_<what>` | The steps of an ops report that compares this build's public tables with the served release's: the served tables as read, what moved, why. Built after the gate (tag `report_only`), never copied out | Anything, published models included | Table |
+| ops (`ops/`) | `ops_<what>`; what is there now keeps its name | What the owner reads about a build: run completeness, the build profile, the crawl SLO, flags, release changes | Anything, published models included (to reconcile) | Table |
 
 - Each project has one source system, so staging has no `stg_<source>__` double prefix.
 - **The published layer** is any model read outside dbt: the open release (`public_*`), the marts served with a
@@ -85,60 +88,75 @@ purpose. A new pick gets a tie in that fixture.
   keeps its `dim_`, `fct_` or `mart_` prefix, because a rename breaks its consumers; what marks it as published is
   `access: public` and an enforced contract. A new open table takes `public_`, the prefix the ODCS contract and
   every consumer already use.
-- **No upward refs.** Intermediate never reads a mart, and a mart never reads `public_`. Only `ops_` may, to
-  reconcile.
-- A vocabulary generated by code (`stg_importer_vocab`) reads no raw, so it is intermediate, not staging.
+- **A decision is not a fact.** Staging and intermediate say what the lake holds, and give the same answer whoever
+  owns the build. A policy the owner can change (a threshold, an exclusion, which id stands for a store) goes in
+  `decisions/`, after them, so no cleaning step can depend on one: `covenant check` refuses an intermediate model that
+  reads a `dec_` or `flag_` one.
+- **A rule is written once, as a column.** What more than one model asks (which coffees are on sale now, which record
+  is a product's latest, what the owner decided about it) is a column of the model that owns it, and the others read the
+  column: `dim_coffee.is_retail_current`, `int_latest_records`, `dec_product_versions`. A macro holds a rule only
+  where there is no such column to read: over the served release's older tables, or in the crawler, which renders it.
+- **No upward refs.** Intermediate never reads a mart, and a mart never reads `public_`. Only the ops layer and its
+  reports may, to reconcile. `covenant check` holds the order (`layers:` in `covenant.yaml`).
+- A vocabulary that lives in code (`stg_importer_vocab`) is a covenant seed whose file `make contracts` writes from the code.
+  A test fails while the file is behind.
 
 ## 4. Reading raw
 
-Raw is read through the `lake()` and `importer_raw()` macros, and in the public project only by the generated base
-models. They union the local and the Hub roots and skip a remote folder that doesn't exist yet, which a plain dbt
-source can't do.
+In the public project raw is read through the `lake()` macro, and only by the generated base models; in the private
+projects the staging contracts read the files themselves, by the raw contract. They read the folder covenant lays out for one build (`COVENANT_STAGED`: the local and the
+Hub's files, one folder per table), which a plain dbt source can't name. Four raw tables are no part of the lake: a
+build is handed each as one file, and the contract says by which variable (`dbtVariable`): `owner_decisions`,
+`keyword_filters`, `roaster_list` (`config/roasters.csv`) and `chain_overrides` (`config/seeds/chain_overrides.csv` until a
+published snapshot carries the owner's chain flags). No variable, no rows; a file it names that is missing or
+can't be read stops the build (`tests/test_handed_files.py`).
 
 ### Generated from the contracts, or written by hand
 
-**Generated** (`src/coffeedata/dbt_codegen.py`, from the internal ODCS contracts in `contracts/internal/`): the
-base layer, `dbt/models/base/`. One `base_<table>` model per raw lake table dbt reads, selecting every column the
-table's contract lists, and its entry in `_base__models.yml`:
+**Generated** (by [covenant](https://github.com/jtouley/covenant), from the internal ODCS contracts in
+`contracts/internal/`; `covenant.yaml` holds its settings): the base layer, `dbt/models/base/`. One `base_<table>`
+model per raw lake table dbt reads, selecting every column the table's contract lists, and a properties file beside it:
 
 - an enforced dbt contract, each column's `data_type` derived from the contract's type, nested types included,
   so a lake file whose columns or types differ from the contract fails the build;
 - the contract's descriptions, word for word;
-- tests derived from the contract: `required` -> `not_null`, `unique` -> `unique`, `enum` -> `accepted_values`.
+- tests derived from the contract: `required` -> `not_null`, `unique` -> `unique`, `enum` -> `odcs_check` (no value
+  outside the contract's list; an empty one passes, as with `accepted_values`).
 
-Every raw table dbt reads has an internal contract (`raw_contracts.CONTRACTS`), so every one has a base model.
-Each generated file starts with a `GENERATED` header. Never edit one: change the contract (`lake.SCHEMAS`,
-`contract_docs.py`) and run `make contracts`, which rewrites the contracts and then the generated models.
+Every raw table dbt reads has an internal contract, so every one has a base model. The private projects
+(`dbt_importers/`, `dbt_usage/`) are covenant projects of their own, each with its `covenant.yaml`: their raw tables
+have a contract and no base model, since that would store what staging leaves out (the masked address).
+Each generated file starts with a `Generated by covenant` header. Never edit one: change the contract (and
+`lake.SCHEMAS`, when a column or type changes) and run `make contracts`.
 
-**Generated from configuration** (`dbt/staging.yml`, by the same generator): a staging model whose logic is only
-the recurring patterns, written to `dbt/models/staging/generated/` with its properties. The patterns, each
-implemented once in the generator and tested once (`tests/test_dbt_codegen.py`, in DuckDB): column selection and
-renames, null-key filters, coalesce defaults, a match on a build var, and the latest row per key by an ordered list
-of columns, optionally dropping a key whose latest record is retracted. Tests come from the patterns (a key's
-`unique` and `not_null` or `grain`, `not_null` on a filtered or defaulted column, the contract's enum on a defaulted
-column; a passed-through enum is the base model's test), and the
-config adds others with their reasons beside them. Every contract column is output or dropped by name, so a new
-contract column fails generation until the config decides about it.
+**Generated from a model contract** (`contracts/models/*.odcs.yaml`): any model whose contract says what it is made of
+(`source`, `filter`, `latest`, `grain` and the other words of covenant's
+[contracts guide](https://github.com/jtouley/covenant/blob/main/docs/contracts.md)). For staging:
 
-**Hand-written:** everything with a rule in it, over the base models: an order with an expression in it
-(`stg_verdicts`: coffee wins a tie; `stg_enrichments`: Claude's rows first, then a row hash), derived columns
-(`stg_fetches`), aggregation (`stg_builds`, `stg_screen_places`), merging (`stg_registry`, `stg_registry_records`),
-the run walk, the snapshots' decoding and joins, the Python models. The config takes column names and directions,
-never SQL: SQL in YAML has no lint, lineage or tests, so a model that needs an expression stays SQL. Config files
-read from outside the lake (`stg_roaster_seed`, `stg_decisions`, `stg_prefilter`) have no contract and stay
-hand-written.
+- `latest` has one row of each key win. Its `order` ends with the raw table's other columns, so records that tie are
+  decided alike in every build. Without them two that tie and differ would stop the build.
+- A record that says its thing was deleted is left out after the latest is chosen, so in a second model: `stg_shots`
+  reads `stg_shot_records`.
+- `leavesOut` names each raw column a table does without, so a new column in a raw contract is refused until somebody
+  decides about it. A column taken as it is says only its name; its type and description are the raw contract's.
 
-**Drift fails CI.** `tests/test_dbt_codegen.py` regenerates every file and fails when one differs from what is
-committed, or when a file in a generated folder is one the generator doesn't write (`python -m
-coffeedata.dbt_codegen --check` is the same check). It also checks the derived types against what DuckDB reads
-from a Parquet file written with `lake.SCHEMAS`, so the contract, the lake writers and dbt agree.
-`tests/test_raw_contracts.py` holds the contracts to `lake.SCHEMAS` the same way.
+**Hand-written:** `int_run_walk` alone, whose weeks depend on the weeks before them. A model by hand is named with its
+reason in `covenant.yaml` (`sql.exceptions`).
+
+**Drift fails CI.** `covenant generate --check` fails when a generated file differs from what is committed, or when a
+file in a generated folder is one covenant doesn't write. `covenant check` fails when a model outside the base layer
+reads the lake, reads a later layer without a reason in `covenant.yaml`, or when a contract's columns or types differ
+from `lake.SCHEMAS`. `make lint` runs both, and so does `tests/test_generated_models.py`, there for the private projects
+too, which also checks the types
+dbt enforces against what DuckDB reads from a Parquet file written with `lake.SCHEMAS`.
 
 Every raw table is also declared in a `sources:` block (description, columns from `lake.SCHEMAS` or the raw ODCS
 contract, `loaded_at_field` for freshness), so lineage and docs reach raw. Whether dbt-duckdb's
 `external_location` can express the multi-root read, and so replace the macros with `source()`, hasn't been
-tested. A config file read with `read_csv` (`config/roasters.csv`) is declared the same way, or becomes a seed.
-A file a build is handed from outside (`previous_release`) is read in `ops_` only.
+tested.
+The release served now is read through covenant only: a model contract says `source: {served: <table>, mayBeGone: <why>}`
+(`dec_previous_coffees`, `rpt_previous_*`), and `covenant_served` says of each such table and column whether it is
+there. With nothing served, or a copy that is gone, such a model has no rows and the build goes on.
 
 ## 5. Keys, grain and tests
 
@@ -147,17 +165,23 @@ A file a build is handed from outside (`previous_release`) is read in `ops_` onl
   contract says what the grain is.
 - **Every model has a grain test** on the key its description claims.
   - A single-column key takes `unique` and `not_null` on the column.
-  - A compound key takes the project's generic test `grain` (`dbt/tests/generic/grain.sql`) on the model:
+  - A compound key takes covenant's generic test `unique_key` on the model:
 
     ```yaml
     data_tests:
-      - grain:
-          arguments: {columns: [roaster_id, run_date]}
+      - unique_key:
+          arguments: {columns: [roaster_id, run_date], may_be_empty: []}
     ```
 
     It fails on a key that more than one row has and on a null in any key column. A column that may
-    legitimately be null is named in `nullable`, with the reason beside it (`mart_dial_in`'s `grinder_id` and
-    `key`); two rows that share a null are still a duplicate.
+    legitimately be null is named in `may_be_empty`, with the reason beside it; two rows that share a null are
+    still a duplicate. Without `may_be_empty` a null passes, so give it even when it is empty.
+  - A model with a contract has its key there (`primaryKey`), and covenant writes the test
+    ([section 6](#6-contracts)): `unique_key` for a row that is there twice, and `not_null` on each part for a null.
+    Only a key with a part that may be empty has `may_be_empty`.
+  - A table that holds one row has no key. Its contract says `grain: []`, and covenant writes the test (`one_row`), which
+    also fails on an empty table.
+  - A raw table whose rows can repeat has no key either. Its contract says why (`noKey`).
   - Never `unique` over `a || '|' || b`. A null part makes the whole expression null, and `unique` skips nulls, so
     the rows most likely to be wrong pass. It also reads `('a|b', 'c')` and `('a', 'b|c')` as one key.
 - **A test holds this.** `tests/test_dbt.py::test_every_model_has_a_description_and_a_grain_test` reads the
@@ -173,54 +197,89 @@ A file a build is handed from outside (`previous_release`) is read in `ops_` onl
   `-- depends_on: {{ ref('run_completeness') }}`. Without that line dbt sees the dependency only when the var is
   set, so lineage, `--select model+` and the build order would depend on runtime vars. The same goes for a ref
   inside a macro the test calls.
+- **A test with nothing to judge says so.** dbt passes a test whose query gives no row, also when the var it needs is
+  empty. Such a test gives `{{ covenant_not_evaluated('what is missing') }}` there, and before a query that needs rows
+  to judge stands `covenant_judges_if` (without them it was not evaluated) or `covenant_skips_if` (without them there is
+  nothing to do). covenant holds a build whose error test was not evaluated; one that warns is only named.
 - **No silent drops.** A row-removing `where` in staging, intermediate, a dimension or a fact names a flag that
   stays visible downstream, or is a null-key filter with a warn test that counts what it removes.
 
 ## 6. Contracts
 
-A published model has `contract: {enforced: true}`, `access: public`, a `data_type` and a description on every
-column, and a `not_null` constraint on every required column.
+Every model is described by an ODCS contract, and dbt enforces it. The public tables' contract is
+`contracts/public-catalog.odcs.yaml`; the others are in `contracts/models/`, one file for each layer or, for
+intermediate, each subject (`runs`, `registry`, `coffees`, `build-history`). A contract says each table's words, columns and types, key, required columns, allowed values
+and references. covenant writes the model's properties file beside its SQL from that (`make contracts`): an enforced
+dbt contract, the descriptions word for word and a dbt test for each promise. So a change to one of these tables
+starts in its contract, and the generated file is never edited. A contract also says how a table is made, where that can
+be said without SQL: its `source`, which rows stay, which one wins, and what each column holds. covenant then writes the
+SQL too, and there is no file by hand. `covenant check` fails on a table of these layers
+that no contract describes, on a promise no test holds, and on a rule whose dbt test doesn't exist.
 
-For the open release the ODCS file (`contracts/public-catalog.odcs.yaml`) is the definition and dbt enforces it:
-a change starts in the contract. `tests/test_contracts.py` fails when dbt's columns, types, required and key
-columns, allowed values or descriptions differ from it. The descriptions in `dbt/models/schema.yml` are the
-contract's, word for word.
+Settings of a contract, each a `customProperties` entry on the table or column it concerns, with its reason beside it:
 
-A breaking change (a column removed, renamed or retyped) bumps the contract's major version and uses a dbt model
-version for the migration window.
+- `keyMayBeEmpty`: the parts of a key that may be null (`mart_dial_in`'s `grinder_id` and `key`).
+- `promises: warn`: a promise that reports and never fails a build (the crawl SLO's tables, `fct_shot`'s references).
+- `reportOnly`: a table that tells the owner about a build and never holds one back (the ops models that dbt tags
+  `report_only`).
+- `expectedToChange`: a column that every week moves (`release_build_id`, `last_seen`), so a comparison of two builds
+  leaves it out.
+- `mayChange` and `mayLose`: how many of a served table's rows a new build may change or drop, when that is more than
+  covenant's 1%. Over it a build that passed is held, and the release in use stays
+  ([RUNBOOK](../ingestion/RUNBOOK.md)).
+
+What a contract can't say stays in dbt: a rule across tables is a singular test in `tests/`, named in the contract's
+`quality:` where it is a promise to the reader.
+
+The products (`contracts/*.odps.yaml`) say who gets which contract: `coffee-data` is the open release, and
+`coffee-data-internal` is what a release holds beside it, for the site and the app.
+
+A change to a contract bumps its version; `covenant lint versions` says which part, against `main`. A breaking
+change (a column removed, renamed or retyped) is a new major version, with a dbt model version for the migration
+window.
 
 ## 7. Documentation
 
-- Every model has a description in YAML, grain first (a contract's text excepted,
-  [section 5](#5-keys-grain-and-tests)). The SQL header comment keeps the "why"; dbt docs and catalogs don't read
-  it, so the description has to stand alone.
+- Every model has a description in its contract ([section 6](#6-contracts)), grain first (the public contract's text
+  excepted, [section 5](#5-keys-grain-and-tests)). The "why" stands in the comment above the table there, or in the
+  SQL's header where a model has SQL by hand; dbt docs and catalogs don't read it, so the description has to stand alone.
 - Columns: all of them on dimensions, facts and published models; keys and derived columns elsewhere. A column a
   model passes through is described in the upstream model's words.
-- Seeds and sources are documented.
-- **Where the YAML lives.** dbt takes exactly one YAML entry per model, so a model is described in one file.
-  `models/schema.yml` and `models/unit_tests.yml` hold what they hold today, in layer order. A model with no entry
-  yet gets one in `_<layer>__models.yml` beside its SQL (`models/marts/_marts__models.yml`). The public tables'
-  entries stay in `models/schema.yml`: `tests/test_contracts.py`, `tests/test_raw_contracts.py` and
-  `contract_docs.py` read that file by name.
+- Sources are documented, and so are the small lists the build reads (`config/seeds/`, a contract for each in
+  `contracts/models/seeds.odcs.yaml`).
+- **Where the YAML lives.** dbt takes exactly one YAML entry per model: the file covenant generates beside its SQL.
+  By hand are only the unit tests (`models/unit_tests.yml`, `models/crawl_slo.yml`).
 
 ## 8. Python models
 
-A Python model is allowed only to run a rule that lives in `src/coffeedata` and that another component also runs
-(ingest, enrichment, the registry, an eval), so the rule has one implementation. Its shape:
+Python gives a table's rows only by a rule that lives in `src/coffeedata` and that another component also runs
+(ingest, enrichment, the registry, an eval), so the rule has one implementation. Nobody writes the dbt model: the
+contract names the function, and covenant writes the model that calls it.
 
-- a SQL `*_inputs` model that dedupes by an input hash, so the rule runs once per distinct input;
-- a pinned `pyarrow` `SCHEMA`;
-- a pure `row()`: no I/O, clock or network, and no order taken from a `set`;
-- `materialized="table"` and a grain test;
-- its logic tested by pytest on `row()`, since a dbt unit test can't mock a Python model.
-
-It lives in intermediate.
+- `transforms:` in `covenant.yaml` lists the functions that a contract may name. Each is given a row and gives its row. The
+  contract says `transform: {callable: <name>}`.
+- The function is pure: no I/O, clock or network, and no order taken from a `set`. It takes and gives plain `dict`s, and
+  lies in the module that has the rule, so that a change to another module works no row out again.
+- Its columns and types stand in the contract alone, and each batch of rows is held to them.
+- What it reads is a SQL `*_inputs` model with one row per distinct input, and small whole tables it names under `beside`.
+- `incremental` in the contract keeps the rows whose input is as it was ([section 9](#9-materializations)).
+- Pytest tests the function, since a dbt unit test can't mock a Python model.
 
 ## 9. Materializations
 
-As in the table in [section 3](#3-layers-folders-and-prefixes). No incremental models and no snapshots: every build
-re-derives everything from raw ([section 2](#2-idempotent-builds-immutable-ingestion)). Revisit one model only
-when its build time is measured as a problem; `docs/ingestion/DESIGN.md` follow-up 20 is the first candidate.
+As in the table in [section 3](#3-layers-folders-and-prefixes). Every build re-derives everything from raw
+([section 2](#2-idempotent-builds-immutable-ingestion)), but for the Python models. Those run a rule once per distinct
+input, and most inputs of a week were there the week before, so they keep the rows of the build in use whose input is as
+it was: `int_products`, `int_variant_grams`, `int_crawl_rule_coffees` and `int_screen_products`.
+
+- **The contract says so, not the model**: `incremental: {from: <inputs model>, fingerprint: row_input_hash}`. covenant writes
+  `<model>__pending`, the rows of the inputs model to work out, and the model reads that one alone.
+- **An input that changed in any column is worked out again**, whatever its age. So the inputs model holds everything the
+  rule reads (`int_product_rule_inputs`: the text, Claude's verdict and the keyword filters), and nothing else.
+- **A change to the code has every row worked out again**: the package, the model, its contract, a macro, `uv.lock`.
+- **A build is the same either way.** `coffeedata build --rebuild` works everything out once more and fails unless both
+  give the same tables.
+- `<model>__changes` lists what the build added, changed and removed. Only a report may read it.
 
 ## 10. Unit tests
 
@@ -229,31 +288,40 @@ Every SQL model with a rule (a `case`, a window, a non-key join or a filter) has
 
 ## 11. SQL style
 
-For new and touched code: an explicit join type (`inner join`, `left join`), `as` for every alias, one CTE per
-step. This is the importers project's style, the newer and more readable of the two; the public project is not
-reformatted wholesale.
+Each pattern is written one way, the one [covenant's list](https://github.com/jtouley/covenant/blob/main/docs/sql.md)
+gives, and `make lint` holds the public project to it (`covenant lint sql`, settings under `sql:` in `covenant.yaml`):
+
+- a rule or a query stands in one place: a column or a model that others read;
+- a model is one step. Its CTEs read tables, not each other: what a second step needs is a model of its own;
+- a row is picked with `qualify row_number()` over an order that ends in a key, presence is `exists`, a choice is
+  `case when`, a union is `union all by name`, and a join says what it is `on`;
+- a figure is rounded with `covenant_round`, as it is written: half a cent goes up, on every version of DuckDB. A plain
+  `round` of a DOUBLE goes by the value it stores, which is often a little less. The macro stops the build on a value that
+  is not finite, so a divisor that can be 0 stands in `nullif(…, 0)`.
+
+An exception names its model and why it is an algorithm. A model written by hand that a contract could describe is a
+warning for now.
 
 ## 12. Where the projects stand
 
 Measured from `dbt parse` manifests in November 2026. Met by both projects: `stg_`/`int_`/`dim_`/`fct_` prefixes
-and layer folders, `data_tests:` with `arguments:`, the Python model shape, full rebuilds from raw, documented and
+and layer folders, `data_tests:` with `arguments:`, rules in Python called by contract, full rebuilds from raw, documented and
 tested seeds, raw never written by dbt.
 
 Met by the public project since the change that added this file, and held by tests: a description and a grain test
-on every model, no `||` keys (`tests/test_dbt.py`), var-gated refs declared (the same file), the public tables'
-descriptions equal to the contract's (`tests/test_contracts.py`).
+on every model, no `||` keys (`tests/test_dbt.py`), var-gated refs declared (the same file). A contract, enforced
+by dbt and with every column described, for every model of the marts, personal, public and ops layers
+(`covenant check`).
 
 Not yet met, each for a change of its own:
 
 | Rule | What is open |
 |---|---|
-| 1.2 Idempotent | `run_completeness` falls back to `now()` for a run with no fetch; `stg_shots`, `stg_bags` and `stg_equipment` pick the latest record by `logged_at` alone, so two records of one id in the same second tie; `stg_enrichments` breaks a same-second tie by `md5(to_json(e))`, which renders `extracted_at` in the session's time zone, so the view picks differently when read outside UTC (builds are pinned to UTC, so the tables built from it don't move) |
-| 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. `public_roaster` decides eligibility itself, and `public_coffee` drops rows on a null `url` |
+| 1.3 Dimension and flags | `dim_coffee` and `fct_price_event` filter out products that aren't coffee and alias roasters instead of flagging them; no dimension holds every product. What is public is a flag (`dec_roaster_state.is_public`, `dec_market_coffees.is_public`) |
 | 1.1 ELT | `dim_roaster.status` still reads the crawl's recorded coffee count where there is one (`docs/ingestion/DESIGN.md` follow-up 13) |
-| 3 Layers | The run walk, the suspect-run rule, the classifier and the bag-weight rules sit in staging; `int_current_catalog` reads `dim_coffee`; `release_changes`, `run_completeness` and `mart_build_profile` are ops tables under mart names |
-| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `run_completeness`, `mart_build_profile`, `int_fetch_product_inputs` and `int_escaped_tag_inputs` read raw (its base models) outside staging, and so do the tests `catalog_volume_vs_last_build` and `run_manifest_mode_values` and the band tests' macro `metrics_out_of_band` (`base_builds` and `base_run_manifests`); `stg_roaster_seed` reads `config/roasters.csv` undeclared |
-| 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `grain` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
+| 3 Layers | `mart_build_profile`, `mart_flags` and the crawl SLO's two are ops tables under mart names; no model sets `access: public` |
+| 4 Reading raw | Neither project declares `sources:`; in the public project the generated base models (`base/`) are the one place raw is read. `mart_build_profile` and six intermediate models (over snapshots: `int_snapshots`, `int_listed_tags`, `int_uncounted_records`; over builds: `int_past_builds`, `int_build_accepts`, `int_band_metrics`) read raw (its base models) outside staging, and so does the test `catalog_volume_vs_last_build` |
+| 5 Grain | `dbt_importers` still builds compound keys with `\|\|`, and has no `unique_key` test yet. `stg_probes` drops `batch_id`, the only column that tells two probes of one roaster in the same second apart, so its grain test on (`roaster_id`, `probed_at`) only warns |
 | 5 No silent drops | Staging's `where <key> is not null` filters have no test that counts what they remove |
-| 6 Contracts | The served marts (`dim_coffee`, `dim_roaster`, `fct_price_event`, `mart_market`, `mart_new_arrivals`, `fct_shot`, `mart_bag`) have no enforced contract; no model sets `access: public` |
-| 7 Documentation | Column descriptions are incomplete outside the public tables, in both projects. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `stg_products`, `stg_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
-| 10 Unit tests | None on `release_changes`, `mart_build_profile`, `stg_fetches`, `dim_roaster`, `mart_new_arrivals`, `stg_variant_grams_inputs`, `int_importer_inputs` |
+| 7 Documentation | Column descriptions are incomplete in staging and intermediate, and in `dbt_importers`. Five descriptions this change didn't touch don't start with the grain: `dim_coffee`, `dim_equipment`, `mart_build_profile`, `int_products`, `int_variant_grams` (`public_price_event` and `public_market_weekly` are their contract's text) |
+| 10 Unit tests | None on `release_changes` and most of its steps (`tests/test_dq_rules.py` builds them), `mart_build_profile`, `stg_fetches`, `dim_roaster`, `mart_new_arrivals`, `int_variant_grams_inputs`, `int_importer_inputs` |

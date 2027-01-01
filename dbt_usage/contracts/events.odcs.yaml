@@ -1,0 +1,330 @@
+# Written for covenant (contracts.md): the usage project's one event.
+apiVersion: v3.2.0
+kind: DataContract
+id: usage-events
+name: 'Usage: one event'
+version: 1.1.0
+status: active
+domain: coffee
+tags:
+- internal
+- usage
+description:
+  purpose: What is true of each event.
+  usage: 'Private: the usage project''s own database (build/usage.duckdb); never published.'
+  limitations: Made anew by each build. Numbers are directional (design section 4).
+customProperties:
+- {property: layer, value: intermediate}
+schema:
+- name: int_usage_catalog_split
+  physicalName: int_usage_catalog_split
+  physicalType: table
+  description: One row per (kind, id) of the served release, with its text split into words.
+  customProperties:
+  - {property: source, value: stg_usage_catalog}
+  properties:
+  - name: kind
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: words
+    logicalType: array
+    physicalType: varchar[]
+    description: Its text lowercased, without accents, split where no letter or digit is.
+    customProperties:
+    - {property: expression, value: words_of(lower(strip_accents(words_text)))}
+- name: int_usage_catalog_words
+  physicalName: int_usage_catalog_words
+  physicalType: table
+  description: One row per word of a roaster's or coffee's text.
+  customProperties:
+  - {property: source, value: int_usage_catalog_split}
+  - {property: elements, value: {of: words, element: word, position: position}}
+  properties:
+  - name: kind
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: id
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: The word's place in the text, from 1.
+    primaryKey: true
+    primaryKeyPosition: 3
+    required: true
+  - name: word
+    logicalType: string
+    physicalType: varchar
+    description: The word; may be empty.
+- name: int_usage_vocabulary
+  physicalName: int_usage_vocabulary
+  physicalType: table
+  description: One row per word of the served release's vocabulary (roaster names, cities and states; coffee titles, origins
+    and processes).
+  customProperties:
+  - {property: source, value: int_usage_catalog_words}
+  - {property: filter, value: word <> ''}
+  - {property: grain, value: [word]}
+  properties:
+  - name: word
+    description: A lowercased word without accents.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+- name: int_usage_query
+  physicalName: int_usage_query
+  physicalType: table
+  description: One row per event, with its search text normalized and split into words.
+  customProperties:
+  - {property: source, value: stg_usage_events}
+  properties:
+  - name: event_id
+    description: The event, as in stg_usage_events.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: query_norm
+    logicalType: string
+    physicalType: varchar
+    description: The query lowercased, without accents, spaces collapsed; null for no query.
+    customProperties:
+    - property: expression
+      value: nullif(regexp_replace(lower(strip_accents(trim(query))), '\s+', ' ', 'g'), '')
+  - name: query_words
+    logicalType: array
+    physicalType: varchar[]
+    description: The words of query_norm.
+    customProperties:
+    - {property: expression, value: words_of(query_norm)}
+- name: int_usage_query_words
+  physicalName: int_usage_query_words
+  physicalType: table
+  description: One row per word of an event's search text.
+  customProperties:
+  - {property: source, value: int_usage_query}
+  - {property: elements, value: {of: query_words, element: word, position: position}}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    description: The word's place in the text, from 1.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: word
+    logicalType: string
+    physicalType: varchar
+    description: The word; may be empty.
+- name: int_usage_words_known
+  physicalName: int_usage_words_known
+  physicalType: table
+  description: 'One row per event whose search text has a word: whether all of them are in the vocabulary.'
+  customProperties:
+  - {property: source, value: int_usage_query_words}
+  - {property: filter, value: word <> ''}
+  - {property: grain, value: [event_id]}
+  - {property: joins, value: {vocab: {model: int_usage_vocabulary, 'on': {word: word}}}}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: query_words_known
+    logicalType: boolean
+    physicalType: boolean
+    description: True when every word of the query is in int_usage_vocabulary (such a query needs fewer days to be shown).
+    customProperties:
+    - {property: expression, value: bool_and(vocab.word is not null)}
+- name: int_usage_events
+  physicalName: int_usage_events
+  physicalType: table
+  description: One row per event, with the normalized query and whether all its words are in the vocabulary, the traffic
+    source, and the location. Bots stay, flagged; the marts leave them out.
+  customProperties:
+  - {property: source, value: stg_usage_events}
+  - property: joins
+    value:
+      asked:
+        model: int_usage_query
+        'on':
+          event_id: event_id
+      known:
+        model: int_usage_words_known
+        'on':
+          event_id: event_id
+      place:
+        model: int_usage_location
+        'on':
+          event_id: event_id
+      roaster:
+        model: stg_usage_catalog
+        'on':
+          kind:
+            value: roaster
+          id: roaster_id
+      coffee:
+        model: stg_usage_catalog
+        'on':
+          kind:
+            value: coffee
+          id: coffee_id
+  properties:
+  - name: event_id
+    description: The event, as in stg_usage_events.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: received_at
+  - name: received_date
+  - name: week
+  - name: event
+  - name: surface
+  - name: release
+  - name: device
+  - name: query_norm
+    customProperties:
+    - {property: from, value: asked.query_norm}
+  - name: query_words_known
+    logicalType: boolean
+    physicalType: boolean
+    description: True when every word of the query is in int_usage_vocabulary (such a query needs fewer days to be shown).
+    customProperties:
+    - {property: from, value: known.query_words_known}
+    - {property: default, value: false}
+  - name: cities
+  - name: states
+  - name: origin
+  - name: process
+  - name: state
+  - name: in_stock
+  - name: sort
+  - name: results_n
+  - name: zero_results
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: For a click-out, the roaster whose store it leads to when it is an id of the served release, else '(unknown)'
+      (the collector's text is never passed on; usage_click_ids_known, warn, counts them).
+    customProperties:
+    - property: expression
+      value: case when src.roaster_id is null then null when roaster.id is not null then roaster.id else '(unknown)' end
+  - name: coffee_id
+    logicalType: string
+    physicalType: varchar
+    description: For a click-out to a coffee's page, the coffee when it is an id of the served release, else '(unknown)'.
+    customProperties:
+    - property: expression
+      value: case when src.coffee_id is null then null when coffee.id is not null then coffee.id else '(unknown)' end
+  - name: rank
+  - name: source_kind
+    description: The collector's source (utm, referrer, direct or internal); null on a load's later events, which carry
+      no source.
+    customProperties:
+    - {property: sourceField, value: source}
+  - name: source
+    logicalType: string
+    physicalType: varchar
+    description: The utm_source for utm, the referrer's domain for referrer ('(unnamed)' when it had none), else the kind
+      itself.
+    customProperties:
+    - property: expression
+      value: case when src.source = 'utm' then coalesce(lower(utm_source), '(unnamed)') when src.source = 'referrer' then
+        coalesce(lower(referrer_domain), '(unnamed)') else src.source end
+  - name: utm_medium
+    logicalType: string
+    physicalType: varchar
+    description: utm_medium, lowercased.
+    customProperties:
+    - {property: expression, value: lower(src.utm_medium)}
+  - name: utm_campaign
+    logicalType: string
+    physicalType: varchar
+    description: utm_campaign, lowercased.
+    customProperties:
+    - {property: expression, value: lower(src.utm_campaign)}
+  - name: country
+    customProperties:
+    - {property: from, value: place.country}
+  - name: region
+    customProperties:
+    - {property: from, value: place.region}
+  - name: city
+    customProperties:
+    - {property: from, value: place.city}
+  - name: city_population
+    customProperties:
+    - {property: from, value: place.city_population}
+  - name: bot
+- name: int_usage_event_labels
+  physicalName: int_usage_event_labels
+  physicalType: table
+  description: 'One row per event: what the reports call each thing it did not say.'
+  customProperties:
+  - {property: source, value: int_usage_events}
+  properties:
+  - name: event_id
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: week
+  - name: bot
+  - name: is_page_view
+    logicalType: boolean
+    physicalType: boolean
+    description: A page view.
+    customProperties:
+    - {property: expression, value: event = 'page_view'}
+  - name: surface
+    logicalType: string
+    physicalType: varchar
+    description: Where the event was sent from, 'unknown' if not sent.
+    customProperties:
+    - {property: default, value: [{column: surface}, unknown]}
+  - name: device
+    logicalType: string
+    physicalType: varchar
+    description: phone or desktop, 'unknown' if not sent.
+    customProperties:
+    - {property: default, value: [{column: device}, unknown]}
+  - name: origin
+    logicalType: string
+    physicalType: varchar
+    description: Origin filter, 'any' unset.
+    customProperties:
+    - {property: default, value: [{column: origin}, any]}
+  - name: process
+    logicalType: string
+    physicalType: varchar
+    description: Process filter, 'any' unset.
+    customProperties:
+    - {property: default, value: [{column: process}, any]}
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: State filter, 'any' unset.
+    customProperties:
+    - {property: default, value: [{column: state}, any]}
+  - name: in_stock
+    logicalType: string
+    physicalType: varchar
+    description: '''yes'' when In stock was ticked, else ''any''.'
+    customProperties:
+    - {property: expression, value: case when src.in_stock then 'yes' else 'any' end}
+  - name: sort
+    logicalType: string
+    physicalType: varchar
+    description: Sort, 'default' unset.
+    customProperties:
+    - {property: default, value: [{column: sort}, default]}

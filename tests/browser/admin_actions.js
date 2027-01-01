@@ -46,8 +46,11 @@ async function shoot(page, name, keep = false) {
       await page.waitForTimeout(120);
       await axe(page, `${name} ${tag} ${scheme}`);
       if (w === 390) {
-        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        if (over > 0) problems.push(`${name} 390: the page scrolls sideways by ${over}px`);
+        const [over, by] = await page.evaluate(() => {
+          const wide = [...document.querySelectorAll("main *")].filter((e) => e.scrollWidth > innerWidth && !e.closest(".frame, nav"));
+          return [document.documentElement.scrollWidth - innerWidth, wide.slice(-3).map((e) => e.outerHTML.slice(0, 120)).join(" | ")];
+        });
+        if (over > 0) problems.push(`${name} 390: the page scrolls sideways by ${over}px: ${by}`);
       }
       await page.screenshot({ path: `${out}/${name}-${tag}-${scheme}.png`, fullPage: !keep });
     }
@@ -372,7 +375,7 @@ const errors = [];
       await page.goto(`${cfg.act}/release`);
       await settled(page);
       assert.doesNotMatch(await page.textContent(".checks"), /no answered test crawl/);
-      servedBefore = (await page.textContent("[data-answer]")).match(/Serving (\S+)/)[1];
+      servedBefore = await page.getAttribute("[data-answer] span[title]", "title"); // the page shows a short id
       await page.click("button:text('Publish…')");
       await page.waitForSelector("dialog#confirm[open]");
       await shoot(page, "release-publish-confirm", true);

@@ -1,0 +1,291 @@
+# The small lists the build reads, kept by hand (or by a script that says so) in config/seeds/. covenant reads each as text
+# and types it by its contract here, so "020" stays "020"; an empty field holds no value.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-seeds
+name: Coffee Data lists kept in Git
+version: 1.0.1
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    The small lists the build looks things up in: hosts, tasting notes, origin spellings, countries, states and places.
+  usage: >-
+    Internal: read by the models of the build, and by the code that needs the same list where there is no build.
+  limitations: >-
+    A change here changes the next build's rows, as a change of a contract does.
+schema:
+- name: shared_hosts
+  physicalName: shared_hosts
+  physicalType: table
+  description: >-
+    Hosts many unrelated domains resolve to, so sharing one is no evidence of one store (macro is_shared_host):
+    not_a_roaster (registry.NOT_A_ROASTER_SITE: social, listing and ordering sites, never a roaster's
+    storefront), platform (a platform's own home page, where a closed store can redirect), parked (domains for
+    sale), shortener and directory. A host covers its subdomains. registry.py reads the same file.
+  customProperties:
+  - {property: seed, value: shared_hosts.csv}
+  properties:
+  - name: host
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The host; it covers its subdomains.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Why many domains lead there.
+    required: true
+    enum:
+    - value: not_a_roaster
+    - value: platform
+    - value: parked
+    - value: shortener
+    - value: directory
+  - name: note
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      More about it, where there is something to say.
+- name: flavor_lexicon
+  physicalName: flavor_lexicon
+  physicalType: table
+  description: >-
+    Tasting note -> SCA flavor-wheel-style category. Unknown notes stay uncategorized.
+  customProperties:
+  - {property: seed, value: flavor_lexicon.csv}
+  properties:
+  - name: note
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      A tasting note, in lower case.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: category
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its flavor-wheel category.
+- name: origin_country_iso
+  physicalName: origin_country_iso
+  physicalType: table
+  description: >-
+    Each origin spelling the lake has captured (and each one the rules can produce, origins.py), mapped to ISO
+    3166-1: kind country with the alpha-2 and alpha-3 codes and the ISO English short name, and the sub-national
+    region the spelling names (Hawaii, Sumatra); not_a_country (a continent or a region larger than a country)
+    and ambiguous (a place two countries share, or a name several use: bare "Guinea", also part of
+    Guinea-Bissau, Equatorial Guinea and Papua New Guinea) carry no code. Version .2: Guinea became ambiguous on
+    the census labels; .3 adds the ISO short and common forms of seeded countries, each blind-labelled first
+    (eval/origin_iso round 2). A list of several places isn't listed: the transform reads it part by part
+    (int_origin_parts, int_origin_lists). Measured over the full census of spellings in eval/origin_iso. Mapping
+    version: 2026-11-12.3. Iso standard: ISO 3166-1:2020. Iso source: English short names (iso_short_name) as
+    published by the ISO 3166 Maintenance Agency, in Debian iso-codes' iso_3166-1 data, as packaged by pycountry
+    26.2.16 (PyPI wheel sha256 115c4baf7cceaa30f59a4694d79483c9167dbce7a9de4d3d571c5f3ea77c305a;
+    databases/iso3166-1.json sha256 f01b812b57fba9f31ff621bf33e7c7570a01964dbeb5be2167e94decf538c89f). The
+    iso_3166_1 seed is that file.
+  customProperties:
+  - {property: seed, value: origin_country_iso.csv}
+  properties:
+  - name: raw_value
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The spelling, as captured.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the spelling names.
+    required: true
+    enum:
+    - value: country
+    - value: not_a_country
+    - value: ambiguous
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country's two-letter code; null unless kind is country.
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its three-letter code.
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its ISO English short name.
+  - name: region
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The sub-national place the spelling names, if it names one.
+  quality:
+  - name: one_row_per_spelling
+    description: A spelling is there once, whatever its case and the spaces around it, since it is looked up so.
+    type: sql
+    query: >-
+      select count(*) - count(distinct lower(trim(raw_value))) from {object}
+    mustBe: 0
+    dimension: uniqueness
+    severity: error
+- name: iso_3166_1
+  physicalName: iso_3166_1
+  physicalType: table
+  description: >-
+    ISO 3166-1 (all 249 entries): alpha-2, alpha-3 and numeric codes, the English short name, and the common
+    name Debian iso-codes gives where the short name is a formal one (Bolivia, Tanzania, Viet Nam). Source and
+    version as origin_country_iso's meta: written unchanged from pycountry 26.2.16's databases/iso3166-1.json.
+    Iso standard: ISO 3166-1:2020. Iso source: Debian iso-codes iso_3166-1, as packaged by pycountry 26.2.16
+    (see origin_country_iso).
+  customProperties:
+  - {property: seed, value: iso_3166_1.csv}
+  properties:
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The two-letter code.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: alpha3
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The three-letter code.
+    unique: true
+    required: true
+  - name: numeric
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The three-digit code, as text.
+  - name: iso_short_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The English short name.
+    unique: true
+    required: true
+  - name: common_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The common name, where the short name is a formal one.
+- name: usps_states
+  physicalName: usps_states
+  physicalType: table
+  description: >-
+    The two-letter USPS codes a US roaster's state may take (the same codes as ISO 3166-2:US without the "US-"):
+    the 50 states, the District of Columbia and the five inhabited territories (AS, GU, MP, PR, VI), with each
+    name and kind. int_registry writes state as one of them (macro usps_state); the public catalog's two state
+    columns are foreign keys to it, so a build that publishes any other fails. discover.US_STATES and STATE_NAMES (the issue form, the crawl and
+    the site's State filter) are a subset: tests/test_registry.py checks it.
+  customProperties:
+  - {property: seed, value: usps_states.csv}
+  properties:
+  - name: code
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The two-letter USPS code.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The name.
+    unique: true
+    required: true
+  - name: kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What it is.
+    required: true
+    enum:
+    - value: state
+    - value: district
+    - value: territory
+- name: us_places
+  physicalName: us_places
+  physicalType: table
+  description: >-
+    Every place the Census Bureau's 2024 Gazetteer lists (incorporated places and census-designated places, the
+    50 states, DC and Puerto Rico): its USPS state and its name without the legal/statistical area description
+    ("Abbeville city" is Abbeville), one row per (state, name); an alternate name in parentheses and the city of
+    a consolidated government ("Nashville-Davidson") are rows of their own. int_registry matches a roaster's
+    city against it within the roaster's state (int_city_exact). Written by scripts/us_places_seed.py. Source:
+    U.S. Census Bureau, 2024 Gazetteer Files, places (national):
+    https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip (sha256
+    cf262fc92b2326f7a8c62a89d156a60eb17d64d6d35f7a62310c43bb08972c06). Licence: Public domain: a work of the US
+    Government (17 U.S.C. 105).
+  customProperties:
+  - {property: seed, value: us_places.csv}
+  properties:
+  - name: state
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The place's USPS state.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    relationships:
+    - to: usps_states.code
+  - name: name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Its name, without the legal or statistical area description.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+- name: origin_display_name
+  physicalName: origin_display_name
+  physicalType: table
+  description: >-
+    The common name for an origin country whose ISO 3166-1 short name is a formal one:
+    int_origin_country.display_name and dim_coffee.origin_country_display use it when the dbt var origin_names
+    is common (the default). Display only: origin_country and origin_country_code keep the ISO short name and
+    code.
+  customProperties:
+  - {property: seed, value: origin_display_name.csv}
+  properties:
+  - name: alpha2
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The country's two-letter code.
+    primaryKey: true
+    primaryKeyPosition: 1
+    unique: true
+    required: true
+    relationships:
+    - to: iso_3166_1.alpha2
+  - name: display_name
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The common name shown for it.
+    unique: true
+    required: true

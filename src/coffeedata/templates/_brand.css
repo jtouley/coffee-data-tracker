@@ -35,7 +35,8 @@ a { color: var(--accent); }
 nav { display: flex; flex-wrap: wrap; row-gap: 4px; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 0; }  /* wraps rather than scroll at 320 px with a wide system font (DejaVu Sans) */
 .mark-word { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-primary); text-decoration: none; }
 .mark-word .dot { color: var(--accent); }
-nav .right { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+nav .right, .nav-links, .nav-util { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 14px; }
+.nav-util { flex-wrap: nowrap; gap: 12px; }
 nav .right a { color: var(--text-secondary); text-decoration: none; }
 nav .right a:hover { color: var(--text-primary); }
 nav .right a[aria-current] { color: var(--text-primary); font-weight: 600; }
@@ -43,3 +44,8 @@ nav .right a[aria-current] { color: var(--text-primary); font-weight: 600; }
   border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .theme[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); }
 @media (max-width: 860px) { nav .right .hide-sm { display: none; } }
+@media (max-width: 520px) {
+  nav .right, .nav-links { gap: 6px 8px; font-size: 13px; }
+  .nav-util { gap: 8px; }
+  .theme { font-size: 12px; padding: 3px 9px; }
+}

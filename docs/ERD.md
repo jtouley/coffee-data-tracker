@@ -10,15 +10,15 @@ reads which) is dbt's DAG (`dbt docs`), not this diagram.
 Drawn by [dbterd](https://github.com/datnguye/dbterd) from the manifest and catalog of the fixture build
 (the recorded storefronts, built as a weekly run): each box's columns and types are the relation dbt built,
 and an edge is a `relationships` test, so a join without one isn't drawn and is listed below instead.
-scripts/erd.py adds the keys (PK: a `grain` test, a contract primaryKey or the one `unique` column), each
-edge's severity and optionality, and the nested structs; a `nested` entity is a struct inside its parent's
-row, not a table. A box of more than 12 columns shows its keys, `*_id` and nested columns and a few
-others, then `+N more`; the Entities table has the full count.
+scripts/erd.py adds the keys (PK: a contract's key, a `unique_key` test or the one `unique` column), the
+references a contract only warns of, each edge's severity and optionality, and the nested structs; a
+`nested` entity is a struct inside its parent's row, not a table. A box of more than
+12 columns shows its keys, `*_id` and nested columns and a few others, then `+N more`; the
+Entities table has the full count.
 
-Contracts are enforced at the public edge: the public tables (dbt enforces the
-[public contract](../contracts/public-catalog.odcs.yaml)'s columns and types) and the base models (the internal
-raw contracts). The marts have no enforced contract, so their types here are what the build makes, read from
-it each time CI checks this file, not a promise a contract keeps.
+Every table here has a contract that dbt enforces: the public tables the
+[public contract](../contracts/public-catalog.odcs.yaml), the marts those of
+[contracts/models/](../contracts/models/), and the base models the internal raw contracts.
 
 `public_market_weekly` has no edge by design: it is an aggregate per origin × process, with no coffee or
 roaster key to join on.
@@ -28,6 +28,7 @@ erDiagram
     public_coffee {
         varchar coffee_id PK
         varchar roaster_id FK "to public_roaster.roaster_id"
+        varchar roaster_state
         varchar coffee_name
         boolean is_listed
         boolean in_stock
@@ -39,7 +40,7 @@ erDiagram
         double min_price_usd
         double price_per_100g
         varchar release_build_id
-        more columns "+19 more"
+        more columns "+18 more"
     }
     public_roaster {
         varchar roaster_id PK
@@ -94,7 +95,7 @@ erDiagram
         boolean in_stock
         double min_price_usd
         varchar release_build_id
-        more columns "+31 more"
+        more columns "+36 more"
     }
     dim_roaster {
         varchar roaster_id PK
@@ -104,10 +105,10 @@ erDiagram
         boolean is_chain
         varchar platform
         varchar status
-        varchar canonical_roaster_id
+        varchar canonical_roaster_id FK "to dim_roaster.roaster_id"
         bigint coffees_listed
         varchar release_build_id
-        more columns "+11 more"
+        more columns "+12 more"
     }
     fct_price_event {
         date run_date PK
@@ -150,10 +151,10 @@ erDiagram
     }
     base_snapshots {
         date run_date
-        varchar batch_id
+        varchar batch_id PK
         timestamp_with_time_zone fetched_at
-        varchar roaster_id
-        varchar product_id
+        varchar roaster_id PK
+        varchar product_id PK
         varchar title
         struct_list variants "nested: base_snapshots__variants"
         boolean is_coffee
@@ -172,6 +173,7 @@ erDiagram
     dim_coffee |o--o{ fct_shot : "coffee_id (warn)"
     dim_coffee ||--o{ fct_price_event : "coffee_id"
     dim_equipment |o--o{ fct_shot : "grinder_id (warn)"
+    dim_roaster ||--o{ dim_roaster : "canonical_roaster_id"
     public_coffee ||--o{ public_price_event : "coffee_id"
     public_roaster ||--o{ public_coffee : "roaster_id"
     public_roaster ||--o{ public_price_event : "roaster_id"
@@ -181,16 +183,16 @@ erDiagram
 
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
-| `public_coffee` | public | 32 | One row per coffee ever seen from a public roaster, with its latest listing. | contract primaryKey: coffee_id; unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_roaster` | public | 11 | One row per published roaster from the registry: in the US, not opted out, with at least one coffee seen, and known from a source that may be redistributed (Overture, the curated seed or a manual add, not OpenStreetMap alone). | contract primaryKey: roaster_id; unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_price_event` | public | 10 | One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. | grain test: coffee_id, variant_id, run_date, event; contract primaryKey: coffee_id, variant_id, run_date, event | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_market_weekly` | public | 12 | One row per origin country and process (no process counts as unknown) over public_coffee's single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. | grain test: origin_country, process; contract primaryKey: origin_country, process | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `dim_coffee` | marts | 44 | One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest listing; delisted coffees stay with is_listed = false. | unique: coffee_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `dim_roaster` | marts | 21 | One row per roaster in the registry, with its site, platform, status and coffee counts. | unique: roaster_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | grain test: coffee_id, variant_id, run_date, event | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_shot` | marts | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique: shot_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `dim_equipment` | marts | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique: equipment_id | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `base_snapshots` | base | 18 | One row per record in the lake's snapshots files, as read: no filter, no dedupe and no key tested (staging decides the key). | none tested | [dbt/models/base/_base__models.yml](../dbt/models/base/_base__models.yml) |
+| `public_coffee` | public | 32 | One row per coffee ever seen from a public roaster, with its latest listing. | unique_key: coffee_id | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_roaster` | public | 11 | One row per published roaster from the registry: in the US, not opted out, with at least one coffee seen, and known from a source that may be redistributed (Overture, the curated seed or a manual add, not OpenStreetMap alone). | unique_key: roaster_id | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_price_event` | public | 10 | One row per public coffee, bag size (variant_id), run and kind of change (event): fct_price_event's rows for the coffees in public_coffee. | unique_key: coffee_id, variant_id, run_date, event | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_market_weekly` | public | 12 | One row per origin country and process (no process counts as unknown) over public_coffee's single-origin coffees listed now: not archived, not wholesale, not a blend, with an ISO origin. | unique_key: origin_country, process | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `dim_coffee` | marts | 49 | One row per coffee (coffee_id) of a canonical roaster whose latest record is a coffee, with that latest listing; delisted coffees stay with is_listed = false. | unique_key: coffee_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_roaster` | marts | 22 | One row per roaster in the registry, with its site, platform, status and coffee counts. | unique_key: roaster_id | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `fct_price_event` | marts | 12 | One row per coffee, bag size (variant), run and kind of change: a bag first listed (new), back after a gap (relisted), repriced (price), in or out of stock (availability) or gone (removed), between consecutive counted fetches of its roaster. | unique_key: coffee_id, variant_id, run_date, event | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `fct_shot` | personal | 36 | One row per current shot (stg_shots), with its bag, grinder and catalog coffee. | unique_key: shot_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `dim_equipment` | personal | 14 | One row per piece of equipment (equipment_id), every user's: its latest record (stg_equipment). | unique_key: equipment_id | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `base_snapshots` | base | 18 | One row per fetch batch and product: every product a store listed at that fetch, coffee or not. | unique_key: batch_id, roaster_id, product_id | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
 
 ## Derived keys
 
@@ -198,9 +200,9 @@ Checked against the code: the generator fails if an expression is no longer in i
 
 | Key | How it is made | Where |
 |---|---|---|
-| `coffee_id` | `roaster_id \|\| ':' \|\| product_id`: the roaster's normalized domain, a colon, the store's product id. There is no separate fetch or product table: the roaster is the prefix of every coffee_id. | [dbt/models/staging/stg_snapshots.sql](../dbt/models/staging/stg_snapshots.sql) |
-| `variant_id` | The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix at fetch time when a store repeats one SKU across its offers; stg_snapshots adds it to older rows. | [src/coffeedata/adapters/generic.py](../src/coffeedata/adapters/generic.py), [dbt/models/staging/stg_snapshots.sql](../dbt/models/staging/stg_snapshots.sql) |
-| `fct_shot.coffee_id` | A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's coffee_id (`canonical_roaster_id \|\| ':' \|\| product_id`), the one dim_coffee keeps. | [dbt/macros/canonical_coffee_id.sql](../dbt/macros/canonical_coffee_id.sql) |
+| `coffee_id` | `roaster_id \|\| ':' \|\| product_id`: the roaster's normalized domain, a colon, the store's product id. There is no separate fetch or product table: the roaster is the prefix of every coffee_id. | [dbt/models/intermediate/int_snapshots.sql](../dbt/models/intermediate/int_snapshots.sql) |
+| `variant_id` | The store's own variant id; a repeat of an id within one product's `variants` gets `#<i>`, its 0-based position in the list, so variant ids are unique within a coffee. The generic adapter writes the suffix at fetch time when a store repeats one SKU across its offers; int_snapshots adds it to older rows. | [src/coffeedata/adapters/generic.py](../src/coffeedata/adapters/generic.py), [dbt/macros/products.sql](../dbt/macros/products.sql) |
+| `fct_shot.coffee_id` | A shot (or its bag) logged against an alias roaster's coffee is rewritten to the canonical roaster's coffee_id (`canonical_roaster_id \|\| ':' \|\| product_id`), the one dim_coffee keeps. | [dbt/macros/store_coffee_id.sql](../dbt/macros/store_coffee_id.sql) |
 
 ## Invariants
 
@@ -212,8 +214,8 @@ and never fails the build.
 | Every alias roaster (`dim_roaster.roaster_id <> canonical_roaster_id`) points at a roaster that is its own canonical id, so each store has exactly one roaster_id. | [`roaster_aliases_resolve`](../dbt/tests/roaster_aliases_resolve.sql) | error |
 | One store is one public roaster: no two public roasters share a host key. | [`public_roasters_unique_by_host`](../dbt/tests/public_roasters_unique_by_host.sql) | error |
 | No public table holds a chain's rows (dim_roaster.is_chain). | [`public_tables_have_no_chain`](../dbt/tests/public_tables_have_no_chain.sql) | error |
-| Every public price was stated in USD by the store (checked against stg_snapshots.variants), and no public roaster is outside the US. | [`public_prices_are_usd`](../dbt/tests/public_prices_are_usd.sql) | error |
-| Every row of every public table carries this build's release_build_id and release_run_date (runs when the build sets build_id and as_of_run). | [`public_tables_are_one_release`](../dbt/tests/public_tables_are_one_release.sql) | error |
+| Every public price was stated in USD by the store (checked against int_snapshots.variants), and no public roaster is outside the US. | [`public_prices_are_usd`](../dbt/tests/public_prices_are_usd.sql) | error |
+| Every row of every public table carries this build's release_build_id and release_run_date (runs in `coffeedata build`). | [`public_tables_are_one_release`](../dbt/tests/public_tables_are_one_release.sql) | error |
 | No public table has a denylisted column: descriptions, images, store handles and product ids, shot, user, bag and equipment ids. | [`public_tables_are_facts_only`](../dbt/tests/public_tables_are_facts_only.sql) | error |
 | Rules the public tables hold by construction: `first_seen <= last_seen`, a price event's prices differ, a new event has no previous price, market quantiles in order. | [`public_tables_invariants`](../dbt/tests/public_tables_invariants.sql) | error |
 | Totals stated twice agree, and a public price event's roaster_id is its public_coffee row's. | [`public_tables_reconcile`](../dbt/tests/public_tables_reconcile.sql) | warn |
@@ -224,15 +226,26 @@ Declared on the models in this diagram:
 
 | Invariant | Test | Severity | Declared in |
 |---|---|---|---|
-| `fct_price_event.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_price_event` has one row per (coffee_id, variant_id, run_date, event) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_shot.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | warn | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `fct_shot.grinder_id` is a `dim_equipment.equipment_id` | `relationships` | warn | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_coffee.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_market_weekly` has one row per (origin_country, process) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_price_event.coffee_id` is a `public_coffee.coffee_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_price_event.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
-| `public_price_event` has one row per (coffee_id, variant_id, run_date, event) | `grain` | error | [dbt/models/schema.yml](../dbt/models/schema.yml) |
+| `base_snapshots` has one row per (batch_id, roaster_id, product_id) | `unique_key` | error | [contracts/internal/raw.odcs.yaml](../contracts/internal/raw.odcs.yaml) |
+| `dim_coffee` has one row per (coffee_id) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_equipment` has one row per (equipment_id) | `unique_key` | error | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `dim_roaster.canonical_roaster_id` is a `dim_roaster.roaster_id` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_roaster.country` is a `iso_3166_1.alpha2` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `dim_roaster` has one row per (roaster_id) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `fct_price_event.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `fct_price_event` has one row per (coffee_id, variant_id, run_date, event) | `unique_key` | error | [contracts/models/marts.odcs.yaml](../contracts/models/marts.odcs.yaml) |
+| `fct_shot.coffee_id` is a `dim_coffee.coffee_id` | `relationships` | warn | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `fct_shot.grinder_id` is a `dim_equipment.equipment_id` | `relationships` | warn | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `fct_shot` has one row per (shot_id) | `unique_key` | error | [contracts/models/personal.odcs.yaml](../contracts/models/personal.odcs.yaml) |
+| `public_coffee.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_coffee.roaster_state` is a `usps_states.code` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_coffee` has one row per (coffee_id) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_market_weekly` has one row per (origin_country, process) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_price_event.coffee_id` is a `public_coffee.coffee_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_price_event.roaster_id` is a `public_roaster.roaster_id` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_price_event` has one row per (coffee_id, variant_id, run_date, event) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_roaster.state` is a `usps_states.code` | `relationships` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
+| `public_roaster` has one row per (roaster_id) | `unique_key` | error | [contracts/public-catalog.odcs.yaml](../contracts/public-catalog.odcs.yaml) |
 
 ## `*_id` columns without a relationships test
 
@@ -242,14 +255,13 @@ nested or external value (a variant, a build, a user).
 
 | Column | Part of the entity's key |
 |---|---|
-| `base_snapshots.batch_id` | no |
-| `base_snapshots.product_id` | no |
-| `base_snapshots.roaster_id` | no |
+| `base_snapshots.batch_id` | yes |
+| `base_snapshots.product_id` | yes |
+| `base_snapshots.roaster_id` | yes |
 | `dim_coffee.product_id` | no |
 | `dim_coffee.release_build_id` | no |
 | `dim_coffee.roaster_id` | no |
 | `dim_equipment.user_id` | no |
-| `dim_roaster.canonical_roaster_id` | no |
 | `dim_roaster.release_build_id` | no |
 | `fct_price_event.release_build_id` | no |
 | `fct_price_event.roaster_id` | no |
@@ -266,11 +278,17 @@ nested or external value (a variant, a build, a user).
 | `public_price_event.variant_id` | yes |
 | `public_roaster.release_build_id` | no |
 
+Edges to entities outside this diagram:
+
+- `dim_roaster.country` -> `iso_3166_1.alpha2` (error)
+- `public_coffee.roaster_state` -> `usps_states.code` (error)
+- `public_roaster.state` -> `usps_states.code` (error)
+
 ## How to read this model
 
-- **Snapshot-based.** Each weekly run fetches every roaster's catalog and stores what it listed: one lake `snapshots` row per fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `stg_snapshots` keeps the fetch that counts for each roaster and week (grain roaster_id, run_date, product_id), and the catalog marts are derived from those rows; prices, stock and listings over time are differences between consecutive runs (`fct_price_event`).
+- **Snapshot-based.** Each weekly run fetches every roaster's catalog and stores what it listed: one lake `snapshots` row per fetch batch and product ([raw contract](../contracts/internal/raw.odcs.yaml)). `int_snapshots` keeps the fetch that counts for each roaster and week (grain roaster_id, run_date, product_id), and the catalog marts are derived from those rows; prices, stock and listings over time are differences between consecutive runs (`fct_price_event`).
 - **Append-only.** Every pipeline step adds files to the lake and never rewrites another run's ([src/coffeedata/lake.py](../src/coffeedata/lake.py)). The app's shots, bags and equipment are append-only records too: a correction is a new record and staging keeps the latest ([internal app contract](../contracts/internal/app.odcs.yaml)).
-- **Variants are nested.** A product's bag sizes are a list of structs inside its snapshot row (`variants`), not a table of their own; models unnest them where they need one row per bag (`fct_price_event`, then `public_price_event`).
+- **Variants are nested.** A product's bag sizes are a list of structs inside its snapshot row (`variants`), as the store lists them; `int_snapshot_variants` has one row per bag, for the catalog's prices and the price events.
 - **One path to the roaster.** A variant is inside its snapshot row and coffee_id embeds roaster_id (see Derived keys), so a bag, its coffee and its roaster have one path between them, with no separate fetch or price table to disagree. dim_coffee and fct_price_event keep only canonical roasters (dim_roaster.canonical_roaster_id, held by `roaster_aliases_resolve`), so one store has one roaster_id.
-- **USD-only prices in the marts.** The lake keeps each price as the store states it, with its currency; `stg_snapshots` sets a variant's price_usd only when the price is in USD (is_usd), so dim_coffee, fct_price_event and the public tables never hold another currency (`public_prices_are_usd`).
+- **USD-only prices in the marts.** The lake keeps each price as the store states it, with its currency; `int_snapshots` sets a variant's price_usd only when the price is in USD (is_usd), so dim_coffee, fct_price_event and the public tables never hold another currency (`public_prices_are_usd`).
 - **Public tables are filtered copies.** public_* are built from dim_coffee, dim_roaster and fct_price_event (US, not opted out, not a chain, open provenance, facts only) under the [public contract](../contracts/public-catalog.odcs.yaml); the diagram draws no edge between a public table and its mart because no relationships test declares one.

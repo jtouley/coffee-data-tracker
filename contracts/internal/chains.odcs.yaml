@@ -1,0 +1,78 @@
+# Internal ODCS contract: edit it here, then run `make contracts`, which writes dbt's base model and its tests from it.
+# The file is handed to a build by a dbt variable (dbt/macros/lake.sql); it is no table of the lake.
+# `covenant lint versions` says which version a change needs.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-internal-chains
+version: 1.0.0
+name: Coffee Data internal chain overrides contract
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    Internal contract between services: the owner's chain flags in the admin's snapshot (decisions.write_chains), or
+    config/seeds/chain_overrides.csv, the list they started from -> dbt (dec_chain_overrides).
+  usage: >-
+    Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public
+    catalog contract (contracts/public-catalog.odcs.yaml).
+  limitations: >-
+    One file or the other, never both: a snapshot that carries chain flags replaces the list, also where it carries none,
+    since the owner has then cleared them all. The list is a CSV file, so each value is text here and dec_chain_overrides
+    types it.
+schema:
+- name: chain_overrides
+  physicalName: chain_overrides
+  physicalType: table
+  description: >-
+    What was decided by hand on whether a roaster is a chain, over the store-count rule (dec_roaster_state.is_chain: more
+    than chain_store_threshold stores), either way: true for a chain whose store count reads low (discovery counts only
+    Overture places that are roasteries, so a chain of cafes is undercounted), false for a roaster the count calls a
+    chain that isn't one. The list says why in a third column, reason, which no model reads.
+  properties:
+  - name: roaster_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The roaster's normalized domain.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+  - name: is_chain
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      Whether it is a chain, whatever its store count says.
+    required: true
+    enum:
+    - value: 'true'
+    - value: 'false'
+  customProperties:
+  - property: dbtVariable
+    value: chains_path
+authoritativeDefinitions:
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/decisions.py
+  type: implementation
+  description: Producer
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/config/seeds/chain_overrides.csv
+  type: implementation
+  description: The list
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/macros/lake.sql
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/registry.py
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_handed_files.py
+  type: implementation
+  description: Tests that a file that is missing or can't be read stops a build
+customProperties:
+- property: audience
+  value: internal
+- property: producer
+  value: the build job (coffeedata build; decisions.write_chains), or the owner, by pull request
+- property: consumers
+  value:
+  - dbt (dec_chain_overrides)
+  - the crawl (registry.state_models)

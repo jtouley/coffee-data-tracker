@@ -10,7 +10,13 @@ from coffeedata.lake import Lake
 
 from .lakehelp import FIXTURE_ENV, MissingRequired, build_rows, required_columns
 
-ROW = {"run_date": date(2026, 10, 19), "batch_id": "b1", "roaster_id": "r.example", "status": "ok"}
+ROW = {
+    "run_date": date(2026, 10, 19),
+    "batch_id": "b1",
+    "roaster_id": "r.example",
+    "fetched_at": datetime(2026, 10, 19, 7, tzinfo=UTC),
+    "status": "ok",
+}
 
 
 def test_a_fixture_row_without_a_required_column_fails_at_the_write(lake):

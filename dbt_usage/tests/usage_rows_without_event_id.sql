@@ -3,6 +3,6 @@
 -- there; it becomes an error once the collector's contract test pins the id (design PR 1).
 {{ config(severity='warn') }}
 select count(*) as rows_without_event_id
-from {{ usage_raw() }} as r
+from {{ covenant_files('usage_events', {'event_id': 'VARCHAR'}) }}
 where event_id is null
 having count(*) > 0

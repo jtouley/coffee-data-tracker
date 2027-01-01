@@ -3,21 +3,31 @@ html.unescape: every numeric reference, every name in its map, and the text the 
 
 import html
 import html.entities
+import random
 import re
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from coffeedata import products
+
 jinja2 = pytest.importorskip("jinja2")
 
 MACROS = (Path(__file__).parent.parent / "dbt" / "macros" / "html_entities.sql").read_text()
 
 
+MODELS = Path(__file__).parent.parent / "dbt" / "models" / "intermediate"
+
+
+def render_text(text: str) -> str:
+    """`text` with the macros, and with a ref() that gives the model's name."""
+    env = jinja2.Environment(extensions=["jinja2.ext.do"])
+    return env.from_string(MACROS + text).render(ref=lambda model: model)
+
+
 def render(call: str) -> str:
-    return (
-        jinja2.Environment(extensions=["jinja2.ext.do"]).from_string(MACROS + "{{ " + call + " }}").render()
-    )
+    return render_text("{{ " + call + " }}")
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +84,38 @@ def test_text_decodes_in_up_to_three_rounds(con, raw, want):
     assert decode(con, [raw], passes=3) == [want]
 
 
+@pytest.mark.parametrize(
+    "raw, want",
+    [
+        ("Parts&nbsp;", "Parts\u00a0"),
+        ("Education &amp;amp;amp;amp;amp; Display", "Education & Display"),  # past the build's three rounds
+        ("Origin&colon; &Omega;", "Origin: Ω"),  # names the build's map lacks
+        ("R&D && &amp &notes; &#; &", "R&D && &amp &notes; &#; &"),  # no reference
+        ("&am&#112;&#59;lt;", "<"),  # one made by decoding another
+        ("&#" + "9" * 5000 + ";", "\ufffd"),
+    ],
+)
+def test_the_rules_read_a_tag_decoded(raw, want):
+    assert products.item("t", "", [raw], [], "", "").tags == [want]
+
+
+def test_a_raw_tag_and_the_builds_decoded_one_are_read_alike(con):
+    """registry.py, enrich.py, verdict.py and screen_rules.py give the rules the lake's raw tags, int_products and
+    int_crawl_rule_coffees the build's decoded ones. The rules read the same text of both, however the build's decoding
+    stops short: every name of its map, every number of one byte, and 20,000 tags put together from the parts that
+    decoding makes references of."""
+    names = re.findall(r"'(\w+)': ", render("html_entity_names()"))
+    parts = [f"&{n};" for n in [*names, "Omega", "colon", "semi", "num", "bogus"]]
+    parts += [f"&#{n};" for n in range(256)] + ["&", "#", ";", "amp", "lt", "x26", "38", "&#", " ", "Coffee"]
+    pick = random.Random(1)
+    raw = parts + [
+        "".join(pick.choices(parts[-10:] + ["&amp;", pick.choice(parts)], k=9)) for _ in range(20_000)
+    ]
+    built = decode(con, raw, passes=3)
+    assert sum(a != b for a, b in zip(raw, built, strict=True)) > 10_000
+    assert products.decoded_tags(built) == products.decoded_tags(raw)
+
+
 def test_case_follows_html_unescape():
     """The macro's names are case-sensitive as HTML's are: each case variant either decodes as html.unescape does
     or is one html.unescape doesn't know either."""
@@ -86,15 +128,6 @@ def test_case_follows_html_unescape():
             )
 
 
-def test_a_list_decodes_each_tag_and_keeps_nulls(con):
-    expr = render("decode_html_entities_list('t')")
-    sql = f"select {expr} from (select ?::varchar[] as t)"
-    assert con.execute(sql, [["A &amp; B", None, "C"]]).fetchone()[0] == ["A & B", None, "C"]
-    assert con.execute(sql, [None]).fetchone()[0] is None
-    # A tag with no '&' is kept as it is (not decoded at all).
-    assert con.execute(sql, [["Kenya", "", "100% Arabica"]]).fetchone()[0] == ["Kenya", "", "100% Arabica"]
-
-
 @pytest.mark.parametrize(
     "rows",
     [
@@ -103,15 +136,43 @@ def test_a_list_decodes_each_tag_and_keeps_nulls(con):
     ],
 )
 def test_decoding_a_table_through_its_tag_map_matches_decoding_each_row(con, rows):
-    """stg_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (html_tag_decodings) and
-    look tags up (decode_tags_with): the same tags as decoding every row."""
+    """int_snapshots and int_fetch_product_inputs decode each distinct escaped tag once (int_escaped_tags) and look
+    tags up (int_tag_map, decode_tags_with): the same tags as decoding every row."""
     con.execute(
-        "create or replace temp table snaps as select * from unnest(?::varchar[][]) with ordinality t(tags, i)",
+        "create or replace temp table snaps as select 'r' as roaster_id, 'b' as batch_id, 'p' || i as product_id, * "
+        "from unnest(?::varchar[][]) with ordinality t(tags, i)",
         [rows],
     )
-    by_map = render("decode_tags_with('s.tags', 'html.tag_map')")
-    decodings = render("html_tag_decodings('snaps')")
-    by_row = render("decode_html_entities_list('s.tags')")
-    got = con.execute(f"select {by_map} from snaps s cross join {decodings} html order by i").fetchall()
+    for model in ("int_listed_tags", "int_escaped_tags", "int_tag_map"):
+        sql = (MODELS / f"{model}.sql").read_text().replace("base_snapshots", "snaps")
+        con.execute(f"create or replace temp view {model} as {render_text(sql)}")
+    by_map = render("decode_tags_with('s.tags', 'm.tag_map')")
+    by_row = f"list_transform(s.tags, lambda t: {render("decode_html_entities('t')")})"
+    got = con.execute(f"select {by_map} from snaps s cross join int_tag_map m order by i").fetchall()
     want = con.execute(f"select {by_row} from snaps s order by i").fetchall()
     assert got == want
+
+
+def test_no_row_carries_the_tag_map_through_a_window():
+    """int_tag_map is one value that holds every escaped tag. A model that picks rows with a window has to pick before
+    it decodes, or to read them decoded (`steps`, views, as the build has it), or the window keeps the whole map once per row: over the real lake that was more than 10 GB, where the
+    build has 6 (dbt_project's memory_limit). 40,000 rows and 5,000 tags would be some 10 GB here."""
+    steps, model = ["int_uncounted_records", "int_uncounted_products"], "int_fetch_product_inputs"
+    macros = (MODELS.parents[1] / "macros" / "products.sql").read_text()
+    con = duckdb.connect(config={"memory_limit": "600MB", "threads": 2, "max_temp_directory_size": "0B"})
+    con.execute("""
+        create table int_tag_map as select 5000 as escaped_tags, map_from_entries(list(struct_pack(
+            k := 'tag number ' || i || ' &amp; more', v := 'tag number ' || i || ' & more') order by i)) as tag_map
+        from range(5000) t(i);
+        create table base_snapshots as select 'r' || i % 100 as roaster_id, 'b' as batch_id, date '2026-12-14' as run_date,
+            'p' || i // 2 as product_id, timestamptz '2026-12-14 06:00:00+00' as fetched_at, 'Kenya' as title,
+            'Coffee' as product_type, ['Kenya', 'tag number ' || i // 2 % 5000 || ' &amp; more'] as tags, 'h' as body_hash,
+            [{'grams': 340}] as variants
+        from range(40000) t(i);
+        create table stg_fetches as select 'r' || i as roaster_id, 'b' as batch_id, 'ok' as status,
+            null::integer as coffees from range(100) t(i)""")  # fmt: skip
+    for step in steps:
+        con.execute(f"create view {step} as {render_text(macros + (MODELS / f'{step}.sql').read_text())}")
+    con.execute(f"create table made as {render_text(macros + (MODELS / f'{model}.sql').read_text())}")
+    want = "[Kenya, tag number 7 & more]"
+    assert con.execute("select tags::varchar from made where product_id = 'p7'").fetchall()[0] == (want,)

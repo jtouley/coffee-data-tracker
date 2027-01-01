@@ -1,0 +1,271 @@
+# How this repository uses covenant (github.com/jtouley/covenant), the library that writes the dbt files from the
+# contracts, makes the builds and runs the code gates. Only the jobs' image has it (the extra `build`), not the app's.
+version: 1
+name: coffeedata
+contracts: ["contracts/internal/*.odcs.yaml", "contracts/models/*.odcs.yaml", "contracts/public-catalog.odcs.yaml"]
+products: contracts
+arrow: {schemas: "coffeedata.lake:SCHEMAS", nullable: ignore}  # a lake column is nullable, so older files read back
+facts: contracts/facts.json  # the contracts for code that runs without covenant: public.py, snowflake_load.py, scripts/erd.py
+dbt: dbt
+seeds: {files: config/seeds}  # not dbt/seeds: dbt would load what lies there a second time, with types it guesses
+raw: {dir: base, schema: null, prefix: base_, read: typed, macro: lake, cast: false, materialized: table}
+handwritten: allow
+enum_severity: error
+required:
+  contract: [description.purpose, description.usage, description.limitations]
+  table: [description]
+  rule: [description, dimension, severity]
+custom_properties:
+  # Of the internal contracts: who writes and reads a table, and where in the lake its files are, or which of dbt's
+  # variables names the file a build is handed.
+  - audience
+  - consumers
+  - dbtVariable
+  - lakeGlob
+  # Of a quality rule there that nothing runs: what holds it (tests/test_raw_contracts.py).
+  - enforcedBy
+  - producer
+  # Of the public one: the numbers its rules use (tests/test_contracts.py holds dbt's vars to them), its terms, and
+  # each column's unit.
+  - band_k
+  - band_min_builds
+  - currency
+  - license
+  - max_run_age_days
+  - min_adapter_ok_share
+  - min_adapter_roasters
+  - min_attempted_share
+  - min_ok_share
+  - min_verdict_share
+  - perQuantity
+  - servingPolicy
+  - unit
+  - volume_tolerance
+# Written by the project and read by its own code, not by a base model.
+exclude_tables:
+  - job_manifests
+  - screen_verdict_batches
+  - usage_events
+  - verdict_batches
+layers:
+  staging: {dir: staging}
+  intermediate: {dir: intermediate}  # what is true of the data, worked out by a rule
+  decisions: {dir: decisions}  # what the owner decides about it: a roaster's state, a chain, the flags on a product
+  marts: {dir: marts}  # what a release holds beside the public tables
+  personal: {dir: personal}  # a person's own rows: never copied, never in a release
+  public: {dir: public, constraints: true}
+  reports: {dir: reports}  # the steps of what the owner reads that compare public tables with the served release's
+  ops: {dir: ops}  # what the owner reads about a build
+build:
+  served_layers: [marts, public]
+  memory_limit: 6GB  # of the build job's 8 GiB
+  tests: after  # a failed check never stops a model from being built, so a held build can be looked at whole
+  report_only: report_only  # release_changes and its tests: a report never holds back a release
+  unit_tests: false  # `make test` runs dbt's unit tests, and keeps the ones that show a known bug
+  servable_if: [verdicts_cover_catalog]
+  commit_from: COFFEEDATA_GIT_SHA
+  packages: [coffeedata]
+  pinned: [config]
+  command: coffeedata build
+# The rules of src/coffeedata that a contract may name under `transform`: covenant writes the dbt model that calls one.
+transforms:
+  classified: "coffeedata.products:classified"
+  coffee_by_crawl_rule: "coffeedata.products:coffee_by_crawl_rule"
+  screen_tier: "coffeedata.screen_verdict:tiered"
+  screened_home: "coffeedata.screen_rules:screened_home"
+  screened_product: "coffeedata.screen_rules:screened_product"
+  variant_grams: "coffeedata.bag_weight:variant_grams"
+# The private dataset the jobs write and the readers read. `coffeedata` puts the lake in use here (build.project): the
+# dataset COFFEEDATA_LAKE names, or a folder.
+remote:
+  store: huggingface
+  owner: jtouley
+  datasets:
+    coffee-data:
+      served: true
+      exports:
+        - {path: "marts/{table}.parquet", tables: [main.dim_coffee, main.dim_roaster, main.mart_market, main.fct_price_event]}
+        - {path: "marts/{table}.parquet", tables: [main.fct_shot, main.mart_bag], with: run}  # not a release's: written though a catalog check failed
+        - {files: "coffeedata.releases:files"}
+        - {files: "coffeedata.releases:files", with: run}
+  # A push is refused where something in it looks like a key. In these columns it is a store's own words, public already,
+  # such as a tag "secret: roast2026": it must not hold back a week. A key of any other kind there still does (RUNBOOK
+  # 5.1 f), and what this repository writes itself, such as builds/, is looked at for every kind.
+  not_secret:
+    - {place: "releases/*.parquet.title", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.coffee_name", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.tags", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.description", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.evidence", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.product_type", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "releases/*.parquet.tasting_notes", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.title", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.coffee_name", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.tasting_notes", kind: a password by its name, reason: "what a store wrote on its own page"}
+    - {place: "main.*.coffee_title", kind: a password by its name, reason: "what a store wrote on its own page"}
+# The dbt variables a contract may name, as `$name`. Their values stay in dbt, and so do the rules, its macros that a contract may call.
+# row: how DuckDB reads the two names of a lambda (macro cleaned_variants), and nothing else here.
+sql_functions: [array_to_string, chr, concat_ws, error, flatten, jaro_winkler_similarity, list, list_append, list_bool_or, list_median, map, map_from_entries, md5, min_by, regexp_extract_all, regexp_split_to_array, row, string_agg, string_split, strip_accents, struct_pack, struct_update, to_json]
+settings:
+  accept_volume_change: {type: BOOLEAN}
+  as_of_run: {type: DATE, may_be_empty: true}
+  band_window: {type: INTEGER}
+  chain_store_threshold: {type: INTEGER}
+  city_fuzzy_min: {type: DOUBLE, may_be_empty: true}
+  compared_cell_columns: {type: "VARCHAR[]", var: compared_columns.public_market_weekly}
+  compared_coffee_columns: {type: "VARCHAR[]", var: compared_columns.public_coffee}
+  compared_event_columns: {type: "VARCHAR[]", var: compared_columns.public_price_event}
+  compared_roaster_columns: {type: "VARCHAR[]", var: compared_columns.public_roaster}
+  crawl_slo_target: {type: "DECIMAL(9, 6)"}
+  crawl_slo_window_runs: {type: INTEGER}
+  max_failures: {type: INTEGER}
+  non_coffee_type_family: {type: VARCHAR, var: rules.rules.non_coffee_type.family}
+  non_coffee_types: {type: "VARCHAR[]", var: rules.rules.non_coffee_type.params.types}
+  not_roasters: {type: "VARCHAR[]"}
+  origin_names: {type: VARCHAR}
+  owner_user_id: {type: VARCHAR}
+  non_coffee_type_polarity: {type: VARCHAR, var: rules.rules.non_coffee_type.polarity.all}
+  ready_blocked_by: {type: "VARCHAR[]", var: rules.readiness.blocked_by}
+  ready_distinct_families: {type: BOOLEAN, var: rules.readiness.distinct_families}
+  ready_supports_min: {type: INTEGER, var: rules.readiness.supports_min}
+  screen_verdict_definition: {type: VARCHAR, may_be_empty: true}
+  screen_verdict_model: {type: VARCHAR, may_be_empty: true}
+  shared_body_family: {type: VARCHAR, var: rules.rules.shared_body.family}
+  shared_body_min_chars: {type: INTEGER, var: rules.rules.shared_body.params.min_chars}
+  shared_body_min_products: {type: INTEGER, var: rules.rules.shared_body.params.min_products}
+  shared_body_polarity: {type: VARCHAR, var: rules.rules.shared_body.polarity.all}
+  source_roasters: {type: "VARCHAR[]"}
+  suspect_drop_ratio: {type: DOUBLE}
+  suspect_min_products: {type: INTEGER}
+  unread_delist_weeks: {type: INTEGER}
+  verdict_definition: {type: VARCHAR, may_be_empty: true}
+  verdict_flip_added: {type: VARCHAR, var: rules.rules.verdict_flip.polarity.added}
+  verdict_flip_family: {type: VARCHAR, var: rules.rules.verdict_flip.family}
+  verdict_flip_removed: {type: VARCHAR, var: rules.rules.verdict_flip.polarity.removed}
+  verdict_model: {type: VARCHAR, may_be_empty: true}
+rules:
+  city_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: city_key
+    description: What two spellings of one city share
+  cleaned_variants:
+    arguments: ["STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR)[]", VARCHAR]
+    returns: "STRUCT(variant_id VARCHAR, title VARCHAR, price_usd DOUBLE, grams INTEGER, available BOOLEAN, currency VARCHAR, price DOUBLE, is_usd BOOLEAN)[]"
+    macro: cleaned_variants
+    description: A product's options as the marts read them, priced in US dollars only, for a store of that country
+  decode_html_entities:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: decode_html_entities
+    description: A text with its HTML character references decoded
+  decode_tags_with:
+    arguments: ["VARCHAR[]", "MAP(VARCHAR, VARCHAR)"]
+    returns: "VARCHAR[]"
+    macro: decode_tags_with
+    description: Tags with each one that a map of tag to decoded tag holds put in its decoded form
+  named_type:
+    arguments: [VARCHAR, "VARCHAR[]"]
+    returns: VARCHAR
+    macro: named_type
+    description: The first kind of product in a list that a text names as a whole word or phrase, singular or plural
+  origin_region_miscapitalised:
+    arguments: [VARCHAR]
+    returns: BIGINT
+    macro: origin_region_miscapitalised
+    description: How many words of a region are not capitalised as a place name is
+  product_input_hash:
+    arguments: [VARCHAR, VARCHAR, "VARCHAR[]", VARCHAR, "INTEGER[]"]
+    returns: VARCHAR
+    macro: product_input_hash
+    description: A product version's key, over its title, type, raw tags, description hash and its options' grams
+  usps_state:
+    arguments: [VARCHAR, VARCHAR]
+    returns: VARCHAR
+    macro: usps_state
+    description: A state as its two-letter code, for a roaster of that country
+  variant_grams_key:
+    arguments: [VARCHAR, VARCHAR, "VARCHAR[]", VARCHAR, "STRUCT(title VARCHAR, price DOUBLE, grams INTEGER)[]"]
+    returns: VARCHAR
+    macro: variant_grams_key
+    description: What the bag-weight rules read of a product, over its title, description hash, raw tags, handle and options
+  is_current:
+    arguments: [BOOLEAN, VARCHAR]
+    returns: BOOLEAN
+    macro: is_current
+    description: Whether a coffee is listed now, not in the roaster's archived back catalog
+  is_open_record_source:
+    arguments: [VARCHAR]
+    returns: BOOLEAN
+    macro: is_open_record_source
+    description: Whether one record of the registry comes from a source whose data the public tables may carry
+  is_past_offering:
+    arguments: ["VARCHAR[]"]
+    returns: BOOLEAN
+    macro: is_past_offering
+    description: Whether the store's tags say that the coffee is no longer sold
+  is_preorder:
+    arguments: ["VARCHAR[]", DATE]
+    returns: BOOLEAN
+    macro: is_preorder
+    description: Whether the store's tags say that the coffee ships after the run's date
+  is_retail_current:
+    arguments: [BOOLEAN, VARCHAR, BOOLEAN]
+    returns: BOOLEAN
+    macro: is_retail_current
+    description: Current, and not wholesale
+  is_single_origin:
+    arguments: [BOOLEAN, VARCHAR, BOOLEAN, BOOLEAN, VARCHAR]
+    returns: BOOLEAN
+    macro: is_single_origin
+    description: What the market tables count; on sale at retail, no blend, its country known
+  is_retail_bag:
+    arguments: [DOUBLE, INTEGER]
+    returns: BOOLEAN
+    macro: is_retail_bag
+    description: Whether a bag's size and price are those of a retail bag
+  price_per_100g:
+    arguments: [DOUBLE, INTEGER]
+    returns: DOUBLE
+    macro: price_per_100g
+    description: What a bag costs per 100 g, in US dollars, to the cent
+  host_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: host_key
+    description: A resolved host as one store's key
+  is_open_source:
+    arguments: [VARCHAR]
+    returns: BOOLEAN
+    macro: is_open_source
+    description: Known from a source whose data the public tables may carry, never OpenStreetMap alone
+  origin_region_key:
+    arguments: [VARCHAR]
+    returns: VARCHAR
+    macro: origin_region_key
+    description: What two spellings of one origin region share
+  store_coffee_id:
+    arguments: [VARCHAR, VARCHAR, VARCHAR]
+    returns: VARCHAR
+    macro: store_coffee_id
+    description: A coffee_id under the one roaster_id its store goes by, from the roaster_id in it and that one
+  suspect_run:
+    arguments: ["INTEGER", "BIGINT[]", "INTEGER", "DOUBLE"]
+    returns: BOOLEAN
+    macro: suspect_run
+    description: Whether a roaster-week's catalog looks broken beside its last counted weeks
+  wilson_high:
+    arguments: [BIGINT, BIGINT]
+    returns: DOUBLE
+    macro: wilson_high
+    description: The upper end of the Wilson 95% interval of a share, from how many of how many
+  wilson_low:
+    arguments: [BIGINT, BIGINT]
+    returns: DOUBLE
+    macro: wilson_low
+    description: The lower end of the Wilson 95% interval of a share, from how many of how many
+# What `covenant lint sql` lets through: the steps that are an algorithm, not a table a contract could describe.
+sql:
+  exceptions:
+    - {kind: by_hand, model: int_run_walk, what: recursive, reason: whether a week counts depends on the weeks counted before it}
+    - {kind: form, model: macro is_preorder, what: type, reason: "a ship date inside a shop's own tag; one that is no date says nothing"}

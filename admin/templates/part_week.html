@@ -80,7 +80,7 @@
   <p class="body">Not yet: the merge starts Tuesday 03:17 UTC, then enrichment at 04:17 and the build at 06:17, which publishes if its checks pass.</p>
   {% else %}
   <dl class="facts">{% for s in h.chain %}
-    <dt>{{ s.job | capitalize }}</dt><dd>{{ status(s.status) }}{% if s.at %} · {{ t(s.at) }} UTC{% endif %}{% if s.job == "build" and s.build_id %} · <a class="ev" href="/release?build={{ s.build_id }}">{{ s.build_id }}</a>{% endif %}{% if s.serving %} · serving week {{ s.serving }}{% endif %}</dd>
+    <dt>{{ s.job | capitalize }}</dt><dd>{{ status(s.status) }}{% if s.at %} · {{ t(s.at) }} UTC{% endif %}{% if s.job == "build" and s.build_id %} · <a class="ev" href="/release?build={{ s.build_id }}">{{ s.build_id | short }}</a>{% endif %}{% if s.serving %} · serving week {{ s.serving }}{% endif %}</dd>
   {% endfor %}</dl>
   {% endif %}
   {{ served_line(served) }}
@@ -94,7 +94,7 @@
     <tbody>{% for r in data.rows %}{% set st = "died" if r.attempt_id in h.died else r.status %}<tr{% if st in ("failed", "fail", "error", "crashed", "died") %} class="bad"{% endif %}>
       <th scope="row">{{ r.job }}</th><td data-label="Connector">{{ r.connector or "—" }}</td><td class="n" data-label="Pass">{{ "arm" if r.arm else n(r.pass) }}</td><td data-label="Started">{{ t(r.started_at) }}</td><td data-label="Ended">{{ t(r.ended_at) }}</td><td class="lead">{{ status(st) }}</td>
       <td class="n" data-label="To do">{{ n(r.todo) }}</td><td class="n" data-label="OK">{{ n(r.ok) }}</td><td class="n" data-label="Errors">{{ n(r.errors) }}</td><td class="n" data-label="Parked">{{ n(r.parked) }}</td><td class="n" data-label="Skipped">{{ n(r.skipped) }}</td><td class="n" data-label="429">{{ n(r.http_429) }}</td><td class="n" data-label="430">{{ n(r.http_430) }}</td>
-      <td data-label="Egress">{{ r.egress_ips | join(", ") or "—" }}</td><td data-label="Execution">{% if r.build_id %}<a class="ev" href="/release?build={{ r.build_id }}">{{ r.build_id }}</a>{% else %}{{ r.execution or "—" }}{% endif %}</td>
+      <td data-label="Egress">{{ r.egress_ips | join(", ") or "—" }}</td><td data-label="Execution">{% if r.build_id %}<a class="ev" href="/release?build={{ r.build_id }}">{{ r.build_id | short }}</a>{% else %}{{ r.execution or "—" }}{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
   </details>

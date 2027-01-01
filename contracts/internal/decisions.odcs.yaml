@@ -1,0 +1,83 @@
+# Internal ODCS contract: edit it here, then run `make contracts`, which writes dbt's base model and its tests from it.
+# The file is handed to a build by a dbt variable (dbt/macros/lake.sql); it is no table of the lake.
+# `covenant lint versions` says which version a change needs.
+apiVersion: v3.2.0
+kind: DataContract
+id: coffee-data-internal-decisions
+version: 1.0.0
+name: Coffee Data internal decisions contract
+status: active
+domain: coffee
+tags:
+- internal
+description:
+  purpose: >-
+    Internal contract between services: the admin's published snapshot, or a draft's (decisions.write_parquet) -> dbt
+    (stg_decisions).
+  usage: >-
+    Internal to the pipeline; not published, and not a public interface. Readers outside the pipeline use the public
+    catalog contract (contracts/public-catalog.odcs.yaml).
+  limitations: >-
+    A build that is handed no snapshot has no rows here. What the owner decided is private: it stands in no contract and
+    in no public table.
+schema:
+- name: owner_decisions
+  physicalName: owner_decisions
+  physicalType: table
+  description: >-
+    The owner's include and exclude decisions a build applies, one row per subject, from the snapshot it was handed
+    (docs/design/admin-registry.md, 2.4), whose digest coffeedata.decisions checked first.
+  properties:
+  - name: decision_id
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The decision's own id.
+  - name: subject_kind
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What it is about: a product, or a product version.
+    primaryKey: true
+    primaryKeyPosition: 1
+    required: true
+    enum:
+    - value: coffee_id
+    - value: input_hash
+  - name: subject
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      The id of what it is about.
+    primaryKey: true
+    primaryKeyPosition: 2
+    required: true
+  - name: action
+    logicalType: string
+    physicalType: varchar
+    description: >-
+      What the owner decided.
+    enum:
+    - value: include
+    - value: exclude
+  customProperties:
+  - property: dbtVariable
+    value: decisions_path
+authoritativeDefinitions:
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/src/coffeedata/decisions.py
+  type: implementation
+  description: Producer
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/dbt/macros/lake.sql
+  type: implementation
+  description: Reader
+- url: https://github.com/jtouley/coffee-data-tracker/blob/main/tests/test_handed_files.py
+  type: implementation
+  description: Tests that a file that is missing or can't be read stops a build
+customProperties:
+- property: audience
+  value: internal
+- property: producer
+  value: the build job (coffeedata build; decisions.write_parquet)
+- property: consumers
+  value:
+  - dbt (stg_decisions)
