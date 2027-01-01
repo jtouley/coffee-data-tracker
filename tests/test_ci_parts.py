@@ -2,6 +2,7 @@
 job runs this file as well, so that it doesn't go with the part it is in."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -184,6 +185,9 @@ def test_a_changed_models_downstream_is_never_left_out(tmp_path, monkeypatch):
     those that don't depend on the edited one, so no downstream model's tests, its uniqueness check included, go."""
     repo = tmp_path / "repo"
     shutil.copytree(ROOT / "dbt", repo / "dbt", ignore=shutil.ignore_patterns("target", "logs"))
+
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)  # a git hook's GIT_DIR would commit to the repository it runs in
 
     def git(*args):
         who = ["-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "core.hooksPath=/dev/null"]
