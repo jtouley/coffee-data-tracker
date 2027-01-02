@@ -185,8 +185,10 @@ schema:
     value:
       list: dec_opted_out
       'on': {roaster_id: roaster_id}
-      names: 25
-      reason: a roaster may ask to be left out, and the next build leaves its whole store out
+      names: $opt_outs_a_build
+      reason: >-
+        a roaster may ask to be left out: its store's other addresses become aliases of the one that asked, whose rows
+        leave this table, while the asking address's own rows stay
   properties:
   - name: coffee_id
     description: <roaster domain>:<store product id>.
@@ -455,8 +457,10 @@ schema:
     value:
       list: dec_opted_out
       'on': {roaster_id: roaster_id}
-      names: 25
-      reason: a roaster may ask to be left out, and the next build leaves its whole store out
+      names: $opt_outs_a_build
+      reason: >-
+        a roaster may ask to be left out: its store's other addresses become aliases of the one that asked, whose rows
+        leave this table, while the asking address's own rows stay
   properties:
   - name: run_date
     description: The weekly run in which the change was seen.

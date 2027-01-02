@@ -182,6 +182,26 @@ def test_settings_are_versioned_checked_audited_and_idempotent(tmp_path, lake, p
     )
 
 
+def test_the_opt_out_limit_is_saved_from_the_form_and_can_be_taken_back(tmp_path, lake, pg_url):
+    app, c, _ = make(tmp_path, lake.root, pg_url)
+    page = c.get("/part/queue").text
+    assert 'name="limit:opt_outs_a_build"' in page and 'value="25"' in page and "may leave out" in page
+    form = {"limit:opt_outs_a_build": "3", "reason": "few ask in a week", "based_on": ""}
+    for key, bad in (("k0", {"limit:opt_outs_a_build": "-1"}), ("k1", {"limit:opt_outs_a_build": "1001"}),
+                     ("k2", {"limit:nope": "1"})):  # fmt: skip
+        assert post(c, "/api/settings", form | bad | {"key": key}).status_code == 400, bad
+    saved = post(c, "/api/settings", form | {"key": "k3"}).json()
+    assert saved["changed"] == ["opt_outs_a_build"] and saved["decides"] == []
+    d = post(c, "/api/drafts", {"key": "k4"}).json()
+    doc = json.loads((tmp_path / "snapshots" / decisions.key(d["snapshot_id"])).read_text())
+    assert decisions.settings_of(doc)["opt_outs_a_build"] == 3
+    back = {"limit:opt_outs_a_build": "25", "key": "k5", "reason": "undo", "based_on": saved["version_id"]}
+    assert post(c, "/api/settings", back).json()["changed"] == ["opt_outs_a_build"]
+    assert [a["detail"]["changed"] for a in audit(app) if a["action"] == "settings"] == [
+        ["opt_outs_a_build"]
+    ] * 2
+
+
 def test_the_crawl_flag_is_a_versioned_conflict_checked_write(tmp_path, lake, pg_url):
     chains_published(lake.root)  # the seed's chain flags are served: only this test's change is pending
     app, c, _ = make(tmp_path, lake.root, pg_url)

@@ -85,7 +85,7 @@ schema:
     value:
       list: dec_opted_out
       'on': {roaster_id: roaster_id}
-      names: 25
+      names: $opt_outs_a_build
       reason: a roaster may ask to be left out, and the next build leaves its whole store out
   properties:
   - name: coffee_id
@@ -419,7 +419,7 @@ schema:
     value:
       list: dec_opted_out
       'on': {roaster_id: roaster_id}
-      names: 25
+      names: $opt_outs_a_build
       reason: a roaster may ask to be left out, and the next build leaves its whole store out
   properties:
   - name: roaster_id
@@ -540,7 +540,7 @@ schema:
     value:
       list: dec_opted_out
       'on': {roaster_id: roaster_id}
-      names: 25
+      names: $opt_outs_a_build
       reason: a roaster may ask to be left out, and the next build leaves its whole store out
   relationships:
   - from: [public_price_event.coffee_id, public_price_event.roaster_id]

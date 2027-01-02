@@ -11,6 +11,7 @@ use from the dataset, and the first time ever it takes in the release that was s
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -269,6 +270,42 @@ def _take_up(lake: Lake, found: Project) -> None:
     log.info("%s is served, by an image from before covenant: covenant goes on from it", build_id)
 
 
+def _excused(lake: Lake, build_id: str, before: str | None) -> None:
+    """Say in the log what the build's opt-outs excused (takenOut): how many rows, of how many roaster ids, and how
+    many of those didn't ask themselves. Never who. Only a report, so it never stops a build."""
+    import duckdb
+
+    if before is None:  # the first build: nothing to lose
+        return
+    try:
+        diff = home(lake) / "builds" / build_id / "diff.json"
+        taken = {
+            name: found["rows"]
+            for name, change in json.loads(diff.read_text())["tables"].items()
+            if (found := (change.get("past") or {}).get("taken")) and found["rows"]
+            and change["rows"]["new"] and found["names"] <= found["most"]
+        } if diff.is_file() else {}  # fmt: skip
+        if not taken:
+            return
+        gone = " union ".join(
+            f"select roaster_id from was.{t} where roaster_id not in (select roaster_id from now.{t})"
+            for t in taken
+        )
+        with duckdb.connect() as con:
+            for alias, of in (("was", before), ("now", build_id)):
+                con.execute(f"attach '{warehouse(lake, of)}' as {alias} (read_only)")
+            [(ids, unasked)] = con.execute(
+                "select count(*), count(*) filter (where not asked) from now.main.dec_opted_out "
+                f"where roaster_id in ({gone})"
+            ).fetchall()
+        log.info(
+            "opt-outs: %d rows were excused, of %d roaster ids; %d of those didn't ask themselves",
+            sum(taken.values()), ids, unasked,
+        )  # fmt: skip
+    except Exception as e:  # noqa: BLE001 - duckdb and IO errors vary
+        log.warning("opt-outs: what was excused can't be told: %s", type(e).__name__)
+
+
 def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = False) -> Made:
     """Build the lake as it is now, and serve it if it passed and `notes` name no draft. `twice` builds the same
     inputs once more with every row worked out, and fails unless both give the same tables."""
@@ -276,6 +313,7 @@ def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = F
     runs = at / "builds" / release.RUNS
     before = len(read_records(runs))
     draft = given.notes.get("draft")
+    in_use = release.latest_id(at / "builds")
     of_lake, handed = raw_tables(found)
     files = lake_files(lake, of_lake)
     files |= {t: {} for t in handed}  # covenant asks for each raw table by name
@@ -289,11 +327,13 @@ def make(lake: Lake, given: Inputs, *, rules_only: bool = False, twice: bool = F
         # What it would take from customers, without covenant's way to serve it: here that is `rollback --to`, which
         # serves the very build that was looked at, on any day.
         said = str(e).partition(" If that is right: ")[0]
+        _excused(lake, e.build_id, in_use)
         return Made(e.build_id, True, False, f"{said} If it is right: coffeedata rollback --to {e.build_id}")
     except run.BuildFailed as e:
         if len(ended := read_records(runs)) == before:
             raise  # dbt never ran, so there is no build to record
         return Made(ended[-1]["build_id"], False, False, str(e))
+    _excused(lake, made.build_id, in_use)
     return Made(made.build_id, True, release.latest_id(at / "builds") == made.build_id)
 
 

@@ -126,7 +126,7 @@
   {# --- the rule settings: each rule's params, as plain controls ---------------------------------------------- #}
   <details class="settings mt24">
     <summary class="section">Rule settings · {% if settings.version_id %}version <code>{{ settings.version_id }}</code>, {{ settings.actor }}, {{ t(settings.at) }} UTC{% else %}the defaults{% endif %}</summary>
-    <p class="body prose">What the flag rules look for. A change goes into the next draft. A rule’s family, polarity and readiness change how it decides, which needs its full evaluation, so they aren’t edited here.</p>
+    <p class="body prose">What the flag rules look for, and the release’s limits. A change goes into the next draft. A rule’s family, polarity and readiness change how it decides, which needs its full evaluation, so they aren’t edited here.</p>
     <form class="settings-form" data-write="/api/settings" data-preview="/api/settings/check" data-ask="reason" data-confirm-title="Save the rule settings?" data-confirm-label="Save">
       <input type="hidden" name="key" value="{{ new_key() }}"><input type="hidden" name="based_on" value="{{ settings.version_id or '' }}">
       {% for r in rule_params %}<fieldset class="fld rule-params"><legend class="flabel">{{ r.id | replace("_", " ") | capitalize }}</legend>
@@ -135,6 +135,12 @@
           {% if x.number %}<input class="input small num" id="p-{{ r.id }}-{{ x.name }}" name="param:{{ r.id }}:{{ x.name }}" type="number" inputmode="numeric" min="{{ x.lo }}" max="{{ x.hi }}" value="{{ x.value }}"{% if writes_off %} disabled{% endif %}>
           {% else %}<input class="input small" id="p-{{ r.id }}-{{ x.name }}" name="param:{{ r.id }}:{{ x.name }}" value="{{ x.value | join(', ') }}" autocomplete="off" spellcheck="false"{% if writes_off %} disabled{% endif %}>{% endif %}
         </div>{% endfor %}</fieldset>{% endfor %}
+      <fieldset class="fld rule-params"><legend class="flabel">Releases</legend>
+        {% for x in limits %}<div class="fld">
+          <label class="label" for="l-{{ x.name }}">{{ x.name | replace("_", " ") | capitalize }}</label>
+          <input class="input small num" id="l-{{ x.name }}" name="limit:{{ x.name }}" type="number" inputmode="numeric" min="{{ x.lo }}" max="{{ x.hi }}" value="{{ x.value }}" aria-describedby="l-{{ x.name }}-help"{% if writes_off %} disabled{% endif %}>
+          <p class="body prose" id="l-{{ x.name }}-help">{{ x.doc }}</p>
+        </div>{% endfor %}</fieldset>
       {% if not writes_off %}<div class="actions mt12"><button class="btn secondary inline" type="submit" data-busy="Checking…">Check and save…</button></div>{% endif %}
     </form>
     {% if history %}<ul class="checks mt12" aria-label="Earlier versions">{% for h in history %}<li><code>{{ h.version_id }}</code> <span>{{ h.actor }}, {{ t(h.at) }} UTC: {{ h.reason }} · {{ h.changed | join(", ") }}{% if h.decides %} (decides: {{ h.decides | join(", ") }}){% endif %}</span></li>{% endfor %}</ul>{% endif %}

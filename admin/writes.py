@@ -1159,25 +1159,19 @@ class Writes:
 
 def _settings_doc(body: dict, current: dict) -> object:
     """The settings an edit sends: the Queue's plain controls (`param:<rule>:<name>` fields: a whole number, or a
-    comma-separated list), applied to the current version; or a whole document (`doc`, the API's), as text or
+    comma-separated list; `limit:<name>` fields: a whole number), applied to the current version; or a whole document (`doc`, the API's), as text or
     parsed. The controls change params only: a family, a polarity or readiness changes how a rule decides, which
     needs its full evaluation first (rules.EVALUATED), so it is never a form field."""
-    fields = {k: v for k, v in body.items() if k.startswith("param:")}
+    fields = {k: v for k, v in body.items() if k.startswith(("param:", "limit:"))}
     if fields:
         doc = rules.check(current, strict=False)
         by_id = {r["id"]: r for r in doc["rules"]}
         for k, v in fields.items():
-            _, rid, name = (k.split(":") + ["", ""])[:3]
-            spec = rules.RULE_TYPES.get(rid) and rules.RULE_TYPES[rid].params.get(name)
-            if not spec:
-                raise ValueError(f"no setting {rid} {name}")
             text = str(v).strip()
-            if spec.kind is int:
-                if not re.fullmatch(r"\d{1,6}", text):
-                    raise ValueError(f"{rid} {name.replace('_', ' ')} must be a whole number")
-                by_id[rid]["params"][name] = int(text)
+            if k.startswith("limit:"):
+                _set_limit(doc, k.removeprefix("limit:"), text)
             else:
-                by_id[rid]["params"][name] = [x.strip() for x in text.split(",") if x.strip()]
+                _set_param(by_id, k, text)
         return doc
     raw = body.get("doc")
     if isinstance(raw, str):
@@ -1186,6 +1180,30 @@ def _settings_doc(body: dict, current: dict) -> object:
         except json.JSONDecodeError as e:
             raise ValueError(f"the settings aren't valid JSON: {e.msg} (line {e.lineno})") from e
     return raw
+
+
+def _set_limit(doc: dict, name: str, text: str) -> None:
+    if name not in rules.LIMITS:
+        raise ValueError(f"no setting {name}")
+    doc[name] = _whole(text, name.replace("_", " "))
+
+
+def _set_param(by_id: dict, key: str, text: str) -> None:
+    """One `param:<rule>:<name>` field, into the rules by id."""
+    _, rid, name = (key.split(":") + ["", ""])[:3]
+    spec = rules.RULE_TYPES.get(rid) and rules.RULE_TYPES[rid].params.get(name)
+    if not spec:
+        raise ValueError(f"no setting {rid} {name}")
+    if spec.kind is int:
+        by_id[rid]["params"][name] = _whole(text, f"{rid} {name.replace('_', ' ')}")
+    else:
+        by_id[rid]["params"][name] = [x.strip() for x in text.split(",") if x.strip()]
+
+
+def _whole(text: str, what: str) -> int:
+    if not re.fullmatch(r"\d{1,6}", text):
+        raise ValueError(f"{what} must be a whole number")
+    return int(text)
 
 
 def _served_chains(doc: dict | None, seed: dict[str, bool]) -> dict[str, bool]:

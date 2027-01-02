@@ -832,6 +832,9 @@ def create_app(
                                            for k, spec in rules.RULE_TYPES[r["id"]].params.items()]}
                 for r in rules.check(ctx["settings"]["doc"], strict=False)["rules"] if rules.RULE_TYPES[r["id"]].params
             ]  # fmt: skip
+            doc = rules.check(ctx["settings"]["doc"], strict=False)
+            ctx["limits"] = [{"name": k, "doc": s.doc, "lo": s.lo, "hi": s.hi, "value": doc[k]}
+                             for k, s in rules.LIMITS.items()]  # fmt: skip
             return ctx
 
         return await part("queue", make)

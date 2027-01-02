@@ -1439,12 +1439,18 @@ A new roaster is crawled only after a probe has found its platform: discover, th
 1. Record it with the "Exclude this roaster" box of the "Add a roaster" form. Their site is not fetched again, and the
    next build leaves them out of every public table (`no_opted_out_roaster_is_public` fails one that doesn't).
 2. **That build is served like any other, however large the roaster was.** Its rows don't count towards the 1% that a
-   public table may lose: the contracts name the list of who opted out (`takenOut`, the table `dec_opted_out`, which has
-   every address of the store). The build's line in `builds/serving_log.jsonl` says
-   `<n> of <m> rows were taken out: <k> names in dec_opted_out`.
+   public table may lose: the contracts name the list of whose rows an opt-out takes out (`takenOut`, the table
+   `dec_opted_out`: the id that asked, and each other address the served release already had in the same store). The
+   build's log says `opt-outs: <n> rows were excused, of <k> roaster ids; <m> of those didn't ask themselves`.
 3. **If the build job fails that day, see whether the build is held, and serve it the same day** (5.1 **b**, step 3):
-   until then the roaster stays published. An opt-out doesn't excuse other rows that were lost in the same build, nor
-   more than 25 addresses in one build.
+   until then the roaster stays published. It is held where other rows were lost beside them, among them those of a
+   store that only now resolves to the opted-out host (look at that store before serving), and where more ids lost rows
+   than the setting "Opt outs a build" allows (the admin: Queue, Rule settings; 25 until changed, and a change takes
+   effect once a draft that carries it is published).
+4. **Look at the site for their other addresses.** A store that the asking id's `alias_of` names by hand, and one
+   reached only by a redirect from an address the registry doesn't have, stay public: record those ids too.
+5. **After a rollback (§5.1 d), check the opt-outs:** an earlier release may name the roaster again. Serve, by its id,
+   a build made since they asked (`gh workflow run weekly -f rollback_to=<build_id>`), or build again.
 
 ## 6. Alerts
 
