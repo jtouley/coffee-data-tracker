@@ -1079,7 +1079,7 @@ def test_crawl_retry_resumes_a_parked_store_from_its_page(lake, mock, monkeypatc
     monkeypatch.setattr(
         ingest.registry,
         "current",
-        lambda lake: [ingest.registry.RoasterState(_r("wall.example"), "active", None)],
+        lambda lake, **_: [ingest.registry.RoasterState(_r("wall.example"), "active", None)],
     )
     states, resume = ingest.select_parked(lake, "2026-10-26")
     assert [s.roaster.roaster_id for s in states] == ["wall.example"] and resume["wall.example"]["page"] == 2

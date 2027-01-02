@@ -434,6 +434,18 @@ class ScheduleOnlyHost(Blocked):
     """A host only the scheduled importers workflow may fetch (SCHEDULE_ONLY_HOSTS), asked for by any other client."""
 
 
+class OptedOutHost(Unavailable):
+    """A host of a shop that opted out (PoliteClient(opted_out=...)): nothing is asked of it, robots.txt included.
+    An Unavailable, since the store is closed to us and asking again won't change that: not an error, a refusal or a
+    block, and never deferred. host: the refused host. redirect: the status of the redirect that pointed there, or None
+    when it was the address asked for."""
+
+    def __init__(self, host: str, redirect: int | None) -> None:
+        super().__init__(("redirects to" if redirect else "is") + " a shop that opted out: not fetched")
+        self.host = host
+        self.redirect = redirect
+
+
 # Hosts no client may fetch unless it was built for the scheduled importers job (PoliteClient(schedule_only_ok=True),
 # cli.cmd_importer_snapshot): Royal Coffee, whose terms restrict automated access and AI tools (importers.py). Kept as
 # SHA-256 of the bare host, so the address itself is written only in .github/workflows/importers.yml. A host covers
@@ -872,7 +884,13 @@ class PoliteClient:
         clock: Callable[[], datetime] | None = None,
         redact_hosts: bool | None = None,
         max_request_s: float | None = MAX_REQUEST_S,
+        opted_out: Iterable[str] = (),
     ):
+        from .registry import host_key
+
+        # The addresses of the shops that opted out (roaster_list.opted_out_hosts), read once by the job that builds
+        # this client: no request goes to one, on the first hop or a redirect's.
+        self.opted_out = frozenset(host_key(n) for h in opted_out for n in _host_spellings(h))
         self.min_interval = min_interval
         # The longest one request may take in total (netguard.MAX_REQUEST_S), on top of the per-read timeout.
         self.max_request_s = max_request_s
@@ -1085,6 +1103,11 @@ class PoliteClient:
         self._note_robots(host)  # every fetch whose requests went by the host's rules records which copy
         rp = self._robots[host]
         return rp is None or rp.can_fetch(url)
+
+    def _opted_out(self, url: str) -> bool:
+        from .registry import within
+
+        return bool(self.opted_out) and any(within(n, self.opted_out) for n in _host_spellings(url))
 
     def _log_host(self, host: str) -> str:
         """The host as this client's log lines name it: `<host>` when redact_hosts is set, or when it is a host only
@@ -1319,6 +1342,16 @@ class PoliteClient:
             time.sleep(jittered(asked if asked is not None else 2**attempt))
         raise ValueError("retries must be >= 1")
 
+    def _refuse_host(self, url: str, history: list[httpx.Response]) -> None:
+        """Raise for a hop (history: the redirects that led to it) to a host this client never asks anything of."""
+        if not self.schedule_only_ok and schedule_only_host(url):
+            # the message never parses the URL again: a malformed one is refused as cleanly as any other
+            raise ScheduleOnlyHost("refused: a host only the scheduled importers job may fetch")
+        if ip_literal(_hostname(url)):  # every hop: a roaster has a name (netguard)
+            raise RefusedAddress("refused: an IP address, not a host name")
+        if self._opted_out(url):  # before robots.txt: nothing at all is asked of it
+            raise OptedOutHost(_hostname(url) or "", history[-1].status_code if history else None)
+
     def _follow(self, url: str, params: dict | None = None, robots: bool = False) -> httpx.Response:
         """Follow redirects ourselves so each catalog hop checks its own robots rules and host budget.
 
@@ -1331,11 +1364,7 @@ class PoliteClient:
         sent_params: set[str] = set()
         robots_host = _hostname(url) or ""  # robots.txt's rules come only from this host's site
         for hop in range(MAX_REDIRECTS + 1):
-            if not self.schedule_only_ok and schedule_only_host(url):
-                # the message never parses the URL again: a malformed one is refused as cleanly as any other
-                raise ScheduleOnlyHost("refused: a host only the scheduled importers job may fetch")
-            if ip_literal(_hostname(url)):  # every hop: a roaster has a name (netguard)
-                raise RefusedAddress("refused: an IP address, not a host name")
+            self._refuse_host(url, history)
             if robots and hop and not on_site(_hostname(url), robots_host):
                 # a redirect off the host's site is no answer about its rules: robots.txt unavailable (_fetch_robots)
                 raise OffSiteRedirect("refused: robots.txt redirected off the host's site")

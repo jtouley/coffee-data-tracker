@@ -36,12 +36,13 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import dbt_sql, discover, lineage
+from . import dbt_sql, discover, lineage, roaster_list
 from .adapters import shopify, woocommerce
 from .http import (
     CHALLENGE_STATUSES,
     Blocked,
     DeadlineReached,
+    OptedOutHost,
     PoliteClient,
     RequestStats,
     RobotsUnavailable,
@@ -331,6 +332,11 @@ def screen_one(c: PoliteClient, domain: str) -> tuple[dict, list[dict]] | None:
             out["status"] = out["status"] or "budget_spent"
         except DeadlineReached:
             return None
+        except OptedOutHost as e:
+            if e.redirect is None:  # the place itself: nothing was asked
+                return None
+            # answered with a redirect onto a shop that opted out, not followed: the redirect is the answer
+            out |= {"status": f"http_{e.redirect}", "http_status": e.redirect, "platform": ""}
         except Exception as e:  # noqa: BLE001 - one odd site must not abort the run
             # our own failure, not the site's answer: no answer about the site (transient), and nothing it read
             log.warning("screen %s failed: %s", domain, type(e).__name__)
@@ -363,10 +369,16 @@ def next_due(lake: Lake, con) -> dict[str, date]:
 
 
 def select(
-    lake: Lake, state: str, run_date: str, cap: int | None = MAX_PER_RUN, doc: object = None, seed=None
+    lake: Lake,
+    state: str,
+    run_date: str,
+    cap: int | None = MAX_PER_RUN,
+    doc: object = None,
+    seed=None,
+    opted_out: frozenset[str] = frozenset(),
 ) -> list[str]:
     """The places due for a screen on run_date, in order (section 2.3). A place is due when it is in `candidates`
-    in `state`; could be a storefront; isn't in the registry (which holds the opted-out too); carries no roaster or
+    in `state`; could be a storefront; is no address of a shop in `opted_out`; isn't in the registry (which holds the opted-out too); carries no roaster or
     not-a-roaster flag in the served snapshot `doc`; and its latest screen's next_due is on or before run_date.
     Never-screened places go first, then the rest, each in order_key's order."""
     from . import decisions, registry
@@ -389,6 +401,7 @@ def select(
         if (st or "").upper() == state.upper()
         and rid not in known
         and rid not in flagged
+        and not registry.within(rid, opted_out)
         and registry.is_storefront_host(rid)
         and (rid not in due or due[rid] <= day)
     ]
@@ -437,6 +450,11 @@ class Breaker:
                 "by_edge": dict(self.by_edge), "by_refusal": dict(self.by_refusal)}  # fmt: skip
 
 
+def _opted_out(lake: Lake, given: frozenset[str] | None) -> frozenset[str]:
+    """The opted-out shops' addresses: as given, else read now, before the first request (a failure stops the run)."""
+    return roaster_list.opted_out_hosts(lake) if given is None else given
+
+
 def run(
     lake: Lake,
     todo: list[str],
@@ -448,6 +466,7 @@ def run(
     make_client: Callable[..., ScreenClient] | None = None,
     batch_size: int = BATCH,
     flush_s: float = FLUSH_S,
+    opted_out: frozenset[str] | None = None,
 ) -> dict:
     """Screen `todo`, each place once, and write the rows as they finish: every `batch_size` screens or `flush_s`
     seconds, and what is left at the end, even when the run stops on an error (so a stopped job keeps what it
@@ -504,7 +523,11 @@ def run(
             unwritten = products + unwritten  # their screens are written: only the products are tried again
             raise
 
-    with (make_client or client)(deadline_s=deadline_s) as c, ThreadPoolExecutor(workers) as ex:
+    gone = _opted_out(lake, opted_out)
+    with (
+        (make_client or client)(deadline_s=deadline_s, opted_out=gone) as c,
+        ThreadPoolExecutor(workers) as ex,
+    ):
         futures = [ex.submit(one, c, d) for d in todo]
         flushed = time.monotonic()
         try:

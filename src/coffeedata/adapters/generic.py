@@ -13,6 +13,7 @@ from ..http import (
     Blocked,
     DeadlineReached,
     FetchError,
+    OptedOutHost,
     PartialCatalog,
     PoliteClient,
     block_status,
@@ -154,8 +155,26 @@ def _partial_reason(failed: list[str], unread: list[str]) -> str:
     return "; ".join(parts)
 
 
+def _catalog(
+    items: list[CatalogItem], failed: list[str], unread: list[str], opted_out: OptedOutHost | None
+) -> list[CatalogItem]:
+    """The products read, or the exception that says why they aren't the whole catalog."""
+    if failed or unread:
+        # A product page or a sub-sitemap that couldn't be read: the products on it would look delisted, so the
+        # products read are stored as partial (kept listed, never delisted), and the rest of the catalog isn't lost.
+        # Nothing read at all is the fetch's error, never an empty catalog.
+        msg = _partial_reason(failed, unread)
+        if not items:
+            raise FetchError(msg)
+        raise PartialCatalog(msg, items)
+    if opted_out and not items:  # every page led there: the store is that shop's now, not an empty catalog
+        raise opted_out
+    return items
+
+
 def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
     items: dict[str, CatalogItem] = {}
+    opted_out: OptedOutHost | None = None
     failed: list[str] = []  # product pages that couldn't be read: "url (why)"
     # The sitemap is the only list of product pages: one it can't read (a block, a 5xx, or a file over the protocol's
     # 50 MB, sitemap.SITEMAP_MAX_BYTES) fails the fetch, never an empty catalog. A sub-sitemap it couldn't read
@@ -181,6 +200,10 @@ def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
             raise PartialCatalog(
                 f"{why} ({n} of {len(urls)} product pages read)", list(items.values())
             ) from e
+        except OptedOutHost as e:
+            # the page leads to a shop that opted out: no product of this store's, as a 404
+            opted_out = e
+            continue
         except (Blocked, httpx.HTTPError) as e:
             if status := block_status(e):  # a pause: stop asking now, and the store is deferred (ingest.run)
                 raise FetchError(f"HTTP {status} {url}", status=status) from e
@@ -200,12 +223,4 @@ def fetch(client: PoliteClient, roaster: Roaster) -> list[CatalogItem]:
         for p in jsonld_products(r.text)[:1]:  # the page's own product; later blocks are related products
             item = parse_jsonld(p, url, roaster)
             items.setdefault(item.product_id, item)
-    if failed or unread:
-        # A product page or a sub-sitemap that couldn't be read: the products on it would look delisted, so the
-        # products read are stored as partial (kept listed, never delisted), and the rest of the catalog isn't lost.
-        # Nothing read at all is the fetch's error, never an empty catalog.
-        msg = _partial_reason(failed, unread)
-        if not items:
-            raise FetchError(msg)
-        raise PartialCatalog(msg, list(items.values()))
-    return list(items.values())
+    return _catalog(list(items.values()), failed, unread, opted_out)

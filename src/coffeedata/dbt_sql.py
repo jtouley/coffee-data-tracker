@@ -60,9 +60,10 @@ def project_vars() -> dict[str, Any]:
 
 def macros():
     """The macros of MACROS as a jinja2 module: `macros().host_key("host")` is their SQL."""
-    return _environment().from_string(_macros()).module
+    return _template(_macros()).module
 
 
+@functools.cache
 def _environment():
     import jinja2
 
@@ -72,6 +73,12 @@ def _environment():
         env_var=_env_var, execute=True, exceptions=SimpleNamespace(raise_compiler_error=_refuse)
     )
     return env
+
+
+@functools.cache
+def _template(text: str):
+    """Compiled once a process: a job works the roasters' state out more than once, each time from the same files."""
+    return _environment().from_string(text)
 
 
 class Models:
@@ -103,7 +110,7 @@ class Models:
 
     def sql(self, name: str) -> str:
         """The model's SQL, with everything it reads made."""
-        template = _environment().from_string(_macros() + "\n" + _files()[name].read_text())
+        template = _template(_macros() + "\n" + _files()[name].read_text())
         return template.render(ref=self.ref, var=self.var, config=lambda **_: "")
 
     def make(self, name: str) -> str:

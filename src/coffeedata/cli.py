@@ -226,9 +226,9 @@ def unreachable_backoff_days(failures: int, unreachable_days: int, stale_days: i
 
 
 def probe_todo(states: list, run_date: str, stale_days: int, unreachable_days: int = 7) -> list[str]:
-    """Roasters to probe: not opted out, and never probed or last probed more than `stale_days` before `run_date`; or
-    unreachable (the crawl stopped trying it: dbt's dec_roaster_crawl) and last probed longer ago than its backoff
-    (unreachable_backoff_days). A probe that answers ok after its failed fetches puts an unreachable roaster back in
+    """Roasters to probe: not opted out (nor an alias of a shop that is), and never probed or last probed more than
+    `stale_days` before `run_date`; or unreachable (the crawl stopped trying it: dbt's dec_roaster_crawl) and last
+    probed longer ago than its backoff (unreachable_backoff_days). A probe that answers ok after its failed fetches puts an unreachable roaster back in
     the crawl; before, nothing re-probed one inside `stale_days`, and the seed's probe date (2026-10-26) kept 66
     roasters out of the 2026-11-16 run (probe todo 0). Never-probed ones (new from discovery) first, then the
     unreachable ones due, then the longest unprobed, so a run stopped by its deadline has asked the ones that most
@@ -243,10 +243,13 @@ def probe_todo(states: list, run_date: str, stale_days: int, unreachable_days: i
         wait = unreachable_backoff_days(failures, unreachable_days, stale_days)
         return (s.last_probed or "") <= (day - timedelta(days=wait)).isoformat()
 
+    gone = {s.roaster.roaster_id for s in states if s.status == "opted_out"}
     todo = [
         s
         for s in states
-        if s.status != "opted_out" and ((s.last_probed or "") < cutoff or due_unreachable(s))
+        if s.status != "opted_out"
+        and getattr(s, "canonical_roaster_id", None) not in gone
+        and ((s.last_probed or "") < cutoff or due_unreachable(s))
     ]
     todo.sort(
         key=lambda s: (
@@ -264,7 +267,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
     early (its deadline, a crash, Cloud Run's timeout) keeps what it probed, and the job's publish sends it. With
     --deadline-min it starts no roaster after that many minutes from its start; the rest wait for the next run
     (status `deadline` in its job_manifests end row)."""
-    from . import connectors, control, discover, ingest, registry
+    from . import connectors, control, discover, ingest, registry, roaster_list
 
     t0 = time.monotonic()
     lake = Lake()
@@ -285,6 +288,8 @@ def cmd_probe(args: argparse.Namespace) -> None:
         todo = probe_todo(states, args.run_date, args.stale_days, getattr(args, "unreachable_days", 7))
         if args.only:  # one domain, or several joined by commas (the admin's Pull now)
             todo = args.only.split(",")
+        opted_out = roaster_list.opted_out_hosts(lake)  # a failure fails the job before anything is asked
+        todo = [d for d in todo if not registry.within(d, opted_out)]
         if args.sample:  # the same stable hash order ingest uses, so `weekly --sample` probes what it ingests
             todo = sorted(todo, key=ingest.sample_key)[: args.sample]
         # Read before the window is measured, so its time comes out of the window (from t0), never on top of it
@@ -304,6 +309,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
             deadline_s=left,
             on_batch=write,
             robots_copies=copies,
+            opted_out=opted_out,
         )
     except BaseException as e:  # what was written stays staged; the end row says the attempt failed
         control.finish(
@@ -356,7 +362,7 @@ def cmd_screen(args: argparse.Namespace) -> None:
     page and the first page of products of each place that is due, recorded as raw rows. It decides nothing and adds
     nothing to the registry. Rows are written as they finish, so a run that stops early keeps what it screened. When
     too many sites refuse it, the run stops starting places, ends `stopped` and exits non-zero."""
-    from . import control, registry, screen
+    from . import control, registry, roaster_list, screen
 
     t0 = time.monotonic()
     lake = Lake()
@@ -365,13 +371,16 @@ def cmd_screen(args: argparse.Namespace) -> None:
     todo: list[str] = []
     try:
         doc = registry.read_served(lake)
-        todo = screen.select(lake, state, args.run_date, cap=args.max_places, doc=doc)
+        gone = roaster_list.opted_out_hosts(lake)
+        todo = screen.select(lake, state, args.run_date, cap=args.max_places, doc=doc, opted_out=gone)
         if args.dry_run:
             out: dict = {"screened": 0, "left": len(todo), "by_status": {}, "files": 0, "stopped": None,
                          "breaker": screen.Breaker().report(), "products": 0}  # fmt: skip
         else:
             left = max(0.0, 60 * args.deadline_min - (time.monotonic() - t0))
-            out = screen.run(lake, todo, state, args.run_date, workers=args.workers, deadline_s=left)
+            out = screen.run(
+                lake, todo, state, args.run_date, workers=args.workers, deadline_s=left, opted_out=gone
+            )
     except BaseException as e:  # what was written stays staged; the end row says the attempt failed
         control.finish(lake, job, "failed", todo=len(todo),
                        detail=control.detail_of(job) | {"error": _error(e)})  # fmt: skip
@@ -476,12 +485,12 @@ def cmd_pull(args: argparse.Namespace) -> None:
     """The admin's Pull now, as one job: probe the places, then a counted crawl of each one that answered with a
     storefront, on its platform's connector, into the week `--run-date` names (the admin picks the next week when
     this week's merge is done, so the next merge and build keep the data). Nothing else of the registry is asked."""
-    from . import connectors, discover
+    from . import connectors, discover, roaster_list
     from .models import adapter_of
 
     lake = Lake()
     places = [p for p in args.only.split(",") if p]
-    rows = discover.probe(places, workers=4, run_date=_today())
+    rows = discover.probe(places, workers=4, run_date=_today(), opted_out=roaster_list.opted_out_hosts(lake))
     lake.write_partition("probes", _today(), new_batch_id(), rows)
     found: dict[str, list[str]] = {}
     for r in rows:  # only a storefront this probe found: a place with no platform is never crawled
@@ -1299,7 +1308,7 @@ def cmd_add_roaster(args: argparse.Namespace) -> None:
 
 def _add_roaster(fields: dict[str, str]) -> None:
     """Add or opt out one roaster, from the "Add a roaster" form's fields."""
-    from . import discover, issueform, roaster_list
+    from . import discover, issueform, registry, roaster_list
 
     try:
         domain = roaster_list.domain_of(fields.get("website", ""))
@@ -1308,17 +1317,21 @@ def _add_roaster(fields: dict[str, str]) -> None:
         raise SystemExit(str(e)) from None
     opted_out = issueform.checked(fields.get("opt out", ""))
     lake = Lake()
-    if not opted_out and roaster_list.known(lake).has_opted_out(domain):
+    gone = frozenset() if opted_out else roaster_list.opted_out_hosts(lake)
+    if registry.within(domain, gone):
         raise SystemExit(f"{domain} is opted out: it isn't added, and its site isn't fetched")
     _record_roasters(lake, [roaster_list.Entry(domain, fields.get("name") or domain, state)], opted_out)
     if opted_out:
         lake.publish(f"opt out {domain}")
         print(f"`{domain}` is opted out and won't be fetched again.")
         return
-    rows = discover.probe([domain], workers=1)
+    rows = discover.probe([domain], workers=1, opted_out=gone)
     lake.write_partition("probes", _today(), new_batch_id(), rows)
     lake.publish(f"add roaster {domain}")
     p = rows[0]
+    if discover.redirects_to_opted_out(p):
+        print(f"`{domain}` wasn't added: its site {roaster_list.REDIRECTS_TO_OPTED_OUT}.")
+        return
     print(
         f"Recorded **{fields.get('name') or domain}** (`{domain}`). Probe: `{p['status']}`, platform "
         f"`{p['platform'] or 'unknown'}`. Its catalog is fetched in the next weekly run."
@@ -1337,7 +1350,8 @@ def _add_roasters(text: str, dry_run: bool = False) -> None:
         raise SystemExit(f"nothing was added: {e}") from None
     lake = Lake()
     try:
-        why, again = roaster_list.skipped(lake, [e.roaster_id for e in entries])
+        gone = roaster_list.opted_out_hosts(lake)
+        why, again = roaster_list.skipped(lake, [e.roaster_id for e in entries], gone)
     except RuntimeError as e:
         raise SystemExit(f"nothing was added: {e}") from None
     new = [e for e in entries if e.roaster_id not in why]
@@ -1350,12 +1364,16 @@ def _add_roasters(text: str, dry_run: bool = False) -> None:
     # nothing new, so a run after a failed upload sends what that one left staged.
     lake.publish(f"add {len(new)} roasters")
     ask = [e.roaster_id for e in new] + again
-    rows = discover.probe(ask, deadline_s=roaster_list.PROBE_BUDGET_S, paced=True) if ask else []
+    budget = roaster_list.PROBE_BUDGET_S
+    rows = discover.probe(ask, deadline_s=budget, paced=True, opted_out=gone) if ask else []
     # Only the shops found are recorded. Any other row would count as asked, and put the roaster's next probe off by
     # weeks (probe_todo); without one, the next weekly probe asks a new roaster, from another address than the form's.
     found = [r for r in rows if r["status"] == "ok"]
     if lake.write_partition("probes", _today(), new_batch_id(), found):
         lake.publish(f"probe {len(found)} listed roasters")
+    for r in filter(discover.redirects_to_opted_out, found):
+        why[r["roaster_id"]] = f"its site {roaster_list.REDIRECTS_TO_OPTED_OUT}"
+    again = [rid for rid in again if why[rid].startswith(roaster_list.KNOWN)]
     print(roaster_list.report(entries, why, again, {r["roaster_id"]: r for r in rows}))
 
 

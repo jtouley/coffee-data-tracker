@@ -309,6 +309,8 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 - A large roaster that opted out stayed public until somebody served the held build by hand. Rows an opt-out takes out
   no longer count as lost, up to the admin's "Opt outs a build" setting (25 ids) (#413).
+- A shop that opted out could still be asked, when another address redirected onto it. The crawl, the weekly probe,
+  the add-roaster forms and the discovery screen now refuse the redirect before anything is asked of that shop (#430).
 - Coffees of a store we can no longer read stayed listed and in stock at their old prices. A store with no product read
   for 4 crawled weeks (`unread_delist_weeks`) now lists nothing, with no removal events. public-catalog contract 3.5.0;
   measured in `eval/run_quality`.
