@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: rpt_market_coffees
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: side
     data_type: varchar

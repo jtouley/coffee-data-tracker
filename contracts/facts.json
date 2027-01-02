@@ -22498,7 +22498,7 @@
   },
   {
    "id": "coffee-data-reports",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "path": "contracts/models/reports.odcs.yaml",
    "name": "Coffee Data report steps",
    "description": {

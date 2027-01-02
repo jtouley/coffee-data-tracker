@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-reports
 name: Coffee Data report steps
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: coffee
 tags:
@@ -26,7 +26,7 @@ schema:
   customProperties:
   - {property: reportOnly, value: 'a step of a report on what a release changes, and no served table reads it'}
   - {property: source, value: covenant_served}
-  - {property: filter, value: column_name is null}
+  - {property: filter, value: "column_name is null and starts_with(table_name, 'public_')"}
   properties:
   - name: table_name
     primaryKey: true
@@ -64,8 +64,8 @@ schema:
   - {property: joins, value: {whole: {model: rpt_served_tables, 'on': {table_name: table_name}}}}
   - property: filter
     value: >-
-      case when whole.is_there then state = 'missing' and list_contains(whole.compared_columns, column_name)
-      else column_name is null and state in ('missing', 'gone') end
+      starts_with(table_name, 'public_') and case when whole.is_there then state = 'missing'
+      and list_contains(whole.compared_columns, column_name) else column_name is null and state in ('missing', 'gone') end
   properties:
   - name: table_name
     logicalType: string

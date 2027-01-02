@@ -5,4 +5,4 @@ select
     cast((state = 'there') as boolean) as "is_there",
     cast(case when src."table_name" is null then null when src."table_name" = 'public_coffee' then cast({{ covenant_setting_list(var("compared_columns")["public_coffee"], "compared_coffee_columns", "VARCHAR[]") }} as varchar[]) when src."table_name" = 'public_price_event' then cast({{ covenant_setting_list(var("compared_columns")["public_price_event"], "compared_event_columns", "VARCHAR[]") }} as varchar[]) when src."table_name" = 'public_roaster' then cast({{ covenant_setting_list(var("compared_columns")["public_roaster"], "compared_roaster_columns", "VARCHAR[]") }} as varchar[]) when src."table_name" = 'public_market_weekly' then cast({{ covenant_setting_list(var("compared_columns")["public_market_weekly"], "compared_cell_columns", "VARCHAR[]") }} as varchar[]) end as varchar[]) as "compared_columns"
 from {{ ref('covenant_served') }} as src
-where column_name is null
+where column_name is null and starts_with(table_name, 'public_')
