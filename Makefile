@@ -51,7 +51,7 @@ admin:  ## the admin on http://localhost:8001 over the local lake, read-only; se
 	ADMIN_ORIGIN=$${ADMIN_ORIGIN:-http://localhost:8001} ADMIN_STATE_DIR=$${ADMIN_STATE_DIR:-build/admin-state} \
 		uv run uvicorn --factory admin.main:create_app --host 127.0.0.1 --port 8001
 
-hooks:  ## install the git pre-commit hooks
+hooks:  ## install the git hooks: lint at each commit, the edited test files at each push
 	uv run pre-commit install
 
 fmt:

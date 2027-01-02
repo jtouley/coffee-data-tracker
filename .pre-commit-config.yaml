@@ -1,17 +1,30 @@
-# Install once with `make hooks`. CI runs the same hooks on every file.
+# Install once with `make hooks`. CI runs the commit hooks on every file, and every test.
 # Recorded storefront responses stay byte-for-byte as captured.
 exclude: ^(tests/fixtures/|eval/(.+/)?sealed/)
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 repos:
+  # At each push: the test files edited on the branch, and no others.
+  - repo: https://github.com/jtouley/shared-ci
+    rev: cddf7adc861562600b1f19078360215ad6def175
+    hooks:
+      - id: edited-tests
+        args: [-n, auto]  # one worker per CPU: tests/test_dbt.py takes about 3 minutes
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # these three name the push stage themselves, so default_stages doesn't reach them
       - id: trailing-whitespace
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files  # data belongs in the lake, not git
         args: [--maxkb=1024]
+        stages: [pre-commit]
       - id: detect-private-key
 
   # CLAUDE.md, "Keep the repo clean", rule 1: working notes and scratch stay out of git, on every branch.
