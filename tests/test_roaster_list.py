@@ -365,10 +365,10 @@ def opted_out_shop(final_host: str = "gone.test") -> None:
     probed("gone.test", final_host)
 
 
-def probed(rid: str, final_host: str, day: date = date(2026, 1, 5)) -> None:
+def probed(rid: str, final_host: str, day: date = date(2026, 1, 5), status: str = "ok") -> None:
     at = datetime(day.year, day.month, day.day, tzinfo=UTC)
     Lake().write("probes", f"probes/run_date={day}/batch={rid}.parquet",
-                 [{"run_date": day, "probed_at": at, "roaster_id": rid, "status": "ok", "http_status": 200,
+                 [{"run_date": day, "probed_at": at, "roaster_id": rid, "status": status, "http_status": 200,
                    "final_host": final_host, "platform": "shopify"}])  # fmt: skip
 
 
@@ -388,6 +388,8 @@ REDIRECTS = {
     "www": ({"new.test": "www.gone.test"}, "gone.test"),
     "the shop's other address": ({"new.test": "gone-shop.test"}, "gone-shop.test"),
     "its first address, which it has left": ({"new.test": "gone.test"}, "gone-shop.test"),
+    "a subdomain of its own": ({"new.test": "order.gone.test"}, "gone.test"),
+    "its shop at a site builder": ({"new.test": "goneshop.bigcartel.com"}, "goneshop.bigcartel.com"),
 }
 
 
@@ -458,6 +460,17 @@ def test_only_an_opted_out_shops_addresses_are_refused(lake_dir):
     assert {"shop.test", "shop-store.test"} <= roaster_list.opted_out_hosts(Lake())
 
 
+def test_every_address_an_opted_out_shop_was_seen_at_is_refused_but_no_shared_host(lake_dir):
+    opted_out_shop("goneshop.square.site")
+    probed("gone.test", "gone-moved.test", date(2026, 2, 2), status="http_403")
+    for day, shared in enumerate(("bigcartel.com", "www.squarespace.com", "facebook.com", "x.sedo.com"), 3):
+        probed("gone.test", shared, date(2026, 2, day), status="http_404")
+    gone = roaster_list.opted_out_hosts(Lake())
+    assert gone == {"gone.test", "goneshop.square.site", "gone-moved.test"}
+    assert registry.within("www.order.gone.test", gone)
+    assert not any(registry.within(h, gone) for h in ("othershop.square.site", "square.site", "begone.test"))
+
+
 def test_nothing_is_asked_when_the_opt_outs_cannot_be_read(lake_dir, monkeypatch, tmp_path):
     known(source="manual", roaster_id="shop.test")
 
@@ -476,6 +489,35 @@ def test_nothing_is_asked_when_the_opt_outs_cannot_be_read(lake_dir, monkeypatch
         m.route().mock(side_effect=sites)
         ingest.run(Lake(), [store], "2027-06-07")
     assert sites.asked == []
+
+
+@pytest.mark.parametrize("own_page", [True, False])
+def test_a_product_page_that_leads_to_an_opted_out_shop_costs_only_that_product(own_page, lake_dir):
+    opted_out_shop()
+    pages = ["/products/own", "/products/gone"] if own_page else ["/products/gone"]
+    asked = []
+
+    def site(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        path = request.url.path
+        if path == "/sitemap.xml":
+            return httpx.Response(
+                200, text="".join(f"<url><loc>https://shop.test{p}</loc></url>" for p in pages)
+            )
+        if path == "/products/gone":
+            return httpx.Response(301, headers={"location": "https://gone.test/products/gone"})
+        if path == "/products/own":
+            product = '{"@type": "Product", "name": "Own Coffee", "offers": {"price": "20"}}'
+            return httpx.Response(200, text=f'<script type="application/ld+json">{product}</script>')
+        return httpx.Response(404)
+
+    store = Roaster(roaster_id="shop.test", name="Shop", state="OR", host="shop.test", platform="other")
+    with respx.mock as m:
+        m.route().mock(side_effect=site)
+        ingest.run(Lake(), [store], "2027-06-07", workers=1, client_kw={"min_interval": 0})
+    rows = Lake().connect().execute(f"select status, products from {Lake().scan('fetches')}").fetchall()
+    assert set(asked) == {"shop.test"}
+    assert rows == ([("ok", 1)] if own_page else [("unavailable", 0)])
 
 
 @pytest.mark.parametrize("platform", ["shopify", "woocommerce", "squarespace", "square_online", "other"])

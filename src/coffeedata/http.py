@@ -1105,9 +1105,9 @@ class PoliteClient:
         return rp is None or rp.can_fetch(url)
 
     def _opted_out(self, url: str) -> bool:
-        from .registry import host_key
+        from .registry import within
 
-        return bool(self.opted_out) and any(host_key(n) in self.opted_out for n in _host_spellings(url))
+        return bool(self.opted_out) and any(within(n, self.opted_out) for n in _host_spellings(url))
 
     def _log_host(self, host: str) -> str:
         """The host as this client's log lines name it: `<host>` when redact_hosts is set, or when it is a host only

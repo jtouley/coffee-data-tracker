@@ -289,7 +289,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
         if args.only:  # one domain, or several joined by commas (the admin's Pull now)
             todo = args.only.split(",")
         opted_out = roaster_list.opted_out_hosts(lake)  # a failure fails the job before anything is asked
-        todo = [d for d in todo if registry.host_key(d) not in opted_out]
+        todo = [d for d in todo if not registry.within(d, opted_out)]
         if args.sample:  # the same stable hash order ingest uses, so `weekly --sample` probes what it ingests
             todo = sorted(todo, key=ingest.sample_key)[: args.sample]
         # Read before the window is measured, so its time comes out of the window (from t0), never on top of it
@@ -1308,7 +1308,7 @@ def cmd_add_roaster(args: argparse.Namespace) -> None:
 
 def _add_roaster(fields: dict[str, str]) -> None:
     """Add or opt out one roaster, from the "Add a roaster" form's fields."""
-    from . import discover, issueform, roaster_list
+    from . import discover, issueform, registry, roaster_list
 
     try:
         domain = roaster_list.domain_of(fields.get("website", ""))
@@ -1318,7 +1318,7 @@ def _add_roaster(fields: dict[str, str]) -> None:
     opted_out = issueform.checked(fields.get("opt out", ""))
     lake = Lake()
     gone = frozenset() if opted_out else roaster_list.opted_out_hosts(lake)
-    if domain in gone:
+    if registry.within(domain, gone):
         raise SystemExit(f"{domain} is opted out: it isn't added, and its site isn't fetched")
     _record_roasters(lake, [roaster_list.Entry(domain, fields.get("name") or domain, state)], opted_out)
     if opted_out:

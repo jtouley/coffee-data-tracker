@@ -401,7 +401,7 @@ def select(
         if (st or "").upper() == state.upper()
         and rid not in known
         and rid not in flagged
-        and rid not in opted_out
+        and not registry.within(rid, opted_out)
         and registry.is_storefront_host(rid)
         and (rid not in due or due[rid] <= day)
     ]
