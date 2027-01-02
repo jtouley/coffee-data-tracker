@@ -671,6 +671,10 @@ erDiagram
     dec_run_record {
         date run_date PK "nullable"
     }
+    dec_served_stores {
+        varchar roaster_id PK
+        varchar canonical_roaster_id
+    }
     dec_shared_bodies {
         varchar coffee_id PK
         varchar text_hash PK
@@ -753,7 +757,7 @@ erDiagram
 | `dec_market_top_notes` | decisions | 2 | One row per origin: its five commonest tasting notes. | unique_key: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_newest_runs` | decisions | 4 | One row per roaster: its newest run (int_roaster_runs). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_on_shared_hosts` | decisions | 2 | One row per roaster and shared host (the shared_hosts seed) that its own host or id is, or stands under: it says nothing of whose store it is. | unique_key: roaster_id, host | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
-| `dec_opted_out` | decisions | 1 | One row per roaster_id whose store opted out: the id that asked, and every other id of that store (canonical_roaster_id), since an opt-out covers the whole store and its rows may have been published under any of them. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_opted_out` | decisions | 2 | One row per roaster_id whose rows an opt-out takes out: the id that asked, and every other id of its store (canonical_roaster_id) that the served release already had in the same store. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_forms` | decisions | 7 | One row per origin country and spelling of a region (dec_origin_region_spellings), with what the choice between the spellings goes by. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_region_spellings` | decisions | 4 | One row per origin country and spelling of one of its regions among the catalog's coffees. | unique_key: origin_country, origin_region; nullable: origin_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_origin_regions` | decisions | 3 | One row per origin country and region: the one spelling the catalog shows for it. | unique_key: region_country, region_key; nullable: region_country | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -769,6 +773,7 @@ erDiagram
 | `dec_roaster_crawl` | decisions | 22 | One row per roaster in the registry: whether it is a chain, and its crawl status from probe and fetch history alone. | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_roaster_state` | decisions | 23 | One row per roaster in the registry: its crawl status from probe and fetch history, and the store it serves (canonical_roaster_id, dec_host_groups). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_run_record` | decisions | 3 | Not stated in the model's description. | unique_key: run_date; nullable: run_date | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
+| `dec_served_stores` | decisions | 2 | One row per roaster of the served release's dim_roaster, with the store it stood in then (dec_opted_out). | unique_key: roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_bodies` | decisions | 5 | One row per relevant product and text of its description that enough of its store's products hold (dec_shared_texts). | unique_key: coffee_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_shared_texts` | decisions | 5 | One row per roaster and text that params.min_products or more of its products carry (rule shared_body). | unique_key: roaster_id, text_hash | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
 | `dec_slo_counted` | decisions | 6 | One row per scored run, platform and roaster counted in the crawl success SLO: under its connector, and once more under all. | unique_key: run_date, platform, roaster_id | [contracts/models/decisions.odcs.yaml](../contracts/models/decisions.odcs.yaml) |
@@ -814,6 +819,7 @@ erDiagram
 | `dec_removed_bags.roaster_id` | no |
 | `dec_removed_bags.variant_id` | yes |
 | `dec_roaster_state.canonical_roaster_id` | no |
+| `dec_served_stores.canonical_roaster_id` | no |
 | `dec_shared_bodies.coffee_id` | yes |
 | `dec_shared_bodies.roaster_id` | no |
 | `dec_shared_texts.roaster_id` | yes |
@@ -1691,6 +1697,11 @@ erDiagram
         varchar item PK
         varchar build_id
     }
+    covenant_served__dim_roaster {
+        varchar roaster_id PK
+        varchar canonical_roaster_id
+        varchar release_build_id
+    }
     covenant_served__public_coffee {
         varchar coffee_id PK
         varchar roaster_id
@@ -1718,6 +1729,7 @@ erDiagram
 | Entity | Layer | Columns | Grain (as its description states it) | Key (as tested) | Declared in |
 |---|---|---|---|---|---|
 | `covenant_served` | covenant_served | 6 | Not stated in the model's description. | unique_key: item | [dbt/models/covenant_served/covenant_served.yml](../dbt/models/covenant_served/covenant_served.yml) |
+| `covenant_served__dim_roaster` | covenant_served | 22 | Not stated in the model's description. | unique_key: roaster_id | [dbt/models/covenant_served/covenant_served__dim_roaster.yml](../dbt/models/covenant_served/covenant_served__dim_roaster.yml) |
 | `covenant_served__public_coffee` | covenant_served | 32 | Not stated in the model's description. | unique_key: coffee_id | [dbt/models/covenant_served/covenant_served__public_coffee.yml](../dbt/models/covenant_served/covenant_served__public_coffee.yml) |
 | `covenant_served__public_market_weekly` | covenant_served | 12 | Not stated in the model's description. | unique_key: origin_country, process | [dbt/models/covenant_served/covenant_served__public_market_weekly.yml](../dbt/models/covenant_served/covenant_served__public_market_weekly.yml) |
 | `covenant_served__public_price_event` | covenant_served | 10 | Not stated in the model's description. | unique_key: coffee_id, variant_id, run_date, event | [dbt/models/covenant_served/covenant_served__public_price_event.yml](../dbt/models/covenant_served/covenant_served__public_price_event.yml) |
@@ -1728,6 +1740,8 @@ erDiagram
 | Column | Part of the entity's key |
 |---|---|
 | `covenant_served.build_id` | no |
+| `covenant_served__dim_roaster.canonical_roaster_id` | no |
+| `covenant_served__dim_roaster.release_build_id` | no |
 | `covenant_served__public_coffee.release_build_id` | no |
 | `covenant_served__public_coffee.roaster_id` | no |
 | `covenant_served__public_market_weekly.release_build_id` | no |
