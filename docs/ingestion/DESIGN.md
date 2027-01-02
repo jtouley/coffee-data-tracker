@@ -702,6 +702,11 @@ A closed store gets a fetch status of its own, `unavailable`, which is neither `
   robots.txt that disallows only `/products.json` is still a robots block (`error`), and so is a robots.txt answered
   with 401 or 403 (often an edge challenge), which is retried, never `unavailable`.
 
+- a redirect onto a shop that opted out (`http.OptedOutHost`). Nothing is asked of an opted-out shop, robots.txt
+  included, on any hop: every job reads its addresses once (`roaster_list.opted_out_hosts`) and stops if it can't.
+  A probe records such a site as `ok` with the redirect's status and no platform, so it becomes an alias of that
+  shop and isn't asked again while the opt-out stands; the screen records `http_<code>`.
+
 An `unavailable` store:
 - is done for the run: resumes and retry passes don't ask it again that week;
 - counts as attempted, but `run_completeness` leaves it out of `run_ok_rate` and `adapter_ok_rate`, so closed stores

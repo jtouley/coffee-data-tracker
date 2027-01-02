@@ -117,7 +117,7 @@ def test_meanbean_unreachable_after_a_transient_404_is_reprobed_and_returns(lake
 
     monkeypatch.setattr(discover, "probe_one", probe_one)
     monkeypatch.setattr(
-        registry, "current", lambda lk, s=seed, dropped=frozenset(): registry._current(lk, seed)
+        registry, "current", lambda lk, s=seed, dropped=frozenset(), doc=None: registry._current(lk, seed)
     )
     args = argparse.Namespace(stale_days=28, unreachable_days=7, only=None, sample=None, workers=1,
                               run_date="2026-11-23", deadline_min=None)  # fmt: skip

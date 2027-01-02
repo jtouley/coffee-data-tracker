@@ -238,6 +238,7 @@ def test_ingest_passes_the_deadline_to_the_client(monkeypatch):
     monkeypatch.setattr(ingest, "known_products", lambda lake: {})
     monkeypatch.setattr(ingest, "_done_and_tried", lambda lake, rd: (set(), set()))
     monkeypatch.setattr(ingest, "blocked_hosts", lambda lake, rd: set())
+    monkeypatch.setattr(ingest.roaster_list, "opted_out_hosts", lambda lake: frozenset())
 
     class Lake:
         def write_partition(self, *a, **k):
@@ -274,6 +275,7 @@ def test_the_client_deadline_is_the_runs_not_a_later_one(monkeypatch):
     monkeypatch.setattr(ingest, "known_products", lambda lake: {})
     monkeypatch.setattr(ingest, "_done_and_tried", lambda lake, rd: (set(), set()))
     monkeypatch.setattr(ingest, "blocked_hosts", lambda lake, rd: set())
+    monkeypatch.setattr(ingest.roaster_list, "opted_out_hosts", lambda lake: frozenset())
 
     class Lake:
         def write_partition(self, *a, **k):

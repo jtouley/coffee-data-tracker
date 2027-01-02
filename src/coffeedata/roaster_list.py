@@ -156,10 +156,36 @@ def known(lake: Lake) -> Known:
     return out
 
 
+def opted_out_hosts(lake: Lake, k: Known | None = None) -> frozenset[str]:
+    """Every address of every shop that opted out, for http.PoliteClient(opted_out=...): the ids and hosts Known has
+    as opted out (has_opted_out), and those of each other roaster of such a store (registry.current) or whose site is
+    one of them. Worked out from the lake as it is now. Raises when it can't be read: a job must not run as if nobody
+    had opted out."""
+    k = k or known(lake)
+    states = registry.current(lake, doc=False)  # no flags: an opt-out needs none, and none may drop one
+    gone = {s.roaster.roaster_id for s in states if s.status == "opted_out"}
+    out = {h for h in k.opted_out | set(k.owner) if k.has_opted_out(h)}
+
+    def add(s: registry.RoasterState) -> None:
+        out.add(s.roaster.roaster_id)
+        host = registry.host_key(s.roaster.host)
+        if registry.is_storefront_host(host) and not _shared(host):
+            out.add(host)
+
+    for s in states:
+        if s.status == "opted_out" or s.canonical_roaster_id in gone:
+            add(s)
+    for s in states:  # an address already seen to lead to one of those
+        if registry.host_key(s.roaster.host) in out:
+            add(s)
+    return frozenset(out)
+
+
 KNOWN = "already in the registry"
+REDIRECTS_TO_OPTED_OUT = "redirects to a shop that opted out, so it isn't followed and that shop isn't asked"
 
 
-def skipped(lake: Lake, ids: list[str]) -> tuple[dict[str, str], list[str]]:
+def skipped(lake: Lake, ids: list[str], opted_out: frozenset[str]) -> tuple[dict[str, str], list[str]]:
     """Of these roasters, the ones not to add, with the reason: opted out, flagged not a roaster by the owner, or in
     the registry already, under this address or another of the same store. One the registry knows only from
     OpenStreetMap isn't skipped: such a roaster is never published (dbt's is_publishable), and adding it gives it a
@@ -174,7 +200,7 @@ def skipped(lake: Lake, ids: list[str]) -> tuple[dict[str, str], list[str]]:
     k = known(lake)
 
     def ruled_out(rid: str) -> str:
-        if k.has_opted_out(rid):
+        if rid in opted_out or k.has_opted_out(rid):
             return "opted out"
         return "" if not_roasters.isdisjoint(k.stores(rid)) else "marked not a roaster in the admin"
 

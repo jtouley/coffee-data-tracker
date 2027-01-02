@@ -150,7 +150,7 @@ def test_pull_probes_then_crawls_each_storefront_on_its_connector(sources_lake, 
     """`coffeedata pull`: the probe, then a counted crawl of each place that answered with a storefront, on its
     platform's connector, into the week asked; a place with no storefront is never crawled."""
     calls = []
-    monkeypatch.setattr(discover, "probe", lambda places, workers, run_date: [
+    monkeypatch.setattr(discover, "probe", lambda places, workers, run_date, opted_out: [
         {"run_date": NOW.date(), "batch_id": "x", "probed_at": NOW, "roaster_id": d, "status": "ok",
          "final_host": d, "platform": {"beanhouse.example": "woocommerce", "teashop.example": None}[d]}
         for d in places])  # fmt: skip
