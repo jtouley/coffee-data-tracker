@@ -250,3 +250,37 @@ def test_the_in_process_runner_records_each_checks_result(lake, tmp_path):
     r = build(lake, tmp_path, check=False, select=("+fct_price_event", check))
     assert r.returncode != 0 and recorded()["base_snapshots"] == "error"
     did_not_pass("skipped")
+
+
+def test_the_planner_compares_with_the_merge_commits_own_base(tmp_path, monkeypatch):
+    """CI's checkout: a merge commit and its two parents, shallow. Main has moved since the pull request's event, so
+    the event's base isn't in it; the merge's first parent always is, and leaves main's own changes out (#433)."""
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)  # a git hook's GIT_DIR would commit to the repository it runs in
+    origin, checkout = tmp_path / "origin", tmp_path / "checkout"
+    origin.mkdir()
+
+    def git(*args):
+        who = ["-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "core.hooksPath=/dev/null"]
+        subprocess.run(["git", *who, *args], cwd=origin, check=True)
+
+    def commit(name, text):
+        (origin / name).write_text(text)
+        git("add", ".")
+        git("commit", "-qm", text)
+
+    git("init", "-qb", "main")
+    commit("pulled.sql", "old")
+    commit("merged.sql", "old")
+    git("checkout", "-qb", "pull")
+    commit("pulled.sql", "new")
+    git("checkout", "-q", "main")
+    commit("merged.sql", "new")
+    git("merge", "-q", "--no-ff", "-m", "merge", "pull")
+    subprocess.run(["git", "clone", "-q", "--depth=2", origin.as_uri(), str(checkout)], check=True)
+    monkeypatch.chdir(checkout)
+    steps = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["changes"]["steps"]
+    bases = [step["env"]["BASE_SHA"] for step in steps if "ci_scope.py" in step.get("run", "")]
+    assert len(bases) == 2
+    for base in bases:
+        assert ci_scope.modified(base) == ["pulled.sql"]
