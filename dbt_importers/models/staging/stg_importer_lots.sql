@@ -17,7 +17,7 @@ from (
         cast("parser_version" as varchar) as "parser_version",
         case when "row" is null or (case when typeof("row") = 'VARCHAR' then regexp_full_match(trim(cast("row" as varchar)), '[-+]?[0-9]{1,40}([.]0*)?') and not regexp_matches(cast("row" as varchar), '[.][0-9]{0}[0-9]*[1-9]|[eE]-') else cast_to_type([cast("row" as integer)], ["row"]) = ["row"] end) then cast("row" as integer) else error('row: the file holds a value that is no INTEGER') end as "row",
         cast("url" as varchar) as "url",
-        case when "cells" is null or (case when typeof("cells") = 'VARCHAR' then false else cast_to_type([cast("cells" as struct("column" varchar, "text" varchar)[])], ["cells"]) = ["cells"] end) then cast("cells" as struct("column" varchar, "text" varchar)[]) else error('cells: the file holds a value that is no STRUCT("column" VARCHAR, "text" VARCHAR)[], or that as text: write it as one') end as "cells"
+        case when "cells" is null or (case when typeof("cells") = 'VARCHAR' then false when typeof("cells") in (typeof(cast(null as struct("column" varchar, "text" varchar)[]))) then true else cast_to_type([cast("cells" as struct("column" varchar, "text" varchar)[])], ["cells"]) = ["cells"] end) then cast("cells" as struct("column" varchar, "text" varchar)[]) else error('cells: the file holds a value that is no STRUCT("column" VARCHAR, "text" VARCHAR)[], or that as text: write it as one') end as "cells"
     from {{ covenant_files('importer_raw', {'week': 'DATE', 'fetched_at': 'TIMESTAMP WITH TIME ZONE', 'importer': 'VARCHAR', 'source_url': 'VARCHAR', 'parser_version': 'VARCHAR', 'row': 'INTEGER', 'url': 'VARCHAR', 'cells': 'STRUCT("column" VARCHAR, "text" VARCHAR)[]'}) }}
 ) as src
 where importer is not null

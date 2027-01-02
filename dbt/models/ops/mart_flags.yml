@@ -146,8 +146,9 @@ models:
       name: odcs__mart_flags__type_evidence
       description: Every evidence is an object.
       arguments:
-        measure_sql: 'select count(*) FILTER (WHERE len(list_filter([NULLIF("evidence", ''null'')], lambda
-          part: (part IS NOT NULL AND NOT json_type(part) IN (''OBJECT'')))) > 0) from {object}'
+        measure_sql: 'select count(*) FILTER (WHERE len(list_filter([CASE WHEN json_type("evidence") =
+          ''NULL'' THEN NULL ELSE "evidence" END], lambda part: (part IS NOT NULL AND NOT json_type(part)
+          IN (''OBJECT'')))) > 0) from {object}'
         condition: value = 0.0
         nothing_to_judge: false
       config:
