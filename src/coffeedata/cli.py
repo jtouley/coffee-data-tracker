@@ -1425,6 +1425,12 @@ def cmd_site(args: argparse.Namespace) -> None:
     print(site.build(Path(args.db), Path(args.out)))
 
 
+def cmd_heal(args: argparse.Namespace) -> None:
+    from .heal.cli import main as heal_main
+
+    sys.exit(heal_main(args.rest))
+
+
 def cmd_mcp(args: argparse.Namespace) -> None:
     from .mcp_server import mcp
 
@@ -1632,6 +1638,9 @@ def cmd_geo_publish(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["heal"]:  # its own parser, so `coffeedata heal --help` is heal's help
+        cmd_heal(argparse.Namespace(rest=argv[1:]))
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     p = argparse.ArgumentParser(prog="coffeedata", description="Lake: $COFFEEDATA_LAKE (default ./lake)")
@@ -2057,6 +2066,12 @@ def main(argv: list[str] | None = None) -> None:
     gp.add_argument("--out", type=Path, default=Path("build/geo-update"), help="geo-update's --out folder")
 
     add("mcp", cmd_mcp, "run the MCP server over stdio")
+    heal = add(
+        "heal", cmd_heal, "self-healing: failures -> incidents -> sandboxed, gated fixes (docs/HEAL.md)"
+    )
+    heal.add_argument(
+        "rest", nargs=argparse.REMAINDER, help="watch, investigate, incidents, ... (heal --help)"
+    )
 
     args = p.parse_args(argv)
     if args.fn(args) is False:

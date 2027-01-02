@@ -28,6 +28,9 @@ graph LR
 6. The public tables (the weekly workflow then loads Snowflake in its own step, if configured).
 7. The site.
 
+When a step or a test fails, `coffeedata heal` can turn the failures into incidents and attempt a sandboxed, gated
+fix that ships as a branch for review ([HEAL.md](HEAL.md)).
+
 With a remote lake, the run uploads after steps 2 through 5, and every 200 roasters during ingest, so a later
 failure or a timeout keeps what was already fetched. Running the same week again picks up where it stopped.
 

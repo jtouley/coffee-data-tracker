@@ -18,6 +18,12 @@ The first release: the rebuild from PR #9 onward. Earlier history (2024, PRs #1â
 
 ### Added
 
+- Self-healing pipelines, `coffeedata heal` (docs/HEAL.md): a failed run's errors become incidents (fingerprints, a
+  fuzzy match, an optional LLM tiebreak, error storms), and a policy sends crawler refusals, credentials and floors to
+  a person. A fix incident is reproduced in a git worktree with a private lake copy and no secrets, fixed by headless
+  Claude Code, and then has to pass a deterministic gate (forbidden paths and lines, deleted tests, size, isolation),
+  a fresh re-run with no new failures, a read-only reviewer and a facts-only approver. It ships as a local branch or a
+  draft PR, and every attempt writes a guide that the next fix reads.
 - Browse and research follow-ups: top-level `Origins`, `Roasters`, and `Research` links in the nav when present in a
   release (with exact-page vs active-section `aria-current`), pre-filtered `/catalog/?...` deep links hydrated via
   `URLSearchParams` and synced with `replaceState`, a plain `404.html` with root-relative recovery links, anonymous
