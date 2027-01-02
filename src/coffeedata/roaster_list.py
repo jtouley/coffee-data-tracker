@@ -17,6 +17,11 @@ PROBE_BUDGET_S = 5 * 60.0
 MAX_ROASTERS = 300  # so the reply's table fits in one GitHub comment
 MAX_NAMED = 20  # the bad lines an error names, for the same reason
 SHARED_HOSTS = tuple(r["host"] for r in registry._shared_hosts())
+# Of those, the site builders that give each shop a subdomain: goneshop.bigcartel.com is one shop's address.
+SITE_BUILDERS = (
+    *(r["host"] for r in registry._shared_hosts() if r["kind"] == "platform"),
+    *("square.site", "weebly.com", "wixsite.com", "godaddysites.com", "wordpress.com", "blogspot.com"),
+)
 HOSTNAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 
 
@@ -124,6 +129,12 @@ def _shared(host: str) -> bool:
     return any(host == h or host.endswith("." + h) for h in SHARED_HOSTS)
 
 
+def _own_address(host: str) -> bool:
+    """One shop's address: its own domain, or its subdomain at a site builder."""
+    at_builder = any(host.endswith("." + h) for h in SITE_BUILDERS)
+    return at_builder or (registry.is_storefront_host(host) and not _shared(host))
+
+
 def known(lake: Lake) -> Known:
     """Read from the seed and the lake's registry and probes."""
     out = Known()
@@ -156,10 +167,36 @@ def known(lake: Lake) -> Known:
     return out
 
 
+def opted_out_hosts(lake: Lake, k: Known | None = None) -> frozenset[str]:
+    """Every address of every shop that opted out, for http.PoliteClient(opted_out=...): the ids and hosts Known has
+    as opted out (has_opted_out), and those of each other roaster of such a store (registry.current) or whose site is
+    one of them; and every host a probe of those roasters was sent on to, whatever it answered. A host under one of
+    these is refused too (registry.within). Worked out from the lake as it is now. Raises when it can't be read: a job must not run as if nobody
+    had opted out."""
+    k = k or known(lake)
+    states = registry.current(lake, doc=False)  # no flags: an opt-out needs none, and none may drop one
+    gone = {s.roaster.roaster_id for s in states if s.status == "opted_out"}
+    out = {h for h in k.opted_out | set(k.owner) if k.has_opted_out(h)}
+
+    def add(s: registry.RoasterState) -> None:
+        out.add(s.roaster.roaster_id)
+        hosts = k.seen_at.get(s.roaster.roaster_id, set()) | {registry.host_key(s.roaster.host)}
+        out.update(filter(_own_address, hosts))
+
+    for s in states:
+        if s.status == "opted_out" or s.canonical_roaster_id in gone:
+            add(s)
+    for s in states:  # an address already seen to lead to one of those
+        if registry.within(s.roaster.host, out):
+            add(s)
+    return frozenset(out)
+
+
 KNOWN = "already in the registry"
+REDIRECTS_TO_OPTED_OUT = "redirects to a shop that opted out, so it isn't followed and that shop isn't asked"
 
 
-def skipped(lake: Lake, ids: list[str]) -> tuple[dict[str, str], list[str]]:
+def skipped(lake: Lake, ids: list[str], opted_out: frozenset[str]) -> tuple[dict[str, str], list[str]]:
     """Of these roasters, the ones not to add, with the reason: opted out, flagged not a roaster by the owner, or in
     the registry already, under this address or another of the same store. One the registry knows only from
     OpenStreetMap isn't skipped: such a roaster is never published (dbt's is_publishable), and adding it gives it a
@@ -174,7 +211,7 @@ def skipped(lake: Lake, ids: list[str]) -> tuple[dict[str, str], list[str]]:
     k = known(lake)
 
     def ruled_out(rid: str) -> str:
-        if k.has_opted_out(rid):
+        if registry.within(rid, opted_out) or k.has_opted_out(rid):
             return "opted out"
         return "" if not_roasters.isdisjoint(k.stores(rid)) else "marked not a roaster in the admin"
 

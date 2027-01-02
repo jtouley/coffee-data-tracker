@@ -7,7 +7,7 @@ import re
 import threading
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
 from urllib.parse import urlparse
@@ -18,6 +18,7 @@ from .http import (
     USER_AGENT,
     Blocked,
     DeadlineReached,
+    OptedOutHost,
     PoliteClient,
     RobotsUnavailable,
     asked_wait,
@@ -486,7 +487,24 @@ def probe_one(client: PoliteClient, domain: str) -> dict:
     pause_<code> (a 5xx that asked us to wait: not counted as probed, as http_429 and http_430 aren't).
     A challenge on any status, a 429 or 430, or a 5xx with a Retry-After, is the site's answer to us (_refuses): the
     probe stops there and records it (_refused), on the home page and on the catalog API alike, and never asks www or
-    the next platform's API instead. A plain 5xx still falls back, as before."""
+    the next platform's API instead. A plain 5xx still falls back, as before.
+    A redirect onto a shop that opted out isn't followed (http.OptedOutHost): the row says the site answered (`ok`,
+    with the redirect's status and no platform) and where it pointed, which makes it an alias of that shop, so it is
+    never asked again while the opt-out stands (redirects_to_opted_out)."""
+    try:
+        return _probe_one(client, domain)
+    except OptedOutHost as e:
+        if e.redirect is None:  # the domain itself: nothing was asked, so there is nothing to record
+            raise
+        return {"status": "ok", "final_host": e.host, "platform": "", "http_status": e.redirect}
+
+
+def redirects_to_opted_out(row: dict) -> bool:
+    """A probe row (probe_one) for a site that redirects onto a shop that opted out: the only `ok` that isn't a 200."""
+    return row["status"] == "ok" and row["http_status"] != 200
+
+
+def _probe_one(client: PoliteClient, domain: str) -> dict:
     failed, home = _home(client, domain)
     if failed is not None:
         return failed
@@ -527,6 +545,7 @@ def probe(
     flush_s: float = PROBE_FLUSH_S,
     robots_copies: dict[str, dict] | None = None,
     paced: bool = False,
+    opted_out: Iterable[str] = (),
 ) -> list[dict]:
     """Probe roaster homepages; returns lake rows for the `probes` table (nothing is overwritten), one per roaster
     probed, in the order they finished.
@@ -538,7 +557,8 @@ def probe(
     or a deadline. paced: for a list of new roasters, most of them on Shopify, whose edge refused 175 of 387 asked at
     16 workers' speed (2026-12-30). Every request, whatever the site's platform (unknown until it answers), goes at
     Shopify's pace (ratelimit.SHOPIFY_RPS); a site that asks us to wait holds up only itself; and after
-    REFUSED_IN_A_ROW sites in a row refused us, no more are asked (they get no row)."""
+    REFUSED_IN_A_ROW sites in a row refused us, no more are asked (they get no row). opted_out:
+    roaster_list.opted_out_hosts, never asked (a domain that is one gets no row)."""
     run_date = run_date or date.today().isoformat()
     stop = _Stop(None if deadline_s is None else time.monotonic() + deadline_s, paced)
     out: list[dict] = []
@@ -562,7 +582,7 @@ def probe(
     with (
         PoliteClient(
             min_interval=1.0, timeout=12, retries=2, deadline_s=deadline_s, robots_copies=robots_copies,
-            limiters=_shopify_budget(paced),
+            limiters=_shopify_budget(paced), opted_out=opted_out,
         ) as client,
         ThreadPoolExecutor(workers) as ex,
     ):  # fmt: skip
@@ -642,7 +662,7 @@ def _safe_probe(client: PoliteClient, domain: str) -> dict | None:
     """probe_one, or None when the run's deadline cut it off (no answer about the site, so no row)."""
     try:
         return probe_one(client, domain)
-    except DeadlineReached:
+    except (DeadlineReached, OptedOutHost):  # OptedOutHost: the domain itself, never asked
         return None
     except RateLimited:  # the limiter's pause for this site is too long to wait out (_shopify_budget)
         return {"status": "http_429", "final_host": domain, "platform": "", "http_status": 429}

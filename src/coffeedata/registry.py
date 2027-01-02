@@ -11,6 +11,7 @@ import csv
 import logging
 import re
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -74,6 +75,12 @@ def host_key(host: str) -> str:
     are one store). dbt's host_key macro (dbt/macros/roaster_alias.sql) is the same rule in SQL; tests/test_registry.py
     checks the two agree."""
     return normalize_domain(host)
+
+
+def within(host: str, hosts: Collection[str]) -> bool:
+    """The host is one of `hosts` (host_keys), or under one: order.roaster.com is roaster.com's."""
+    labels = host_key(host).split(".")
+    return any(".".join(labels[i:]) in hosts for i in range(len(labels)))
 
 
 def not_a_roaster_site(domain: str) -> bool:

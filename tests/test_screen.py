@@ -634,6 +634,18 @@ def test_a_run_writes_exactly_the_contracts_columns(lake):
     assert not list((lake.root / "registry").glob("source=screen*")) and not _rows(lake, "probes")
 
 
+def test_a_place_that_redirects_onto_an_opted_out_shop_is_not_followed(lake):
+    lake.write("registry", "registry/source=manual/gone.parquet",
+               [{"added_at": datetime.now(UTC), "name": "Gone", "state": "MI", "source": "manual",
+                 "roaster_id": "gone.com", "opted_out": True}])  # fmt: skip
+    moved = httpx.Response(301, headers={"location": "https://www.gone.com/"})
+    out, web = _run(lake, shopify_site(2) | {"b.com/": moved}, ["a.com", "b.com", "gone.com"])
+    assert not [u for u in web.asked if "gone.com" in u]
+    assert out["by_status"] == {"ok": 1, "http_301": 1}  # gone.com itself: never asked, no row
+    (row,) = [r for r in _rows(lake, "screens") if r["roaster_id"] == "b.com"]
+    assert (row["status"], row["http_status"], row["refusal"]) == ("http_301", 301, None)
+
+
 def test_a_second_run_adds_files_and_rewrites_none(lake):
     _run(lake, shopify_site(2), ["a.com"])
     before = {t: _files(lake, t) for t in ("screens", "screen_products")}
@@ -813,7 +825,9 @@ def test_a_stopped_run_ends_stopped_and_exits_non_zero(lake, monkeypatch):
 
 
 def test_the_screen_command_is_registered(lake, monkeypatch, capsys):
-    monkeypatch.setattr(screen, "select", lambda lake, state, run_date, cap, doc: ["a.com"] * (cap == 3000))
+    monkeypatch.setattr(
+        screen, "select", lambda lake, state, run_date, cap, doc, opted_out: ["a.com"] * (cap == 3000)
+    )
     monkeypatch.setattr("coffeedata.registry.read_served", lambda lake: None)
     cli.main(["screen", "--state", "MI", "--dry-run"])
     assert "screen MI: 1 places are due" in capsys.readouterr().out

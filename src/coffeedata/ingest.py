@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from . import crashguard, lineage, registry
+from . import crashguard, lineage, registry, roaster_list
 from .adapters import fetch_catalog
 from .adapters.shopify import PageBlocked, StoreBlocked
 from .http import (
@@ -789,6 +789,7 @@ def run(
     # with a shared budget (a connector's config: connectors.Connector.rps) gets its own, set up the same way.
     # the stored robots.txt copies an unreachable robots.txt may fall back to (http.ROBOTS_COPY_MAX_AGE_S)
     copies = robots_copies(lake, run_date)
+    opted_out = roaster_list.opted_out_hosts(lake)  # read once; a failure stops the run before any request
     rates = {"shopify": shopify_rps} | {k: v for k, v in (platform_rps or {}).items() if k != "shopify"}
     limiters = {
         name: PlatformLimiter(
@@ -828,6 +829,7 @@ def run(
         PoliteClient(
             limiters=limiters,
             robots_copies=copies,
+            opted_out=opted_out,
             **client_settings,
         ) as client,
         ThreadPoolExecutor(workers) as ex,
