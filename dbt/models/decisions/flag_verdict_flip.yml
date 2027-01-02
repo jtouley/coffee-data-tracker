@@ -10,7 +10,7 @@ models:
       enforced: true
   meta:
     contract: flag_verdict_flip
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: coffee_id
     data_type: varchar

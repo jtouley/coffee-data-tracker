@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: dec_market_top_notes
-    contract_version: 1.1.0
+    contract_version: 1.2.0
   columns:
   - name: origin_country
     data_type: varchar

@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: coffee-data-marts
 name: Coffee Data marts
-version: 1.6.0
+version: 1.6.1
 status: active
 domain: coffee
 tags:
@@ -181,6 +181,14 @@ schema:
     value:
       limit: 15%
       reason: a week's new prices, stock, notes and verdicts are in the coffee's own row
+  - property: takenOut
+    value:
+      list: dec_opted_out
+      'on': {roaster_id: roaster_id}
+      names: $opt_outs_a_build
+      reason: >-
+        a roaster may ask to be left out: its store's other addresses become aliases of the one that asked, whose rows
+        leave this table, while the asking address's own rows stay
   properties:
   - name: coffee_id
     description: <roaster domain>:<store product id>.
@@ -445,6 +453,14 @@ schema:
         available: false
         release_build_id: {expression: $build_id}
         release_run_date: {expression: $as_of_run}
+  - property: takenOut
+    value:
+      list: dec_opted_out
+      'on': {roaster_id: roaster_id}
+      names: $opt_outs_a_build
+      reason: >-
+        a roaster may ask to be left out: its store's other addresses become aliases of the one that asked, whose rows
+        leave this table, while the asking address's own rows stay
   properties:
   - name: run_date
     description: The weekly run in which the change was seen.

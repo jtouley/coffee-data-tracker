@@ -10,7 +10,7 @@ models:
     materialized: table
   meta:
     contract: rpt_coffee_advance
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: coffee_id
     data_type: varchar

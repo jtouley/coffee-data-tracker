@@ -1907,6 +1907,44 @@ unit_tests:
         - {coffee_id: H, evidence_key: glasses}
         - {coffee_id: I, evidence_key: boxes}
         - {coffee_id: J, evidence_key: glasses}
+  - name: an_opt_out_takes_out_its_own_id_and_those_the_release_had_in_its_store
+    description: >-
+      dec_opted_out, whose ids' rows don't count as lost (takenOut). Five cases: an id that asked (own); a second
+      address that asked, whose main one the release had in the same store (alias); an id that asked while its
+      alias_of names another store by hand, which is not found (alias_of); two stores on one shared host, of which
+      one asked (shared host); a store of its own in the release that now redirects onto an opted-out one (later
+      redirect). An address the release didn't have is listed only if it asked.
+    model: dec_opted_out
+    given:
+      - input: ref('dec_roaster_state')
+        rows:
+          - {roaster_id: own.example, canonical_roaster_id: own.example, opted_out: true}
+          - {roaster_id: second.example, canonical_roaster_id: second.example, opted_out: true}
+          - {roaster_id: main.example, canonical_roaster_id: second.example, opted_out: false}
+          - {roaster_id: byhand.example, canonical_roaster_id: kept.example, opted_out: true}
+          - {roaster_id: kept.example, canonical_roaster_id: kept.example, opted_out: false}
+          - {roaster_id: asks.shared.example, canonical_roaster_id: asks.shared.example, opted_out: true}
+          - {roaster_id: stays.shared.example, canonical_roaster_id: stays.shared.example, opted_out: false}
+          - {roaster_id: redirected.example, canonical_roaster_id: own.example, opted_out: false}
+          - {roaster_id: new.example, canonical_roaster_id: own.example, opted_out: false}
+      - input: ref('dec_served_stores')
+        rows:
+          - {roaster_id: own.example, canonical_roaster_id: own.example}
+          - {roaster_id: second.example, canonical_roaster_id: main.example}
+          - {roaster_id: main.example, canonical_roaster_id: main.example}
+          - {roaster_id: byhand.example, canonical_roaster_id: kept.example}
+          - {roaster_id: kept.example, canonical_roaster_id: kept.example}
+          - {roaster_id: asks.shared.example, canonical_roaster_id: asks.shared.example}
+          - {roaster_id: stays.shared.example, canonical_roaster_id: stays.shared.example}
+          - {roaster_id: redirected.example, canonical_roaster_id: redirected.example}
+    expect:
+      rows:
+        - {roaster_id: own.example, asked: true}
+        - {roaster_id: second.example, asked: true}
+        - {roaster_id: main.example, asked: false}
+        - {roaster_id: byhand.example, asked: true}
+        - {roaster_id: asks.shared.example, asked: true}
+
   - name: one_store_one_canonical_roaster
     description: >-
       dec_host_groups (eval/roaster_dedup): ids whose resolved hosts share a key serve one store. Jones: three ids,

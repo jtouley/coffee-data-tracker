@@ -122,6 +122,8 @@ settings:
   non_coffee_type_family: {type: VARCHAR, var: rules.rules.non_coffee_type.family}
   non_coffee_types: {type: "VARCHAR[]", var: rules.rules.non_coffee_type.params.types}
   not_roasters: {type: "VARCHAR[]"}
+  # The most roaster ids one build may leave out for an opt-out (takenOut): coffeedata.rules.LIMITS.
+  opt_outs_a_build: {type: INTEGER, var: rules.opt_outs_a_build}
   origin_names: {type: VARCHAR}
   owner_user_id: {type: VARCHAR}
   non_coffee_type_polarity: {type: VARCHAR, var: rules.rules.non_coffee_type.polarity.all}

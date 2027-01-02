@@ -48,7 +48,7 @@ outputPorts:
   - name: marts
     description: Coffees, roasters, what changed between runs, new arrivals, and the market by origin and process.
     type: tables
-    version: 1.6.0
+    version: 1.6.1
     contractId: coffee-data-marts
 team:
   name: registry.coffee

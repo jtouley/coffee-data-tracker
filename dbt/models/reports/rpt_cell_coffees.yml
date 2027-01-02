@@ -9,7 +9,7 @@ models:
     materialized: table
   meta:
     contract: rpt_cell_coffees
-    contract_version: 1.0.0
+    contract_version: 1.1.0
   columns:
   - name: side
     data_type: varchar

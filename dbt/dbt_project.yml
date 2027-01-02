@@ -165,6 +165,7 @@ vars:
       shared_body: {family: catalog, params: {min_products: 3, min_chars: 60}, polarity: {all: doubts}}
       non_coffee_type: {family: listing, params: {types: [drink mix, nuts, books, parts]}, polarity: {all: supports}}
     readiness: {supports_min: 2, distinct_families: true, live_check: required, blocked_by: [doubts, coverage]}
+    opt_outs_a_build: 25  # the release gate's; what it means is in coffeedata.rules.LIMITS
 
 models:
   coffeedata:

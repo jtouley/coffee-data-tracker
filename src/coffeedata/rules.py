@@ -51,6 +51,7 @@ class Param:
     default: Any
     lo: int = 1
     hi: int = 10_000
+    doc: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,8 +88,20 @@ RULE_TYPES: dict[str, RuleType] = {
     )
 }  # fmt: skip
 
+# Numbers of the release gate that the owner may set: top-level keys of the settings.
+LIMITS: dict[str, Param] = {
+    "opt_outs_a_build": Param(
+        int, 25, 0, 1000,
+        "The most roaster ids whose rows one build may leave out for an opt-out without being held: a whole number "
+        "from 0 to 1000, and 0 holds any build that loses more than a table's limit allows. Past it none are "
+        "excused, and the held build is served by hand. Change it in the admin (Queue, Rule settings); it takes "
+        "effect once a draft that carries it is published.",
+    ),
+}  # fmt: skip
+
 DEFAULTS: dict = {
     "schema": SCHEMA_VERSION,
+    **{k: spec.default for k, spec in LIMITS.items()},
     "rules": [
         {"id": r.id, "family": r.family,
          "polarity": r.polarity[""] if list(r.polarity) == [""] else dict(r.polarity),
@@ -149,7 +162,7 @@ def _check(doc: object, strict: bool) -> dict:
         raise SettingsError(["settings must be an object"])
     if doc.get("schema") != SCHEMA_VERSION:
         p.append(f"schema must be {SCHEMA_VERSION}")
-    extra = set(doc) - {"schema", "rules", "readiness"}
+    extra = set(doc) - {"schema", "rules", "readiness", *LIMITS}
     if extra and strict:
         p.append(f"unknown keys: {', '.join(sorted(extra))}")
     out: dict = {"schema": SCHEMA_VERSION, "rules": []}
@@ -236,9 +249,21 @@ def _check(doc: object, strict: bool) -> dict:
         p.append("readiness.removal.blocked_by must include doubts, and may include coverage")
     out["readiness"] = {"removal": {k: ready.get(k) for k in ("supports_min", "distinct_families", "live_check",
                                                                "blocked_by")}}  # fmt: skip
+    out |= _limits(doc, p)
     if p:
         raise SettingsError(p)
     return out
+
+
+def _limits(doc: dict, problems: list[str]) -> dict[str, Any]:
+    """Each of LIMITS as the settings give it, else its default (a version saved before it was one)."""
+    held = {k: doc.get(k, spec.default) for k, spec in LIMITS.items()}
+    problems += [
+        f"{k} must be a whole number from {LIMITS[k].lo} to {LIMITS[k].hi}"
+        for k, v in held.items()
+        if not (type(v) is int and LIMITS[k].lo <= v <= LIMITS[k].hi)
+    ]
+    return held
 
 
 def default() -> dict:
@@ -283,13 +308,14 @@ def _by_id(doc: dict) -> dict:
 
 def dbt_var(doc: dict | None) -> dict:
     """The settings as dbt's var `rules`: {rules: {id: {family, polarity: {direction: polarity}, params}},
-    readiness}; a rule whose flags have no direction has one polarity, for `all` of them."""
+    readiness, and each of LIMITS}; a rule whose flags have no direction has one polarity, for `all` of them."""
     s = check(doc if doc is not None else DEFAULTS, strict=False)
     return {
         "rules": {r["id"]: {"family": r["family"], "params": r.get("params", {}),
                             "polarity": r["polarity"] if isinstance(r["polarity"], dict) else {"all": r["polarity"]}}
                   for r in s["rules"]},
         "readiness": s["readiness"]["removal"],
+        **{k: s[k] for k in LIMITS},
     }  # fmt: skip
 
 
@@ -317,5 +343,15 @@ def schema() -> dict:
             "schema": {"const": SCHEMA_VERSION},
             "rules": {"type": "array", "items": {"oneOf": rules}},
             "readiness": {"type": "object"},
+            **{
+                k: {
+                    "type": "integer",
+                    "minimum": s.lo,
+                    "maximum": s.hi,
+                    "default": s.default,
+                    "description": s.doc,
+                }
+                for k, s in LIMITS.items()
+            },
         },
     }

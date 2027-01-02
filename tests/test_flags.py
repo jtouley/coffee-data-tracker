@@ -43,7 +43,11 @@ def test_adding_a_rule_is_one_entry_and_its_model():
     for name, e in rules.EVALUATED.items():
         folder = ROOT / e["folder"]
         assert all((folder / f).exists() for f in ("README.md", "RESULTS.md", "SHA256SUMS")), name
-    assert set(rules.schema()["properties"]) == {"schema", "rules", "readiness"}
+    properties = rules.schema()["properties"]
+    assert set(properties) == {"schema", "rules", "readiness", "opt_outs_a_build"}
+    limit = properties["opt_outs_a_build"]
+    assert (limit["default"], limit["minimum"], limit["maximum"]) == (25, 0, 1000)
+    assert "Rule settings" in limit["description"]
 
 
 def _with(**changes):
@@ -91,6 +95,10 @@ def _with(**changes):
             ),
             "blocked_by must include doubts",
         ),  # fmt: skip
+        *[
+            (_with(opt_outs_a_build=v), "opt_outs_a_build must be a whole number from 0 to 1000")
+            for v in (-1, 1001, "25", True, None)
+        ],
     ],
 )
 def test_settings_the_code_cant_read_are_refused_with_every_problem(doc, problem):
@@ -104,6 +112,7 @@ def test_a_rule_added_or_removed_in_code_never_breaks_saved_settings():
     edit and left out of a saved document (a served snapshot must keep building)."""
     doc = rules.default()
     doc["rules"] = doc["rules"][:2]
+    del doc["opt_outs_a_build"]  # as saved before the limit was a setting
     assert rules.check(doc) == rules.DEFAULTS
     gone = rules.default()
     gone["rules"].append({"id": "retired_rule", "family": "listing", "polarity": "supports"})

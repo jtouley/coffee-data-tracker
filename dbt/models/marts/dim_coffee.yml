@@ -9,7 +9,7 @@ models:
       enforced: true
   meta:
     contract: dim_coffee
-    contract_version: 1.6.0
+    contract_version: 1.6.1
   columns:
   - name: coffee_id
     data_type: varchar
