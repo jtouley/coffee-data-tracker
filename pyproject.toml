@@ -85,7 +85,7 @@ build-constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-odcs-covenant = { git = "https://github.com/jtouley/covenant", tag = "v0.5.0" }  # a tag, which Dependabot raises; a link to a file it leaves
+odcs-covenant = { git = "https://github.com/jtouley/covenant", tag = "v0.6.0" }  # a tag, which Dependabot raises; a link to a file it leaves
 
 [build-system]
 requires = ["hatchling"]
