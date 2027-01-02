@@ -28,7 +28,7 @@ jobs:
       - id: plan
         if: github.event_name == 'pull_request' && steps.docs.outputs.code == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: HEAD^1  # the merge commit's own base: the event's can be older and not checked out
         run: python3 tests/ci_scope.py scope
       - if: steps.plan.outputs.scope == 'sql'
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
@@ -36,7 +36,7 @@ jobs:
       - id: models
         if: steps.plan.outputs.scope == 'sql'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: HEAD^1  # the merge commit's own base: the event's can be older and not checked out
         run: uv run --locked python tests/ci_scope.py models
 
   # The pre-commit hooks on every file (`make lint`), in their own job so a lint failure shows in about a minute and
@@ -169,6 +169,15 @@ jobs:
       - if: matrix.part == 'dbt'
         name: the test job's parts leave no test out
         run: uv run pytest -q tests/test_ci_parts.py
+      # Early too: one host's trouble stays its own, and an opt-out is kept. The test job runs these again.
+      - if: matrix.part == 'dbt'
+        name: a crawl keeps one host's trouble to that host, and opt-outs
+        run: >-
+          uv run pytest -q tests/test_crawl_isolation.py
+          tests/test_discover_probe_jobs.py::test_a_paced_probe_stops_once_five_sites_in_a_row_refuse
+          tests/test_roaster_list.py::test_a_roaster_that_opted_out_is_never_added_or_fetched
+          tests/test_roaster_list.py::test_a_second_address_of_a_known_store_is_that_store
+          tests/test_roaster_list.py::test_one_whose_address_leads_to_an_opted_out_store_is_never_asked_again
       - if: matrix.part == 'web'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
