@@ -501,7 +501,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = ">=0.26" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "mcp", specifier = ">=2.3,<3" },
-    { name = "odcs-covenant", extras = ["huggingface"], marker = "extra == 'build'", git = "https://github.com/jtouley/covenant?rev=e2fe58ef0d9436651f80c53a210b20fa83bd525d" },
+    { name = "odcs-covenant", extras = ["huggingface"], marker = "extra == 'build'", git = "https://github.com/jtouley/covenant?tag=v0.6.0" },
     { name = "pg8000", marker = "extra == 'app'", specifier = ">=1.31" },
     { name = "pillow", marker = "extra == 'app'", specifier = ">=11" },
     { name = "pyarrow", specifier = ">=17" },
@@ -523,7 +523,7 @@ dev = [
     { name = "cryptography", specifier = ">=42" },
     { name = "dbterd", specifier = "==1.35.3" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "odcs-covenant", extras = ["dev", "huggingface"], git = "https://github.com/jtouley/covenant?rev=e2fe58ef0d9436651f80c53a210b20fa83bd525d" },
+    { name = "odcs-covenant", extras = ["dev", "huggingface"], git = "https://github.com/jtouley/covenant?tag=v0.6.0" },
     { name = "pg8000", specifier = ">=1.31" },
     { name = "pillow", specifier = ">=11" },
     { name = "respx", specifier = ">=0.21" },
@@ -1543,8 +1543,8 @@ wheels = [
 
 [[package]]
 name = "odcs-covenant"
-version = "0.5.1"
-source = { git = "https://github.com/jtouley/covenant?rev=e2fe58ef0d9436651f80c53a210b20fa83bd525d#e2fe58ef0d9436651f80c53a210b20fa83bd525d" }
+version = "0.6.0"
+source = { git = "https://github.com/jtouley/covenant?tag=v0.6.0#0d1b9a4a9f355d30edefbf79be7c270fec37ada6" }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
@@ -1552,6 +1552,7 @@ dependencies = [
     { name = "httpx" },
     { name = "jsonschema" },
     { name = "jsonschema-rs" },
+    { name = "packaging" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
