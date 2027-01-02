@@ -6,7 +6,7 @@ default_stages: [pre-commit]
 repos:
   # At each push: the test files edited on the branch, and no others.
   - repo: https://github.com/jtouley/shared-ci
-    rev: cddf7adc861562600b1f19078360215ad6def175
+    rev: 2b4368687a62fee15bbb9182f5342ea16a7352cf
     hooks:
       - id: edited-tests
         args: [-n, auto]  # one worker per CPU: tests/test_dbt.py takes about 3 minutes
