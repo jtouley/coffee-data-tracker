@@ -46,8 +46,8 @@ The owner labels issues and pull requests at triage. An item can carry several.
 
 ```bash
 make install   # uv sync
-make hooks     # once: install the pre-commit hooks
-make test      # make lint, then pytest
+make hooks     # once per clone: lint at each commit, the edited test files at each push
+make test      # make lint, then every test but the smoke suite: CI runs these, so a push does not need it
 make check-dbt # before pushing a dbt, contract or lake.SCHEMAS change: about 2 minutes
 make test-dbt  # every test that builds dbt over a fixture lake (the `dbt` marker); CI runs all on main
 make smoke     # the fast smoke suite CI requires on every PR that changes more than docs
@@ -77,7 +77,9 @@ make fmt       # ruff fix and format over src, app and tests
   `@for_models("+dim_coffee")` with `build(..., select=dbt_select, tests=False)` only when those selectors describe
   the entire test. Keep full builds and tests with other dependencies unannotated. Missing state or an uncertain
   comparison keeps the full suite. Local `make test` still runs all non-smoke tests.
-- Run `make lint` before every push. A change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
+- Run `make lint` before every push. The push hook then runs the test files edited on the branch since it left
+  `origin/main`, and refuses the push if one fails. It misses a break in a test nobody edited, or one from a changed
+  `conftest.py` or data file, which CI catches. A change under `dbt/`, to a contract or to `lake.SCHEMAS` also runs `make check-dbt`.
 - A test that builds dbt over a fixture lake is marked with `lakehelp.needs_dbt`, which gives it the `dbt` marker;
   one that runs dbt without it fails. A row a test writes through `Lake.write` (so `write_partition` too) or
   `lakehelp.old_file` must have the columns its contract requires (`tests/conftest.py`); `write_release`,
@@ -86,7 +88,7 @@ make fmt       # ruff fix and format over src, app and tests
 
 ## Requirements for a change
 
-- `make test` passes.
+- CI passes.
 - Code follows the ruff lint and format settings and the mypy settings in `pyproject.toml`.
 - New features and bug fixes come with tests in `tests/`, or for dbt, a unit test in `dbt/models/unit_tests.yml`
   (model logic) or a data test in `dbt/tests/` (data rules). A bug fix includes a test that reproduces the bug.

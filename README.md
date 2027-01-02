@@ -150,8 +150,8 @@ shots, opted-out roasters and roasters known only from OpenStreetMap. Details:
 
 ## Development
 
-`make hooks` once, then `make test` (lint, then pytest over recorded store responses and synthetic lakes) and
-`make smoke` (the suite CI requires on every PR but a docs-only one). [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the
+`make hooks` once per clone: lint runs at each commit, and the test files you edited at each push. CI runs every test
+(pytest over recorded store responses and synthetic lakes). [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the
 requirements for a change; [docs/USAGE.md](docs/USAGE.md#commands) lists every `make` target.
 
 Report bugs and questions on the [issue tracker](https://github.com/jtouley/coffee-data-tracker/issues), and
